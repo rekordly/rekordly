@@ -126,6 +126,14 @@ export interface ProductEvent {
   created_at: string;
 }
 
+export type ProductHistoryItem =
+  | (ProductEvent & { kind: "event" })
+  | (Omit<ProductPriceChange, "changed_at" | "currency_exponent"> & {
+      kind: "price";
+      created_at: string;
+      currency_exponent?: number;
+    });
+
 export interface ProductImportError {
   row: number;
   name: string;

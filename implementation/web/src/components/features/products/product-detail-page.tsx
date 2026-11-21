@@ -358,7 +358,7 @@ function ProductDetailContent({ workspaceId, productId }: WorkspaceInfo & { prod
 
       {tab === "history" ? (
         (() => {
-          const historyList = (history.data ?? []) as any[];
+          const historyList = history.data ?? [];
           const pricesList = historyList.filter((item) => item.kind === "price");
           const eventsList = historyList.filter((item) => item.kind === "event");
           return (
@@ -381,7 +381,7 @@ function ProductDetailContent({ workspaceId, productId }: WorkspaceInfo & { prod
                         </thead>
                         <tbody>
                           {pricesList.map((change) => {
-                            const money = (minor?: string | null) => (minor ? formatMinorAmount(minor, change.currency, change.currency_exponent) : "—");
+                            const money = (minor?: string | null) => (minor ? formatMinorAmount(minor, change.currency, change.currency_exponent ?? 0) : "—");
                             return (
                               <tr key={change.id}>
                                 <td>{formatDate(change.created_at)}</td>

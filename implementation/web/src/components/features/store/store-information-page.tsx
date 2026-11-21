@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, ImageSquare, UploadSimple } from "@phosphor-icon
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { useFinanceAction, WorkspaceGate, type WorkspaceInfo } from "@/components/features/finance/shared";
 import { AppButton } from "@/components/ui/app-button";
@@ -82,7 +82,6 @@ function StoreInformationContent({ workspaceId }: WorkspaceInfo) {
   const designQuery = useQuery({ queryKey: [...moneyKeys.workspace(workspaceId), "storefront-design"], queryFn: () => financeApi.getStorefrontDesign(workspaceId), enabled: Boolean(storefront), retry: false });
   const [brand, setBrand] = useState<BrandSettings>({ palette: "green", font_style: "modern" });
   const [brandInitialized, setBrandInitialized] = useState(false);
-  useEffect(() => { if (designQuery.data && !brandInitialized) { setBrand(designQuery.data.published_brand); setBrandInitialized(true); } }, [designQuery.data, brandInitialized]);
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<StoreInfoDraft>({ store_name: "", business_name: "", timezone: "Africa/Lagos", sector: "", tagline: "", description: "", currency: "NGN", phone: "", address: "", country: "NG", state: "", city: "", zip_code: "", logo_url: "" });
   const [initialized, setInitialized] = useState(false);
@@ -90,8 +89,12 @@ function StoreInformationContent({ workspaceId }: WorkspaceInfo) {
   const [uploadError, setUploadError] = useState("");
   const loading = overviewQuery.isPending || workspaceQuery.isPending;
 
-  useEffect(() => {
-    if (!workspace || loading || initialized) return;
+  if (designQuery.data && !brandInitialized) {
+    setBrand(designQuery.data.published_brand);
+    setBrandInitialized(true);
+  }
+
+  if (workspace && !loading && !initialized) {
     const location = parseAddress(storefront?.settings.address ?? workspace.address);
     setForm({
       store_name: storefront?.name ?? "",
@@ -110,7 +113,7 @@ function StoreInformationContent({ workspaceId }: WorkspaceInfo) {
       logo_url: storefront?.settings.logo_url ?? "",
     });
     setInitialized(true);
-  }, [workspace, storefront, loading, initialized]);
+  }
 
   const save = useFinanceAction(workspaceId, async () => {
     if (!workspace) throw new Error("Workspace information is unavailable.");
@@ -233,5 +236,5 @@ function ExpandedStorePreview({ form }: { form: StoreInfoDraft }) {
 }
 
 export function StoreInformationPage() {
-  return <WorkspaceGate businessOnly>{(workspace) => <StoreInformationContent {...workspace} />}</WorkspaceGate>;
+  return <WorkspaceGate businessOnly>{(workspace) => <StoreInformationContent key={workspace.workspaceId} {...workspace} />}</WorkspaceGate>;
 }

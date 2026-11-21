@@ -1,7 +1,7 @@
 "use client";
 
 import { PencilSimple, Plus, SplitHorizontal, Trash } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { AccountPicker, ContactPicker, toMinor, type ContactValue } from "@/components/pickers";
 import { AppButton } from "@/components/ui/app-button";
@@ -61,23 +61,30 @@ function minorToMajor(minor: bigint): string {
   return `${whole}.${frac}`;
 }
 
-export function PaymentDrawer({
-  workspaceId,
-  currency,
-  isOpen,
-  onClose,
-  preset,
-  defaultSplit = false,
-}: {
+interface PaymentDrawerProps {
   workspaceId: number;
   currency: string;
   isOpen: boolean;
   onClose: () => void;
   preset?: PaymentPreset;
   defaultSplit?: boolean;
-}) {
+}
+
+export function PaymentDrawer(props: PaymentDrawerProps) {
+  const key = JSON.stringify([props.workspaceId, props.isOpen, props.preset]);
+  return <PaymentDrawerForm key={key} {...props} />;
+}
+
+function PaymentDrawerForm({
+  workspaceId,
+  currency,
+  isOpen,
+  onClose,
+  preset,
+  defaultSplit = false,
+}: PaymentDrawerProps) {
   const [direction, setDirection] = useState<"incoming" | "outgoing">(preset?.direction ?? "incoming");
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(today);
   const [amount, setAmount] = useState(preset?.defaultAmount ?? "");
   const [accountId, setAccountId] = useState("");
   const [party, setParty] = useState<ContactValue | null>(
@@ -86,7 +93,7 @@ export function PaymentDrawer({
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [legs, setLegs] = useState<SplitLeg[]>([]);
-  const [legDrawer, setLegDrawer] = useState<{ key: number; editIndex?: number } | null>(null);
+  const [legDrawer, setLegDrawer] = useState<{ editIndex?: number } | null>(null);
   const [errors, setErrors] = useState<{ amount?: string; account?: string; party?: string }>({});
 
   const accountsQuery = useQuery({
@@ -95,19 +102,6 @@ export function PaymentDrawer({
     enabled: isOpen,
   });
   const accounts = (accountsQuery.data ?? []).filter((a) => a.is_active !== false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setDirection(preset?.direction ?? "incoming");
-    setDate(today());
-    setAmount(preset?.defaultAmount ?? "");
-    setAccountId("");
-    setParty(preset?.partyName ? { id: "", name: preset.partyName } : null);
-    setReference("");
-    setNotes("");
-    setLegs([]);
-    setErrors({});
-  }, [isOpen, preset]);
 
   const splitActive = defaultSplit || legs.length > 0;
   const totalLegsMinor = legs.reduce((sum, l) => sum + toMinor(l.amount), BigInt(0));
@@ -128,7 +122,7 @@ export function PaymentDrawer({
         ]);
       }
     }
-    setLegDrawer({ key: Date.now(), editIndex });
+    setLegDrawer({ editIndex });
   };
 
   const updateLegs = (next: SplitLeg[]) => {
@@ -366,7 +360,6 @@ export function PaymentDrawer({
 
       {legDrawer ? (
         <PickerDrawer
-          key={legDrawer.key}
           isOpen
           onOpenChange={(open) => !open && setLegDrawer(null)}
           title={editingLeg ? `Edit ${editingLeg.accountName}` : "Choose account"}

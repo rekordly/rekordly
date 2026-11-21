@@ -6,6 +6,7 @@ import type {
   ProductCollection,
   ProductDetail,
   ProductEvent,
+  ProductHistoryItem,
   ProductImportBatch,
   ProductKind,
   ProductPriceChange,
@@ -113,7 +114,7 @@ export const productsApi = {
     );
   },
   async combinedHistory(workspaceId: number, id: number) {
-    const result = await apiClient.get<{ history: ProductEvent[] }>(`/api/v1/catalogue/products/${id}/history`, headers(workspaceId));
+    const result = await apiClient.get<{ history: ProductHistoryItem[] }>(`/api/v1/catalogue/products/${id}/history`, headers(workspaceId));
     return result.history ?? [];
   },
   changeStock: (workspaceId: number, id: number, body: ProductStockChange, key: string) =>

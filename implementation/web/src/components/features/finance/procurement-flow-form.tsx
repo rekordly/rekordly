@@ -18,7 +18,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
@@ -441,7 +441,6 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
   const [amount, setAmount] = useState("");
   const [items, setItems] = useState<LineItem[]>([]);
   const [poLineMap, setPoLineMap] = useState<Record<number, number>>({});
-  const [receiptLineMap, setReceiptLineMap] = useState<Record<number, number>>({});
   const [otherCosts, setOtherCosts] = useState<OtherCostItem[]>([]);
   const [costTreatment, setCostTreatment] = useState<CostTreatment>("divide");
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(mode === "bill" ? "unpaid" : "paid");
@@ -480,9 +479,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
   });
 
   // Pre-fill form when converting from Request -> PO / Receipt, PO -> Receipt / Bill, or Receipt -> Bill
-  useEffect(() => {
-    if (prefilled) return;
-
+  if (!prefilled) {
     if (sourceRequestId > 0 && sourceRequest.data) {
       const req = sourceRequest.data;
       if (req.supplier_id && suppliers.data) {
@@ -539,20 +536,15 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
       if (rec.location_id) setOutletId(String(rec.location_id));
       if (rec.receipt_reference && !reference) setReference(rec.receipt_reference);
       if (rec.lines?.length) {
-        const lineIds: Record<number, number> = {};
         setItems(
-          rec.lines.map((l, idx) => {
-            lineIds[idx] = l.id;
-            return {
-              description: l.description,
-              quantity: String(Math.max(1, Math.round(Number(l.accepted_quantity)))),
-              unit_price: minorToMajor(l.effective_unit_cost_minor || l.actual_unit_cost_minor || l.unit_cost_minor, rec.currency_exponent ?? 2) || "0",
-              product_id: l.product_id ?? undefined,
-              tracks_stock: Boolean(l.product_id),
-            };
-          }),
+          rec.lines.map((l) => ({
+            description: l.description,
+            quantity: String(Math.max(1, Math.round(Number(l.accepted_quantity)))),
+            unit_price: minorToMajor(l.effective_unit_cost_minor || l.actual_unit_cost_minor || l.unit_cost_minor, rec.currency_exponent ?? 2) || "0",
+            product_id: l.product_id ?? undefined,
+            tracks_stock: Boolean(l.product_id),
+          })),
         );
-        setReceiptLineMap(lineIds);
       }
       setPrefilled(true);
     } else if (sourceBillId > 0 && sourceBill.data) {
@@ -579,22 +571,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
       }
       setPrefilled(true);
     }
-  }, [
-    prefilled,
-    sourceRequestId,
-    sourceRequest.data,
-    sourcePoId,
-    sourcePo.data,
-    sourceReceiptId,
-    sourceReceipt.data,
-    sourceBillId,
-    sourceBill.data,
-    mode,
-    suppliers.data,
-    notes,
-    reference,
-    expectedDate,
-  ]);
+  }
 
   const show = (minor: bigint) => formatMinorAmount(minor.toString(), currency, EXPONENT);
   const itemsSubtotalMinor = items.length ? items.reduce((sum, line) => sum + lineTotal(line), BigInt(0)) : toMinor(amount);
@@ -663,7 +640,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
 
   const saveAction = useFinanceAction(
     workspaceId,
-    async (_: void, key: string) => {
+    async (submittedAt: string, key: string) => {
       const chosenOutletId = outletId ? Number(outletId) : defaultOutletId;
       const supplierId = party ? Number(party.id) : undefined;
       const allocations = allocateCostsAcrossLines(items, costTreatment === "divide" ? extraCostsMinor : BigInt(0));
@@ -767,7 +744,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
                 ? {
                     supplier_id: supplierId,
                     outlet_id: chosenOutletId,
-                    supplier_invoice_number: `EXP-${sourcePoId || "GR"}-${Date.now().toString().slice(-4)}`,
+                    supplier_invoice_number: `EXP-${sourcePoId || "GR"}-${submittedAt.slice(-4)}`,
                     bill_date: date,
                     amount: minorToMajor(extraCostsMinor, EXPONENT),
                     currency,
@@ -807,7 +784,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
                 goods_receipt_id: sourceReceiptId,
                 supplier_id: supplierId!,
                 outlet_id: chosenOutletId,
-                supplier_invoice_number: reference.trim() || `INV-${Date.now().toString().slice(-6)}`,
+                supplier_invoice_number: reference.trim() || `INV-${submittedAt.slice(-6)}`,
                 bill_date: date,
                 due_date: dueDate || undefined,
                 currency,
@@ -818,7 +795,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
             : {
                 supplier_id: supplierId!,
                 outlet_id: chosenOutletId,
-                supplier_invoice_number: reference.trim() || `BILL-${Date.now().toString().slice(-6)}`,
+                supplier_invoice_number: reference.trim() || `BILL-${submittedAt.slice(-6)}`,
                 bill_date: date,
                 due_date: dueDate || undefined,
                 amount: minorToMajor(totalMinor, EXPONENT),
@@ -924,7 +901,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
         return;
       }
     }
-    saveAction.mutate();
+    saveAction.mutate(Date.now().toString());
   };
 
   return (
