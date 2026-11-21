@@ -49,6 +49,78 @@ type CreateSalarySlipInput struct {
 	IdempotencyKey       string `json:"idempotency_key"`
 }
 
+type EmployerView struct {
+	db.Employer
+	BaseSalaryMinor int64 `json:"base_salary_minor,string"`
+}
+
+func toEmployerView(e db.Employer) EmployerView {
+	return EmployerView{
+		Employer:        e,
+		BaseSalaryMinor: e.BaseSalaryMinor,
+	}
+}
+
+func toEmployerViews(items []db.Employer) []EmployerView {
+	out := make([]EmployerView, 0, len(items))
+	for _, item := range items {
+		out = append(out, toEmployerView(item))
+	}
+	return out
+}
+
+type SalarySlipView struct {
+	db.SalarySlip
+	GrossMinor           int64 `json:"gross_minor,string"`
+	TaxMinor             int64 `json:"tax_minor,string"`
+	PensionMinor         int64 `json:"pension_minor,string"`
+	NhfMinor             int64 `json:"nhf_minor,string"`
+	OtherDeductionsMinor int64 `json:"other_deductions_minor,string"`
+	NetMinor             int64 `json:"net_minor,string"`
+}
+
+func toSalarySlipView(s db.SalarySlip) SalarySlipView {
+	return SalarySlipView{
+		SalarySlip:           s,
+		GrossMinor:           s.GrossMinor,
+		TaxMinor:             s.TaxMinor,
+		PensionMinor:         s.PensionMinor,
+		NhfMinor:             s.NhfMinor,
+		OtherDeductionsMinor: s.OtherDeductionsMinor,
+		NetMinor:             s.NetMinor,
+	}
+}
+
+func toSalarySlipViews(items []db.SalarySlip) []SalarySlipView {
+	out := make([]SalarySlipView, 0, len(items))
+	for _, item := range items {
+		out = append(out, toSalarySlipView(item))
+	}
+	return out
+}
+
+type GigView struct {
+	db.Gig
+	AmountMinor      int64 `json:"amount_minor,string"`
+	PlatformFeeMinor int64 `json:"platform_fee_minor,string"`
+}
+
+func toGigView(g db.Gig) GigView {
+	return GigView{
+		Gig:              g,
+		AmountMinor:      g.AmountMinor,
+		PlatformFeeMinor: g.PlatformFeeMinor,
+	}
+}
+
+func toGigViews(items []db.Gig) []GigView {
+	out := make([]GigView, 0, len(items))
+	for _, item := range items {
+		out = append(out, toGigView(item))
+	}
+	return out
+}
+
 func (s *Service) CreateEmployer(ctx context.Context, workspaceID int64, in CreateEmployerInput) (db.Employer, error) {
 	idempKey := strings.TrimSpace(in.IdempotencyKey)
 	if idempKey != "" {

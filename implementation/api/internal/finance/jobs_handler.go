@@ -194,7 +194,7 @@ func (h *Handler) applyJobDepositToInvoice(c *gin.Context) {
 		c.JSON(status, gin.H{"error": gin.H{"code": "APPLY_JOB_DEPOSIT_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"invoice": detail}})
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"invoice": toJobInvoiceDetailView(detail)}})
 }
 
 func (h *Handler) linkJobCost(c *gin.Context) {

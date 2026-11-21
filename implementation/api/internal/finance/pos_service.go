@@ -225,6 +225,21 @@ func parseOptionalMinor(raw string, exponent int, field string) (int64, error) {
 	return v, nil
 }
 
+func parseNonNegativeRequiredMinor(raw string, exponent int, msg string) (int64, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, errors.New(msg)
+	}
+	if isZeroMajorAmount(raw, exponent) {
+		return 0, nil
+	}
+	v, err := ParseMajorToMinor(raw, exponent)
+	if err != nil || v < 0 {
+		return 0, errors.New(msg)
+	}
+	return v, nil
+}
+
 func isZeroMajorAmount(raw string, exponent int) bool {
 	if raw == "" {
 		return false
@@ -469,9 +484,9 @@ func (s *Service) ClosePosSession(ctx context.Context, workspaceID, userID, sess
 		return s.posSessionSummary(ctx, s.queries, session)
 	}
 	exponent := int(session.CurrencyExponent)
-	counted, err := ParseMajorToMinor(strings.TrimSpace(in.CountedCash), exponent)
-	if err != nil || counted < 0 {
-		return PosSessionSummary{}, errors.New("cash counted must be an amount, like 25000")
+	counted, err := parseNonNegativeRequiredMinor(in.CountedCash, exponent, "cash counted must be an amount, like 25000")
+	if err != nil {
+		return PosSessionSummary{}, err
 	}
 
 	summary, err := s.posSessionSummary(ctx, qtx, session)

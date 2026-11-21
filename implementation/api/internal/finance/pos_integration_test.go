@@ -1,10 +1,16 @@
 package finance_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rekordly/rekordly-api/internal/finance"
 	"github.com/stretchr/testify/require"
@@ -263,4 +269,106 @@ func TestReturnFromSaleRestocksAndRefundsThroughTill(t *testing.T) {
 		Items: []finance.SalesReturnItemInput{{SaleItemID: saleItemID, Description: "x", Quantity: "1"}},
 	})
 	require.ErrorIs(t, err, finance.ErrNotFound)
+}
+
+func TestPosCloseZeroCashEmptyTillAndRepeatedClose(t *testing.T) {
+	pool := testPool(t)
+	svc := finance.NewService(pool)
+	ctx := context.Background()
+	f := setupPos(t, pool, svc, "pos-zero-close")
+
+	session, err := svc.OpenPosSession(ctx, f.ws, f.user, finance.OpenPosSessionInput{
+		OutletID:     f.outlet,
+		OpeningFloat: "0",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "open", session.Status)
+	require.Equal(t, int64(0), session.OpeningFloatMinor)
+
+	gin.SetMode(gin.TestMode)
+	handler := finance.NewHandler(svc, nil)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set(finance.ContextWorkspaceKey, finance.WorkspaceContext{
+			WorkspaceID: f.ws,
+			UserID:      f.user,
+			Kind:        "business",
+			RoleCode:    "owner",
+			Permissions: []string{"sales.view", "sales.create", "money.view", "money.create"},
+		})
+		c.Next()
+	})
+	handler.RegisterPosRoutes(r.Group("/api/v1"))
+
+	postClose := func(payload string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(
+			http.MethodPost,
+			fmt.Sprintf("/api/v1/pos/sessions/%d/close", session.ID),
+			bytes.NewBufferString(payload),
+		)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+
+	// Missing, negative, and malformed amounts must be rejected and leave the till open.
+	for _, bad := range []string{
+		`{}`,
+		`{"counted_cash":""}`,
+		`{"counted_cash":"   "}`,
+		`{"counted_cash":"-1"}`,
+		`{"counted_cash":"-0.01"}`,
+		`{"counted_cash":"-0.00"}`,
+		`{"counted_cash":"0.001"}`,
+		`{"counted_cash":"1e2"}`,
+		`{"counted_cash":"abc"}`,
+	} {
+		w := postClose(bad)
+		require.Equal(t, http.StatusBadRequest, w.Code, "payload %s should fail", bad)
+		stillOpen, err := svc.GetPosSessionSummary(ctx, f.ws, session.ID)
+		require.NoError(t, err)
+		require.Equal(t, "open", stillOpen.Session.Status, "till must stay open after %s", bad)
+	}
+
+	// Explicit zero closes the empty till with zero difference and no variance ledger posting.
+	w := postClose(`{"counted_cash":"0.00"}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	var resp struct {
+		Data finance.PosSessionSummary `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.Equal(t, "closed", resp.Data.Session.Status)
+	require.Equal(t, int64(0), resp.Data.ExpectedCashMinor)
+	require.NotNil(t, resp.Data.Session.CountedCashMinor)
+	require.Equal(t, int64(0), *resp.Data.Session.CountedCashMinor)
+	require.NotNil(t, resp.Data.Session.DifferenceMinor)
+	require.Equal(t, int64(0), *resp.Data.Session.DifferenceMinor)
+
+	var varianceEntries int
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM ledger_entries
+		WHERE workspace_id = $1 AND source_type = 'pos_till_variance' AND source_id = $2`,
+		f.ws, session.ID).Scan(&varianceEntries))
+	require.Equal(t, 0, varianceEntries)
+
+	// Repeated close returns the closed till and creates no duplicate ledger posting.
+	w2 := postClose(`{"counted_cash":"0.00"}`)
+	require.Equal(t, http.StatusOK, w2.Code, w2.Body.String())
+
+	var resp2 struct {
+		Data finance.PosSessionSummary `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w2.Body.Bytes(), &resp2))
+	require.Equal(t, "closed", resp2.Data.Session.Status)
+	require.NotNil(t, resp2.Data.Session.DifferenceMinor)
+	require.Equal(t, int64(0), *resp2.Data.Session.DifferenceMinor)
+
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM ledger_entries
+		WHERE workspace_id = $1 AND source_type = 'pos_till_variance' AND source_id = $2`,
+		f.ws, session.ID).Scan(&varianceEntries))
+	require.Equal(t, 0, varianceEntries)
+	requireLedgerBalanced(t, pool, f.ws)
 }

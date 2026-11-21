@@ -94,18 +94,40 @@ type ListBudgetsFilter struct {
 	Limit    int32
 }
 
+type BudgetView struct {
+	db.Budget
+	AmountMinor     int64 `json:"amount_minor,string"`
+	IncomeGoalMinor int64 `json:"income_goal_minor,string"`
+}
+
+func toBudgetView(b db.Budget) BudgetView {
+	return BudgetView{
+		Budget:          b,
+		AmountMinor:     b.AmountMinor,
+		IncomeGoalMinor: b.IncomeGoalMinor,
+	}
+}
+
+func toBudgetViews(items []db.Budget) []BudgetView {
+	out := make([]BudgetView, 0, len(items))
+	for _, b := range items {
+		out = append(out, toBudgetView(b))
+	}
+	return out
+}
+
 type BudgetDetail struct {
 	Budget db.Budget `json:"budget"`
 }
 
 type BudgetStatusResult struct {
-	Budget                   db.Budget `json:"budget"`
-	BudgetAmountMinor        int64     `json:"budget_amount_minor"`
-	ActualSpendingMinor      int64     `json:"actual_spending_minor"`
-	RemainingMinor           int64     `json:"remaining_minor"`
-	UsageBasisPoints         int64     `json:"usage_basis_points"` // e.g. 7500 = 75.00%
-	UsagePercentageFormatted string    `json:"usage_percentage_formatted"`
-	IsOverBudget             bool      `json:"is_over_budget"`
+	Budget                   BudgetView `json:"budget"`
+	BudgetAmountMinor        int64      `json:"budget_amount_minor,string"`
+	ActualSpendingMinor      int64      `json:"actual_spending_minor,string"`
+	RemainingMinor           int64      `json:"remaining_minor,string"`
+	UsageBasisPoints         int64      `json:"usage_basis_points"` // e.g. 7500 = 75.00%
+	UsagePercentageFormatted string     `json:"usage_percentage_formatted"`
+	IsOverBudget             bool       `json:"is_over_budget"`
 }
 
 // ---------------- Budget Service Logic ----------------
@@ -387,7 +409,7 @@ func (s *Service) GetBudgetStatus(ctx context.Context, workspaceID, budgetID int
 	formattedUsage := budgetBasisPointsLabel(usageBasisPoints)
 
 	return BudgetStatusResult{
-		Budget:                   budget,
+		Budget:                   toBudgetView(budget),
 		BudgetAmountMinor:        budget.AmountMinor,
 		ActualSpendingMinor:      actualMinor,
 		RemainingMinor:           remainingMinor,
@@ -420,23 +442,23 @@ type TaxReadinessReport struct {
 }
 
 type OutputVATSummary struct {
-	TaxableSalesMinor int64 `json:"taxable_sales_minor"`
-	OutputVatMinor    int64 `json:"output_vat_minor"`
-	TotalGrossMinor   int64 `json:"total_gross_minor"`
+	TaxableSalesMinor int64 `json:"taxable_sales_minor,string"`
+	OutputVatMinor    int64 `json:"output_vat_minor,string"`
+	TotalGrossMinor   int64 `json:"total_gross_minor,string"`
 	InvoicesCount     int64 `json:"invoices_count"`
 	SalesCount        int64 `json:"sales_count"`
 	TotalCount        int64 `json:"total_count"`
 }
 
 type InputVATSummary struct {
-	TaxablePurchasesMinor int64 `json:"taxable_purchases_minor"`
-	InputVatMinor         int64 `json:"input_vat_minor"`
-	TotalGrossMinor       int64 `json:"total_gross_minor"`
+	TaxablePurchasesMinor int64 `json:"taxable_purchases_minor,string"`
+	InputVatMinor         int64 `json:"input_vat_minor,string"`
+	TotalGrossMinor       int64 `json:"total_gross_minor,string"`
 	PurchasesCount        int64 `json:"purchases_count"`
 }
 
 type NetVATSummary struct {
-	NetVatPayableMinor int64  `json:"net_vat_payable_minor"`
+	NetVatPayableMinor int64  `json:"net_vat_payable_minor,string"`
 	Status             string `json:"status"` // "payable", "refundable", "balanced"
 }
 
