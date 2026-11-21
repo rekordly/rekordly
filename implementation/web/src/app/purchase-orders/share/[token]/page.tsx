@@ -594,7 +594,7 @@ export default function PublicPurchaseOrderPage({ params }: PageProps) {
           >
             <div className="space-y-4">
               <div className="rounded-xl border border-separator bg-surface-secondary/40 p-3.5 text-[12px] text-muted space-y-1">
-                <div className="font-medium text-foreground">Buyer's requested values:</div>
+                <div className="font-medium text-foreground">Buyer&apos;s requested values:</div>
                 <div>
                   Requested quantity:{" "}
                   <span className="font-semibold text-foreground">
