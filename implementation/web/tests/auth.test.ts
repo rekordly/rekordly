@@ -698,8 +698,16 @@ describe("Rekordly V2 Password Authentication Frontend Suite", () => {
         expires_at: "2026-11-15T08:00:00Z",
       },
       workspaces: [],
+      onboarding: {
+        flow_version: 1,
+        current_step: "core_complete",
+        selected_roles: ["personal"],
+        preferences: null,
+        completed: true,
+      },
     });
     assert.equal(valid.success, true);
+    assert.deepEqual(valid.data?.onboarding?.preferences, {});
     assert.equal(currentUserSchema.safeParse({ id: "1" }).success, false);
   });
 

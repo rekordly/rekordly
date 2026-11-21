@@ -107,7 +107,7 @@ function PosContent({ workspaceId, currency }: WorkspaceInfo) {
   const router = useRouter();
   const [outletId, setOutletId] = useState<number | undefined>(() => (typeof window === "undefined" ? undefined : readOutlet()));
   const [exiting, setExiting] = useState(false);
-  const [closing, setClosing] = useState(false);
+  const [closing, setClosing] = useState<PosSessionSummary | null>(null);
   const [receipt, setReceipt] = useState<PosReceipt | null>(null);
 
   const outlets = useQuery({ queryKey: [...moneyKeys.workspace(workspaceId), "outlets"], queryFn: () => financeApi.listOutlets(workspaceId) });
@@ -156,7 +156,7 @@ function PosContent({ workspaceId, currency }: WorkspaceInfo) {
           if (receipt) setReceipt(null);
           else if (summary) setExiting(true);
           else router.push("/sales");
-        }} onCloseTill={() => setClosing(true)} />
+        }} onCloseTill={() => setClosing(summary)} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!summary ? (
           <OpenTill
@@ -180,17 +180,18 @@ function PosContent({ workspaceId, currency }: WorkspaceInfo) {
       <ConfirmDialog isOpen={exiting} onOpenChange={setExiting}
         title="Leave point of sale?" description="Your till will stay open. Any unfinished cart will be cleared."
         confirmLabel="Leave POS" isDanger={false} onConfirm={() => router.push("/sales")} />
-      {summary ? (
+      {closing ? (
         <CloseTillSheet
-          key={summary.session.id}
+          key={closing.session.id}
           workspaceId={workspaceId}
-          summary={summary}
-          isOpen={closing}
-          onClose={() => setClosing(false)}
+          summary={closing}
+          isOpen
+          onClose={() => setClosing(null)}
           onClosed={() => {
-            setClosing(false);
+            queryClient.setQueryData(posKeys.session(workspaceId, closing.session.outlet_id), null);
+            setClosing(null);
             setReceipt(null);
-            void queryClient.invalidateQueries({ queryKey: posKeys.all(workspaceId) });
+            void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
           }}
         />
       ) : null}
