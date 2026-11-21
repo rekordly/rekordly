@@ -933,6 +933,10 @@ type Estimate struct {
 	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
 	DiscountMinor      int64              `json:"discount_minor"`
 	DeliveryFeeMinor   int64              `json:"delivery_fee_minor"`
+	UseSections        bool               `json:"use_sections"`
+	CustomerView       string             `json:"customer_view"`
+	DepositType        pgtype.Text        `json:"deposit_type"`
+	DepositValue       pgtype.Text        `json:"deposit_value"`
 }
 
 type EstimateItem struct {
@@ -945,6 +949,23 @@ type EstimateItem struct {
 	AmountMinor    int64              `json:"amount_minor"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	DiscountMinor  int64              `json:"discount_minor"`
+	Section        string             `json:"section"`
+	CostMinor      pgtype.Int8        `json:"cost_minor"`
+	Position       int32              `json:"position"`
+	ProductID      pgtype.Int8        `json:"product_id"`
+	VariantID      pgtype.Int8        `json:"variant_id"`
+}
+
+type DocumentTemplate struct {
+	ID              int64              `json:"id"`
+	WorkspaceID     int64              `json:"workspace_id"`
+	Name            string             `json:"name"`
+	Kind            string             `json:"kind"`
+	Payload         []byte             `json:"payload"`
+	IdempotencyKey  pgtype.Text        `json:"idempotency_key"`
+	CreatedByUserID pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
 }
 
 type EstimateShare struct {
@@ -1526,6 +1547,10 @@ type Invoice struct {
 	OutletID                pgtype.Int8        `json:"outlet_id"`
 	DocumentKind            string             `json:"document_kind"`
 	ConvertedFromProformaID pgtype.Int8        `json:"converted_from_proforma_id"`
+	UseSections             bool               `json:"use_sections"`
+	CustomerView            string             `json:"customer_view"`
+	DepositType             pgtype.Text        `json:"deposit_type"`
+	DepositValue            pgtype.Text        `json:"deposit_value"`
 }
 
 type InvoiceItem struct {
@@ -1540,6 +1565,9 @@ type InvoiceItem struct {
 	DiscountMinor  int64              `json:"discount_minor"`
 	ProductID      pgtype.Int8        `json:"product_id"`
 	VariantID      pgtype.Int8        `json:"variant_id"`
+	Section        string             `json:"section"`
+	CostMinor      pgtype.Int8        `json:"cost_minor"`
+	Position       int32              `json:"position"`
 }
 
 type InvoiceShare struct {

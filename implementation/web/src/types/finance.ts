@@ -773,6 +773,23 @@ export interface DocumentTaxLine {
   sort_order?: number;
 }
 
+export type DocumentSection = "items" | "materials" | "workmanship" | "other_costs" | "customer_funded";
+export type CustomerViewMode = "full" | "section_totals" | "total_only";
+
+export interface DocumentSectionSummary {
+  section: DocumentSection;
+  label: string;
+  total_minor: string;
+}
+
+export interface DocumentFinancialSummary {
+  estimated_cost_minor: string;
+  estimated_profit_minor: string;
+  has_cost: boolean;
+  customer_funded_minor: string;
+  section_totals: DocumentSectionSummary[];
+}
+
 export interface Invoice extends TradeRecord {
   customer_id: number;
   customer_name: string;
@@ -786,6 +803,11 @@ export interface Invoice extends TradeRecord {
   document_kind?: "invoice" | "proforma";
   converted_from_proforma_id?: number | null;
   outlet_id?: number | null;
+  use_sections?: boolean;
+  customer_view?: CustomerViewMode;
+  deposit_type?: "percent" | "amount" | null;
+  deposit_value?: string | null;
+  job_id?: number | null;
   terms?: string | null;
   notes?: string | null;
 }
@@ -795,6 +817,7 @@ export interface InvoiceDetail {
   items: InvoiceLineItem[];
   tax_lines?: DocumentTaxLine[];
   payments?: PaymentDetail[];
+  summary?: DocumentFinancialSummary;
 }
 
 export interface Estimate {
@@ -813,6 +836,11 @@ export interface Estimate {
   tax_amount_minor: MinorAmount;
   total_amount_minor: MinorAmount;
   status: "draft" | "sent" | "accepted" | "declined" | "converted" | "expired";
+  use_sections?: boolean;
+  customer_view?: CustomerViewMode;
+  deposit_type?: "percent" | "amount" | null;
+  deposit_value?: string | null;
+  job_id?: number | null;
   notes?: string | null;
   terms?: string | null;
   converted_invoice_id?: number | null;
@@ -828,12 +856,18 @@ export interface EstimateItem {
   unit_price_minor: MinorAmount;
   discount_minor?: MinorAmount;
   amount_minor: MinorAmount;
+  section?: DocumentSection;
+  cost_minor?: MinorAmount | null;
+  position?: number;
+  product_id?: number | null;
+  variant_id?: number | null;
 }
 
 export interface EstimateDetail {
   estimate: Estimate;
   items: EstimateItem[];
   tax_lines?: DocumentTaxLine[];
+  summary?: DocumentFinancialSummary;
 }
 
 export interface InvoiceLineItem {
@@ -844,6 +878,11 @@ export interface InvoiceLineItem {
   unit_price_minor: MinorAmount;
   discount_minor?: MinorAmount;
   amount_minor: MinorAmount;
+  section?: DocumentSection;
+  cost_minor?: MinorAmount | null;
+  position?: number;
+  product_id?: number | null;
+  variant_id?: number | null;
 }
 
 export interface DebitNote {

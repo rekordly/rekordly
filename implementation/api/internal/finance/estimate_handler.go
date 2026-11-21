@@ -15,6 +15,7 @@ func (h *Handler) RegisterEstimateRoutes(protected *gin.RouterGroup) {
 	protected.POST("/estimates", h.createEstimate)
 	protected.GET("/estimates", h.listEstimates)
 	protected.GET("/estimates/:id", h.getEstimate)
+	protected.PATCH("/estimates/:id", h.updateDraftEstimate)
 	protected.PATCH("/estimates/:id/status", h.updateEstimateStatus)
 	protected.POST("/estimates/:id/convert-to-invoice", h.convertEstimateToInvoice)
 }
@@ -196,4 +197,40 @@ func (h *Handler) convertEstimateToInvoice(c *gin.Context) {
 			"message": "Estimate successfully converted to invoice draft",
 		},
 	})
+}
+
+func (h *Handler) updateDraftEstimate(c *gin.Context) {
+	wsCtx, ok := requirePermission(c, "invoices.create", "sales.create")
+	if !ok {
+		return
+	}
+
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_ID", "message": "invalid estimate id"}})
+		return
+	}
+
+	var in UpdateDraftEstimateInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_REQUEST", "message": err.Error()}})
+		return
+	}
+
+	detail, err := h.service.UpdateDraftEstimate(c.Request.Context(), wsCtx.WorkspaceID, wsCtx.UserID, id, in)
+	if err != nil {
+		status := http.StatusBadRequest
+		code := "UPDATE_ESTIMATE_FAILED"
+		if errors.Is(err, ErrNotFound) {
+			status = http.StatusNotFound
+			code = "NOT_FOUND"
+		} else if errors.Is(err, ErrCannotEditNonDraftEstimate) {
+			status = http.StatusConflict
+			code = "CANNOT_EDIT_NON_DRAFT"
+		}
+		c.JSON(status, gin.H{"error": gin.H{"code": code, "message": err.Error()}})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"estimate": detail}})
 }

@@ -78,7 +78,7 @@ INSERT INTO estimate_items (
 -- name: ListEstimateItems :many
 SELECT * FROM estimate_items
 WHERE estimate_id = $1 AND workspace_id = $2
-ORDER BY id ASC;
+ORDER BY position ASC, id ASC;
 
 -- name: DeleteEstimateItems :exec
 DELETE FROM estimate_items
@@ -97,5 +97,25 @@ RETURNING *;
 UPDATE estimate_items
 SET discount_minor = $3,
     amount_minor = $4
+WHERE id = $1 AND workspace_id = $2
+RETURNING *;
+
+-- name: SetEstimateSectionOptions :one
+UPDATE estimates
+SET use_sections = $3,
+    customer_view = $4,
+    deposit_type = $5,
+    deposit_value = $6,
+    updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+RETURNING *;
+
+-- name: SetEstimateItemMeta :one
+UPDATE estimate_items
+SET section = $3,
+    cost_minor = $4,
+    position = $5,
+    product_id = $6,
+    variant_id = $7
 WHERE id = $1 AND workspace_id = $2
 RETURNING *;

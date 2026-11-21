@@ -29,6 +29,10 @@ type InvoiceItemInput struct {
 	UnitPrice      string `json:"unit_price"` // optional major string
 	DiscountMinor  int64  `json:"discount_minor"`
 	DiscountAmount string `json:"discount_amount"`
+	Section        string `json:"section"`
+	CostMinor      *int64 `json:"cost_minor"`
+	Cost           string `json:"cost"`
+	Position       int32  `json:"position"`
 	// Optional: the product this line sells. Stock products leave stock when the invoice is finalized.
 	ProductID *int64 `json:"product_id"`
 	VariantID *int64 `json:"variant_id"`
@@ -52,6 +56,10 @@ type CreateInvoiceInput struct {
 	DocumentKind            string             `json:"document_kind"` // invoice or proforma (default invoice)
 	ConvertedFromProformaID int64              `json:"converted_from_proforma_id"`
 	OutletID                int64              `json:"outlet_id"`
+	UseSections             *bool              `json:"use_sections"`
+	CustomerView            string             `json:"customer_view"`
+	DepositType             string             `json:"deposit_type"`
+	DepositValue            string             `json:"deposit_value"`
 	Items                   []InvoiceItemInput `json:"items" binding:"required"`
 	Notes                   string             `json:"notes"`
 	Terms                   string             `json:"terms"`
@@ -67,16 +75,21 @@ type UpdateDraftInvoiceInput struct {
 	TaxLines         []TaxLineInput     `json:"tax_lines"`
 	DiscountMinor    int64              `json:"discount_minor"`
 	DeliveryFeeMinor int64              `json:"delivery_fee_minor"`
+	UseSections      *bool              `json:"use_sections"`
+	CustomerView     string             `json:"customer_view"`
+	DepositType      *string            `json:"deposit_type"`
+	DepositValue     *string            `json:"deposit_value"`
 	Items            []InvoiceItemInput `json:"items"`
 	Notes            string             `json:"notes"`
 	Terms            string             `json:"terms"`
 }
 
 type InvoiceDetail struct {
-	Invoice  db.Invoice          `json:"invoice"`
-	Items    []db.InvoiceItem    `json:"items"`
-	TaxLines []db.InvoiceTaxLine `json:"tax_lines,omitempty"`
-	Payments []PaymentDetail     `json:"payments,omitempty"`
+	Invoice  db.Invoice               `json:"invoice"`
+	Items    []db.InvoiceItem         `json:"items"`
+	TaxLines []db.InvoiceTaxLine      `json:"tax_lines,omitempty"`
+	Payments []PaymentDetail          `json:"payments,omitempty"`
+	Summary  DocumentFinancialSummary `json:"summary"`
 }
 
 func (s *Service) CreateInvoice(ctx context.Context, workspaceID, userID int64, in CreateInvoiceInput) (InvoiceDetail, error) {
@@ -125,6 +138,16 @@ func (s *Service) CreateInvoice(ctx context.Context, workspaceID, userID int64, 
 		return InvoiceDetail{}, fmt.Errorf("invalid due date: %w", err)
 	}
 
+	useSections := s.resolveDefaultUseSections(ctx, workspaceID, in.UseSections)
+	customerView, err := NormalizeCustomerView(in.CustomerView)
+	if err != nil {
+		return InvoiceDetail{}, err
+	}
+	depositType, depositValue, err := NormalizeDepositOption(in.DepositType, in.DepositValue)
+	if err != nil {
+		return InvoiceDetail{}, err
+	}
+
 	// Compute item amounts and subtotal strictly using integer arithmetic
 	var subtotalMinor int64
 	type computedItem struct {
@@ -133,12 +156,15 @@ func (s *Service) CreateInvoice(ctx context.Context, workspaceID, userID int64, 
 		unitPrice     int64
 		discountMinor int64
 		amountMinor   int64
+		section       string
+		costMinor     pgtype.Int8
+		position      int32
 		productID     pgtype.Int8
 		variantID     pgtype.Int8
 	}
 	var computedItems []computedItem
 
-	for _, item := range in.Items {
+	for idx, item := range in.Items {
 		desc := strings.TrimSpace(item.Description)
 		if desc == "" {
 			return InvoiceDetail{}, errors.New("item description is required")
@@ -175,6 +201,19 @@ func (s *Service) CreateInvoice(ctx context.Context, workspaceID, userID int64, 
 		lineAmount := grossLine - itemDisc
 		subtotalMinor += lineAmount
 
+		sec, err := NormalizeDocumentSection(item.Section)
+		if err != nil {
+			return InvoiceDetail{}, err
+		}
+		costMinor, err := parseOptionalCostMinor(item.CostMinor, item.Cost, exponent)
+		if err != nil {
+			return InvoiceDetail{}, err
+		}
+		pos := item.Position
+		if pos == 0 && idx > 0 {
+			pos = int32(idx)
+		}
+
 		productID, variantID, err := invoiceItemProduct(ctx, s.queries, workspaceID, item)
 		if err != nil {
 			return InvoiceDetail{}, err
@@ -185,6 +224,9 @@ func (s *Service) CreateInvoice(ctx context.Context, workspaceID, userID int64, 
 			unitPrice:     unitPrice,
 			discountMinor: itemDisc,
 			amountMinor:   lineAmount,
+			section:       sec,
+			costMinor:     costMinor,
+			position:      pos,
 			productID:     productID,
 			variantID:     variantID,
 		})
@@ -318,6 +360,21 @@ func (s *Service) CreateInvoice(ctx context.Context, workspaceID, userID int64, 
 		invRecord = updatedKind
 	}
 
+	if useSections || customerView != CustomerViewFull || depositType.Valid || depositValue.Valid {
+		optInv, optErr := qtx.SetInvoiceSectionOptions(ctx, db.SetInvoiceSectionOptionsParams{
+			ID:           invRecord.ID,
+			WorkspaceID:  workspaceID,
+			UseSections:  useSections,
+			CustomerView: customerView,
+			DepositType:  depositType,
+			DepositValue: depositValue,
+		})
+		if optErr != nil {
+			return InvoiceDetail{}, fmt.Errorf("set invoice section options: %w", optErr)
+		}
+		invRecord = optInv
+	}
+
 	var savedItems []db.InvoiceItem
 	for _, it := range computedItems {
 		itemRec, err := qtx.CreateInvoiceItem(ctx, db.CreateInvoiceItemParams{
@@ -345,6 +402,19 @@ func (s *Service) CreateInvoice(ctx context.Context, workspaceID, userID int64, 
 			}
 			itemRec = updatedItem
 		}
+		if it.section != DocumentSectionItems || it.costMinor.Valid || it.position != 0 {
+			updMeta, mErr := qtx.SetInvoiceItemMeta(ctx, db.SetInvoiceItemMetaParams{
+				ID:          itemRec.ID,
+				WorkspaceID: workspaceID,
+				Section:     it.section,
+				CostMinor:   it.costMinor,
+				Position:    it.position,
+			})
+			if mErr != nil {
+				return InvoiceDetail{}, fmt.Errorf("set invoice item metadata: %w", mErr)
+			}
+			itemRec = updMeta
+		}
 		savedItems = append(savedItems, itemRec)
 	}
 
@@ -367,7 +437,7 @@ func (s *Service) CreateInvoice(ctx context.Context, workspaceID, userID int64, 
 
 	// If finalized standard invoice immediately, post double-entry ledger entries!
 	if status == "finalized" && invRecord.DocumentKind == "invoice" {
-		if err := s.postInvoiceLedger(ctx, qtx, workspaceID, invRecord); err != nil {
+		if err := s.postInvoiceLedger(ctx, qtx, workspaceID, invRecord, savedItems); err != nil {
 			return InvoiceDetail{}, err
 		}
 		if err := issueInvoiceStock(ctx, qtx, workspaceID, invRecord); err != nil {
@@ -385,6 +455,7 @@ func (s *Service) CreateInvoice(ctx context.Context, workspaceID, userID int64, 
 		Invoice:  invRecord,
 		Items:    savedItems,
 		TaxLines: savedTaxLines,
+		Summary:  SummarizeInvoiceItems(invRecord.SubtotalMinor, savedItems),
 	}, nil
 }
 
@@ -447,6 +518,7 @@ func (s *Service) UpdateDraftInvoice(ctx context.Context, workspaceID, userID, i
 		taxMinor = in.TaxAmountMinor
 	}
 
+	exponent := int(orig.CurrencyExponent)
 	var savedItems []db.InvoiceItem
 	if len(in.Items) > 0 {
 		// Replace items
@@ -459,13 +531,41 @@ func (s *Service) UpdateDraftInvoice(ctx context.Context, workspaceID, userID, i
 		}
 
 		subtotalMinor = 0
-		for _, item := range in.Items {
-			grossLine := int64(item.Quantity) * item.UnitPriceMinor
-			if item.DiscountMinor < 0 || item.DiscountMinor > grossLine {
+		for idx, item := range in.Items {
+			unitPrice := item.UnitPriceMinor
+			if item.UnitPrice != "" {
+				parsed, err := ParseMajorToMinor(item.UnitPrice, exponent)
+				if err != nil {
+					return InvoiceDetail{}, err
+				}
+				unitPrice = parsed
+			}
+			itemDisc := item.DiscountMinor
+			if itemDisc == 0 && item.DiscountAmount != "" {
+				parsedDisc, err := ParseMajorToMinor(item.DiscountAmount, exponent)
+				if err != nil {
+					return InvoiceDetail{}, err
+				}
+				itemDisc = parsedDisc
+			}
+			grossLine := int64(item.Quantity) * unitPrice
+			if itemDisc < 0 || itemDisc > grossLine {
 				return InvoiceDetail{}, errors.New("line item discount out of bounds")
 			}
-			lineAmount := grossLine - item.DiscountMinor
+			lineAmount := grossLine - itemDisc
 			subtotalMinor += lineAmount
+			sec, err := NormalizeDocumentSection(item.Section)
+			if err != nil {
+				return InvoiceDetail{}, err
+			}
+			costMinor, err := parseOptionalCostMinor(item.CostMinor, item.Cost, exponent)
+			if err != nil {
+				return InvoiceDetail{}, err
+			}
+			pos := item.Position
+			if pos == 0 && idx > 0 {
+				pos = int32(idx)
+			}
 			productID, variantID, err := invoiceItemProduct(ctx, qtx, workspaceID, item)
 			if err != nil {
 				return InvoiceDetail{}, err
@@ -475,7 +575,7 @@ func (s *Service) UpdateDraftInvoice(ctx context.Context, workspaceID, userID, i
 				WorkspaceID:    workspaceID,
 				Description:    item.Description,
 				Quantity:       item.Quantity,
-				UnitPriceMinor: item.UnitPriceMinor,
+				UnitPriceMinor: unitPrice,
 				AmountMinor:    lineAmount,
 				ProductID:      productID,
 				VariantID:      variantID,
@@ -483,12 +583,21 @@ func (s *Service) UpdateDraftInvoice(ctx context.Context, workspaceID, userID, i
 			if err != nil {
 				return InvoiceDetail{}, err
 			}
-			if item.DiscountMinor > 0 {
+			if itemDisc > 0 {
 				if updatedItem, dErr := qtx.SetInvoiceItemDiscount(ctx, db.SetInvoiceItemDiscountParams{
-					ID: rec.ID, WorkspaceID: workspaceID, DiscountMinor: item.DiscountMinor, AmountMinor: lineAmount,
+					ID: rec.ID, WorkspaceID: workspaceID, DiscountMinor: itemDisc, AmountMinor: lineAmount,
 				}); dErr == nil {
 					rec = updatedItem
 				}
+			}
+			if sec != DocumentSectionItems || costMinor.Valid || pos != 0 {
+				updMeta, mErr := qtx.SetInvoiceItemMeta(ctx, db.SetInvoiceItemMetaParams{
+					ID: rec.ID, WorkspaceID: workspaceID, Section: sec, CostMinor: costMinor, Position: pos,
+				})
+				if mErr != nil {
+					return InvoiceDetail{}, mErr
+				}
+				rec = updMeta
 			}
 			savedItems = append(savedItems, rec)
 		}
@@ -557,6 +666,45 @@ func (s *Service) UpdateDraftInvoice(ctx context.Context, workspaceID, userID, i
 		}
 	}
 
+	useSections := orig.UseSections
+	if in.UseSections != nil {
+		useSections = *in.UseSections
+	}
+	customerView := orig.CustomerView
+	if strings.TrimSpace(in.CustomerView) != "" {
+		cv, err := NormalizeCustomerView(in.CustomerView)
+		if err != nil {
+			return InvoiceDetail{}, err
+		}
+		customerView = cv
+	}
+	depositType := orig.DepositType
+	depositValue := orig.DepositValue
+	if in.DepositType != nil {
+		dv := ""
+		if in.DepositValue != nil {
+			dv = *in.DepositValue
+		}
+		dt, dval, err := NormalizeDepositOption(*in.DepositType, dv)
+		if err != nil {
+			return InvoiceDetail{}, err
+		}
+		depositType = dt
+		depositValue = dval
+	}
+	if optUpd, optErr := qtx.SetInvoiceSectionOptions(ctx, db.SetInvoiceSectionOptionsParams{
+		ID:           updated.ID,
+		WorkspaceID:  workspaceID,
+		UseSections:  useSections,
+		CustomerView: customerView,
+		DepositType:  depositType,
+		DepositValue: depositValue,
+	}); optErr != nil {
+		return InvoiceDetail{}, fmt.Errorf("set invoice section options: %w", optErr)
+	} else {
+		updated = optUpd
+	}
+
 	_ = s.recordDocumentVersion(ctx, qtx, workspaceID, userID, updated.DocumentKind, updated.ID, "Updated draft", ginMap("invoice", updated, "items", savedItems, "tax_lines", savedTaxLines))
 
 	if err := tx.Commit(ctx); err != nil {
@@ -567,6 +715,7 @@ func (s *Service) UpdateDraftInvoice(ctx context.Context, workspaceID, userID, i
 		Invoice:  updated,
 		Items:    savedItems,
 		TaxLines: savedTaxLines,
+		Summary:  SummarizeInvoiceItems(updated.SubtotalMinor, savedItems),
 	}, nil
 }
 
@@ -604,16 +753,6 @@ func (s *Service) FinalizeInvoice(ctx context.Context, workspaceID, userID, invo
 		return InvoiceDetail{}, fmt.Errorf("finalize invoice: %w", err)
 	}
 
-	// Post double-entry ledger entries only for standard invoices (proforma is non-posting)!
-	if finalized.DocumentKind == "invoice" {
-		if err := s.postInvoiceLedger(ctx, qtx, workspaceID, finalized); err != nil {
-			return InvoiceDetail{}, err
-		}
-		if err := issueInvoiceStock(ctx, qtx, workspaceID, finalized); err != nil {
-			return InvoiceDetail{}, err
-		}
-	}
-
 	items, err := qtx.ListInvoiceItemsByInvoiceID(ctx, db.ListInvoiceItemsByInvoiceIDParams{
 		InvoiceID:   finalized.ID,
 		WorkspaceID: workspaceID,
@@ -621,6 +760,17 @@ func (s *Service) FinalizeInvoice(ctx context.Context, workspaceID, userID, invo
 	if err != nil {
 		return InvoiceDetail{}, err
 	}
+
+	// Post double-entry ledger entries only for standard invoices (proforma is non-posting)!
+	if finalized.DocumentKind == "invoice" {
+		if err := s.postInvoiceLedger(ctx, qtx, workspaceID, finalized, items); err != nil {
+			return InvoiceDetail{}, err
+		}
+		if err := issueInvoiceStock(ctx, qtx, workspaceID, finalized); err != nil {
+			return InvoiceDetail{}, err
+		}
+	}
+
 	taxLines, _ := qtx.ListInvoiceTaxLines(ctx, db.ListInvoiceTaxLinesParams{InvoiceID: finalized.ID, WorkspaceID: workspaceID})
 	_ = s.recordDocumentVersion(ctx, qtx, workspaceID, userID, finalized.DocumentKind, finalized.ID, "Finalized "+finalized.DocumentKind, ginMap("invoice", finalized, "items", items, "tax_lines", taxLines))
 
@@ -632,10 +782,11 @@ func (s *Service) FinalizeInvoice(ctx context.Context, workspaceID, userID, invo
 		Invoice:  finalized,
 		Items:    items,
 		TaxLines: taxLines,
+		Summary:  SummarizeInvoiceItems(finalized.SubtotalMinor, items),
 	}, nil
 }
 
-func (s *Service) postInvoiceLedger(ctx context.Context, qtx *db.Queries, workspaceID int64, inv db.Invoice) error {
+func (s *Service) postInvoiceLedger(ctx context.Context, qtx *db.Queries, workspaceID int64, inv db.Invoice, items []db.InvoiceItem) error {
 	entry, err := qtx.CreateLedgerEntry(ctx, db.CreateLedgerEntryParams{
 		WorkspaceID:      workspaceID,
 		SourceType:       "sale",
@@ -691,21 +842,41 @@ func (s *Service) postInvoiceLedger(ctx context.Context, qtx *db.Queries, worksp
 		lines = append(lines, debDisc)
 	}
 
-	// Credit: Sales Revenue for subtotal
-	if inv.SubtotalMinor > 0 {
+	// Credit: Sales Revenue for non-customer-funded subtotal, and Money held for customers (liability) for customer-funded items
+	customerFundedMinor := SumCustomerFundedInvoiceItems(items)
+	if customerFundedMinor > inv.SubtotalMinor {
+		customerFundedMinor = inv.SubtotalMinor
+	}
+	salesRevenueMinor := inv.SubtotalMinor - customerFundedMinor
+	if salesRevenueMinor > 0 {
 		credRevenue, err := qtx.CreateLedgerLine(ctx, db.CreateLedgerLineParams{
 			LedgerEntryID: entry.ID,
 			WorkspaceID:   workspaceID,
 			AccountID:     pgtype.Int8{Valid: false},
 			AccountClass:  "revenue",
 			DebitMinor:    0,
-			CreditMinor:   inv.SubtotalMinor,
+			CreditMinor:   salesRevenueMinor,
 			Description:   pgtype.Text{String: "Sales Revenue", Valid: true},
 		})
 		if err != nil {
 			return err
 		}
 		lines = append(lines, credRevenue)
+	}
+	if customerFundedMinor > 0 {
+		credHeld, err := qtx.CreateLedgerLine(ctx, db.CreateLedgerLineParams{
+			LedgerEntryID: entry.ID,
+			WorkspaceID:   workspaceID,
+			AccountID:     pgtype.Int8{Valid: false},
+			AccountClass:  "liability",
+			DebitMinor:    0,
+			CreditMinor:   customerFundedMinor,
+			Description:   pgtype.Text{String: "Money held for customers", Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+		lines = append(lines, credHeld)
 	}
 
 	// Credit: Delivery Fee Income (if any)
@@ -802,6 +973,14 @@ func (s *Service) VoidInvoice(ctx context.Context, workspaceID, userID, invoiceI
 		}
 	}
 
+	items, err := qtx.ListInvoiceItemsByInvoiceID(ctx, db.ListInvoiceItemsByInvoiceIDParams{
+		InvoiceID:   voided.ID,
+		WorkspaceID: workspaceID,
+	})
+	if err != nil {
+		return InvoiceDetail{}, err
+	}
+
 	// If was finalized standard invoice, reverse the balanced ledger entry!
 	if orig.Status == "finalized" && orig.DocumentKind == "invoice" {
 		revEntry, err := qtx.CreateLedgerEntry(ctx, db.CreateLedgerEntryParams{
@@ -817,11 +996,24 @@ func (s *Service) VoidInvoice(ctx context.Context, workspaceID, userID, invoiceI
 			return InvoiceDetail{}, err
 		}
 
-		// Reversal: Debit Revenue, Delivery, & VAT; Credit Accounts Receivable & Discounts
-		if orig.SubtotalMinor > 0 {
+		// Reversal: Debit Revenue, Money held for customers, Delivery, & VAT; Credit Accounts Receivable & Discounts
+		customerFundedMinor := SumCustomerFundedInvoiceItems(items)
+		if customerFundedMinor > orig.SubtotalMinor {
+			customerFundedMinor = orig.SubtotalMinor
+		}
+		salesRevenueMinor := orig.SubtotalMinor - customerFundedMinor
+		if salesRevenueMinor > 0 {
 			if _, err = qtx.CreateLedgerLine(ctx, db.CreateLedgerLineParams{
 				LedgerEntryID: revEntry.ID, WorkspaceID: workspaceID, AccountClass: "revenue",
-				DebitMinor: orig.SubtotalMinor, Description: pgtype.Text{String: "Reversal of Sales Revenue", Valid: true},
+				DebitMinor: salesRevenueMinor, Description: pgtype.Text{String: "Reversal of Sales Revenue", Valid: true},
+			}); err != nil {
+				return InvoiceDetail{}, err
+			}
+		}
+		if customerFundedMinor > 0 {
+			if _, err = qtx.CreateLedgerLine(ctx, db.CreateLedgerLineParams{
+				LedgerEntryID: revEntry.ID, WorkspaceID: workspaceID, AccountClass: "liability",
+				DebitMinor: customerFundedMinor, Description: pgtype.Text{String: "Reversal of money held for customers", Valid: true},
 			}); err != nil {
 				return InvoiceDetail{}, err
 			}
@@ -865,13 +1057,6 @@ func (s *Service) VoidInvoice(ctx context.Context, workspaceID, userID, invoiceI
 		}
 	}
 
-	items, err := qtx.ListInvoiceItemsByInvoiceID(ctx, db.ListInvoiceItemsByInvoiceIDParams{
-		InvoiceID:   voided.ID,
-		WorkspaceID: workspaceID,
-	})
-	if err != nil {
-		return InvoiceDetail{}, err
-	}
 	taxLines, _ := qtx.ListInvoiceTaxLines(ctx, db.ListInvoiceTaxLinesParams{InvoiceID: voided.ID, WorkspaceID: workspaceID})
 	_ = s.recordDocumentVersion(ctx, qtx, workspaceID, userID, voided.DocumentKind, voided.ID, "Voided: "+reason, voided)
 
@@ -883,6 +1068,7 @@ func (s *Service) VoidInvoice(ctx context.Context, workspaceID, userID, invoiceI
 		Invoice:  voided,
 		Items:    items,
 		TaxLines: taxLines,
+		Summary:  SummarizeInvoiceItems(voided.SubtotalMinor, items),
 	}, nil
 }
 
@@ -937,6 +1123,7 @@ func (s *Service) GetInvoice(ctx context.Context, workspaceID, invoiceID int64) 
 		Items:    items,
 		TaxLines: taxLines,
 		Payments: payments,
+		Summary:  SummarizeInvoiceItems(inv.SubtotalMinor, items),
 	}, nil
 }
 

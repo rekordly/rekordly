@@ -27,6 +27,12 @@ type EstimateItemInput struct {
 	UnitPrice      string `json:"unit_price"` // optional major decimal string
 	DiscountMinor  int64  `json:"discount_minor"`
 	DiscountAmount string `json:"discount_amount"`
+	Section        string `json:"section"`
+	CostMinor      *int64 `json:"cost_minor"`
+	Cost           string `json:"cost"`
+	Position       int32  `json:"position"`
+	ProductID      *int64 `json:"product_id"`
+	VariantID      *int64 `json:"variant_id"`
 }
 
 type CreateEstimateInput struct {
@@ -44,6 +50,10 @@ type CreateEstimateInput struct {
 	DeliveryFeeAmount string              `json:"delivery_fee_amount"`
 	Currency          string              `json:"currency"`
 	Status            string              `json:"status"` // draft, sent, accepted (default draft)
+	UseSections       *bool               `json:"use_sections"`
+	CustomerView      string              `json:"customer_view"`
+	DepositType       string              `json:"deposit_type"`
+	DepositValue      string              `json:"deposit_value"`
 	Items             []EstimateItemInput `json:"items" binding:"required"`
 	Notes             string              `json:"notes"`
 	Terms             string              `json:"terms"`
@@ -51,22 +61,31 @@ type CreateEstimateInput struct {
 }
 
 type UpdateDraftEstimateInput struct {
-	CustomerID     int64               `json:"customer_id"`
-	CustomerName   string              `json:"customer_name"`
-	IssueDate      string              `json:"issue_date"`
-	ExpiryDate     string              `json:"expiry_date"`
-	TaxAmountMinor int64               `json:"tax_amount_minor"`
-	TaxAmount      string              `json:"tax_amount"`
-	TaxLines       []TaxLineInput      `json:"tax_lines"`
-	Items          []EstimateItemInput `json:"items"`
-	Notes          string              `json:"notes"`
-	Terms          string              `json:"terms"`
+	CustomerID        int64               `json:"customer_id"`
+	CustomerName      string              `json:"customer_name"`
+	IssueDate         string              `json:"issue_date"`
+	ExpiryDate        string              `json:"expiry_date"`
+	TaxAmountMinor    int64               `json:"tax_amount_minor"`
+	TaxAmount         string              `json:"tax_amount"`
+	TaxLines          []TaxLineInput      `json:"tax_lines"`
+	DiscountMinor     int64               `json:"discount_minor"`
+	DiscountAmount    string              `json:"discount_amount"`
+	DeliveryFeeMinor  int64               `json:"delivery_fee_minor"`
+	DeliveryFeeAmount string              `json:"delivery_fee_amount"`
+	UseSections       *bool               `json:"use_sections"`
+	CustomerView      string              `json:"customer_view"`
+	DepositType       *string             `json:"deposit_type"`
+	DepositValue      *string             `json:"deposit_value"`
+	Items             []EstimateItemInput `json:"items"`
+	Notes             string              `json:"notes"`
+	Terms             string              `json:"terms"`
 }
 
 type EstimateDetail struct {
-	Estimate db.Estimate          `json:"estimate"`
-	Items    []db.EstimateItem    `json:"items"`
-	TaxLines []db.EstimateTaxLine `json:"tax_lines,omitempty"`
+	Estimate db.Estimate              `json:"estimate"`
+	Items    []db.EstimateItem        `json:"items"`
+	TaxLines []db.EstimateTaxLine     `json:"tax_lines,omitempty"`
+	Summary  DocumentFinancialSummary `json:"summary"`
 }
 
 func (s *Service) CreateEstimate(ctx context.Context, workspaceID, userID int64, in CreateEstimateInput) (EstimateDetail, error) {
@@ -132,18 +151,33 @@ func (s *Service) CreateEstimate(ctx context.Context, workspaceID, userID int64,
 		status = "draft"
 	}
 
+	useSections := s.resolveDefaultUseSections(ctx, workspaceID, in.UseSections)
+	customerView, err := NormalizeCustomerView(in.CustomerView)
+	if err != nil {
+		return EstimateDetail{}, err
+	}
+	depositType, depositValue, err := NormalizeDepositOption(in.DepositType, in.DepositValue)
+	if err != nil {
+		return EstimateDetail{}, err
+	}
+
 	type lineCalc struct {
 		description   string
 		quantity      decimal.Decimal
 		unitPrice     int64
 		discountMinor int64
 		amount        int64
+		section       string
+		costMinor     pgtype.Int8
+		position      int32
+		productID     pgtype.Int8
+		variantID     pgtype.Int8
 	}
 
 	var lines []lineCalc
 	var subtotal int64
 
-	for _, it := range in.Items {
+	for idx, it := range in.Items {
 		desc := strings.TrimSpace(it.Description)
 		if desc == "" {
 			return EstimateDetail{}, errors.New("item description cannot be empty")
@@ -185,12 +219,37 @@ func (s *Service) CreateEstimate(ctx context.Context, workspaceID, userID int64,
 		lineAmount := grossAmount - itemDisc
 		subtotal += lineAmount
 
+		sec, err := NormalizeDocumentSection(it.Section)
+		if err != nil {
+			return EstimateDetail{}, err
+		}
+		costMinor, err := parseOptionalCostMinor(it.CostMinor, it.Cost, exponent)
+		if err != nil {
+			return EstimateDetail{}, err
+		}
+		pos := it.Position
+		if pos == 0 && idx > 0 {
+			pos = int32(idx)
+		}
+		var prodID, varID pgtype.Int8
+		if it.ProductID != nil && *it.ProductID > 0 {
+			prodID = pgtype.Int8{Int64: *it.ProductID, Valid: true}
+		}
+		if it.VariantID != nil && *it.VariantID > 0 {
+			varID = pgtype.Int8{Int64: *it.VariantID, Valid: true}
+		}
+
 		lines = append(lines, lineCalc{
 			description:   desc,
 			quantity:      qty,
 			unitPrice:     unitPrice,
 			discountMinor: itemDisc,
 			amount:        lineAmount,
+			section:       sec,
+			costMinor:     costMinor,
+			position:      pos,
+			productID:     prodID,
+			variantID:     varID,
 		})
 	}
 
@@ -282,6 +341,21 @@ func (s *Service) CreateEstimate(ctx context.Context, workspaceID, userID int64,
 		est = updatedEst
 	}
 
+	if useSections || customerView != CustomerViewFull || depositType.Valid || depositValue.Valid {
+		optEst, optErr := qtx.SetEstimateSectionOptions(ctx, db.SetEstimateSectionOptionsParams{
+			ID:           est.ID,
+			WorkspaceID:  workspaceID,
+			UseSections:  useSections,
+			CustomerView: customerView,
+			DepositType:  depositType,
+			DepositValue: depositValue,
+		})
+		if optErr != nil {
+			return EstimateDetail{}, fmt.Errorf("failed to set estimate section options: %w", optErr)
+		}
+		est = optEst
+	}
+
 	var insertedItems []db.EstimateItem
 	for _, l := range lines {
 		item, err := qtx.CreateEstimateItem(ctx, db.CreateEstimateItemParams{
@@ -301,6 +375,21 @@ func (s *Service) CreateEstimate(ctx context.Context, workspaceID, userID int64,
 			}); dErr == nil {
 				item = updItem
 			}
+		}
+		if l.section != DocumentSectionItems || l.costMinor.Valid || l.position != 0 || l.productID.Valid || l.variantID.Valid {
+			updMeta, mErr := qtx.SetEstimateItemMeta(ctx, db.SetEstimateItemMetaParams{
+				ID:          item.ID,
+				WorkspaceID: workspaceID,
+				Section:     l.section,
+				CostMinor:   l.costMinor,
+				Position:    l.position,
+				ProductID:   l.productID,
+				VariantID:   l.variantID,
+			})
+			if mErr != nil {
+				return EstimateDetail{}, fmt.Errorf("failed to set estimate item metadata: %w", mErr)
+			}
+			item = updMeta
 		}
 		insertedItems = append(insertedItems, item)
 	}
@@ -330,6 +419,307 @@ func (s *Service) CreateEstimate(ctx context.Context, workspaceID, userID int64,
 		Estimate: est,
 		Items:    insertedItems,
 		TaxLines: savedTaxLines,
+		Summary:  SummarizeEstimateItems(est.SubtotalMinor, insertedItems),
+	}, nil
+}
+
+func (s *Service) UpdateDraftEstimate(ctx context.Context, workspaceID, userID, estimateID int64, in UpdateDraftEstimateInput) (EstimateDetail, error) {
+	orig, err := s.queries.GetEstimateByID(ctx, db.GetEstimateByIDParams{
+		ID:          estimateID,
+		WorkspaceID: workspaceID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return EstimateDetail{}, ErrNotFound
+	} else if err != nil {
+		return EstimateDetail{}, err
+	}
+	if orig.Status != "draft" {
+		return EstimateDetail{}, ErrCannotEditNonDraftEstimate
+	}
+
+	exponent := int(orig.CurrencyExponent)
+	custID := orig.CustomerID
+	custName := orig.CustomerName
+	if in.CustomerID > 0 {
+		party, err := s.queries.GetCounterpartyByID(ctx, db.GetCounterpartyByIDParams{
+			ID:          in.CustomerID,
+			WorkspaceID: workspaceID,
+		})
+		if err != nil {
+			return EstimateDetail{}, ErrForbiddenParty
+		}
+		custID = pgtype.Int8{Int64: party.ID, Valid: true}
+		if strings.TrimSpace(in.CustomerName) != "" {
+			custName = strings.TrimSpace(in.CustomerName)
+		} else {
+			custName = party.Name
+		}
+	} else if strings.TrimSpace(in.CustomerName) != "" {
+		custName = strings.TrimSpace(in.CustomerName)
+	}
+
+	issueDate := orig.IssueDate.Time
+	if strings.TrimSpace(in.IssueDate) != "" {
+		parsed, err := time.Parse("2006-01-02", strings.TrimSpace(in.IssueDate))
+		if err != nil {
+			return EstimateDetail{}, fmt.Errorf("invalid issue_date: %w", err)
+		}
+		issueDate = parsed
+	}
+	expiryDate := orig.ExpiryDate.Time
+	if strings.TrimSpace(in.ExpiryDate) != "" {
+		parsed, err := time.Parse("2006-01-02", strings.TrimSpace(in.ExpiryDate))
+		if err != nil {
+			return EstimateDetail{}, fmt.Errorf("invalid expiry_date: %w", err)
+		}
+		expiryDate = parsed
+	}
+
+	useSections := orig.UseSections
+	if in.UseSections != nil {
+		useSections = *in.UseSections
+	}
+	customerView := orig.CustomerView
+	if strings.TrimSpace(in.CustomerView) != "" {
+		cv, err := NormalizeCustomerView(in.CustomerView)
+		if err != nil {
+			return EstimateDetail{}, err
+		}
+		customerView = cv
+	}
+	depositType := orig.DepositType
+	depositValue := orig.DepositValue
+	if in.DepositType != nil {
+		dv := ""
+		if in.DepositValue != nil {
+			dv = *in.DepositValue
+		}
+		dt, dval, err := NormalizeDepositOption(*in.DepositType, dv)
+		if err != nil {
+			return EstimateDetail{}, err
+		}
+		depositType = dt
+		depositValue = dval
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return EstimateDetail{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	qtx := s.queries.WithTx(tx)
+
+	subtotal := orig.SubtotalMinor
+	var savedItems []db.EstimateItem
+	if len(in.Items) > 0 {
+		if err := qtx.DeleteEstimateItems(ctx, db.DeleteEstimateItemsParams{
+			EstimateID:  orig.ID,
+			WorkspaceID: workspaceID,
+		}); err != nil {
+			return EstimateDetail{}, err
+		}
+		subtotal = 0
+		for idx, it := range in.Items {
+			desc := strings.TrimSpace(it.Description)
+			if desc == "" {
+				return EstimateDetail{}, errors.New("item description cannot be empty")
+			}
+			qtyStr := strings.TrimSpace(it.Quantity)
+			if qtyStr == "" {
+				qtyStr = "1"
+			}
+			qty, err := decimal.NewFromString(qtyStr)
+			if err != nil || qty.LessThanOrEqual(decimal.Zero) {
+				return EstimateDetail{}, errors.New("item quantity must be greater than zero")
+			}
+			unitPrice := it.UnitPriceMinor
+			if unitPrice == 0 && it.UnitPrice != "" {
+				parsed, err := ParseMajorToMinor(it.UnitPrice, exponent)
+				if err != nil {
+					return EstimateDetail{}, fmt.Errorf("invalid unit_price: %w", err)
+				}
+				unitPrice = parsed
+			}
+			if unitPrice < 0 {
+				return EstimateDetail{}, errors.New("item unit price cannot be negative")
+			}
+			itemDisc := it.DiscountMinor
+			if itemDisc == 0 && it.DiscountAmount != "" {
+				parsedDisc, err := ParseMajorToMinor(it.DiscountAmount, exponent)
+				if err != nil {
+					return EstimateDetail{}, fmt.Errorf("invalid item discount_amount: %w", err)
+				}
+				itemDisc = parsedDisc
+			}
+			grossAmount := qty.Mul(decimal.NewFromInt(unitPrice)).Round(0).IntPart()
+			if itemDisc < 0 || itemDisc > grossAmount {
+				return EstimateDetail{}, errors.New("line item discount must be between 0 and line gross amount")
+			}
+			lineAmount := grossAmount - itemDisc
+			subtotal += lineAmount
+
+			sec, err := NormalizeDocumentSection(it.Section)
+			if err != nil {
+				return EstimateDetail{}, err
+			}
+			costMinor, err := parseOptionalCostMinor(it.CostMinor, it.Cost, exponent)
+			if err != nil {
+				return EstimateDetail{}, err
+			}
+			pos := it.Position
+			if pos == 0 && idx > 0 {
+				pos = int32(idx)
+			}
+			var prodID, varID pgtype.Int8
+			if it.ProductID != nil && *it.ProductID > 0 {
+				prodID = pgtype.Int8{Int64: *it.ProductID, Valid: true}
+			}
+			if it.VariantID != nil && *it.VariantID > 0 {
+				varID = pgtype.Int8{Int64: *it.VariantID, Valid: true}
+			}
+
+			rec, err := qtx.CreateEstimateItem(ctx, db.CreateEstimateItemParams{
+				EstimateID:     orig.ID,
+				WorkspaceID:    workspaceID,
+				Description:    desc,
+				Quantity:       qty,
+				UnitPriceMinor: unitPrice,
+				AmountMinor:    lineAmount,
+			})
+			if err != nil {
+				return EstimateDetail{}, err
+			}
+			if itemDisc > 0 {
+				if upd, dErr := qtx.SetEstimateItemDiscount(ctx, db.SetEstimateItemDiscountParams{
+					ID: rec.ID, WorkspaceID: workspaceID, DiscountMinor: itemDisc, AmountMinor: lineAmount,
+				}); dErr == nil {
+					rec = upd
+				}
+			}
+			if sec != DocumentSectionItems || costMinor.Valid || pos != 0 || prodID.Valid || varID.Valid {
+				updMeta, mErr := qtx.SetEstimateItemMeta(ctx, db.SetEstimateItemMetaParams{
+					ID: rec.ID, WorkspaceID: workspaceID, Section: sec, CostMinor: costMinor, Position: pos, ProductID: prodID, VariantID: varID,
+				})
+				if mErr != nil {
+					return EstimateDetail{}, mErr
+				}
+				rec = updMeta
+			}
+			savedItems = append(savedItems, rec)
+		}
+	} else {
+		savedItems, err = qtx.ListEstimateItems(ctx, db.ListEstimateItemsParams{
+			EstimateID:  orig.ID,
+			WorkspaceID: workspaceID,
+		})
+		if err != nil {
+			return EstimateDetail{}, err
+		}
+	}
+
+	tax := orig.TaxAmountMinor
+	if in.TaxAmount != "" {
+		parsed, err := ParseMajorToMinor(in.TaxAmount, exponent)
+		if err != nil {
+			return EstimateDetail{}, fmt.Errorf("invalid tax_amount: %w", err)
+		}
+		tax = parsed
+	} else if in.TaxAmountMinor > 0 {
+		tax = in.TaxAmountMinor
+	}
+	discount := orig.DiscountMinor
+	if in.DiscountAmount != "" {
+		parsed, err := ParseMajorToMinor(in.DiscountAmount, exponent)
+		if err != nil {
+			return EstimateDetail{}, fmt.Errorf("invalid discount_amount: %w", err)
+		}
+		discount = parsed
+	} else if in.DiscountMinor > 0 {
+		discount = in.DiscountMinor
+	}
+	delivery := orig.DeliveryFeeMinor
+	if in.DeliveryFeeAmount != "" {
+		parsed, err := ParseMajorToMinor(in.DeliveryFeeAmount, exponent)
+		if err != nil {
+			return EstimateDetail{}, fmt.Errorf("invalid delivery_fee_amount: %w", err)
+		}
+		delivery = parsed
+	} else if in.DeliveryFeeMinor > 0 {
+		delivery = in.DeliveryFeeMinor
+	}
+
+	var savedTaxLines []db.EstimateTaxLine
+	if len(in.TaxLines) > 0 {
+		_ = qtx.DeleteEstimateTaxLines(ctx, db.DeleteEstimateTaxLinesParams{EstimateID: orig.ID, WorkspaceID: workspaceID})
+		compTax, sumTax, taxErr := ComputeMultiTaxLines(in.TaxLines, subtotal-discount, exponent)
+		if taxErr != nil {
+			return EstimateDetail{}, taxErr
+		}
+		tax = sumTax
+		for _, tl := range compTax {
+			if tlRec, tErr := qtx.CreateEstimateTaxLine(ctx, db.CreateEstimateTaxLineParams{
+				WorkspaceID: workspaceID, EstimateID: orig.ID, Name: tl.Name, RateBps: tl.RateBps,
+				AmountMinor: tl.AmountMinor, IsCompound: tl.IsCompound, SortOrder: tl.SortOrder,
+			}); tErr == nil {
+				savedTaxLines = append(savedTaxLines, tlRec)
+			}
+		}
+	} else {
+		savedTaxLines, _ = qtx.ListEstimateTaxLines(ctx, db.ListEstimateTaxLinesParams{EstimateID: orig.ID, WorkspaceID: workspaceID})
+	}
+
+	total := subtotal - discount + tax + delivery
+	if total < 0 {
+		total = 0
+	}
+
+	updated, err := qtx.UpdateDraftEstimate(ctx, db.UpdateDraftEstimateParams{
+		ID:               orig.ID,
+		WorkspaceID:      workspaceID,
+		CustomerID:       custID,
+		CustomerName:     custName,
+		IssueDate:        pgtype.Date{Time: issueDate, Valid: true},
+		ExpiryDate:       pgtype.Date{Time: expiryDate, Valid: true},
+		SubtotalMinor:    subtotal,
+		TaxAmountMinor:   tax,
+		TotalAmountMinor: total,
+		Notes:            optionalPgText(in.Notes),
+		Terms:            optionalPgText(in.Terms),
+	})
+	if err != nil {
+		return EstimateDetail{}, fmt.Errorf("update draft estimate: %w", err)
+	}
+	if discount != updated.DiscountMinor || delivery != updated.DeliveryFeeMinor {
+		if chUpd, chErr := qtx.SetEstimateCharges(ctx, db.SetEstimateChargesParams{
+			ID: updated.ID, WorkspaceID: workspaceID, DiscountMinor: discount, DeliveryFeeMinor: delivery, TotalAmountMinor: total,
+		}); chErr == nil {
+			updated = chUpd
+		}
+	}
+	optEst, optErr := qtx.SetEstimateSectionOptions(ctx, db.SetEstimateSectionOptionsParams{
+		ID:           updated.ID,
+		WorkspaceID:  workspaceID,
+		UseSections:  useSections,
+		CustomerView: customerView,
+		DepositType:  depositType,
+		DepositValue: depositValue,
+	})
+	if optErr != nil {
+		return EstimateDetail{}, fmt.Errorf("set estimate section options: %w", optErr)
+	}
+	updated = optEst
+
+	_ = s.recordDocumentVersion(ctx, qtx, workspaceID, userID, "estimate", updated.ID, "Updated draft estimate", ginMap("estimate", updated, "items", savedItems, "tax_lines", savedTaxLines))
+
+	if err := tx.Commit(ctx); err != nil {
+		return EstimateDetail{}, err
+	}
+
+	return EstimateDetail{
+		Estimate: updated,
+		Items:    savedItems,
+		TaxLines: savedTaxLines,
+		Summary:  SummarizeEstimateItems(updated.SubtotalMinor, savedItems),
 	}, nil
 }
 
@@ -359,6 +749,7 @@ func (s *Service) GetEstimate(ctx context.Context, workspaceID, estimateID int64
 		Estimate: est,
 		Items:    items,
 		TaxLines: taxLines,
+		Summary:  SummarizeEstimateItems(est.SubtotalMinor, items),
 	}, nil
 }
 
@@ -403,6 +794,7 @@ func (s *Service) UpdateEstimateStatus(ctx context.Context, workspaceID, estimat
 		Estimate: est,
 		Items:    items,
 		TaxLines: taxLines,
+		Summary:  SummarizeEstimateItems(est.SubtotalMinor, items),
 	}, nil
 }
 
@@ -424,11 +816,31 @@ func (s *Service) ConvertEstimateToInvoice(ctx context.Context, workspaceID, use
 		if qtyInt < 1 {
 			qtyInt = 1
 		}
+		var costPtr *int64
+		if it.CostMinor.Valid {
+			v := it.CostMinor.Int64
+			costPtr = &v
+		}
+		var prodPtr *int64
+		if it.ProductID.Valid {
+			v := it.ProductID.Int64
+			prodPtr = &v
+		}
+		var varPtr *int64
+		if it.VariantID.Valid {
+			v := it.VariantID.Int64
+			varPtr = &v
+		}
 		invoiceItems = append(invoiceItems, InvoiceItemInput{
 			Description:    it.Description,
 			Quantity:       qtyInt,
 			UnitPriceMinor: it.UnitPriceMinor,
 			DiscountMinor:  it.DiscountMinor,
+			Section:        it.Section,
+			CostMinor:      costPtr,
+			Position:       it.Position,
+			ProductID:      prodPtr,
+			VariantID:      varPtr,
 		})
 	}
 	var taxLineInputs []TaxLineInput
@@ -461,6 +873,7 @@ func (s *Service) ConvertEstimateToInvoice(ctx context.Context, workspaceID, use
 	todayStr := time.Now().Format("2006-01-02")
 	dueStr := time.Now().AddDate(0, 0, 14).Format("2006-01-02")
 
+	useSectionsCopy := est.UseSections
 	invoiceIn := CreateInvoiceInput{
 		CustomerID:       custID,
 		CustomerName:     est.CustomerName,
@@ -472,6 +885,10 @@ func (s *Service) ConvertEstimateToInvoice(ctx context.Context, workspaceID, use
 		DeliveryFeeMinor: est.DeliveryFeeMinor,
 		Currency:         est.Currency,
 		Status:           "draft",
+		UseSections:      &useSectionsCopy,
+		CustomerView:     est.CustomerView,
+		DepositType:      est.DepositType.String,
+		DepositValue:     est.DepositValue.String,
 		Items:            invoiceItems,
 		Notes:            est.Notes.String,
 		Terms:            est.Terms.String,

@@ -20,11 +20,11 @@ var (
 )
 
 type PublicInvoiceView struct {
-	WorkspaceName string              `json:"workspace_name"`
-	Invoice       db.Invoice          `json:"invoice"`
-	Items         []db.InvoiceItem    `json:"items"`
-	TaxLines      []db.InvoiceTaxLine `json:"tax_lines,omitempty"`
-	ExpiresAt     time.Time           `json:"expires_at"`
+	WorkspaceName string               `json:"workspace_name"`
+	Invoice       db.Invoice           `json:"invoice"`
+	Items         []PublicDocumentLine `json:"items"`
+	TaxLines      []db.InvoiceTaxLine  `json:"tax_lines,omitempty"`
+	ExpiresAt     time.Time            `json:"expires_at"`
 }
 
 type PublicReceiptView struct {
@@ -117,7 +117,7 @@ func (s *Service) GetPublicInvoice(ctx context.Context, rawToken string) (Public
 	return PublicInvoiceView{
 		WorkspaceName: wsName,
 		Invoice:       inv,
-		Items:         items,
+		Items:         BuildPublicInvoiceLines(inv, items),
 		TaxLines:      taxLines,
 		ExpiresAt:     share.ExpiresAt.Time,
 	}, nil
@@ -233,12 +233,12 @@ func hashToken(token string) string {
 }
 
 type PublicEstimateView struct {
-	WorkspaceName  string            `json:"workspace_name"`
-	Estimate       db.Estimate       `json:"estimate"`
-	Items          []db.EstimateItem `json:"items"`
-	AllowRespond   bool              `json:"allow_respond"`
-	ResponseStatus string            `json:"response_status,omitempty"`
-	ExpiresAt      time.Time         `json:"expires_at"`
+	WorkspaceName  string               `json:"workspace_name"`
+	Estimate       db.Estimate          `json:"estimate"`
+	Items          []PublicDocumentLine `json:"items"`
+	AllowRespond   bool                 `json:"allow_respond"`
+	ResponseStatus string               `json:"response_status,omitempty"`
+	ExpiresAt      time.Time            `json:"expires_at"`
 }
 
 func (s *Service) CreateEstimateShare(ctx context.Context, workspaceID, estimateID, userID int64, expiryDays int, allowRespond bool) (string, db.EstimateShare, error) {
@@ -315,7 +315,7 @@ func (s *Service) GetPublicEstimate(ctx context.Context, rawToken string) (Publi
 	return PublicEstimateView{
 		WorkspaceName:  wsName,
 		Estimate:       est,
-		Items:          items,
+		Items:          BuildPublicEstimateLines(est, items),
 		AllowRespond:   share.AllowRespond,
 		ResponseStatus: share.ResponseStatus.String,
 		ExpiresAt:      share.ExpiresAt.Time,
