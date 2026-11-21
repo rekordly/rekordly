@@ -113,18 +113,18 @@ export function ReceiptScreen({ receipt, onNewSale }: { receipt: PosReceipt; onN
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-6 px-4 py-6 lg:flex-row lg:items-start lg:justify-center">
       <ReceiptPrintStyles />
-      <div className="flex w-full max-w-sm flex-col items-center gap-4 text-center lg:pt-8">
-        <span className="grid size-16 place-items-center rounded-full bg-primary-soft text-primary">
-          <CheckCircle size={36} weight="fill" aria-hidden="true" />
+      <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-center sm:p-5">
+        <span className="grid size-10 place-items-center rounded-full bg-primary-soft text-primary">
+          <CheckCircle size={24} weight="fill" aria-hidden="true" />
         </span>
         <div>
-          <p className="text-[22px] font-bold tracking-[-0.02em]">Sale complete</p>
+          <p className="text-[19px] font-bold tracking-[-0.02em]">Sale complete</p>
           <p className="text-[14px] text-muted">{money(receipt.total_minor)} · {receipt.receipt_number}</p>
         </div>
         {change > BigInt(0) ? (
-          <div className="w-full rounded-2xl bg-warning-soft px-4 py-3">
+          <div className="flex w-full items-center justify-between gap-2 rounded-xl bg-warning-soft px-3 py-2.5">
             <p className="text-[13px] text-muted">Change to give</p>
-            <p className="tabular text-[26px] font-bold">{money(receipt.change_due_minor)}</p>
+            <p className="tabular text-lg font-bold">{money(receipt.change_due_minor)}</p>
           </div>
         ) : null}
         <div className="grid w-full gap-2">

@@ -19,7 +19,7 @@ import {
 } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -106,6 +106,7 @@ function PosContent({ workspaceId, currency }: WorkspaceInfo) {
   const user = useAuthStore((s) => s.user);
   const router = useRouter();
   const [outletId, setOutletId] = useState<number | undefined>(() => (typeof window === "undefined" ? undefined : readOutlet()));
+  const [exiting, setExiting] = useState(false);
   const [closing, setClosing] = useState(false);
   const [receipt, setReceipt] = useState<PosReceipt | null>(null);
 
@@ -150,7 +151,12 @@ function PosContent({ workspaceId, currency }: WorkspaceInfo) {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background">
-      <PosTopBar outletName={summary?.session.outlet_name ?? chosenOutlet?.name ?? ""} cashierName={cashierName} summary={summary} onCloseTill={() => setClosing(true)} />
+      <PosTopBar outletName={summary?.session.outlet_name ?? chosenOutlet?.name ?? ""} cashierName={cashierName} summary={summary} backLabel={receipt ? "Back to point of sale" : "Exit point of sale"}
+        onBack={() => {
+          if (receipt) setReceipt(null);
+          else if (summary) setExiting(true);
+          else router.push("/sales");
+        }} onCloseTill={() => setClosing(true)} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!summary ? (
           <OpenTill
@@ -171,6 +177,9 @@ function PosContent({ workspaceId, currency }: WorkspaceInfo) {
           <Counter workspaceId={workspaceId} summary={summary} accounts={accounts.data ?? []} onSold={setReceipt} />
         )}
       </div>
+      <ConfirmDialog isOpen={exiting} onOpenChange={setExiting}
+        title="Leave point of sale?" description="Your till will stay open. Any unfinished cart will be cleared."
+        confirmLabel="Leave POS" isDanger={false} onConfirm={() => router.push("/sales")} />
       {summary ? (
         <CloseTillSheet
           key={summary.session.id}
@@ -189,12 +198,12 @@ function PosContent({ workspaceId, currency }: WorkspaceInfo) {
   );
 }
 
-function PosTopBar({ outletName, cashierName, summary, onCloseTill }: { outletName: string; cashierName: string; summary: PosSessionSummary | null; onCloseTill: () => void }) {
+function PosTopBar({ outletName, cashierName, summary, backLabel, onBack, onCloseTill }: { outletName: string; cashierName: string; summary: PosSessionSummary | null; backLabel: string; onBack: () => void; onCloseTill: () => void }) {
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-separator bg-surface px-3 sm:gap-3 sm:px-4">
-      <Link href="/sales" aria-label="Exit to sales" className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-secondary hover:text-foreground">
+      <button type="button" onClick={onBack} aria-label={backLabel} className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-muted hover:bg-surface-secondary hover:text-foreground">
         <ArrowLeft size={18} aria-hidden="true" />
-      </Link>
+      </button>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-[11px] font-bold text-primary-foreground">POS</span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14px] font-semibold">{outletName || "Point of sale"}</p>
@@ -493,7 +502,7 @@ function Counter({ workspaceId, summary, accounts, onSold }: { workspaceId: numb
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-28 sm:px-6 lg:pb-6">
           {firstPage.isPending ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {Array.from({ length: 8 }).map((_, i) => <div key={i} className="aspect-[4/5] animate-pulse rounded-2xl bg-surface" />)}
             </div>
           ) : items.length === 0 ? (
@@ -504,7 +513,7 @@ function Counter({ workspaceId, summary, accounts, onSold }: { workspaceId: numb
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
                 {items.map((item) => (
                   <ProductCard key={item.product_id} item={item} money={money} onPick={() => pickItem(item)} />
                 ))}
@@ -571,9 +580,9 @@ function ProductCard({ item, money, onPick }: { item: PosCatalogueItem; money: (
       type="button"
       onClick={onPick}
       disabled={out}
-      className="group flex min-w-0 cursor-pointer flex-col rounded-2xl bg-surface p-2.5 text-left shadow-sm transition-shadow hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
+      className="group flex min-w-0 cursor-pointer flex-col rounded-xl bg-surface p-2 text-left shadow-sm transition-shadow hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
     >
-      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-surface-secondary">
+      <div className="relative h-20 w-full overflow-hidden rounded-lg sm:h-24 bg-surface-secondary">
         {item.image_url ? (
           // eslint-disable-next-line @next/next/no-img-element -- product images come from any host
           <img src={item.image_url} alt="" loading="lazy" className="size-full object-cover" />
@@ -588,8 +597,8 @@ function ProductCard({ item, money, onPick }: { item: PosCatalogueItem; money: (
           </span>
         ) : null}
       </div>
-      <p className="mt-2 truncate text-[14px] font-semibold">{item.name}</p>
-      <p className="tabular truncate text-[13px] text-muted">
+      <p className="mt-1.5 w-full truncate text-[13px] font-semibold">{item.name}</p>
+      <p className="tabular w-full truncate text-[12px] text-muted">
         {money(low)}
         {high > low ? ` – ${money(high)}` : ""}
       </p>

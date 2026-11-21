@@ -7,6 +7,7 @@ import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
@@ -120,9 +121,11 @@ export function CloseTillSheet({
   const expected = BigInt(figures.expected_cash_minor);
   const difference = counted ? majorToMinor(counted, exp) - expected : null;
 
+  const [confirmClose, setConfirmClose] = useState(false);
   const close = useMutation({
     mutationFn: () => posApi.closeSession(workspaceId, session.id, { counted_cash: counted, note: note || undefined }),
     onSuccess: (closed) => {
+      setConfirmClose(false);
       setResult(closed);
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
     },
@@ -136,6 +139,7 @@ export function CloseTillSheet({
 
   const row = "flex items-center justify-between gap-3 py-2 text-[14px]";
   return (
+    <>
     <SideSheet
       isOpen={isOpen}
       onClose={() => (finished ? onClosed() : onClose())}
@@ -147,7 +151,7 @@ export function CloseTillSheet({
         ) : (
           <>
             <AppButton variant="ghost" label="Cancel" onPress={onClose} />
-            <AppButton label="Close till" isLoading={close.isPending} isDisabled={!counted} onPress={() => close.mutate()} />
+            <AppButton label="Close till" isLoading={close.isPending} isDisabled={!counted} onPress={() => setConfirmClose(true)} />
           </>
         )
       }
@@ -204,5 +208,9 @@ export function CloseTillSheet({
         </div>
       </div>
     </SideSheet>
+    <ConfirmDialog isOpen={confirmClose} onOpenChange={(open) => { if (!close.isPending) setConfirmClose(open); }}
+      title="Close this till?" description={`Counted cash: ${money(majorToMinor(counted, exp))}. This ends the current till session.`}
+      confirmLabel="Close till" isLoading={close.isPending} onConfirm={() => close.mutate()} />
+    </>
   );
 }

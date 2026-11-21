@@ -119,20 +119,20 @@ export function CheckoutSheet({
   return (
     <SideSheet
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={() => { if (!isPending) onClose(); }}
       title="Confirm payment"
       width="max-w-[480px]"
       footer={<AppButton size="lg" className="w-full" label={`Confirm ${money(totalMinor)}`} isLoading={isPending} isDisabled={!canConfirm} onPress={confirm} />}
     >
-      <div className="grid gap-5">
-        <div className="rounded-2xl bg-surface-secondary px-4 py-5 text-center">
+      <div className="grid gap-4">
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-secondary px-4 py-3">
           <p className="text-[13px] text-muted">Total</p>
-          <p className="tabular text-[30px] font-bold tracking-[-0.02em]">{money(totalMinor)}</p>
+          <p className="tabular text-[22px] font-bold tracking-[-0.02em]">{money(totalMinor)}</p>
         </div>
 
         <div>
           <p className="mb-2 text-[13px] font-semibold">Payment method</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {MODES.map(({ key, label, icon: Icon }) => {
               const active = mode === key;
               return (
@@ -143,7 +143,7 @@ export function CheckoutSheet({
                     setMode(key);
                     setAccountId("");
                   }}
-                  className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border px-4 text-[14px] font-medium transition-colors ${
+                  className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium transition-colors ${
                     active ? "border-foreground bg-foreground text-background" : "border-border bg-surface hover:bg-surface-secondary"
                   }`}
                   aria-pressed={active}
