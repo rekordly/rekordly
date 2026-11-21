@@ -47,14 +47,17 @@ ORDER BY t.end_date, t.id LIMIT 25;
 
 -- name: ListTargetStaff :many
 SELECT u.id AS user_id, COALESCE(NULLIF(u.display_name, ''), 'Team member')::text AS display_name
-FROM workspaces w
-CROSS JOIN LATERAL (
+FROM (
     SELECT w.owner_user_id AS user_id
+    FROM workspaces w
+    WHERE w.id = sqlc.arg('workspace_id')
     UNION
-    SELECT m.user_id FROM memberships m WHERE m.workspace_id = w.id AND m.status = 'active'
+    SELECT m.user_id
+    FROM memberships m
+    WHERE m.workspace_id = sqlc.arg('workspace_id') AND m.status = 'active'
 ) staff
 JOIN users u ON u.id = staff.user_id
-WHERE w.id = sqlc.arg('workspace_id')
+JOIN workspaces w ON w.id = sqlc.arg('workspace_id')
 ORDER BY (u.id = w.owner_user_id) DESC, display_name, u.id
 LIMIT 100;
 

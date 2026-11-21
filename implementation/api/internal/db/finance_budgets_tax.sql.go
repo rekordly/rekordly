@@ -455,7 +455,7 @@ WITH updated AS (
         notes = $7,
         is_active = $8,
         updated_at = now()
-    WHERE id = $1 AND workspace_id = $2
+    WHERE budgets.id = $1 AND budgets.workspace_id = $2
     RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id
 ), synced AS (
     UPDATE budget_lines l
@@ -482,7 +482,37 @@ type UpdateBudgetParams struct {
 	IsActive    bool        `json:"is_active"`
 }
 
-func (q *Queries) UpdateBudget(ctx context.Context, arg UpdateBudgetParams) (Budget, error) {
+type UpdateBudgetRow struct {
+	ID                 int64              `json:"id"`
+	WorkspaceID        int64              `json:"workspace_id"`
+	Name               string             `json:"name"`
+	CategoryID         pgtype.Int8        `json:"category_id"`
+	Scope              string             `json:"scope"`
+	Period             string             `json:"period"`
+	AmountMinor        int64              `json:"amount_minor"`
+	Currency           string             `json:"currency"`
+	CurrencyExponent   int32              `json:"currency_exponent"`
+	StartDate          pgtype.Date        `json:"start_date"`
+	EndDate            pgtype.Date        `json:"end_date"`
+	IsActive           bool               `json:"is_active"`
+	Notes              pgtype.Text        `json:"notes"`
+	IdempotencyKey     pgtype.Text        `json:"idempotency_key"`
+	CreatedByUserID    pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
+	Status             string             `json:"status"`
+	IncomeGoalMinor    int64              `json:"income_goal_minor"`
+	AlertThresholds    []byte             `json:"alert_thresholds"`
+	Version            int32              `json:"version"`
+	CopiedFromBudgetID pgtype.Int8        `json:"copied_from_budget_id"`
+	Timezone           string             `json:"timezone"`
+	SyncVersion        int64              `json:"sync_version"`
+	Repeat             string             `json:"repeat"`
+	CarryOver          bool               `json:"carry_over"`
+	OutletID           pgtype.Int8        `json:"outlet_id"`
+}
+
+func (q *Queries) UpdateBudget(ctx context.Context, arg UpdateBudgetParams) (UpdateBudgetRow, error) {
 	row := q.db.QueryRow(ctx, updateBudget,
 		arg.ID,
 		arg.WorkspaceID,
@@ -493,7 +523,7 @@ func (q *Queries) UpdateBudget(ctx context.Context, arg UpdateBudgetParams) (Bud
 		arg.Notes,
 		arg.IsActive,
 	)
-	var i Budget
+	var i UpdateBudgetRow
 	err := row.Scan(
 		&i.ID,
 		&i.WorkspaceID,

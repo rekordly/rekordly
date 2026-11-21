@@ -615,6 +615,119 @@ func (q *Queries) SetEstimateItemDiscount(ctx context.Context, arg SetEstimateIt
 	return i, err
 }
 
+const setEstimateItemMeta = `-- name: SetEstimateItemMeta :one
+UPDATE estimate_items
+SET section = $3,
+    cost_minor = $4,
+    position = $5,
+    product_id = $6,
+    variant_id = $7
+WHERE id = $1 AND workspace_id = $2
+RETURNING id, estimate_id, workspace_id, description, quantity, unit_price_minor, amount_minor, created_at, discount_minor, section, cost_minor, position, product_id, variant_id
+`
+
+type SetEstimateItemMetaParams struct {
+	ID          int64       `json:"id"`
+	WorkspaceID int64       `json:"workspace_id"`
+	Section     string      `json:"section"`
+	CostMinor   pgtype.Int8 `json:"cost_minor"`
+	Position    int32       `json:"position"`
+	ProductID   pgtype.Int8 `json:"product_id"`
+	VariantID   pgtype.Int8 `json:"variant_id"`
+}
+
+func (q *Queries) SetEstimateItemMeta(ctx context.Context, arg SetEstimateItemMetaParams) (EstimateItem, error) {
+	row := q.db.QueryRow(ctx, setEstimateItemMeta,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.Section,
+		arg.CostMinor,
+		arg.Position,
+		arg.ProductID,
+		arg.VariantID,
+	)
+	var i EstimateItem
+	err := row.Scan(
+		&i.ID,
+		&i.EstimateID,
+		&i.WorkspaceID,
+		&i.Description,
+		&i.Quantity,
+		&i.UnitPriceMinor,
+		&i.AmountMinor,
+		&i.CreatedAt,
+		&i.DiscountMinor,
+		&i.Section,
+		&i.CostMinor,
+		&i.Position,
+		&i.ProductID,
+		&i.VariantID,
+	)
+	return i, err
+}
+
+const setEstimateSectionOptions = `-- name: SetEstimateSectionOptions :one
+UPDATE estimates
+SET use_sections = $3,
+    customer_view = $4,
+    deposit_type = $5,
+    deposit_value = $6,
+    updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id
+`
+
+type SetEstimateSectionOptionsParams struct {
+	ID           int64       `json:"id"`
+	WorkspaceID  int64       `json:"workspace_id"`
+	UseSections  bool        `json:"use_sections"`
+	CustomerView string      `json:"customer_view"`
+	DepositType  pgtype.Text `json:"deposit_type"`
+	DepositValue pgtype.Text `json:"deposit_value"`
+}
+
+func (q *Queries) SetEstimateSectionOptions(ctx context.Context, arg SetEstimateSectionOptionsParams) (Estimate, error) {
+	row := q.db.QueryRow(ctx, setEstimateSectionOptions,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.UseSections,
+		arg.CustomerView,
+		arg.DepositType,
+		arg.DepositValue,
+	)
+	var i Estimate
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.EstimateNumber,
+		&i.CustomerID,
+		&i.CustomerName,
+		&i.IssueDate,
+		&i.ExpiryDate,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.SubtotalMinor,
+		&i.TaxAmountMinor,
+		&i.TotalAmountMinor,
+		&i.Status,
+		&i.Notes,
+		&i.Terms,
+		&i.ConvertedInvoiceID,
+		&i.CreatedByUserID,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DiscountMinor,
+		&i.DeliveryFeeMinor,
+		&i.UseSections,
+		&i.CustomerView,
+		&i.DepositType,
+		&i.DepositValue,
+		&i.JobID,
+	)
+	return i, err
+}
+
 const updateDraftEstimate = `-- name: UpdateDraftEstimate :one
 UPDATE estimates
 SET customer_id = $3,
@@ -737,119 +850,6 @@ func (q *Queries) UpdateEstimateStatus(ctx context.Context, arg UpdateEstimateSt
 		&i.DepositType,
 		&i.DepositValue,
 		&i.JobID,
-	)
-	return i, err
-}
-
-const setEstimateSectionOptions = `-- name: SetEstimateSectionOptions :one
-UPDATE estimates
-SET use_sections = $3,
-    customer_view = $4,
-    deposit_type = $5,
-    deposit_value = $6,
-    updated_at = now()
-WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id
-`
-
-type SetEstimateSectionOptionsParams struct {
-	ID           int64       `json:"id"`
-	WorkspaceID  int64       `json:"workspace_id"`
-	UseSections  bool        `json:"use_sections"`
-	CustomerView string      `json:"customer_view"`
-	DepositType  pgtype.Text `json:"deposit_type"`
-	DepositValue pgtype.Text `json:"deposit_value"`
-}
-
-func (q *Queries) SetEstimateSectionOptions(ctx context.Context, arg SetEstimateSectionOptionsParams) (Estimate, error) {
-	row := q.db.QueryRow(ctx, setEstimateSectionOptions,
-		arg.ID,
-		arg.WorkspaceID,
-		arg.UseSections,
-		arg.CustomerView,
-		arg.DepositType,
-		arg.DepositValue,
-	)
-	var i Estimate
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.EstimateNumber,
-		&i.CustomerID,
-		&i.CustomerName,
-		&i.IssueDate,
-		&i.ExpiryDate,
-		&i.Currency,
-		&i.CurrencyExponent,
-		&i.SubtotalMinor,
-		&i.TaxAmountMinor,
-		&i.TotalAmountMinor,
-		&i.Status,
-		&i.Notes,
-		&i.Terms,
-		&i.ConvertedInvoiceID,
-		&i.CreatedByUserID,
-		&i.IdempotencyKey,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DiscountMinor,
-		&i.DeliveryFeeMinor,
-		&i.UseSections,
-		&i.CustomerView,
-		&i.DepositType,
-		&i.DepositValue,
-		&i.JobID,
-	)
-	return i, err
-}
-
-const setEstimateItemMeta = `-- name: SetEstimateItemMeta :one
-UPDATE estimate_items
-SET section = $3,
-    cost_minor = $4,
-    position = $5,
-    product_id = $6,
-    variant_id = $7
-WHERE id = $1 AND workspace_id = $2
-RETURNING id, estimate_id, workspace_id, description, quantity, unit_price_minor, amount_minor, created_at, discount_minor, section, cost_minor, position, product_id, variant_id
-`
-
-type SetEstimateItemMetaParams struct {
-	ID          int64       `json:"id"`
-	WorkspaceID int64       `json:"workspace_id"`
-	Section     string      `json:"section"`
-	CostMinor   pgtype.Int8 `json:"cost_minor"`
-	Position    int32       `json:"position"`
-	ProductID   pgtype.Int8 `json:"product_id"`
-	VariantID   pgtype.Int8 `json:"variant_id"`
-}
-
-func (q *Queries) SetEstimateItemMeta(ctx context.Context, arg SetEstimateItemMetaParams) (EstimateItem, error) {
-	row := q.db.QueryRow(ctx, setEstimateItemMeta,
-		arg.ID,
-		arg.WorkspaceID,
-		arg.Section,
-		arg.CostMinor,
-		arg.Position,
-		arg.ProductID,
-		arg.VariantID,
-	)
-	var i EstimateItem
-	err := row.Scan(
-		&i.ID,
-		&i.EstimateID,
-		&i.WorkspaceID,
-		&i.Description,
-		&i.Quantity,
-		&i.UnitPriceMinor,
-		&i.AmountMinor,
-		&i.CreatedAt,
-		&i.DiscountMinor,
-		&i.Section,
-		&i.CostMinor,
-		&i.Position,
-		&i.ProductID,
-		&i.VariantID,
 	)
 	return i, err
 }

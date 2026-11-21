@@ -42,7 +42,7 @@ WITH updated AS (
         notes = $7,
         is_active = $8,
         updated_at = now()
-    WHERE id = $1 AND workspace_id = $2
+    WHERE budgets.id = $1 AND budgets.workspace_id = $2
     RETURNING *
 ), synced AS (
     UPDATE budget_lines l

@@ -11,6 +11,58 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const advanceRecurringBill = `-- name: AdvanceRecurringBill :one
+UPDATE recurring_bills
+SET next_due_date = $1, status = $2, version = version + 1, updated_at = now()
+WHERE workspace_id = $3 AND id = $4
+RETURNING id, workspace_id, name, payee_name, party_id, category_id, amount_minor, currency, currency_exponent, amount_varies, frequency, interval_days, anchor_day, next_due_date, remind_days_before, default_money_account_id, auto_mark, status, end_date, notes, idempotency_key, version, created_by_user_id, created_at, updated_at
+`
+
+type AdvanceRecurringBillParams struct {
+	NextDueDate pgtype.Date `json:"next_due_date"`
+	Status      string      `json:"status"`
+	WorkspaceID int64       `json:"workspace_id"`
+	ID          int64       `json:"id"`
+}
+
+func (q *Queries) AdvanceRecurringBill(ctx context.Context, arg AdvanceRecurringBillParams) (RecurringBill, error) {
+	row := q.db.QueryRow(ctx, advanceRecurringBill,
+		arg.NextDueDate,
+		arg.Status,
+		arg.WorkspaceID,
+		arg.ID,
+	)
+	var i RecurringBill
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.PayeeName,
+		&i.PartyID,
+		&i.CategoryID,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.AmountVaries,
+		&i.Frequency,
+		&i.IntervalDays,
+		&i.AnchorDay,
+		&i.NextDueDate,
+		&i.RemindDaysBefore,
+		&i.DefaultMoneyAccountID,
+		&i.AutoMark,
+		&i.Status,
+		&i.EndDate,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.Version,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createRecurringBill = `-- name: CreateRecurringBill :one
 INSERT INTO recurring_bills (workspace_id, name, payee_name, party_id, category_id, amount_minor, currency, currency_exponent, amount_varies, frequency, interval_days, anchor_day, next_due_date, remind_days_before, default_money_account_id, end_date, notes, idempotency_key, created_by_user_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
@@ -40,7 +92,27 @@ type CreateRecurringBillParams struct {
 }
 
 func (q *Queries) CreateRecurringBill(ctx context.Context, arg CreateRecurringBillParams) (RecurringBill, error) {
-	row := q.db.QueryRow(ctx, createRecurringBill, arg.WorkspaceID, arg.Name, arg.PayeeName, arg.PartyID, arg.CategoryID, arg.AmountMinor, arg.Currency, arg.CurrencyExponent, arg.AmountVaries, arg.Frequency, arg.IntervalDays, arg.AnchorDay, arg.NextDueDate, arg.RemindDaysBefore, arg.DefaultMoneyAccountID, arg.EndDate, arg.Notes, arg.IdempotencyKey, arg.CreatedByUserID)
+	row := q.db.QueryRow(ctx, createRecurringBill,
+		arg.WorkspaceID,
+		arg.Name,
+		arg.PayeeName,
+		arg.PartyID,
+		arg.CategoryID,
+		arg.AmountMinor,
+		arg.Currency,
+		arg.CurrencyExponent,
+		arg.AmountVaries,
+		arg.Frequency,
+		arg.IntervalDays,
+		arg.AnchorDay,
+		arg.NextDueDate,
+		arg.RemindDaysBefore,
+		arg.DefaultMoneyAccountID,
+		arg.EndDate,
+		arg.Notes,
+		arg.IdempotencyKey,
+		arg.CreatedByUserID,
+	)
 	var i RecurringBill
 	err := row.Scan(
 		&i.ID,
@@ -68,6 +140,65 @@ func (q *Queries) CreateRecurringBill(ctx context.Context, arg CreateRecurringBi
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createRecurringBillPayment = `-- name: CreateRecurringBillPayment :one
+INSERT INTO recurring_bill_payments (workspace_id, recurring_bill_id, due_date, paid_date, amount_minor, currency, currency_exponent, money_account_id, money_transaction_id, ledger_entry_id, status, idempotency_key, created_by_user_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+RETURNING id, workspace_id, recurring_bill_id, due_date, paid_date, amount_minor, currency, currency_exponent, money_account_id, money_transaction_id, ledger_entry_id, status, idempotency_key, created_by_user_id, created_at
+`
+
+type CreateRecurringBillPaymentParams struct {
+	WorkspaceID        int64       `json:"workspace_id"`
+	RecurringBillID    int64       `json:"recurring_bill_id"`
+	DueDate            pgtype.Date `json:"due_date"`
+	PaidDate           pgtype.Date `json:"paid_date"`
+	AmountMinor        int64       `json:"amount_minor"`
+	Currency           string      `json:"currency"`
+	CurrencyExponent   int32       `json:"currency_exponent"`
+	MoneyAccountID     pgtype.Int8 `json:"money_account_id"`
+	MoneyTransactionID pgtype.Int8 `json:"money_transaction_id"`
+	LedgerEntryID      pgtype.Int8 `json:"ledger_entry_id"`
+	Status             string      `json:"status"`
+	IdempotencyKey     pgtype.Text `json:"idempotency_key"`
+	CreatedByUserID    pgtype.Int8 `json:"created_by_user_id"`
+}
+
+func (q *Queries) CreateRecurringBillPayment(ctx context.Context, arg CreateRecurringBillPaymentParams) (RecurringBillPayment, error) {
+	row := q.db.QueryRow(ctx, createRecurringBillPayment,
+		arg.WorkspaceID,
+		arg.RecurringBillID,
+		arg.DueDate,
+		arg.PaidDate,
+		arg.AmountMinor,
+		arg.Currency,
+		arg.CurrencyExponent,
+		arg.MoneyAccountID,
+		arg.MoneyTransactionID,
+		arg.LedgerEntryID,
+		arg.Status,
+		arg.IdempotencyKey,
+		arg.CreatedByUserID,
+	)
+	var i RecurringBillPayment
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.RecurringBillID,
+		&i.DueDate,
+		&i.PaidDate,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.MoneyTransactionID,
+		&i.LedgerEntryID,
+		&i.Status,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -83,48 +214,6 @@ type GetRecurringBillParams struct {
 
 func (q *Queries) GetRecurringBill(ctx context.Context, arg GetRecurringBillParams) (RecurringBill, error) {
 	row := q.db.QueryRow(ctx, getRecurringBill, arg.WorkspaceID, arg.ID)
-	var i RecurringBill
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.Name,
-		&i.PayeeName,
-		&i.PartyID,
-		&i.CategoryID,
-		&i.AmountMinor,
-		&i.Currency,
-		&i.CurrencyExponent,
-		&i.AmountVaries,
-		&i.Frequency,
-		&i.IntervalDays,
-		&i.AnchorDay,
-		&i.NextDueDate,
-		&i.RemindDaysBefore,
-		&i.DefaultMoneyAccountID,
-		&i.AutoMark,
-		&i.Status,
-		&i.EndDate,
-		&i.Notes,
-		&i.IdempotencyKey,
-		&i.Version,
-		&i.CreatedByUserID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const lockRecurringBill = `-- name: LockRecurringBill :one
-SELECT id, workspace_id, name, payee_name, party_id, category_id, amount_minor, currency, currency_exponent, amount_varies, frequency, interval_days, anchor_day, next_due_date, remind_days_before, default_money_account_id, auto_mark, status, end_date, notes, idempotency_key, version, created_by_user_id, created_at, updated_at FROM recurring_bills WHERE workspace_id = $1 AND id = $2 FOR UPDATE
-`
-
-type LockRecurringBillParams struct {
-	WorkspaceID int64 `json:"workspace_id"`
-	ID          int64 `json:"id"`
-}
-
-func (q *Queries) LockRecurringBill(ctx context.Context, arg LockRecurringBillParams) (RecurringBill, error) {
-	row := q.db.QueryRow(ctx, lockRecurringBill, arg.WorkspaceID, arg.ID)
 	var i RecurringBill
 	err := row.Scan(
 		&i.ID,
@@ -198,127 +287,197 @@ func (q *Queries) GetRecurringBillByKey(ctx context.Context, arg GetRecurringBil
 	return i, err
 }
 
-const updateRecurringBill = `-- name: UpdateRecurringBill :one
-UPDATE recurring_bills
-SET name = $1,
-    payee_name = $2,
-    party_id = $3,
-    category_id = $4,
-    amount_minor = $5,
-    amount_varies = $6,
-    frequency = $7,
-    interval_days = $8,
-    anchor_day = $9,
-    next_due_date = $10,
-    remind_days_before = $11,
-    default_money_account_id = $12,
-    status = $13,
-    end_date = $14,
-    notes = $15,
-    version = version + 1, updated_at = now()
-WHERE workspace_id = $16 AND id = $17 AND version = $18
-RETURNING id, workspace_id, name, payee_name, party_id, category_id, amount_minor, currency, currency_exponent, amount_varies, frequency, interval_days, anchor_day, next_due_date, remind_days_before, default_money_account_id, auto_mark, status, end_date, notes, idempotency_key, version, created_by_user_id, created_at, updated_at
+const getRecurringBillPaymentByKey = `-- name: GetRecurringBillPaymentByKey :one
+SELECT id, workspace_id, recurring_bill_id, due_date, paid_date, amount_minor, currency, currency_exponent, money_account_id, money_transaction_id, ledger_entry_id, status, idempotency_key, created_by_user_id, created_at FROM recurring_bill_payments WHERE workspace_id = $1 AND idempotency_key = $2
 `
 
-type UpdateRecurringBillParams struct {
-	Name                  string      `json:"name"`
-	PayeeName             pgtype.Text `json:"payee_name"`
-	PartyID               pgtype.Int8 `json:"party_id"`
-	CategoryID            int64       `json:"category_id"`
-	AmountMinor           int64       `json:"amount_minor"`
-	AmountVaries          bool        `json:"amount_varies"`
-	Frequency             string      `json:"frequency"`
-	IntervalDays          pgtype.Int4 `json:"interval_days"`
-	AnchorDay             int32       `json:"anchor_day"`
-	NextDueDate           pgtype.Date `json:"next_due_date"`
-	RemindDaysBefore      int32       `json:"remind_days_before"`
-	DefaultMoneyAccountID pgtype.Int8 `json:"default_money_account_id"`
-	Status                string      `json:"status"`
-	EndDate               pgtype.Date `json:"end_date"`
-	Notes                 pgtype.Text `json:"notes"`
-	WorkspaceID           int64       `json:"workspace_id"`
-	ID                    int64       `json:"id"`
-	Version               int32       `json:"version"`
+type GetRecurringBillPaymentByKeyParams struct {
+	WorkspaceID    int64       `json:"workspace_id"`
+	IdempotencyKey pgtype.Text `json:"idempotency_key"`
 }
 
-func (q *Queries) UpdateRecurringBill(ctx context.Context, arg UpdateRecurringBillParams) (RecurringBill, error) {
-	row := q.db.QueryRow(ctx, updateRecurringBill, arg.Name, arg.PayeeName, arg.PartyID, arg.CategoryID, arg.AmountMinor, arg.AmountVaries, arg.Frequency, arg.IntervalDays, arg.AnchorDay, arg.NextDueDate, arg.RemindDaysBefore, arg.DefaultMoneyAccountID, arg.Status, arg.EndDate, arg.Notes, arg.WorkspaceID, arg.ID, arg.Version)
-	var i RecurringBill
+func (q *Queries) GetRecurringBillPaymentByKey(ctx context.Context, arg GetRecurringBillPaymentByKeyParams) (RecurringBillPayment, error) {
+	row := q.db.QueryRow(ctx, getRecurringBillPaymentByKey, arg.WorkspaceID, arg.IdempotencyKey)
+	var i RecurringBillPayment
 	err := row.Scan(
 		&i.ID,
 		&i.WorkspaceID,
-		&i.Name,
-		&i.PayeeName,
-		&i.PartyID,
-		&i.CategoryID,
+		&i.RecurringBillID,
+		&i.DueDate,
+		&i.PaidDate,
 		&i.AmountMinor,
 		&i.Currency,
 		&i.CurrencyExponent,
-		&i.AmountVaries,
-		&i.Frequency,
-		&i.IntervalDays,
-		&i.AnchorDay,
-		&i.NextDueDate,
-		&i.RemindDaysBefore,
-		&i.DefaultMoneyAccountID,
-		&i.AutoMark,
+		&i.MoneyAccountID,
+		&i.MoneyTransactionID,
+		&i.LedgerEntryID,
 		&i.Status,
-		&i.EndDate,
-		&i.Notes,
 		&i.IdempotencyKey,
-		&i.Version,
 		&i.CreatedByUserID,
 		&i.CreatedAt,
-		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const advanceRecurringBill = `-- name: AdvanceRecurringBill :one
-UPDATE recurring_bills
-SET next_due_date = $1, status = $2, version = version + 1, updated_at = now()
-WHERE workspace_id = $3 AND id = $4
-RETURNING id, workspace_id, name, payee_name, party_id, category_id, amount_minor, currency, currency_exponent, amount_varies, frequency, interval_days, anchor_day, next_due_date, remind_days_before, default_money_account_id, auto_mark, status, end_date, notes, idempotency_key, version, created_by_user_id, created_at, updated_at
+const listLastRecurringBillPayments = `-- name: ListLastRecurringBillPayments :many
+SELECT DISTINCT ON (recurring_bill_id) id, workspace_id, recurring_bill_id, due_date, paid_date, amount_minor, currency, currency_exponent, money_account_id, money_transaction_id, ledger_entry_id, status, idempotency_key, created_by_user_id, created_at FROM recurring_bill_payments
+WHERE workspace_id = $1 AND recurring_bill_id = ANY($2::bigint[]) AND status = 'paid'
+ORDER BY recurring_bill_id, due_date DESC
 `
 
-type AdvanceRecurringBillParams struct {
-	NextDueDate pgtype.Date `json:"next_due_date"`
-	Status      string      `json:"status"`
+type ListLastRecurringBillPaymentsParams struct {
+	WorkspaceID int64   `json:"workspace_id"`
+	BillIds     []int64 `json:"bill_ids"`
+}
+
+func (q *Queries) ListLastRecurringBillPayments(ctx context.Context, arg ListLastRecurringBillPaymentsParams) ([]RecurringBillPayment, error) {
+	rows, err := q.db.Query(ctx, listLastRecurringBillPayments, arg.WorkspaceID, arg.BillIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecurringBillPayment{}
+	for rows.Next() {
+		var i RecurringBillPayment
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.RecurringBillID,
+			&i.DueDate,
+			&i.PaidDate,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.CurrencyExponent,
+			&i.MoneyAccountID,
+			&i.MoneyTransactionID,
+			&i.LedgerEntryID,
+			&i.Status,
+			&i.IdempotencyKey,
+			&i.CreatedByUserID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecurringBillForecast = `-- name: ListRecurringBillForecast :many
+SELECT date_trunc('month', day.date)::date AS month, SUM(b.amount_minor)::bigint AS amount_minor
+FROM recurring_bills b
+CROSS JOIN LATERAL generate_series(
+    GREATEST($1::date, b.next_due_date)::timestamp,
+    LEAST($2::date - 1, COALESCE(b.end_date, 'infinity'::date))::timestamp,
+    '1 day'::interval
+) AS day(date)
+WHERE b.workspace_id = $3 AND b.currency = $4 AND b.status = 'active'
+  AND b.next_due_date < $2::date
+  AND CASE b.frequency
+      WHEN 'weekly' THEN (day.date::date - b.next_due_date) % 7 = 0
+      WHEN 'custom_days' THEN (day.date::date - b.next_due_date) % b.interval_days = 0
+      ELSE EXTRACT(DAY FROM day.date) =
+           LEAST(b.anchor_day, EXTRACT(DAY FROM date_trunc('month', day.date) + INTERVAL '1 month - 1 day'))
+        AND ((EXTRACT(YEAR FROM day.date)::int - EXTRACT(YEAR FROM b.next_due_date)::int) * 12
+             + EXTRACT(MONTH FROM day.date)::int - EXTRACT(MONTH FROM b.next_due_date)::int)
+          % CASE b.frequency WHEN 'quarterly' THEN 3 WHEN 'yearly' THEN 12 ELSE 1 END = 0
+  END
+GROUP BY 1 ORDER BY 1
+`
+
+type ListRecurringBillForecastParams struct {
+	FromDate    pgtype.Date `json:"from_date"`
+	ToDate      pgtype.Date `json:"to_date"`
 	WorkspaceID int64       `json:"workspace_id"`
-	ID          int64       `json:"id"`
+	Currency    string      `json:"currency"`
 }
 
-func (q *Queries) AdvanceRecurringBill(ctx context.Context, arg AdvanceRecurringBillParams) (RecurringBill, error) {
-	row := q.db.QueryRow(ctx, advanceRecurringBill, arg.NextDueDate, arg.Status, arg.WorkspaceID, arg.ID)
-	var i RecurringBill
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.Name,
-		&i.PayeeName,
-		&i.PartyID,
-		&i.CategoryID,
-		&i.AmountMinor,
-		&i.Currency,
-		&i.CurrencyExponent,
-		&i.AmountVaries,
-		&i.Frequency,
-		&i.IntervalDays,
-		&i.AnchorDay,
-		&i.NextDueDate,
-		&i.RemindDaysBefore,
-		&i.DefaultMoneyAccountID,
-		&i.AutoMark,
-		&i.Status,
-		&i.EndDate,
-		&i.Notes,
-		&i.IdempotencyKey,
-		&i.Version,
-		&i.CreatedByUserID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
+type ListRecurringBillForecastRow struct {
+	Month       pgtype.Date `json:"month"`
+	AmountMinor int64       `json:"amount_minor"`
+}
+
+func (q *Queries) ListRecurringBillForecast(ctx context.Context, arg ListRecurringBillForecastParams) ([]ListRecurringBillForecastRow, error) {
+	rows, err := q.db.Query(ctx, listRecurringBillForecast,
+		arg.FromDate,
+		arg.ToDate,
+		arg.WorkspaceID,
+		arg.Currency,
 	)
-	return i, err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecurringBillForecastRow{}
+	for rows.Next() {
+		var i ListRecurringBillForecastRow
+		if err := rows.Scan(&i.Month, &i.AmountMinor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecurringBillPayments = `-- name: ListRecurringBillPayments :many
+SELECT id, workspace_id, recurring_bill_id, due_date, paid_date, amount_minor, currency, currency_exponent, money_account_id, money_transaction_id, ledger_entry_id, status, idempotency_key, created_by_user_id, created_at FROM recurring_bill_payments
+WHERE workspace_id = $1 AND recurring_bill_id = $2
+  AND ($3::bigint IS NULL OR id < $3)
+ORDER BY id DESC LIMIT $4
+`
+
+type ListRecurringBillPaymentsParams struct {
+	WorkspaceID     int64       `json:"workspace_id"`
+	RecurringBillID int64       `json:"recurring_bill_id"`
+	BeforeID        pgtype.Int8 `json:"before_id"`
+	Limit           int32       `json:"limit"`
+}
+
+func (q *Queries) ListRecurringBillPayments(ctx context.Context, arg ListRecurringBillPaymentsParams) ([]RecurringBillPayment, error) {
+	rows, err := q.db.Query(ctx, listRecurringBillPayments,
+		arg.WorkspaceID,
+		arg.RecurringBillID,
+		arg.BeforeID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecurringBillPayment{}
+	for rows.Next() {
+		var i RecurringBillPayment
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.RecurringBillID,
+			&i.DueDate,
+			&i.PaidDate,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.CurrencyExponent,
+			&i.MoneyAccountID,
+			&i.MoneyTransactionID,
+			&i.LedgerEntryID,
+			&i.Status,
+			&i.IdempotencyKey,
+			&i.CreatedByUserID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRecurringBills = `-- name: ListRecurringBills :many
@@ -384,178 +543,74 @@ func (q *Queries) ListRecurringBills(ctx context.Context, arg ListRecurringBills
 	return items, nil
 }
 
-const createRecurringBillPayment = `-- name: CreateRecurringBillPayment :one
-INSERT INTO recurring_bill_payments (workspace_id, recurring_bill_id, due_date, paid_date, amount_minor, currency, currency_exponent, money_account_id, money_transaction_id, ledger_entry_id, status, idempotency_key, created_by_user_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-RETURNING id, workspace_id, recurring_bill_id, due_date, paid_date, amount_minor, currency, currency_exponent, money_account_id, money_transaction_id, ledger_entry_id, status, idempotency_key, created_by_user_id, created_at
+const lockRecurringBill = `-- name: LockRecurringBill :one
+SELECT id, workspace_id, name, payee_name, party_id, category_id, amount_minor, currency, currency_exponent, amount_varies, frequency, interval_days, anchor_day, next_due_date, remind_days_before, default_money_account_id, auto_mark, status, end_date, notes, idempotency_key, version, created_by_user_id, created_at, updated_at FROM recurring_bills WHERE workspace_id = $1 AND id = $2 FOR UPDATE
 `
 
-type CreateRecurringBillPaymentParams struct {
-	WorkspaceID        int64       `json:"workspace_id"`
-	RecurringBillID    int64       `json:"recurring_bill_id"`
-	DueDate            pgtype.Date `json:"due_date"`
-	PaidDate           pgtype.Date `json:"paid_date"`
-	AmountMinor        int64       `json:"amount_minor"`
-	Currency           string      `json:"currency"`
-	CurrencyExponent   int32       `json:"currency_exponent"`
-	MoneyAccountID     pgtype.Int8 `json:"money_account_id"`
-	MoneyTransactionID pgtype.Int8 `json:"money_transaction_id"`
-	LedgerEntryID      pgtype.Int8 `json:"ledger_entry_id"`
-	Status             string      `json:"status"`
-	IdempotencyKey     pgtype.Text `json:"idempotency_key"`
-	CreatedByUserID    pgtype.Int8 `json:"created_by_user_id"`
+type LockRecurringBillParams struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	ID          int64 `json:"id"`
 }
 
-func (q *Queries) CreateRecurringBillPayment(ctx context.Context, arg CreateRecurringBillPaymentParams) (RecurringBillPayment, error) {
-	row := q.db.QueryRow(ctx, createRecurringBillPayment, arg.WorkspaceID, arg.RecurringBillID, arg.DueDate, arg.PaidDate, arg.AmountMinor, arg.Currency, arg.CurrencyExponent, arg.MoneyAccountID, arg.MoneyTransactionID, arg.LedgerEntryID, arg.Status, arg.IdempotencyKey, arg.CreatedByUserID)
-	var i RecurringBillPayment
+func (q *Queries) LockRecurringBill(ctx context.Context, arg LockRecurringBillParams) (RecurringBill, error) {
+	row := q.db.QueryRow(ctx, lockRecurringBill, arg.WorkspaceID, arg.ID)
+	var i RecurringBill
 	err := row.Scan(
 		&i.ID,
 		&i.WorkspaceID,
-		&i.RecurringBillID,
-		&i.DueDate,
-		&i.PaidDate,
+		&i.Name,
+		&i.PayeeName,
+		&i.PartyID,
+		&i.CategoryID,
 		&i.AmountMinor,
 		&i.Currency,
 		&i.CurrencyExponent,
-		&i.MoneyAccountID,
-		&i.MoneyTransactionID,
-		&i.LedgerEntryID,
+		&i.AmountVaries,
+		&i.Frequency,
+		&i.IntervalDays,
+		&i.AnchorDay,
+		&i.NextDueDate,
+		&i.RemindDaysBefore,
+		&i.DefaultMoneyAccountID,
+		&i.AutoMark,
 		&i.Status,
+		&i.EndDate,
+		&i.Notes,
 		&i.IdempotencyKey,
+		&i.Version,
 		&i.CreatedByUserID,
 		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const getRecurringBillPaymentByKey = `-- name: GetRecurringBillPaymentByKey :one
-SELECT id, workspace_id, recurring_bill_id, due_date, paid_date, amount_minor, currency, currency_exponent, money_account_id, money_transaction_id, ledger_entry_id, status, idempotency_key, created_by_user_id, created_at FROM recurring_bill_payments WHERE workspace_id = $1 AND idempotency_key = $2
+const notifyDueRecurringBills = `-- name: NotifyDueRecurringBills :exec
+INSERT INTO notifications (
+    workspace_id, user_id, category, template_key, template_version, severity,
+    resource_type, resource_id, action_key, action_url, title, body, dedupe_key, metadata
+)
+SELECT b.workspace_id, $1::bigint, 'finance', 'recurring_bill_due', 'v1', 'info',
+       'recurring_bill', b.id, 'open', '/subscriptions', 'Bill due',
+       b.name || ' is due ' || to_char(b.next_due_date, 'DD Mon YYYY') || '.',
+       'recurring-bill:' || b.workspace_id || ':' || b.id || ':' || to_char(b.next_due_date, 'YYYY-MM-DD'), '{}'::jsonb
+FROM recurring_bills b
+WHERE b.workspace_id = $2 AND b.status = 'active'
+  AND b.next_due_date <= $3::date + b.remind_days_before
+  AND (b.end_date IS NULL OR b.next_due_date <= b.end_date)
+ORDER BY b.next_due_date, b.id
+ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL AND dedupe_key <> '' DO NOTHING
 `
 
-type GetRecurringBillPaymentByKeyParams struct {
-	WorkspaceID    int64       `json:"workspace_id"`
-	IdempotencyKey pgtype.Text `json:"idempotency_key"`
+type NotifyDueRecurringBillsParams struct {
+	UserID      int64       `json:"user_id"`
+	WorkspaceID int64       `json:"workspace_id"`
+	Today       pgtype.Date `json:"today"`
 }
 
-func (q *Queries) GetRecurringBillPaymentByKey(ctx context.Context, arg GetRecurringBillPaymentByKeyParams) (RecurringBillPayment, error) {
-	row := q.db.QueryRow(ctx, getRecurringBillPaymentByKey, arg.WorkspaceID, arg.IdempotencyKey)
-	var i RecurringBillPayment
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.RecurringBillID,
-		&i.DueDate,
-		&i.PaidDate,
-		&i.AmountMinor,
-		&i.Currency,
-		&i.CurrencyExponent,
-		&i.MoneyAccountID,
-		&i.MoneyTransactionID,
-		&i.LedgerEntryID,
-		&i.Status,
-		&i.IdempotencyKey,
-		&i.CreatedByUserID,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const listRecurringBillPayments = `-- name: ListRecurringBillPayments :many
-SELECT id, workspace_id, recurring_bill_id, due_date, paid_date, amount_minor, currency, currency_exponent, money_account_id, money_transaction_id, ledger_entry_id, status, idempotency_key, created_by_user_id, created_at FROM recurring_bill_payments
-WHERE workspace_id = $1 AND recurring_bill_id = $2
-  AND ($3::bigint IS NULL OR id < $3)
-ORDER BY id DESC LIMIT $4
-`
-
-type ListRecurringBillPaymentsParams struct {
-	WorkspaceID     int64       `json:"workspace_id"`
-	RecurringBillID int64       `json:"recurring_bill_id"`
-	BeforeID        pgtype.Int8 `json:"before_id"`
-	Limit           int32       `json:"limit"`
-}
-
-func (q *Queries) ListRecurringBillPayments(ctx context.Context, arg ListRecurringBillPaymentsParams) ([]RecurringBillPayment, error) {
-	rows, err := q.db.Query(ctx, listRecurringBillPayments, arg.WorkspaceID, arg.RecurringBillID, arg.BeforeID, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []RecurringBillPayment{}
-	for rows.Next() {
-		var i RecurringBillPayment
-		if err := rows.Scan(
-			&i.ID,
-			&i.WorkspaceID,
-			&i.RecurringBillID,
-			&i.DueDate,
-			&i.PaidDate,
-			&i.AmountMinor,
-			&i.Currency,
-			&i.CurrencyExponent,
-			&i.MoneyAccountID,
-			&i.MoneyTransactionID,
-			&i.LedgerEntryID,
-			&i.Status,
-			&i.IdempotencyKey,
-			&i.CreatedByUserID,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listLastRecurringBillPayments = `-- name: ListLastRecurringBillPayments :many
-SELECT DISTINCT ON (recurring_bill_id) id, workspace_id, recurring_bill_id, due_date, paid_date, amount_minor, currency, currency_exponent, money_account_id, money_transaction_id, ledger_entry_id, status, idempotency_key, created_by_user_id, created_at FROM recurring_bill_payments
-WHERE workspace_id = $1 AND recurring_bill_id = ANY($2::bigint[]) AND status = 'paid'
-ORDER BY recurring_bill_id, due_date DESC
-`
-
-type ListLastRecurringBillPaymentsParams struct {
-	WorkspaceID int64   `json:"workspace_id"`
-	BillIds     []int64 `json:"bill_ids"`
-}
-
-func (q *Queries) ListLastRecurringBillPayments(ctx context.Context, arg ListLastRecurringBillPaymentsParams) ([]RecurringBillPayment, error) {
-	rows, err := q.db.Query(ctx, listLastRecurringBillPayments, arg.WorkspaceID, arg.BillIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []RecurringBillPayment{}
-	for rows.Next() {
-		var i RecurringBillPayment
-		if err := rows.Scan(
-			&i.ID,
-			&i.WorkspaceID,
-			&i.RecurringBillID,
-			&i.DueDate,
-			&i.PaidDate,
-			&i.AmountMinor,
-			&i.Currency,
-			&i.CurrencyExponent,
-			&i.MoneyAccountID,
-			&i.MoneyTransactionID,
-			&i.LedgerEntryID,
-			&i.Status,
-			&i.IdempotencyKey,
-			&i.CreatedByUserID,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) NotifyDueRecurringBills(ctx context.Context, arg NotifyDueRecurringBillsParams) error {
+	_, err := q.db.Exec(ctx, notifyDueRecurringBills, arg.UserID, arg.WorkspaceID, arg.Today)
+	return err
 }
 
 const sumRecurringBillPaid = `-- name: SumRecurringBillPaid :one
@@ -574,95 +629,108 @@ type SumRecurringBillPaidParams struct {
 }
 
 func (q *Queries) SumRecurringBillPaid(ctx context.Context, arg SumRecurringBillPaidParams) (int64, error) {
-	row := q.db.QueryRow(ctx, sumRecurringBillPaid, arg.WorkspaceID, arg.Currency, arg.FromDate, arg.ToDate)
-	var i int64
+	row := q.db.QueryRow(ctx, sumRecurringBillPaid,
+		arg.WorkspaceID,
+		arg.Currency,
+		arg.FromDate,
+		arg.ToDate,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const updateRecurringBill = `-- name: UpdateRecurringBill :one
+UPDATE recurring_bills
+SET name = $1,
+    payee_name = $2,
+    party_id = $3,
+    category_id = $4,
+    amount_minor = $5,
+    amount_varies = $6,
+    frequency = $7,
+    interval_days = $8,
+    anchor_day = $9,
+    next_due_date = $10,
+    remind_days_before = $11,
+    default_money_account_id = $12,
+    status = $13,
+    end_date = $14,
+    notes = $15,
+    version = version + 1, updated_at = now()
+WHERE workspace_id = $16 AND id = $17 AND version = $18
+RETURNING id, workspace_id, name, payee_name, party_id, category_id, amount_minor, currency, currency_exponent, amount_varies, frequency, interval_days, anchor_day, next_due_date, remind_days_before, default_money_account_id, auto_mark, status, end_date, notes, idempotency_key, version, created_by_user_id, created_at, updated_at
+`
+
+type UpdateRecurringBillParams struct {
+	Name                  string      `json:"name"`
+	PayeeName             pgtype.Text `json:"payee_name"`
+	PartyID               pgtype.Int8 `json:"party_id"`
+	CategoryID            int64       `json:"category_id"`
+	AmountMinor           int64       `json:"amount_minor"`
+	AmountVaries          bool        `json:"amount_varies"`
+	Frequency             string      `json:"frequency"`
+	IntervalDays          pgtype.Int4 `json:"interval_days"`
+	AnchorDay             int32       `json:"anchor_day"`
+	NextDueDate           pgtype.Date `json:"next_due_date"`
+	RemindDaysBefore      int32       `json:"remind_days_before"`
+	DefaultMoneyAccountID pgtype.Int8 `json:"default_money_account_id"`
+	Status                string      `json:"status"`
+	EndDate               pgtype.Date `json:"end_date"`
+	Notes                 pgtype.Text `json:"notes"`
+	WorkspaceID           int64       `json:"workspace_id"`
+	ID                    int64       `json:"id"`
+	Version               int32       `json:"version"`
+}
+
+func (q *Queries) UpdateRecurringBill(ctx context.Context, arg UpdateRecurringBillParams) (RecurringBill, error) {
+	row := q.db.QueryRow(ctx, updateRecurringBill,
+		arg.Name,
+		arg.PayeeName,
+		arg.PartyID,
+		arg.CategoryID,
+		arg.AmountMinor,
+		arg.AmountVaries,
+		arg.Frequency,
+		arg.IntervalDays,
+		arg.AnchorDay,
+		arg.NextDueDate,
+		arg.RemindDaysBefore,
+		arg.DefaultMoneyAccountID,
+		arg.Status,
+		arg.EndDate,
+		arg.Notes,
+		arg.WorkspaceID,
+		arg.ID,
+		arg.Version,
+	)
+	var i RecurringBill
 	err := row.Scan(
-		&i,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.PayeeName,
+		&i.PartyID,
+		&i.CategoryID,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.AmountVaries,
+		&i.Frequency,
+		&i.IntervalDays,
+		&i.AnchorDay,
+		&i.NextDueDate,
+		&i.RemindDaysBefore,
+		&i.DefaultMoneyAccountID,
+		&i.AutoMark,
+		&i.Status,
+		&i.EndDate,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.Version,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const listRecurringBillForecast = `-- name: ListRecurringBillForecast :many
-SELECT date_trunc('month', day.date)::date AS month, SUM(b.amount_minor)::bigint AS amount_minor
-FROM recurring_bills b
-CROSS JOIN LATERAL generate_series(
-    GREATEST($3::date, b.next_due_date)::timestamp,
-    LEAST($4::date - 1, COALESCE(b.end_date, 'infinity'::date))::timestamp,
-    '1 day'::interval
-) AS day(date)
-WHERE b.workspace_id = $1 AND b.currency = $2 AND b.status = 'active'
-  AND b.next_due_date < $4::date
-  AND CASE b.frequency
-      WHEN 'weekly' THEN (day.date::date - b.next_due_date) % 7 = 0
-      WHEN 'custom_days' THEN (day.date::date - b.next_due_date) % b.interval_days = 0
-      ELSE EXTRACT(DAY FROM day.date) =
-           LEAST(b.anchor_day, EXTRACT(DAY FROM date_trunc('month', day.date) + INTERVAL '1 month - 1 day'))
-        AND ((EXTRACT(YEAR FROM day.date)::int - EXTRACT(YEAR FROM b.next_due_date)::int) * 12
-             + EXTRACT(MONTH FROM day.date)::int - EXTRACT(MONTH FROM b.next_due_date)::int)
-          % CASE b.frequency WHEN 'quarterly' THEN 3 WHEN 'yearly' THEN 12 ELSE 1 END = 0
-  END
-GROUP BY 1 ORDER BY 1
-`
-
-type ListRecurringBillForecastParams struct {
-	WorkspaceID int64       `json:"workspace_id"`
-	Currency    string      `json:"currency"`
-	FromDate    pgtype.Date `json:"from_date"`
-	ToDate      pgtype.Date `json:"to_date"`
-}
-
-type ListRecurringBillForecastRow struct {
-	Month       pgtype.Date `json:"month"`
-	AmountMinor int64       `json:"amount_minor"`
-}
-
-func (q *Queries) ListRecurringBillForecast(ctx context.Context, arg ListRecurringBillForecastParams) ([]ListRecurringBillForecastRow, error) {
-	rows, err := q.db.Query(ctx, listRecurringBillForecast, arg.WorkspaceID, arg.Currency, arg.FromDate, arg.ToDate)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListRecurringBillForecastRow{}
-	for rows.Next() {
-		var i ListRecurringBillForecastRow
-		if err := rows.Scan(
-			&i.Month,
-			&i.AmountMinor,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const notifyDueRecurringBills = `-- name: NotifyDueRecurringBills :exec
-INSERT INTO notifications (
-    workspace_id, user_id, category, template_key, template_version, severity,
-    resource_type, resource_id, action_key, action_url, title, body, dedupe_key, metadata
-)
-SELECT b.workspace_id, $2::bigint, 'finance', 'recurring_bill_due', 'v1', 'info',
-       'recurring_bill', b.id, 'open', '/subscriptions', 'Bill due',
-       b.name || ' is due ' || to_char(b.next_due_date, 'DD Mon YYYY') || '.',
-       'recurring-bill:' || b.workspace_id || ':' || b.id || ':' || to_char(b.next_due_date, 'YYYY-MM-DD'), '{}'::jsonb
-FROM recurring_bills b
-WHERE b.workspace_id = $1 AND b.status = 'active'
-  AND b.next_due_date <= $3::date + b.remind_days_before
-  AND (b.end_date IS NULL OR b.next_due_date <= b.end_date)
-ORDER BY b.next_due_date, b.id
-ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL AND dedupe_key <> '' DO NOTHING
-`
-
-type NotifyDueRecurringBillsParams struct {
-	WorkspaceID int64       `json:"workspace_id"`
-	UserID      int64       `json:"user_id"`
-	Today       pgtype.Date `json:"today"`
-}
-
-func (q *Queries) NotifyDueRecurringBills(ctx context.Context, arg NotifyDueRecurringBillsParams) error {
-	_, err := q.db.Exec(ctx, notifyDueRecurringBills, arg.WorkspaceID, arg.UserID, arg.Today)
-	return err
 }

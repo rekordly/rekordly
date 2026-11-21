@@ -11,53 +11,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const groupBudgetSpending = `-- name: GroupBudgetSpending :many
-SELECT e.category_id, COALESCE(c.name, '')::text AS category_name, SUM(e.amount_minor)::bigint AS amount_minor
-FROM budget_expense_postings e
-LEFT JOIN categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id
-WHERE e.workspace_id = $1 AND e.currency = $2
-  AND e.entry_date BETWEEN $3 AND $4
-  AND ($5::bigint IS NULL OR e.outlet_id = $5)
-GROUP BY e.category_id, c.name
-ORDER BY e.category_id
+const completeBudgetPlan = `-- name: CompleteBudgetPlan :exec
+UPDATE budgets
+SET is_active = false, status = 'completed', version = version + 1, updated_at = now()
+WHERE workspace_id = $1 AND id = $2 AND status = 'active'
 `
 
-type GroupBudgetSpendingParams struct {
-	WorkspaceID int64       `json:"workspace_id"`
-	Currency    string      `json:"currency"`
-	FromDate    pgtype.Date `json:"from_date"`
-	ToDate      pgtype.Date `json:"to_date"`
-	OutletID    pgtype.Int8 `json:"outlet_id"`
+type CompleteBudgetPlanParams struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	ID          int64 `json:"id"`
 }
 
-type GroupBudgetSpendingRow struct {
-	CategoryID   pgtype.Int8 `json:"category_id"`
-	CategoryName string      `json:"category_name"`
-	AmountMinor  int64       `json:"amount_minor"`
-}
-
-func (q *Queries) GroupBudgetSpending(ctx context.Context, arg GroupBudgetSpendingParams) ([]GroupBudgetSpendingRow, error) {
-	rows, err := q.db.Query(ctx, groupBudgetSpending, arg.WorkspaceID, arg.Currency, arg.FromDate, arg.ToDate, arg.OutletID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []GroupBudgetSpendingRow{}
-	for rows.Next() {
-		var i GroupBudgetSpendingRow
-		if err := rows.Scan(
-			&i.CategoryID,
-			&i.CategoryName,
-			&i.AmountMinor,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) CompleteBudgetPlan(ctx context.Context, arg CompleteBudgetPlanParams) error {
+	_, err := q.db.Exec(ctx, completeBudgetPlan, arg.WorkspaceID, arg.ID)
+	return err
 }
 
 const createBudgetPlan = `-- name: CreateBudgetPlan :one
@@ -91,7 +58,29 @@ type CreateBudgetPlanParams struct {
 }
 
 func (q *Queries) CreateBudgetPlan(ctx context.Context, arg CreateBudgetPlanParams) (Budget, error) {
-	row := q.db.QueryRow(ctx, createBudgetPlan, arg.WorkspaceID, arg.Name, arg.Scope, arg.Period, arg.AmountMinor, arg.Currency, arg.CurrencyExponent, arg.StartDate, arg.EndDate, arg.IsActive, arg.Notes, arg.IdempotencyKey, arg.CreatedByUserID, arg.Status, arg.IncomeGoalMinor, arg.AlertThresholds, arg.CopiedFromBudgetID, arg.Timezone, arg.Repeat, arg.CarryOver, arg.OutletID)
+	row := q.db.QueryRow(ctx, createBudgetPlan,
+		arg.WorkspaceID,
+		arg.Name,
+		arg.Scope,
+		arg.Period,
+		arg.AmountMinor,
+		arg.Currency,
+		arg.CurrencyExponent,
+		arg.StartDate,
+		arg.EndDate,
+		arg.IsActive,
+		arg.Notes,
+		arg.IdempotencyKey,
+		arg.CreatedByUserID,
+		arg.Status,
+		arg.IncomeGoalMinor,
+		arg.AlertThresholds,
+		arg.CopiedFromBudgetID,
+		arg.Timezone,
+		arg.Repeat,
+		arg.CarryOver,
+		arg.OutletID,
+	)
 	var i Budget
 	err := row.Scan(
 		&i.ID,
@@ -125,118 +114,116 @@ func (q *Queries) CreateBudgetPlan(ctx context.Context, arg CreateBudgetPlanPara
 	return i, err
 }
 
-const updateBudgetPlan = `-- name: UpdateBudgetPlan :one
-UPDATE budgets
-SET name = $1,
-    period = $2,
-    amount_minor = $3,
-    start_date = $4,
-    end_date = $5,
-    is_active = $6,
-    notes = $7,
-    status = $8,
-    repeat = $9,
-    carry_over = $10,
-    outlet_id = $11,
-    category_id = NULL, version = version + 1, updated_at = now()
-WHERE workspace_id = $12 AND id = $13 AND version = $14
-RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id
+const findBudgetHint = `-- name: FindBudgetHint :one
+WITH candidate AS (
+    SELECT b.id AS budget_id, b.workspace_id, b.start_date, b.end_date, b.currency, b.alert_thresholds,
+           l.id AS budget_line_id, l.category_id, l.is_everything_else, l.limit_minor
+    FROM budgets b
+    JOIN workspaces w ON w.id = b.workspace_id AND w.base_currency = b.currency
+    JOIN budget_lines l ON l.workspace_id = b.workspace_id AND l.budget_id = b.id
+    WHERE b.workspace_id = $1 AND b.status = 'active' AND b.is_active AND b.outlet_id IS NULL
+      AND $2::date BETWEEN b.start_date AND b.end_date
+      AND (l.category_id = $3::bigint OR l.is_everything_else)
+      AND ($3::bigint IS NULL OR EXISTS (
+          SELECT 1 FROM categories supplied WHERE supplied.workspace_id = b.workspace_id AND supplied.id = $3
+      ))
+    ORDER BY (l.category_id IS NOT NULL) DESC, b.start_date DESC, b.id DESC
+    LIMIT 1
+)
+SELECT c.budget_id, c.budget_line_id, COALESCE(cat.name, 'Everything else')::text AS line_name,
+       c.limit_minor, COALESCE(spending.spent, 0)::bigint AS spent_minor, c.alert_thresholds
+FROM candidate c
+LEFT JOIN categories cat ON cat.workspace_id = c.workspace_id AND cat.id = c.category_id
+CROSS JOIN LATERAL (
+    SELECT SUM(e.amount_minor) AS spent
+    FROM budget_expense_postings e
+    WHERE e.workspace_id = c.workspace_id AND e.currency = c.currency
+      AND e.entry_date BETWEEN c.start_date AND c.end_date
+      AND (e.category_id = c.category_id OR (c.is_everything_else AND NOT EXISTS (
+          SELECT 1 FROM budget_lines other
+          WHERE other.workspace_id = c.workspace_id AND other.budget_id = c.budget_id AND other.category_id = e.category_id
+      )))
+) spending
 `
 
-type UpdateBudgetPlanParams struct {
-	Name        string      `json:"name"`
-	Period      string      `json:"period"`
-	AmountMinor int64       `json:"amount_minor"`
-	StartDate   pgtype.Date `json:"start_date"`
-	EndDate     pgtype.Date `json:"end_date"`
-	IsActive    bool        `json:"is_active"`
-	Notes       pgtype.Text `json:"notes"`
-	Status      string      `json:"status"`
-	Repeat      string      `json:"repeat"`
-	CarryOver   bool        `json:"carry_over"`
-	OutletID    pgtype.Int8 `json:"outlet_id"`
+type FindBudgetHintParams struct {
 	WorkspaceID int64       `json:"workspace_id"`
-	ID          int64       `json:"id"`
-	Version     int32       `json:"version"`
+	Today       pgtype.Date `json:"today"`
+	CategoryID  pgtype.Int8 `json:"category_id"`
 }
 
-func (q *Queries) UpdateBudgetPlan(ctx context.Context, arg UpdateBudgetPlanParams) (Budget, error) {
-	row := q.db.QueryRow(ctx, updateBudgetPlan, arg.Name, arg.Period, arg.AmountMinor, arg.StartDate, arg.EndDate, arg.IsActive, arg.Notes, arg.Status, arg.Repeat, arg.CarryOver, arg.OutletID, arg.WorkspaceID, arg.ID, arg.Version)
-	var i Budget
+type FindBudgetHintRow struct {
+	BudgetID        int64  `json:"budget_id"`
+	BudgetLineID    int64  `json:"budget_line_id"`
+	LineName        string `json:"line_name"`
+	LimitMinor      int64  `json:"limit_minor"`
+	SpentMinor      int64  `json:"spent_minor"`
+	AlertThresholds []byte `json:"alert_thresholds"`
+}
+
+func (q *Queries) FindBudgetHint(ctx context.Context, arg FindBudgetHintParams) (FindBudgetHintRow, error) {
+	row := q.db.QueryRow(ctx, findBudgetHint, arg.WorkspaceID, arg.Today, arg.CategoryID)
+	var i FindBudgetHintRow
 	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.Name,
-		&i.CategoryID,
-		&i.Scope,
-		&i.Period,
-		&i.AmountMinor,
-		&i.Currency,
-		&i.CurrencyExponent,
-		&i.StartDate,
-		&i.EndDate,
-		&i.IsActive,
-		&i.Notes,
-		&i.IdempotencyKey,
-		&i.CreatedByUserID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.Status,
-		&i.IncomeGoalMinor,
+		&i.BudgetID,
+		&i.BudgetLineID,
+		&i.LineName,
+		&i.LimitMinor,
+		&i.SpentMinor,
 		&i.AlertThresholds,
-		&i.Version,
-		&i.CopiedFromBudgetID,
-		&i.Timezone,
-		&i.SyncVersion,
-		&i.Repeat,
-		&i.CarryOver,
-		&i.OutletID,
 	)
 	return i, err
 }
 
-const lockBudgetPlan = `-- name: LockBudgetPlan :one
-SELECT id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id FROM budgets WHERE workspace_id = $1 AND id = $2 FOR UPDATE
+const groupBudgetSpending = `-- name: GroupBudgetSpending :many
+SELECT COALESCE(e.category_id, 0)::bigint AS category_id, COALESCE(c.name, '')::text AS category_name, SUM(e.amount_minor)::bigint AS amount_minor
+FROM budget_expense_postings e
+LEFT JOIN categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id
+WHERE e.workspace_id = $1 AND e.currency = $2
+  AND e.entry_date BETWEEN $3 AND $4
+  AND ($5::bigint IS NULL OR e.outlet_id = $5)
+GROUP BY e.category_id, c.name
+ORDER BY e.category_id
 `
 
-type LockBudgetPlanParams struct {
-	WorkspaceID int64 `json:"workspace_id"`
-	ID          int64 `json:"id"`
+type GroupBudgetSpendingParams struct {
+	WorkspaceID int64       `json:"workspace_id"`
+	Currency    string      `json:"currency"`
+	FromDate    pgtype.Date `json:"from_date"`
+	ToDate      pgtype.Date `json:"to_date"`
+	OutletID    pgtype.Int8 `json:"outlet_id"`
 }
 
-func (q *Queries) LockBudgetPlan(ctx context.Context, arg LockBudgetPlanParams) (Budget, error) {
-	row := q.db.QueryRow(ctx, lockBudgetPlan, arg.WorkspaceID, arg.ID)
-	var i Budget
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.Name,
-		&i.CategoryID,
-		&i.Scope,
-		&i.Period,
-		&i.AmountMinor,
-		&i.Currency,
-		&i.CurrencyExponent,
-		&i.StartDate,
-		&i.EndDate,
-		&i.IsActive,
-		&i.Notes,
-		&i.IdempotencyKey,
-		&i.CreatedByUserID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.Status,
-		&i.IncomeGoalMinor,
-		&i.AlertThresholds,
-		&i.Version,
-		&i.CopiedFromBudgetID,
-		&i.Timezone,
-		&i.SyncVersion,
-		&i.Repeat,
-		&i.CarryOver,
-		&i.OutletID,
+type GroupBudgetSpendingRow struct {
+	CategoryID   int64  `json:"category_id"`
+	CategoryName string `json:"category_name"`
+	AmountMinor  int64  `json:"amount_minor"`
+}
+
+func (q *Queries) GroupBudgetSpending(ctx context.Context, arg GroupBudgetSpendingParams) ([]GroupBudgetSpendingRow, error) {
+	rows, err := q.db.Query(ctx, groupBudgetSpending,
+		arg.WorkspaceID,
+		arg.Currency,
+		arg.FromDate,
+		arg.ToDate,
+		arg.OutletID,
 	)
-	return i, err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GroupBudgetSpendingRow{}
+	for rows.Next() {
+		var i GroupBudgetSpendingRow
+		if err := rows.Scan(&i.CategoryID, &i.CategoryName, &i.AmountMinor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listBudgetPlans = `-- name: ListBudgetPlans :many
@@ -362,79 +349,46 @@ func (q *Queries) ListBudgetsDueToRepeat(ctx context.Context, arg ListBudgetsDue
 	return items, nil
 }
 
-const completeBudgetPlan = `-- name: CompleteBudgetPlan :exec
-UPDATE budgets
-SET is_active = false, status = 'completed', version = version + 1, updated_at = now()
-WHERE workspace_id = $1 AND id = $2 AND status = 'active'
+const lockBudgetPlan = `-- name: LockBudgetPlan :one
+SELECT id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id FROM budgets WHERE workspace_id = $1 AND id = $2 FOR UPDATE
 `
 
-type CompleteBudgetPlanParams struct {
+type LockBudgetPlanParams struct {
 	WorkspaceID int64 `json:"workspace_id"`
 	ID          int64 `json:"id"`
 }
 
-func (q *Queries) CompleteBudgetPlan(ctx context.Context, arg CompleteBudgetPlanParams) error {
-	_, err := q.db.Exec(ctx, completeBudgetPlan, arg.WorkspaceID, arg.ID)
-	return err
-}
-
-const findBudgetHint = `-- name: FindBudgetHint :one
-WITH candidate AS (
-    SELECT b.id AS budget_id, b.workspace_id, b.start_date, b.end_date, b.currency, b.alert_thresholds,
-           l.id AS budget_line_id, l.category_id, l.is_everything_else, l.limit_minor
-    FROM budgets b
-    JOIN workspaces w ON w.id = b.workspace_id AND w.base_currency = b.currency
-    JOIN budget_lines l ON l.workspace_id = b.workspace_id AND l.budget_id = b.id
-    WHERE b.workspace_id = $1 AND b.status = 'active' AND b.is_active AND b.outlet_id IS NULL
-      AND $3::date BETWEEN b.start_date AND b.end_date
-      AND (l.category_id = $2::bigint OR l.is_everything_else)
-      AND ($2::bigint IS NULL OR EXISTS (
-          SELECT 1 FROM categories supplied WHERE supplied.workspace_id = b.workspace_id AND supplied.id = $2
-      ))
-    ORDER BY (l.category_id IS NOT NULL) DESC, b.start_date DESC, b.id DESC
-    LIMIT 1
-)
-SELECT c.budget_id, c.budget_line_id, COALESCE(cat.name, 'Everything else')::text AS line_name,
-       c.limit_minor, COALESCE(spending.spent, 0)::bigint AS spent_minor, c.alert_thresholds
-FROM candidate c
-LEFT JOIN categories cat ON cat.workspace_id = c.workspace_id AND cat.id = c.category_id
-CROSS JOIN LATERAL (
-    SELECT SUM(e.amount_minor) AS spent
-    FROM budget_expense_postings e
-    WHERE e.workspace_id = c.workspace_id AND e.currency = c.currency
-      AND e.entry_date BETWEEN c.start_date AND c.end_date
-      AND (e.category_id = c.category_id OR (c.is_everything_else AND NOT EXISTS (
-          SELECT 1 FROM budget_lines other
-          WHERE other.workspace_id = c.workspace_id AND other.budget_id = c.budget_id AND other.category_id = e.category_id
-      )))
-) spending
-`
-
-type FindBudgetHintParams struct {
-	WorkspaceID int64       `json:"workspace_id"`
-	CategoryID  pgtype.Int8 `json:"category_id"`
-	Today       pgtype.Date `json:"today"`
-}
-
-type FindBudgetHintRow struct {
-	BudgetID        int64  `json:"budget_id"`
-	BudgetLineID    int64  `json:"budget_line_id"`
-	LineName        string `json:"line_name"`
-	LimitMinor      int64  `json:"limit_minor"`
-	SpentMinor      int64  `json:"spent_minor"`
-	AlertThresholds []byte `json:"alert_thresholds"`
-}
-
-func (q *Queries) FindBudgetHint(ctx context.Context, arg FindBudgetHintParams) (FindBudgetHintRow, error) {
-	row := q.db.QueryRow(ctx, findBudgetHint, arg.WorkspaceID, arg.CategoryID, arg.Today)
-	var i FindBudgetHintRow
+func (q *Queries) LockBudgetPlan(ctx context.Context, arg LockBudgetPlanParams) (Budget, error) {
+	row := q.db.QueryRow(ctx, lockBudgetPlan, arg.WorkspaceID, arg.ID)
+	var i Budget
 	err := row.Scan(
-		&i.BudgetID,
-		&i.BudgetLineID,
-		&i.LineName,
-		&i.LimitMinor,
-		&i.SpentMinor,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.CategoryID,
+		&i.Scope,
+		&i.Period,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.StartDate,
+		&i.EndDate,
+		&i.IsActive,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Status,
+		&i.IncomeGoalMinor,
 		&i.AlertThresholds,
+		&i.Version,
+		&i.CopiedFromBudgetID,
+		&i.Timezone,
+		&i.SyncVersion,
+		&i.Repeat,
+		&i.CarryOver,
+		&i.OutletID,
 	)
 	return i, err
 }
@@ -469,6 +423,100 @@ type NotifyBudgetLineThresholdParams struct {
 }
 
 func (q *Queries) NotifyBudgetLineThreshold(ctx context.Context, arg NotifyBudgetLineThresholdParams) error {
-	_, err := q.db.Exec(ctx, notifyBudgetLineThreshold, arg.WorkspaceID, arg.BudgetID, arg.BudgetLineID, arg.ThresholdPercent, arg.ActualMinor, arg.LimitMinor, arg.UsageBasisPoints, arg.Message)
+	_, err := q.db.Exec(ctx, notifyBudgetLineThreshold,
+		arg.WorkspaceID,
+		arg.BudgetID,
+		arg.BudgetLineID,
+		arg.ThresholdPercent,
+		arg.ActualMinor,
+		arg.LimitMinor,
+		arg.UsageBasisPoints,
+		arg.Message,
+	)
 	return err
+}
+
+const updateBudgetPlan = `-- name: UpdateBudgetPlan :one
+UPDATE budgets
+SET name = $1,
+    period = $2,
+    amount_minor = $3,
+    start_date = $4,
+    end_date = $5,
+    is_active = $6,
+    notes = $7,
+    status = $8,
+    repeat = $9,
+    carry_over = $10,
+    outlet_id = $11,
+    category_id = NULL, version = version + 1, updated_at = now()
+WHERE workspace_id = $12 AND id = $13 AND version = $14
+RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id
+`
+
+type UpdateBudgetPlanParams struct {
+	Name        string      `json:"name"`
+	Period      string      `json:"period"`
+	AmountMinor int64       `json:"amount_minor"`
+	StartDate   pgtype.Date `json:"start_date"`
+	EndDate     pgtype.Date `json:"end_date"`
+	IsActive    bool        `json:"is_active"`
+	Notes       pgtype.Text `json:"notes"`
+	Status      string      `json:"status"`
+	Repeat      string      `json:"repeat"`
+	CarryOver   bool        `json:"carry_over"`
+	OutletID    pgtype.Int8 `json:"outlet_id"`
+	WorkspaceID int64       `json:"workspace_id"`
+	ID          int64       `json:"id"`
+	Version     int32       `json:"version"`
+}
+
+func (q *Queries) UpdateBudgetPlan(ctx context.Context, arg UpdateBudgetPlanParams) (Budget, error) {
+	row := q.db.QueryRow(ctx, updateBudgetPlan,
+		arg.Name,
+		arg.Period,
+		arg.AmountMinor,
+		arg.StartDate,
+		arg.EndDate,
+		arg.IsActive,
+		arg.Notes,
+		arg.Status,
+		arg.Repeat,
+		arg.CarryOver,
+		arg.OutletID,
+		arg.WorkspaceID,
+		arg.ID,
+		arg.Version,
+	)
+	var i Budget
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.CategoryID,
+		&i.Scope,
+		&i.Period,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.StartDate,
+		&i.EndDate,
+		&i.IsActive,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Status,
+		&i.IncomeGoalMinor,
+		&i.AlertThresholds,
+		&i.Version,
+		&i.CopiedFromBudgetID,
+		&i.Timezone,
+		&i.SyncVersion,
+		&i.Repeat,
+		&i.CarryOver,
+		&i.OutletID,
+	)
+	return i, err
 }

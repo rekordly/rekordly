@@ -11,6 +11,100 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const calculateTargetProgress = `-- name: CalculateTargetProgress :many
+SELECT t.id,
+    CASE t.metric
+    WHEN 'new_customers' THEN (
+        SELECT COUNT(*) FROM (
+            SELECT DISTINCT ON (d.customer_id) d.customer_id, d.document_date, d.outlet_id, d.staff_user_id
+            FROM target_commercial_documents d
+            WHERE d.workspace_id = t.workspace_id AND d.customer_id IS NOT NULL AND d.counts_as_sale
+              AND d.document_date <= LEAST(t.end_date, $1::date)
+            ORDER BY d.customer_id, d.document_date, d.created_at, d.document_type, d.id
+        ) first_purchase
+        WHERE first_purchase.document_date >= t.start_date
+          AND (t.outlet_id IS NULL OR t.outlet_id = first_purchase.outlet_id)
+          AND (t.staff_user_id IS NULL OR t.staff_user_id = first_purchase.staff_user_id)
+    )
+    WHEN 'collections' THEN (
+        SELECT COALESCE(SUM(allocated.amount_minor), 0)::bigint
+        FROM payments p
+        CROSS JOIN LATERAL (
+            SELECT a.document_type, a.document_id, a.amount_minor
+            FROM payment_allocations a
+            WHERE a.workspace_id = p.workspace_id AND a.payment_id = p.id
+            UNION ALL
+            SELECT p.linked_record_type, p.linked_record_id, p.total_amount_minor
+            WHERE p.linked_record_type IN ('sale', 'invoice') AND NOT EXISTS (
+                SELECT 1 FROM payment_allocations a WHERE a.workspace_id = p.workspace_id AND a.payment_id = p.id
+            )
+        ) allocated
+        JOIN target_commercial_documents d ON d.workspace_id = p.workspace_id
+            AND d.document_type = allocated.document_type AND d.id = allocated.document_id AND d.currency = p.currency
+        WHERE p.workspace_id = t.workspace_id AND p.direction = 'incoming' AND p.status = 'posted' AND p.currency = t.currency
+          AND p.payment_date BETWEEN t.start_date AND LEAST(t.end_date, $1::date)
+          AND (t.outlet_id IS NULL OR t.outlet_id = d.outlet_id)
+          AND (t.staff_user_id IS NULL OR t.staff_user_id = COALESCE(d.staff_user_id, p.created_by_user_id))
+    )
+    WHEN 'net_profit' THEN (
+        SELECT COALESCE(SUM(l.profit_minor), 0)::bigint
+        FROM target_ledger_postings l
+        WHERE l.workspace_id = t.workspace_id AND l.currency = t.currency
+          AND l.entry_date BETWEEN t.start_date AND LEAST(t.end_date, $1::date)
+          AND (t.outlet_id IS NULL OR t.outlet_id = l.outlet_id)
+          AND (t.staff_user_id IS NULL OR t.staff_user_id = l.staff_user_id)
+    )
+    ELSE (
+        SELECT COALESCE(SUM(d.total_amount_minor), 0)
+        FROM target_commercial_documents d
+        WHERE d.workspace_id = t.workspace_id AND d.currency = t.currency AND d.counts_as_sale
+          AND d.document_date BETWEEN t.start_date AND LEAST(t.end_date, $1::date)
+          AND (t.outlet_id IS NULL OR t.outlet_id = d.outlet_id)
+          AND (t.staff_user_id IS NULL OR t.staff_user_id = d.staff_user_id)
+    ) - CASE WHEN t.metric = 'gross_profit' THEN (
+        SELECT COALESCE(SUM(l.cost_minor), 0)
+        FROM target_ledger_postings l
+        WHERE l.workspace_id = t.workspace_id AND l.currency = t.currency AND l.cost_minor <> 0
+          AND l.entry_date BETWEEN t.start_date AND LEAST(t.end_date, $1::date)
+          AND (t.outlet_id IS NULL OR t.outlet_id = l.outlet_id)
+          AND (t.staff_user_id IS NULL OR t.staff_user_id = l.staff_user_id)
+    ) ELSE 0 END
+    END::bigint AS achieved_minor
+FROM targets t
+WHERE t.workspace_id = $2 AND t.id = ANY($3::bigint[])
+`
+
+type CalculateTargetProgressParams struct {
+	Today       pgtype.Date `json:"today"`
+	WorkspaceID int64       `json:"workspace_id"`
+	TargetIds   []int64     `json:"target_ids"`
+}
+
+type CalculateTargetProgressRow struct {
+	ID            int64 `json:"id"`
+	AchievedMinor int64 `json:"achieved_minor"`
+}
+
+func (q *Queries) CalculateTargetProgress(ctx context.Context, arg CalculateTargetProgressParams) ([]CalculateTargetProgressRow, error) {
+	rows, err := q.db.Query(ctx, calculateTargetProgress, arg.Today, arg.WorkspaceID, arg.TargetIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CalculateTargetProgressRow{}
+	for rows.Next() {
+		var i CalculateTargetProgressRow
+		if err := rows.Scan(&i.ID, &i.AchievedMinor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createTarget = `-- name: CreateTarget :one
 INSERT INTO targets (workspace_id, name, metric, start_date, end_date, repeat, amount_minor, currency, currency_exponent, outlet_id, staff_user_id, status, idempotency_key, copied_from_target_id, created_by_user_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
@@ -36,7 +130,23 @@ type CreateTargetParams struct {
 }
 
 func (q *Queries) CreateTarget(ctx context.Context, arg CreateTargetParams) (Target, error) {
-	row := q.db.QueryRow(ctx, createTarget, arg.WorkspaceID, arg.Name, arg.Metric, arg.StartDate, arg.EndDate, arg.Repeat, arg.AmountMinor, arg.Currency, arg.CurrencyExponent, arg.OutletID, arg.StaffUserID, arg.Status, arg.IdempotencyKey, arg.CopiedFromTargetID, arg.CreatedByUserID)
+	row := q.db.QueryRow(ctx, createTarget,
+		arg.WorkspaceID,
+		arg.Name,
+		arg.Metric,
+		arg.StartDate,
+		arg.EndDate,
+		arg.Repeat,
+		arg.AmountMinor,
+		arg.Currency,
+		arg.CurrencyExponent,
+		arg.OutletID,
+		arg.StaffUserID,
+		arg.Status,
+		arg.IdempotencyKey,
+		arg.CopiedFromTargetID,
+		arg.CreatedByUserID,
+	)
 	var i Target
 	err := row.Scan(
 		&i.ID,
@@ -134,136 +244,66 @@ func (q *Queries) GetTargetByKey(ctx context.Context, arg GetTargetByKeyParams) 
 	return i, err
 }
 
-const lockTarget = `-- name: LockTarget :one
-SELECT id, workspace_id, name, metric, start_date, end_date, repeat, amount_minor, currency, currency_exponent, outlet_id, staff_user_id, status, idempotency_key, copied_from_target_id, version, created_by_user_id, created_at, updated_at FROM targets WHERE workspace_id = $1 AND id = $2 FOR UPDATE
+const isTargetStaffMember = `-- name: IsTargetStaffMember :one
+SELECT EXISTS (
+    SELECT 1 FROM workspaces w WHERE w.id = $1 AND (w.owner_user_id = $2 OR EXISTS (
+        SELECT 1 FROM memberships m WHERE m.workspace_id = w.id AND m.user_id = $2 AND m.status = 'active'
+    ))
+)
 `
 
-type LockTargetParams struct {
+type IsTargetStaffMemberParams struct {
 	WorkspaceID int64 `json:"workspace_id"`
-	ID          int64 `json:"id"`
+	UserID      int64 `json:"user_id"`
 }
 
-func (q *Queries) LockTarget(ctx context.Context, arg LockTargetParams) (Target, error) {
-	row := q.db.QueryRow(ctx, lockTarget, arg.WorkspaceID, arg.ID)
-	var i Target
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.Name,
-		&i.Metric,
-		&i.StartDate,
-		&i.EndDate,
-		&i.Repeat,
-		&i.AmountMinor,
-		&i.Currency,
-		&i.CurrencyExponent,
-		&i.OutletID,
-		&i.StaffUserID,
-		&i.Status,
-		&i.IdempotencyKey,
-		&i.CopiedFromTargetID,
-		&i.Version,
-		&i.CreatedByUserID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+func (q *Queries) IsTargetStaffMember(ctx context.Context, arg IsTargetStaffMemberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isTargetStaffMember, arg.WorkspaceID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
-const updateTarget = `-- name: UpdateTarget :one
-UPDATE targets
-SET name = $1,
-    metric = $2,
-    start_date = $3,
-    end_date = $4,
-    repeat = $5,
-    amount_minor = $6,
-    outlet_id = $7,
-    staff_user_id = $8,
-    version = version + 1, updated_at = now()
-WHERE workspace_id = $9 AND id = $10 AND version = $11 AND status = 'active'
-RETURNING id, workspace_id, name, metric, start_date, end_date, repeat, amount_minor, currency, currency_exponent, outlet_id, staff_user_id, status, idempotency_key, copied_from_target_id, version, created_by_user_id, created_at, updated_at
+const listTargetStaff = `-- name: ListTargetStaff :many
+SELECT u.id AS user_id, COALESCE(NULLIF(u.display_name, ''), 'Team member')::text AS display_name
+FROM (
+    SELECT w.owner_user_id AS user_id
+    FROM workspaces w
+    WHERE w.id = $1
+    UNION
+    SELECT m.user_id
+    FROM memberships m
+    WHERE m.workspace_id = $1 AND m.status = 'active'
+) staff
+JOIN users u ON u.id = staff.user_id
+JOIN workspaces w ON w.id = $1
+ORDER BY (u.id = w.owner_user_id) DESC, display_name, u.id
+LIMIT 100
 `
 
-type UpdateTargetParams struct {
-	Name        string      `json:"name"`
-	Metric      string      `json:"metric"`
-	StartDate   pgtype.Date `json:"start_date"`
-	EndDate     pgtype.Date `json:"end_date"`
-	Repeat      string      `json:"repeat"`
-	AmountMinor int64       `json:"amount_minor"`
-	OutletID    pgtype.Int8 `json:"outlet_id"`
-	StaffUserID pgtype.Int8 `json:"staff_user_id"`
-	WorkspaceID int64       `json:"workspace_id"`
-	ID          int64       `json:"id"`
-	Version     int32       `json:"version"`
+type ListTargetStaffRow struct {
+	UserID      int64  `json:"user_id"`
+	DisplayName string `json:"display_name"`
 }
 
-func (q *Queries) UpdateTarget(ctx context.Context, arg UpdateTargetParams) (Target, error) {
-	row := q.db.QueryRow(ctx, updateTarget, arg.Name, arg.Metric, arg.StartDate, arg.EndDate, arg.Repeat, arg.AmountMinor, arg.OutletID, arg.StaffUserID, arg.WorkspaceID, arg.ID, arg.Version)
-	var i Target
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.Name,
-		&i.Metric,
-		&i.StartDate,
-		&i.EndDate,
-		&i.Repeat,
-		&i.AmountMinor,
-		&i.Currency,
-		&i.CurrencyExponent,
-		&i.OutletID,
-		&i.StaffUserID,
-		&i.Status,
-		&i.IdempotencyKey,
-		&i.CopiedFromTargetID,
-		&i.Version,
-		&i.CreatedByUserID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const setTargetStatus = `-- name: SetTargetStatus :one
-UPDATE targets
-SET status = $1, version = version + 1, updated_at = now()
-WHERE workspace_id = $2 AND id = $3
-RETURNING id, workspace_id, name, metric, start_date, end_date, repeat, amount_minor, currency, currency_exponent, outlet_id, staff_user_id, status, idempotency_key, copied_from_target_id, version, created_by_user_id, created_at, updated_at
-`
-
-type SetTargetStatusParams struct {
-	Status      string `json:"status"`
-	WorkspaceID int64  `json:"workspace_id"`
-	ID          int64  `json:"id"`
-}
-
-func (q *Queries) SetTargetStatus(ctx context.Context, arg SetTargetStatusParams) (Target, error) {
-	row := q.db.QueryRow(ctx, setTargetStatus, arg.Status, arg.WorkspaceID, arg.ID)
-	var i Target
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.Name,
-		&i.Metric,
-		&i.StartDate,
-		&i.EndDate,
-		&i.Repeat,
-		&i.AmountMinor,
-		&i.Currency,
-		&i.CurrencyExponent,
-		&i.OutletID,
-		&i.StaffUserID,
-		&i.Status,
-		&i.IdempotencyKey,
-		&i.CopiedFromTargetID,
-		&i.Version,
-		&i.CreatedByUserID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+func (q *Queries) ListTargetStaff(ctx context.Context, workspaceID int64) ([]ListTargetStaffRow, error) {
+	rows, err := q.db.Query(ctx, listTargetStaff, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTargetStaffRow{}
+	for rows.Next() {
+		var i ListTargetStaffRow
+		if err := rows.Scan(&i.UserID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listTargets = `-- name: ListTargets :many
@@ -372,167 +412,146 @@ func (q *Queries) ListTargetsDueToRepeat(ctx context.Context, arg ListTargetsDue
 	return items, nil
 }
 
-const listTargetStaff = `-- name: ListTargetStaff :many
-SELECT u.id AS user_id, COALESCE(NULLIF(u.display_name, ''), 'Team member')::text AS display_name
-FROM workspaces w
-CROSS JOIN LATERAL (
-    SELECT w.owner_user_id AS user_id
-    UNION
-    SELECT m.user_id FROM memberships m WHERE m.workspace_id = w.id AND m.status = 'active'
-) staff
-JOIN users u ON u.id = staff.user_id
-WHERE w.id = $1
-ORDER BY (u.id = w.owner_user_id) DESC, display_name, u.id
-LIMIT 100
+const lockTarget = `-- name: LockTarget :one
+SELECT id, workspace_id, name, metric, start_date, end_date, repeat, amount_minor, currency, currency_exponent, outlet_id, staff_user_id, status, idempotency_key, copied_from_target_id, version, created_by_user_id, created_at, updated_at FROM targets WHERE workspace_id = $1 AND id = $2 FOR UPDATE
 `
 
-type ListTargetStaffParams struct {
+type LockTargetParams struct {
 	WorkspaceID int64 `json:"workspace_id"`
+	ID          int64 `json:"id"`
 }
 
-type ListTargetStaffRow struct {
-	UserID      int64  `json:"user_id"`
-	DisplayName string `json:"display_name"`
-}
-
-func (q *Queries) ListTargetStaff(ctx context.Context, arg ListTargetStaffParams) ([]ListTargetStaffRow, error) {
-	rows, err := q.db.Query(ctx, listTargetStaff, arg.WorkspaceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListTargetStaffRow{}
-	for rows.Next() {
-		var i ListTargetStaffRow
-		if err := rows.Scan(
-			&i.UserID,
-			&i.DisplayName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const isTargetStaffMember = `-- name: IsTargetStaffMember :one
-SELECT EXISTS (
-    SELECT 1 FROM workspaces w WHERE w.id = $1 AND (w.owner_user_id = $2 OR EXISTS (
-        SELECT 1 FROM memberships m WHERE m.workspace_id = w.id AND m.user_id = $2 AND m.status = 'active'
-    ))
-)
-`
-
-type IsTargetStaffMemberParams struct {
-	WorkspaceID int64 `json:"workspace_id"`
-	UserID      int64 `json:"user_id"`
-}
-
-func (q *Queries) IsTargetStaffMember(ctx context.Context, arg IsTargetStaffMemberParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isTargetStaffMember, arg.WorkspaceID, arg.UserID)
-	var i bool
+func (q *Queries) LockTarget(ctx context.Context, arg LockTargetParams) (Target, error) {
+	row := q.db.QueryRow(ctx, lockTarget, arg.WorkspaceID, arg.ID)
+	var i Target
 	err := row.Scan(
-		&i,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Metric,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Repeat,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.OutletID,
+		&i.StaffUserID,
+		&i.Status,
+		&i.IdempotencyKey,
+		&i.CopiedFromTargetID,
+		&i.Version,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
-const calculateTargetProgress = `-- name: CalculateTargetProgress :many
-SELECT t.id,
-    CASE t.metric
-    WHEN 'new_customers' THEN (
-        SELECT COUNT(*) FROM (
-            SELECT DISTINCT ON (d.customer_id) d.customer_id, d.document_date, d.outlet_id, d.staff_user_id
-            FROM target_commercial_documents d
-            WHERE d.workspace_id = t.workspace_id AND d.customer_id IS NOT NULL AND d.counts_as_sale
-              AND d.document_date <= LEAST(t.end_date, $3::date)
-            ORDER BY d.customer_id, d.document_date, d.created_at, d.document_type, d.id
-        ) first_purchase
-        WHERE first_purchase.document_date >= t.start_date
-          AND (t.outlet_id IS NULL OR t.outlet_id = first_purchase.outlet_id)
-          AND (t.staff_user_id IS NULL OR t.staff_user_id = first_purchase.staff_user_id)
-    )
-    WHEN 'collections' THEN (
-        SELECT COALESCE(SUM(allocated.amount_minor), 0)::bigint
-        FROM payments p
-        CROSS JOIN LATERAL (
-            SELECT a.document_type, a.document_id, a.amount_minor
-            FROM payment_allocations a
-            WHERE a.workspace_id = p.workspace_id AND a.payment_id = p.id
-            UNION ALL
-            SELECT p.linked_record_type, p.linked_record_id, p.total_amount_minor
-            WHERE p.linked_record_type IN ('sale', 'invoice') AND NOT EXISTS (
-                SELECT 1 FROM payment_allocations a WHERE a.workspace_id = p.workspace_id AND a.payment_id = p.id
-            )
-        ) allocated
-        JOIN target_commercial_documents d ON d.workspace_id = p.workspace_id
-            AND d.document_type = allocated.document_type AND d.id = allocated.document_id AND d.currency = p.currency
-        WHERE p.workspace_id = t.workspace_id AND p.direction = 'incoming' AND p.status = 'posted' AND p.currency = t.currency
-          AND p.payment_date BETWEEN t.start_date AND LEAST(t.end_date, $3::date)
-          AND (t.outlet_id IS NULL OR t.outlet_id = d.outlet_id)
-          AND (t.staff_user_id IS NULL OR t.staff_user_id = COALESCE(d.staff_user_id, p.created_by_user_id))
-    )
-    WHEN 'net_profit' THEN (
-        SELECT COALESCE(SUM(l.profit_minor), 0)::bigint
-        FROM target_ledger_postings l
-        WHERE l.workspace_id = t.workspace_id AND l.currency = t.currency
-          AND l.entry_date BETWEEN t.start_date AND LEAST(t.end_date, $3::date)
-          AND (t.outlet_id IS NULL OR t.outlet_id = l.outlet_id)
-          AND (t.staff_user_id IS NULL OR t.staff_user_id = l.staff_user_id)
-    )
-    ELSE (
-        SELECT COALESCE(SUM(d.total_amount_minor), 0)
-        FROM target_commercial_documents d
-        WHERE d.workspace_id = t.workspace_id AND d.currency = t.currency AND d.counts_as_sale
-          AND d.document_date BETWEEN t.start_date AND LEAST(t.end_date, $3::date)
-          AND (t.outlet_id IS NULL OR t.outlet_id = d.outlet_id)
-          AND (t.staff_user_id IS NULL OR t.staff_user_id = d.staff_user_id)
-    ) - CASE WHEN t.metric = 'gross_profit' THEN (
-        SELECT COALESCE(SUM(l.cost_minor), 0)
-        FROM target_ledger_postings l
-        WHERE l.workspace_id = t.workspace_id AND l.currency = t.currency AND l.cost_minor <> 0
-          AND l.entry_date BETWEEN t.start_date AND LEAST(t.end_date, $3::date)
-          AND (t.outlet_id IS NULL OR t.outlet_id = l.outlet_id)
-          AND (t.staff_user_id IS NULL OR t.staff_user_id = l.staff_user_id)
-    ) ELSE 0 END
-    END::bigint AS achieved_minor
-FROM targets t
-WHERE t.workspace_id = $1 AND t.id = ANY($2::bigint[])
+const setTargetStatus = `-- name: SetTargetStatus :one
+UPDATE targets
+SET status = $1, version = version + 1, updated_at = now()
+WHERE workspace_id = $2 AND id = $3
+RETURNING id, workspace_id, name, metric, start_date, end_date, repeat, amount_minor, currency, currency_exponent, outlet_id, staff_user_id, status, idempotency_key, copied_from_target_id, version, created_by_user_id, created_at, updated_at
 `
 
-type CalculateTargetProgressParams struct {
+type SetTargetStatusParams struct {
+	Status      string `json:"status"`
+	WorkspaceID int64  `json:"workspace_id"`
+	ID          int64  `json:"id"`
+}
+
+func (q *Queries) SetTargetStatus(ctx context.Context, arg SetTargetStatusParams) (Target, error) {
+	row := q.db.QueryRow(ctx, setTargetStatus, arg.Status, arg.WorkspaceID, arg.ID)
+	var i Target
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Metric,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Repeat,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.OutletID,
+		&i.StaffUserID,
+		&i.Status,
+		&i.IdempotencyKey,
+		&i.CopiedFromTargetID,
+		&i.Version,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateTarget = `-- name: UpdateTarget :one
+UPDATE targets
+SET name = $1,
+    metric = $2,
+    start_date = $3,
+    end_date = $4,
+    repeat = $5,
+    amount_minor = $6,
+    outlet_id = $7,
+    staff_user_id = $8,
+    version = version + 1, updated_at = now()
+WHERE workspace_id = $9 AND id = $10 AND version = $11 AND status = 'active'
+RETURNING id, workspace_id, name, metric, start_date, end_date, repeat, amount_minor, currency, currency_exponent, outlet_id, staff_user_id, status, idempotency_key, copied_from_target_id, version, created_by_user_id, created_at, updated_at
+`
+
+type UpdateTargetParams struct {
+	Name        string      `json:"name"`
+	Metric      string      `json:"metric"`
+	StartDate   pgtype.Date `json:"start_date"`
+	EndDate     pgtype.Date `json:"end_date"`
+	Repeat      string      `json:"repeat"`
+	AmountMinor int64       `json:"amount_minor"`
+	OutletID    pgtype.Int8 `json:"outlet_id"`
+	StaffUserID pgtype.Int8 `json:"staff_user_id"`
 	WorkspaceID int64       `json:"workspace_id"`
-	TargetIds   []int64     `json:"target_ids"`
-	Today       pgtype.Date `json:"today"`
+	ID          int64       `json:"id"`
+	Version     int32       `json:"version"`
 }
 
-type CalculateTargetProgressRow struct {
-	ID            int64 `json:"id"`
-	AchievedMinor int64 `json:"achieved_minor"`
-}
-
-func (q *Queries) CalculateTargetProgress(ctx context.Context, arg CalculateTargetProgressParams) ([]CalculateTargetProgressRow, error) {
-	rows, err := q.db.Query(ctx, calculateTargetProgress, arg.WorkspaceID, arg.TargetIds, arg.Today)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []CalculateTargetProgressRow{}
-	for rows.Next() {
-		var i CalculateTargetProgressRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.AchievedMinor,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) UpdateTarget(ctx context.Context, arg UpdateTargetParams) (Target, error) {
+	row := q.db.QueryRow(ctx, updateTarget,
+		arg.Name,
+		arg.Metric,
+		arg.StartDate,
+		arg.EndDate,
+		arg.Repeat,
+		arg.AmountMinor,
+		arg.OutletID,
+		arg.StaffUserID,
+		arg.WorkspaceID,
+		arg.ID,
+		arg.Version,
+	)
+	var i Target
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Metric,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Repeat,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.OutletID,
+		&i.StaffUserID,
+		&i.Status,
+		&i.IdempotencyKey,
+		&i.CopiedFromTargetID,
+		&i.Version,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

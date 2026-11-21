@@ -11,24 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const sumAssetRent = `-- name: SumAssetRent :one
-SELECT COALESCE(SUM(amount_minor), 0)::bigint
-FROM asset_events
-WHERE workspace_id = $1 AND asset_id = $2 AND event_type = 'rent_income'
-`
-
-type SumAssetRentParams struct {
-	WorkspaceID int64 `json:"workspace_id"`
-	AssetID     int64 `json:"asset_id"`
-}
-
-func (q *Queries) SumAssetRent(ctx context.Context, arg SumAssetRentParams) (int64, error) {
-	row := q.db.QueryRow(ctx, sumAssetRent, arg.WorkspaceID, arg.AssetID)
-	var rent int64
-	err := row.Scan(&rent)
-	return rent, err
-}
-
 const addAssetDepreciation = `-- name: AddAssetDepreciation :exec
 UPDATE assets
 SET accumulated_depreciation_minor = accumulated_depreciation_minor + $1::bigint,
@@ -46,6 +28,121 @@ type AddAssetDepreciationParams struct {
 func (q *Queries) AddAssetDepreciation(ctx context.Context, arg AddAssetDepreciationParams) error {
 	_, err := q.db.Exec(ctx, addAssetDepreciation, arg.AmountMinor, arg.WorkspaceID, arg.AssetID)
 	return err
+}
+
+const getAssetListTotals = `-- name: GetAssetListTotals :one
+SELECT
+    COALESCE(SUM(a.acquisition_cost_minor) FILTER (WHERE a.status = 'active'), 0)::bigint AS cost_minor,
+    COALESCE(SUM(a.acquisition_cost_minor - a.accumulated_depreciation_minor)
+        FILTER (WHERE a.status = 'active'), 0)::bigint AS book_value_minor,
+    (SELECT COALESCE(SUM(e.amount_minor), 0)::bigint
+     FROM asset_events e JOIN assets source ON source.id = e.asset_id AND source.workspace_id = e.workspace_id
+     WHERE e.workspace_id = $1 AND source.currency = $2 AND e.event_type = 'rent_income'
+       AND e.effective_date BETWEEN $3 AND $4) AS rent_this_year_minor
+FROM assets a WHERE a.workspace_id = $1 AND a.currency = $2
+`
+
+type GetAssetListTotalsParams struct {
+	WorkspaceID int64       `json:"workspace_id"`
+	Currency    string      `json:"currency"`
+	FromDate    pgtype.Date `json:"from_date"`
+	ToDate      pgtype.Date `json:"to_date"`
+}
+
+type GetAssetListTotalsRow struct {
+	CostMinor         int64 `json:"cost_minor"`
+	BookValueMinor    int64 `json:"book_value_minor"`
+	RentThisYearMinor int64 `json:"rent_this_year_minor"`
+}
+
+func (q *Queries) GetAssetListTotals(ctx context.Context, arg GetAssetListTotalsParams) (GetAssetListTotalsRow, error) {
+	row := q.db.QueryRow(ctx, getAssetListTotals,
+		arg.WorkspaceID,
+		arg.Currency,
+		arg.FromDate,
+		arg.ToDate,
+	)
+	var i GetAssetListTotalsRow
+	err := row.Scan(&i.CostMinor, &i.BookValueMinor, &i.RentThisYearMinor)
+	return i, err
+}
+
+const getAssetReceiptIDByPublicID = `-- name: GetAssetReceiptIDByPublicID :one
+SELECT id FROM evidence_assets
+WHERE workspace_id = $1 AND uploaded_by_user_id = $2
+  AND storage_provider = 'cloudinary' AND status = 'verified' AND asset_id = $3
+`
+
+type GetAssetReceiptIDByPublicIDParams struct {
+	WorkspaceID      int64       `json:"workspace_id"`
+	UploadedByUserID pgtype.Int8 `json:"uploaded_by_user_id"`
+	AssetID          string      `json:"asset_id"`
+}
+
+func (q *Queries) GetAssetReceiptIDByPublicID(ctx context.Context, arg GetAssetReceiptIDByPublicIDParams) (int64, error) {
+	row := q.db.QueryRow(ctx, getAssetReceiptIDByPublicID, arg.WorkspaceID, arg.UploadedByUserID, arg.AssetID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getAssetSupplierBillLedgerID = `-- name: GetAssetSupplierBillLedgerID :one
+SELECT id FROM ledger_entries
+WHERE workspace_id = $1 AND source_type = 'supplier_bill' AND source_id = $2
+ORDER BY id DESC LIMIT 1
+`
+
+type GetAssetSupplierBillLedgerIDParams struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	SourceID    int64 `json:"source_id"`
+}
+
+func (q *Queries) GetAssetSupplierBillLedgerID(ctx context.Context, arg GetAssetSupplierBillLedgerIDParams) (int64, error) {
+	row := q.db.QueryRow(ctx, getAssetSupplierBillLedgerID, arg.WorkspaceID, arg.SourceID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const listAssetPageFacts = `-- name: ListAssetPageFacts :many
+SELECT a.id, COALESCE(l.name, '')::text AS outlet_name,
+       COALESCE(SUM(e.amount_minor), 0)::bigint AS rent_minor
+FROM assets a
+LEFT JOIN inventory_locations l ON l.workspace_id = a.workspace_id AND l.id = a.location_id
+LEFT JOIN asset_events e ON e.workspace_id = a.workspace_id AND e.asset_id = a.id AND e.event_type = 'rent_income'
+WHERE a.workspace_id = $1 AND a.id = ANY($2::bigint[])
+GROUP BY a.id, l.name
+`
+
+type ListAssetPageFactsParams struct {
+	WorkspaceID int64   `json:"workspace_id"`
+	AssetIds    []int64 `json:"asset_ids"`
+}
+
+type ListAssetPageFactsRow struct {
+	ID         int64  `json:"id"`
+	OutletName string `json:"outlet_name"`
+	RentMinor  int64  `json:"rent_minor"`
+}
+
+func (q *Queries) ListAssetPageFacts(ctx context.Context, arg ListAssetPageFactsParams) ([]ListAssetPageFactsRow, error) {
+	rows, err := q.db.Query(ctx, listAssetPageFacts, arg.WorkspaceID, arg.AssetIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssetPageFactsRow{}
+	for rows.Next() {
+		var i ListAssetPageFactsRow
+		if err := rows.Scan(&i.ID, &i.OutletName, &i.RentMinor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDepreciatingAssetIDs = `-- name: ListDepreciatingAssetIDs :many
@@ -99,16 +196,16 @@ WHERE workspace_id = $9 AND id = $10
 `
 
 type SetAssetSetupParams struct {
-	UsefulLifeMonths       pgtype.Int4 `json:"useful_life_months"`
-	ResidualValueMinor     int64       `json:"residual_value_minor"`
-	DepreciationMethod     string      `json:"depreciation_method"`
-	DepreciationStartDate  pgtype.Date `json:"depreciation_start_date"`
-	LocationID             pgtype.Int8 `json:"location_id"`
-	SerialNumber           pgtype.Text `json:"serial_number"`
-	SupplierID             pgtype.Int8 `json:"supplier_id"`
-	SupplierBillID         pgtype.Int8 `json:"supplier_bill_id"`
-	WorkspaceID            int64       `json:"workspace_id"`
-	AssetID                int64       `json:"asset_id"`
+	UsefulLifeMonths      pgtype.Int4 `json:"useful_life_months"`
+	ResidualValueMinor    int64       `json:"residual_value_minor"`
+	DepreciationMethod    string      `json:"depreciation_method"`
+	DepreciationStartDate pgtype.Date `json:"depreciation_start_date"`
+	LocationID            pgtype.Int8 `json:"location_id"`
+	SerialNumber          pgtype.Text `json:"serial_number"`
+	SupplierID            pgtype.Int8 `json:"supplier_id"`
+	SupplierBillID        pgtype.Int8 `json:"supplier_bill_id"`
+	WorkspaceID           int64       `json:"workspace_id"`
+	AssetID               int64       `json:"asset_id"`
 }
 
 func (q *Queries) SetAssetSetup(ctx context.Context, arg SetAssetSetupParams) error {
@@ -127,22 +224,22 @@ func (q *Queries) SetAssetSetup(ctx context.Context, arg SetAssetSetupParams) er
 	return err
 }
 
-const getAssetSupplierBillLedgerID = `-- name: GetAssetSupplierBillLedgerID :one
-SELECT id FROM ledger_entries
-WHERE workspace_id = $1 AND source_type = 'supplier_bill' AND source_id = $2
-ORDER BY id DESC LIMIT 1
+const sumAssetRent = `-- name: SumAssetRent :one
+SELECT COALESCE(SUM(amount_minor), 0)::bigint
+FROM asset_events
+WHERE workspace_id = $1 AND asset_id = $2 AND event_type = 'rent_income'
 `
 
-type GetAssetSupplierBillLedgerIDParams struct {
+type SumAssetRentParams struct {
 	WorkspaceID int64 `json:"workspace_id"`
-	SourceID    int64 `json:"source_id"`
+	AssetID     int64 `json:"asset_id"`
 }
 
-func (q *Queries) GetAssetSupplierBillLedgerID(ctx context.Context, arg GetAssetSupplierBillLedgerIDParams) (int64, error) {
-	row := q.db.QueryRow(ctx, getAssetSupplierBillLedgerID, arg.WorkspaceID, arg.SourceID)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) SumAssetRent(ctx context.Context, arg SumAssetRentParams) (int64, error) {
+	row := q.db.QueryRow(ctx, sumAssetRent, arg.WorkspaceID, arg.AssetID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const supplierBillHasAsset = `-- name: SupplierBillHasAsset :one
@@ -161,97 +258,4 @@ func (q *Queries) SupplierBillHasAsset(ctx context.Context, arg SupplierBillHasA
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
-}
-
-const getAssetListTotals = `-- name: GetAssetListTotals :one
-SELECT
-    COALESCE(SUM(a.acquisition_cost_minor) FILTER (WHERE a.status = 'active'), 0)::bigint AS cost_minor,
-    COALESCE(SUM(a.acquisition_cost_minor - a.accumulated_depreciation_minor)
-        FILTER (WHERE a.status = 'active'), 0)::bigint AS book_value_minor,
-    (SELECT COALESCE(SUM(e.amount_minor), 0)::bigint
-     FROM asset_events e JOIN assets source ON source.id = e.asset_id AND source.workspace_id = e.workspace_id
-     WHERE e.workspace_id = $1 AND source.currency = $2 AND e.event_type = 'rent_income'
-       AND e.effective_date BETWEEN $3 AND $4) AS rent_this_year_minor
-FROM assets a WHERE a.workspace_id = $1 AND a.currency = $2
-`
-
-type GetAssetListTotalsParams struct {
-	WorkspaceID        int64       `json:"workspace_id"`
-	Currency           string      `json:"currency"`
-	FromDate           pgtype.Date `json:"from_date"`
-	ToDate             pgtype.Date `json:"to_date"`
-}
-
-type GetAssetListTotalsRow struct {
-	CostMinor          int64       `json:"cost_minor"`
-	BookValueMinor     int64       `json:"book_value_minor"`
-	RentThisYearMinor  int64       `json:"rent_this_year_minor"`
-}
-
-func (q *Queries) GetAssetListTotals(ctx context.Context, arg GetAssetListTotalsParams) (GetAssetListTotalsRow, error) {
-	row := q.db.QueryRow(ctx, getAssetListTotals, arg.WorkspaceID, arg.Currency, arg.FromDate, arg.ToDate)
-	var i GetAssetListTotalsRow
-	err := row.Scan(&i.CostMinor, &i.BookValueMinor, &i.RentThisYearMinor)
-	return i, err
-}
-
-const listAssetPageFacts = `-- name: ListAssetPageFacts :many
-SELECT a.id, COALESCE(l.name, '')::text AS outlet_name,
-       COALESCE(SUM(e.amount_minor), 0)::bigint AS rent_minor
-FROM assets a
-LEFT JOIN inventory_locations l ON l.workspace_id = a.workspace_id AND l.id = a.location_id
-LEFT JOIN asset_events e ON e.workspace_id = a.workspace_id AND e.asset_id = a.id AND e.event_type = 'rent_income'
-WHERE a.workspace_id = $1 AND a.id = ANY($2::bigint[])
-GROUP BY a.id, l.name
-`
-
-type ListAssetPageFactsParams struct {
-	WorkspaceID        int64       `json:"workspace_id"`
-	AssetIds           []int64     `json:"asset_ids"`
-}
-
-type ListAssetPageFactsRow struct {
-	ID                 int64       `json:"id"`
-	OutletName         string      `json:"outlet_name"`
-	RentMinor          int64       `json:"rent_minor"`
-}
-
-func (q *Queries) ListAssetPageFacts(ctx context.Context, arg ListAssetPageFactsParams) ([]ListAssetPageFactsRow, error) {
-	rows, err := q.db.Query(ctx, listAssetPageFacts, arg.WorkspaceID, arg.AssetIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListAssetPageFactsRow{}
-	for rows.Next() {
-		var i ListAssetPageFactsRow
-		if err := rows.Scan(&i.ID, &i.OutletName, &i.RentMinor); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-
-const getAssetReceiptIDByPublicID = `-- name: GetAssetReceiptIDByPublicID :one
-SELECT id FROM evidence_assets
-WHERE workspace_id = $1 AND uploaded_by_user_id = $2
-  AND storage_provider = 'cloudinary' AND status = 'verified' AND asset_id = $3
-`
-
-type GetAssetReceiptIDByPublicIDParams struct {
-	WorkspaceID      int64       `json:"workspace_id"`
-	UploadedByUserID pgtype.Int8 `json:"uploaded_by_user_id"`
-	AssetID          string      `json:"asset_id"`
-}
-
-func (q *Queries) GetAssetReceiptIDByPublicID(ctx context.Context, arg GetAssetReceiptIDByPublicIDParams) (int64, error) {
-	row := q.db.QueryRow(ctx, getAssetReceiptIDByPublicID, arg.WorkspaceID, arg.UploadedByUserID, arg.AssetID)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
 }

@@ -1,5 +1,5 @@
 -- name: GroupBudgetSpending :many
-SELECT e.category_id, COALESCE(c.name, '')::text AS category_name, SUM(e.amount_minor)::bigint AS amount_minor
+SELECT COALESCE(e.category_id, 0)::bigint AS category_id, COALESCE(c.name, '')::text AS category_name, SUM(e.amount_minor)::bigint AS amount_minor
 FROM budget_expense_postings e
 LEFT JOIN categories c ON c.workspace_id = e.workspace_id AND c.id = e.category_id
 WHERE e.workspace_id = sqlc.arg('workspace_id') AND e.currency = sqlc.arg('currency')

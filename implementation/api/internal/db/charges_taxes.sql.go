@@ -89,6 +89,7 @@ func (q *Queries) CreateChargePreset(ctx context.Context, arg CreateChargePreset
 }
 
 const createPaymentCharge = `-- name: CreatePaymentCharge :one
+
 INSERT INTO payment_charges (
     workspace_id, money_transaction_id, payment_id, money_account_id, charge_preset_id,
     label, category_key, amount_minor, vat_minor, currency, currency_exponent, ledger_entry_id
@@ -113,6 +114,7 @@ type CreatePaymentChargeParams struct {
 	LedgerEntryID      pgtype.Int8 `json:"ledger_entry_id"`
 }
 
+// ==================== Payment charges ====================
 func (q *Queries) CreatePaymentCharge(ctx context.Context, arg CreatePaymentChargeParams) (PaymentCharge, error) {
 	row := q.db.QueryRow(ctx, createPaymentCharge,
 		arg.WorkspaceID,
@@ -222,10 +224,7 @@ type GetChargePresetParams struct {
 }
 
 func (q *Queries) GetChargePreset(ctx context.Context, arg GetChargePresetParams) (ChargePreset, error) {
-	row := q.db.QueryRow(ctx, getChargePreset,
-		arg.WorkspaceID,
-		arg.ID,
-	)
+	row := q.db.QueryRow(ctx, getChargePreset, arg.WorkspaceID, arg.ID)
 	var i ChargePreset
 	err := row.Scan(
 		&i.ID,
@@ -263,10 +262,7 @@ type GetWorkspaceTaxParams struct {
 }
 
 func (q *Queries) GetWorkspaceTax(ctx context.Context, arg GetWorkspaceTaxParams) (TaxCode, error) {
-	row := q.db.QueryRow(ctx, getWorkspaceTax,
-		arg.WorkspaceID,
-		arg.ID,
-	)
+	row := q.db.QueryRow(ctx, getWorkspaceTax, arg.WorkspaceID, arg.ID)
 	var i TaxCode
 	err := row.Scan(
 		&i.ID,
@@ -290,12 +286,14 @@ func (q *Queries) GetWorkspaceTax(ctx context.Context, arg GetWorkspaceTaxParams
 }
 
 const listChargePresets = `-- name: ListChargePresets :many
+
 SELECT id, workspace_id, preset_key, name, kind, direction, flat_minor, percent_bps, cap_minor, tiers, min_amount_minor, add_vat, account_types, money_account_ids, exempt_purposes, category_key, is_active, position, created_at, updated_at FROM charge_presets
 WHERE workspace_id = $1
 ORDER BY position ASC, id ASC
 LIMIT 100
 `
 
+// ==================== Charge presets ====================
 func (q *Queries) ListChargePresets(ctx context.Context, workspaceID int64) ([]ChargePreset, error) {
 	rows, err := q.db.Query(ctx, listChargePresets, workspaceID)
 	if err != nil {
@@ -384,12 +382,14 @@ func (q *Queries) ListPaymentChargesByTransaction(ctx context.Context, arg ListP
 }
 
 const listWorkspaceTaxes = `-- name: ListWorkspaceTaxes :many
+
 SELECT id, workspace_id, code, name, tax_type, classification, rate_bps, is_active, created_at, amount_type, fixed_minor, applies_to, price_includes_tax, is_default, position, updated_at FROM tax_codes
 WHERE workspace_id = $1
 ORDER BY is_active DESC, position ASC, id ASC
 LIMIT 100
 `
 
+// ==================== Workspace taxes ====================
 func (q *Queries) ListWorkspaceTaxes(ctx context.Context, workspaceID int64) ([]TaxCode, error) {
 	rows, err := q.db.Query(ctx, listWorkspaceTaxes, workspaceID)
 	if err != nil {

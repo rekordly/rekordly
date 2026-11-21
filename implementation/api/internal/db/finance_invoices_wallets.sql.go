@@ -845,6 +845,119 @@ func (q *Queries) SetInvoiceItemDiscount(ctx context.Context, arg SetInvoiceItem
 	return i, err
 }
 
+const setInvoiceItemMeta = `-- name: SetInvoiceItemMeta :one
+UPDATE invoice_items
+SET section = $3,
+    cost_minor = $4,
+    position = $5
+WHERE id = $1 AND workspace_id = $2
+RETURNING id, invoice_id, workspace_id, description, quantity, unit_price_minor, amount_minor, created_at, discount_minor, product_id, variant_id, section, cost_minor, position
+`
+
+type SetInvoiceItemMetaParams struct {
+	ID          int64       `json:"id"`
+	WorkspaceID int64       `json:"workspace_id"`
+	Section     string      `json:"section"`
+	CostMinor   pgtype.Int8 `json:"cost_minor"`
+	Position    int32       `json:"position"`
+}
+
+func (q *Queries) SetInvoiceItemMeta(ctx context.Context, arg SetInvoiceItemMetaParams) (InvoiceItem, error) {
+	row := q.db.QueryRow(ctx, setInvoiceItemMeta,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.Section,
+		arg.CostMinor,
+		arg.Position,
+	)
+	var i InvoiceItem
+	err := row.Scan(
+		&i.ID,
+		&i.InvoiceID,
+		&i.WorkspaceID,
+		&i.Description,
+		&i.Quantity,
+		&i.UnitPriceMinor,
+		&i.AmountMinor,
+		&i.CreatedAt,
+		&i.DiscountMinor,
+		&i.ProductID,
+		&i.VariantID,
+		&i.Section,
+		&i.CostMinor,
+		&i.Position,
+	)
+	return i, err
+}
+
+const setInvoiceSectionOptions = `-- name: SetInvoiceSectionOptions :one
+UPDATE invoices
+SET use_sections = $3,
+    customer_view = $4,
+    deposit_type = $5,
+    deposit_value = $6,
+    updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id
+`
+
+type SetInvoiceSectionOptionsParams struct {
+	ID           int64       `json:"id"`
+	WorkspaceID  int64       `json:"workspace_id"`
+	UseSections  bool        `json:"use_sections"`
+	CustomerView string      `json:"customer_view"`
+	DepositType  pgtype.Text `json:"deposit_type"`
+	DepositValue pgtype.Text `json:"deposit_value"`
+}
+
+func (q *Queries) SetInvoiceSectionOptions(ctx context.Context, arg SetInvoiceSectionOptionsParams) (Invoice, error) {
+	row := q.db.QueryRow(ctx, setInvoiceSectionOptions,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.UseSections,
+		arg.CustomerView,
+		arg.DepositType,
+		arg.DepositValue,
+	)
+	var i Invoice
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.CustomerID,
+		&i.CustomerName,
+		&i.InvoiceNumber,
+		&i.IssueDate,
+		&i.DueDate,
+		&i.SubtotalMinor,
+		&i.TaxAmountMinor,
+		&i.TotalAmountMinor,
+		&i.PaidAmountMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.Status,
+		&i.Notes,
+		&i.Terms,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.FinalizedAt,
+		&i.VoidedAt,
+		&i.VoidReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DiscountMinor,
+		&i.DeliveryFeeMinor,
+		&i.OutletID,
+		&i.DocumentKind,
+		&i.ConvertedFromProformaID,
+		&i.UseSections,
+		&i.CustomerView,
+		&i.DepositType,
+		&i.DepositValue,
+		&i.JobID,
+	)
+	return i, err
+}
+
 const updateCustomerWalletBalance = `-- name: UpdateCustomerWalletBalance :one
 UPDATE customer_wallets
 SET balance_minor = balance_minor + $4,
@@ -1077,119 +1190,6 @@ func (q *Queries) VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (Invoi
 		&i.DepositType,
 		&i.DepositValue,
 		&i.JobID,
-	)
-	return i, err
-}
-
-const setInvoiceSectionOptions = `-- name: SetInvoiceSectionOptions :one
-UPDATE invoices
-SET use_sections = $3,
-    customer_view = $4,
-    deposit_type = $5,
-    deposit_value = $6,
-    updated_at = now()
-WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id
-`
-
-type SetInvoiceSectionOptionsParams struct {
-	ID           int64       `json:"id"`
-	WorkspaceID  int64       `json:"workspace_id"`
-	UseSections  bool        `json:"use_sections"`
-	CustomerView string      `json:"customer_view"`
-	DepositType  pgtype.Text `json:"deposit_type"`
-	DepositValue pgtype.Text `json:"deposit_value"`
-}
-
-func (q *Queries) SetInvoiceSectionOptions(ctx context.Context, arg SetInvoiceSectionOptionsParams) (Invoice, error) {
-	row := q.db.QueryRow(ctx, setInvoiceSectionOptions,
-		arg.ID,
-		arg.WorkspaceID,
-		arg.UseSections,
-		arg.CustomerView,
-		arg.DepositType,
-		arg.DepositValue,
-	)
-	var i Invoice
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.CustomerID,
-		&i.CustomerName,
-		&i.InvoiceNumber,
-		&i.IssueDate,
-		&i.DueDate,
-		&i.SubtotalMinor,
-		&i.TaxAmountMinor,
-		&i.TotalAmountMinor,
-		&i.PaidAmountMinor,
-		&i.Currency,
-		&i.CurrencyExponent,
-		&i.Status,
-		&i.Notes,
-		&i.Terms,
-		&i.IdempotencyKey,
-		&i.CreatedByUserID,
-		&i.FinalizedAt,
-		&i.VoidedAt,
-		&i.VoidReason,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.DiscountMinor,
-		&i.DeliveryFeeMinor,
-		&i.OutletID,
-		&i.DocumentKind,
-		&i.ConvertedFromProformaID,
-		&i.UseSections,
-		&i.CustomerView,
-		&i.DepositType,
-		&i.DepositValue,
-		&i.JobID,
-	)
-	return i, err
-}
-
-const setInvoiceItemMeta = `-- name: SetInvoiceItemMeta :one
-UPDATE invoice_items
-SET section = $3,
-    cost_minor = $4,
-    position = $5
-WHERE id = $1 AND workspace_id = $2
-RETURNING id, invoice_id, workspace_id, description, quantity, unit_price_minor, amount_minor, created_at, discount_minor, product_id, variant_id, section, cost_minor, position
-`
-
-type SetInvoiceItemMetaParams struct {
-	ID          int64       `json:"id"`
-	WorkspaceID int64       `json:"workspace_id"`
-	Section     string      `json:"section"`
-	CostMinor   pgtype.Int8 `json:"cost_minor"`
-	Position    int32       `json:"position"`
-}
-
-func (q *Queries) SetInvoiceItemMeta(ctx context.Context, arg SetInvoiceItemMetaParams) (InvoiceItem, error) {
-	row := q.db.QueryRow(ctx, setInvoiceItemMeta,
-		arg.ID,
-		arg.WorkspaceID,
-		arg.Section,
-		arg.CostMinor,
-		arg.Position,
-	)
-	var i InvoiceItem
-	err := row.Scan(
-		&i.ID,
-		&i.InvoiceID,
-		&i.WorkspaceID,
-		&i.Description,
-		&i.Quantity,
-		&i.UnitPriceMinor,
-		&i.AmountMinor,
-		&i.CreatedAt,
-		&i.DiscountMinor,
-		&i.ProductID,
-		&i.VariantID,
-		&i.Section,
-		&i.CostMinor,
-		&i.Position,
 	)
 	return i, err
 }

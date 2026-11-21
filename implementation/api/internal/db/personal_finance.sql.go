@@ -317,14 +317,14 @@ RETURNING id, workspace_id, budget_id, category_id, limit_minor, notes, version,
 `
 
 type CreateBudgetLineParams struct {
-	WorkspaceID int64       `json:"workspace_id"`
-	BudgetID    int64       `json:"budget_id"`
-	CategoryID  pgtype.Int8 `json:"category_id"`
-	LimitMinor  int64       `json:"limit_minor"`
-	Notes       pgtype.Text `json:"notes"`
-	CategoryGroup pgtype.Text `json:"category_group"`
-	IsEverythingElse bool `json:"is_everything_else"`
-	BaseLimitMinor pgtype.Int8 `json:"base_limit_minor"`
+	WorkspaceID      int64       `json:"workspace_id"`
+	BudgetID         int64       `json:"budget_id"`
+	CategoryID       pgtype.Int8 `json:"category_id"`
+	LimitMinor       int64       `json:"limit_minor"`
+	Notes            pgtype.Text `json:"notes"`
+	CategoryGroup    pgtype.Text `json:"category_group"`
+	IsEverythingElse bool        `json:"is_everything_else"`
+	BaseLimitMinor   pgtype.Int8 `json:"base_limit_minor"`
 }
 
 func (q *Queries) CreateBudgetLine(ctx context.Context, arg CreateBudgetLineParams) (BudgetLine, error) {
@@ -1971,7 +1971,13 @@ type ListAssetsParams struct {
 }
 
 func (q *Queries) ListAssets(ctx context.Context, arg ListAssetsParams) ([]Asset, error) {
-	rows, err := q.db.Query(ctx, listAssets, arg.WorkspaceID, arg.Limit, arg.Status, arg.BeforeID, arg.Search)
+	rows, err := q.db.Query(ctx, listAssets,
+		arg.WorkspaceID,
+		arg.Limit,
+		arg.Status,
+		arg.BeforeID,
+		arg.Search,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -2086,19 +2092,19 @@ type ListBudgetLinesParams struct {
 }
 
 type ListBudgetLinesRow struct {
-	ID           int64              `json:"id"`
-	WorkspaceID  int64              `json:"workspace_id"`
-	BudgetID     int64              `json:"budget_id"`
-	CategoryID   pgtype.Int8        `json:"category_id"`
-	LimitMinor   int64              `json:"limit_minor"`
-	Notes        pgtype.Text        `json:"notes"`
-	Version      int32              `json:"version"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	ID               int64              `json:"id"`
+	WorkspaceID      int64              `json:"workspace_id"`
+	BudgetID         int64              `json:"budget_id"`
+	CategoryID       pgtype.Int8        `json:"category_id"`
+	LimitMinor       int64              `json:"limit_minor"`
+	Notes            pgtype.Text        `json:"notes"`
+	Version          int32              `json:"version"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 	CategoryGroup    pgtype.Text        `json:"category_group"`
 	IsEverythingElse bool               `json:"is_everything_else"`
-	BaseLimitMinor pgtype.Int8 `json:"base_limit_minor"`
-	CategoryName pgtype.Text        `json:"category_name"`
+	BaseLimitMinor   pgtype.Int8        `json:"base_limit_minor"`
+	CategoryName     pgtype.Text        `json:"category_name"`
 }
 
 func (q *Queries) ListBudgetLines(ctx context.Context, arg ListBudgetLinesParams) ([]ListBudgetLinesRow, error) {

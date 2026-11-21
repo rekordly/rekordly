@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteBudgetPlanLine = `-- name: DeleteBudgetPlanLine :exec
+DELETE FROM budget_lines WHERE workspace_id = $1 AND budget_id = $2 AND id = $3
+`
+
+type DeleteBudgetPlanLineParams struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	BudgetID    int64 `json:"budget_id"`
+	ID          int64 `json:"id"`
+}
+
+func (q *Queries) DeleteBudgetPlanLine(ctx context.Context, arg DeleteBudgetPlanLineParams) error {
+	_, err := q.db.Exec(ctx, deleteBudgetPlanLine, arg.WorkspaceID, arg.BudgetID, arg.ID)
+	return err
+}
+
 const updateBudgetLineLimit = `-- name: UpdateBudgetLineLimit :one
 UPDATE budget_lines SET limit_minor = $1, base_limit_minor = $2, version = version + 1, updated_at = now()
 WHERE workspace_id = $3 AND budget_id = $4 AND id = $5
@@ -26,7 +41,13 @@ type UpdateBudgetLineLimitParams struct {
 }
 
 func (q *Queries) UpdateBudgetLineLimit(ctx context.Context, arg UpdateBudgetLineLimitParams) (BudgetLine, error) {
-	row := q.db.QueryRow(ctx, updateBudgetLineLimit, arg.LimitMinor, arg.BaseLimitMinor, arg.WorkspaceID, arg.BudgetID, arg.ID)
+	row := q.db.QueryRow(ctx, updateBudgetLineLimit,
+		arg.LimitMinor,
+		arg.BaseLimitMinor,
+		arg.WorkspaceID,
+		arg.BudgetID,
+		arg.ID,
+	)
 	var i BudgetLine
 	err := row.Scan(
 		&i.ID,
@@ -43,19 +64,4 @@ func (q *Queries) UpdateBudgetLineLimit(ctx context.Context, arg UpdateBudgetLin
 		&i.BaseLimitMinor,
 	)
 	return i, err
-}
-
-const deleteBudgetPlanLine = `-- name: DeleteBudgetPlanLine :exec
-DELETE FROM budget_lines WHERE workspace_id = $1 AND budget_id = $2 AND id = $3
-`
-
-type DeleteBudgetPlanLineParams struct {
-	WorkspaceID int64 `json:"workspace_id"`
-	BudgetID    int64 `json:"budget_id"`
-	ID          int64 `json:"id"`
-}
-
-func (q *Queries) DeleteBudgetPlanLine(ctx context.Context, arg DeleteBudgetPlanLineParams) error {
-	_, err := q.db.Exec(ctx, deleteBudgetPlanLine, arg.WorkspaceID, arg.BudgetID, arg.ID)
-	return err
 }

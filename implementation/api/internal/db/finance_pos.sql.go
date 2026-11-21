@@ -316,6 +316,44 @@ func (q *Queries) CreateSalesReturnRefund(ctx context.Context, arg CreateSalesRe
 	return i, err
 }
 
+const createSalesReturnSettlement = `-- name: CreateSalesReturnSettlement :one
+INSERT INTO sales_return_settlements (
+    workspace_id, sales_return_id, sale_id, credit_minor, owed_reduction_minor
+) VALUES (
+    $1, $2, $3, $4, $5
+)
+RETURNING id, workspace_id, sales_return_id, sale_id, credit_minor, owed_reduction_minor, created_at
+`
+
+type CreateSalesReturnSettlementParams struct {
+	WorkspaceID        int64 `json:"workspace_id"`
+	SalesReturnID      int64 `json:"sales_return_id"`
+	SaleID             int64 `json:"sale_id"`
+	CreditMinor        int64 `json:"credit_minor"`
+	OwedReductionMinor int64 `json:"owed_reduction_minor"`
+}
+
+func (q *Queries) CreateSalesReturnSettlement(ctx context.Context, arg CreateSalesReturnSettlementParams) (SalesReturnSettlement, error) {
+	row := q.db.QueryRow(ctx, createSalesReturnSettlement,
+		arg.WorkspaceID,
+		arg.SalesReturnID,
+		arg.SaleID,
+		arg.CreditMinor,
+		arg.OwedReductionMinor,
+	)
+	var i SalesReturnSettlement
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.SalesReturnID,
+		&i.SaleID,
+		&i.CreditMinor,
+		&i.OwedReductionMinor,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getCurrentPosSession = `-- name: GetCurrentPosSession :one
 SELECT id, workspace_id, outlet_id, cash_account_id, currency, currency_exponent, status, opened_by_user_id, opened_at, opening_float_minor, closed_by_user_id, closed_at, counted_cash_minor, expected_cash_minor, difference_minor, note, created_at, updated_at FROM pos_sessions
 WHERE workspace_id = $1
@@ -656,6 +694,31 @@ func (q *Queries) GetRefundedTotalBySale(ctx context.Context, arg GetRefundedTot
 	var refunded_minor int64
 	err := row.Scan(&refunded_minor)
 	return refunded_minor, err
+}
+
+const getSaleReturnSettlementTotals = `-- name: GetSaleReturnSettlementTotals :one
+SELECT COALESCE(SUM(st.credit_minor), 0)::bigint AS credit_minor,
+       COALESCE(SUM(st.owed_reduction_minor), 0)::bigint AS owed_reduction_minor
+FROM sales_return_settlements st
+JOIN sales_returns r ON r.id = st.sales_return_id AND r.workspace_id = st.workspace_id
+WHERE st.workspace_id = $1 AND st.sale_id = $2 AND r.status <> 'voided'
+`
+
+type GetSaleReturnSettlementTotalsParams struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	SaleID      int64 `json:"sale_id"`
+}
+
+type GetSaleReturnSettlementTotalsRow struct {
+	CreditMinor        int64 `json:"credit_minor"`
+	OwedReductionMinor int64 `json:"owed_reduction_minor"`
+}
+
+func (q *Queries) GetSaleReturnSettlementTotals(ctx context.Context, arg GetSaleReturnSettlementTotalsParams) (GetSaleReturnSettlementTotalsRow, error) {
+	row := q.db.QueryRow(ctx, getSaleReturnSettlementTotals, arg.WorkspaceID, arg.SaleID)
+	var i GetSaleReturnSettlementTotalsRow
+	err := row.Scan(&i.CreditMinor, &i.OwedReductionMinor)
+	return i, err
 }
 
 const getSalesReturnByIdempotency = `-- name: GetSalesReturnByIdempotency :one
@@ -1105,67 +1168,4 @@ func (q *Queries) NextPosReceiptNumber(ctx context.Context, workspaceID int64) (
 	var receipt_seq int64
 	err := row.Scan(&receipt_seq)
 	return receipt_seq, err
-}
-
-const createSalesReturnSettlement = `-- name: CreateSalesReturnSettlement :one
-INSERT INTO sales_return_settlements (
-    workspace_id, sales_return_id, sale_id, credit_minor, owed_reduction_minor
-) VALUES (
-    $1, $2, $3, $4, $5
-)
-RETURNING id, workspace_id, sales_return_id, sale_id, credit_minor, owed_reduction_minor, created_at
-`
-
-type CreateSalesReturnSettlementParams struct {
-	WorkspaceID        int64 `json:"workspace_id"`
-	SalesReturnID      int64 `json:"sales_return_id"`
-	SaleID             int64 `json:"sale_id"`
-	CreditMinor        int64 `json:"credit_minor"`
-	OwedReductionMinor int64 `json:"owed_reduction_minor"`
-}
-
-func (q *Queries) CreateSalesReturnSettlement(ctx context.Context, arg CreateSalesReturnSettlementParams) (SalesReturnSettlement, error) {
-	row := q.db.QueryRow(ctx, createSalesReturnSettlement,
-		arg.WorkspaceID,
-		arg.SalesReturnID,
-		arg.SaleID,
-		arg.CreditMinor,
-		arg.OwedReductionMinor,
-	)
-	var i SalesReturnSettlement
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.SalesReturnID,
-		&i.SaleID,
-		&i.CreditMinor,
-		&i.OwedReductionMinor,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const getSaleReturnSettlementTotals = `-- name: GetSaleReturnSettlementTotals :one
-SELECT COALESCE(SUM(st.credit_minor), 0)::bigint AS credit_minor,
-       COALESCE(SUM(st.owed_reduction_minor), 0)::bigint AS owed_reduction_minor
-FROM sales_return_settlements st
-JOIN sales_returns r ON r.id = st.sales_return_id AND r.workspace_id = st.workspace_id
-WHERE st.workspace_id = $1 AND st.sale_id = $2 AND r.status <> 'voided'
-`
-
-type GetSaleReturnSettlementTotalsParams struct {
-	WorkspaceID int64 `json:"workspace_id"`
-	SaleID      int64 `json:"sale_id"`
-}
-
-type GetSaleReturnSettlementTotalsRow struct {
-	CreditMinor        int64 `json:"credit_minor"`
-	OwedReductionMinor int64 `json:"owed_reduction_minor"`
-}
-
-func (q *Queries) GetSaleReturnSettlementTotals(ctx context.Context, arg GetSaleReturnSettlementTotalsParams) (GetSaleReturnSettlementTotalsRow, error) {
-	row := q.db.QueryRow(ctx, getSaleReturnSettlementTotals, arg.WorkspaceID, arg.SaleID)
-	var i GetSaleReturnSettlementTotalsRow
-	err := row.Scan(&i.CreditMinor, &i.OwedReductionMinor)
-	return i, err
 }

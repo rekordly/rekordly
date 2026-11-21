@@ -61,7 +61,7 @@ SELECT * FROM recurring_bill_payments WHERE workspace_id = $1 AND idempotency_ke
 SELECT * FROM recurring_bill_payments
 WHERE workspace_id = sqlc.arg(workspace_id) AND recurring_bill_id = sqlc.arg(recurring_bill_id)
   AND (sqlc.narg('before_id')::bigint IS NULL OR id < sqlc.narg('before_id'))
-ORDER BY id DESC LIMIT sqlc.arg(limit);
+ORDER BY id DESC LIMIT sqlc.arg('limit');
 
 -- name: ListLastRecurringBillPayments :many
 SELECT DISTINCT ON (recurring_bill_id) * FROM recurring_bill_payments

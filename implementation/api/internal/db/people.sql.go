@@ -39,18 +39,47 @@ type CreateContractorPayoutParams struct {
 	CreatedByUserID  pgtype.Int8 `json:"created_by_user_id"`
 }
 
+// Business: Contractors
 func (q *Queries) CreateContractorPayout(ctx context.Context, arg CreateContractorPayoutParams) (ContractorPayout, error) {
 	row := q.db.QueryRow(ctx, createContractorPayout,
-		arg.WorkspaceID, arg.CounterpartyID, arg.PersonName, arg.WorkDescription, arg.PayoutDate,
-		arg.GrossMinor, arg.WhtMinor, arg.NetMinor, arg.Currency, arg.CurrencyExponent,
-		arg.MoneyAccountID, arg.JobID, arg.LedgerEntryID, arg.IdempotencyKey, arg.CreatedByUserID,
+		arg.WorkspaceID,
+		arg.CounterpartyID,
+		arg.PersonName,
+		arg.WorkDescription,
+		arg.PayoutDate,
+		arg.GrossMinor,
+		arg.WhtMinor,
+		arg.NetMinor,
+		arg.Currency,
+		arg.CurrencyExponent,
+		arg.MoneyAccountID,
+		arg.JobID,
+		arg.LedgerEntryID,
+		arg.IdempotencyKey,
+		arg.CreatedByUserID,
 	)
 	var i ContractorPayout
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.CounterpartyID, &i.PersonName, &i.WorkDescription, &i.PayoutDate,
-		&i.GrossMinor, &i.WhtMinor, &i.NetMinor, &i.Currency, &i.CurrencyExponent,
-		&i.MoneyAccountID, &i.JobID, &i.LedgerEntryID, &i.Status, &i.VoidReason, &i.VoidedAt,
-		&i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.CounterpartyID,
+		&i.PersonName,
+		&i.WorkDescription,
+		&i.PayoutDate,
+		&i.GrossMinor,
+		&i.WhtMinor,
+		&i.NetMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.JobID,
+		&i.LedgerEntryID,
+		&i.Status,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -75,15 +104,33 @@ type CreateEmployerParams struct {
 	IdempotencyKey   pgtype.Text `json:"idempotency_key"`
 }
 
+// Personal: Employers & Salary Slips
 func (q *Queries) CreateEmployer(ctx context.Context, arg CreateEmployerParams) (Employer, error) {
 	row := q.db.QueryRow(ctx, createEmployer,
-		arg.WorkspaceID, arg.Name, arg.Role, arg.BaseSalaryMinor, arg.Currency,
-		arg.CurrencyExponent, arg.PayDay, arg.Notes, arg.IdempotencyKey,
+		arg.WorkspaceID,
+		arg.Name,
+		arg.Role,
+		arg.BaseSalaryMinor,
+		arg.Currency,
+		arg.CurrencyExponent,
+		arg.PayDay,
+		arg.Notes,
+		arg.IdempotencyKey,
 	)
 	var i Employer
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.Name, &i.Role, &i.BaseSalaryMinor, &i.Currency,
-		&i.CurrencyExponent, &i.PayDay, &i.Notes, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Role,
+		&i.BaseSalaryMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.PayDay,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -115,15 +162,42 @@ type CreateGigParams struct {
 
 func (q *Queries) CreateGig(ctx context.Context, arg CreateGigParams) (Gig, error) {
 	row := q.db.QueryRow(ctx, createGig,
-		arg.WorkspaceID, arg.GigClientID, arg.ClientName, arg.Title, arg.AmountMinor, arg.PlatformFeeMinor,
-		arg.Currency, arg.CurrencyExponent, arg.Status, arg.DueDate, arg.Notes, arg.IdempotencyKey, arg.CreatedByUserID,
+		arg.WorkspaceID,
+		arg.GigClientID,
+		arg.ClientName,
+		arg.Title,
+		arg.AmountMinor,
+		arg.PlatformFeeMinor,
+		arg.Currency,
+		arg.CurrencyExponent,
+		arg.Status,
+		arg.DueDate,
+		arg.Notes,
+		arg.IdempotencyKey,
+		arg.CreatedByUserID,
 	)
 	var i Gig
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.GigClientID, &i.ClientName, &i.Title, &i.AmountMinor, &i.PlatformFeeMinor,
-		&i.Currency, &i.CurrencyExponent, &i.Status, &i.DueDate, &i.PaidDate, &i.MoneyAccountID,
-		&i.MoneyTransactionID, &i.LedgerEntryID, &i.Notes, &i.IdempotencyKey, &i.CreatedByUserID,
-		&i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.GigClientID,
+		&i.ClientName,
+		&i.Title,
+		&i.AmountMinor,
+		&i.PlatformFeeMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.Status,
+		&i.DueDate,
+		&i.PaidDate,
+		&i.MoneyAccountID,
+		&i.MoneyTransactionID,
+		&i.LedgerEntryID,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -145,13 +219,27 @@ type CreateGigClientParams struct {
 	IdempotencyKey pgtype.Text `json:"idempotency_key"`
 }
 
+// Personal: Gig clients & Gigs
 func (q *Queries) CreateGigClient(ctx context.Context, arg CreateGigClientParams) (GigClient, error) {
 	row := q.db.QueryRow(ctx, createGigClient,
-		arg.WorkspaceID, arg.Name, arg.Phone, arg.Email, arg.Notes, arg.IdempotencyKey,
+		arg.WorkspaceID,
+		arg.Name,
+		arg.Phone,
+		arg.Email,
+		arg.Notes,
+		arg.IdempotencyKey,
 	)
 	var i GigClient
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.Name, &i.Phone, &i.Email, &i.Notes, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Phone,
+		&i.Email,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -182,17 +270,43 @@ type CreatePayRunParams struct {
 	CreatedByUserID      pgtype.Int8 `json:"created_by_user_id"`
 }
 
+// Business: Pay runs
 func (q *Queries) CreatePayRun(ctx context.Context, arg CreatePayRunParams) (PayRun, error) {
 	row := q.db.QueryRow(ctx, createPayRun,
-		arg.WorkspaceID, arg.PeriodStart, arg.PeriodEnd, arg.PayDate, arg.Currency, arg.CurrencyExponent,
-		arg.MoneyAccountID, arg.GrossTotalMinor, arg.DeductionsTotalMinor, arg.NetTotalMinor,
-		arg.IdempotencyKey, arg.CreatedByUserID,
+		arg.WorkspaceID,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+		arg.PayDate,
+		arg.Currency,
+		arg.CurrencyExponent,
+		arg.MoneyAccountID,
+		arg.GrossTotalMinor,
+		arg.DeductionsTotalMinor,
+		arg.NetTotalMinor,
+		arg.IdempotencyKey,
+		arg.CreatedByUserID,
 	)
 	var i PayRun
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.PeriodStart, &i.PeriodEnd, &i.PayDate, &i.Status, &i.Currency, &i.CurrencyExponent,
-		&i.MoneyAccountID, &i.GrossTotalMinor, &i.DeductionsTotalMinor, &i.NetTotalMinor, &i.LedgerEntryID,
-		&i.VoidReason, &i.VoidedAt, &i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PayDate,
+		&i.Status,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.GrossTotalMinor,
+		&i.DeductionsTotalMinor,
+		&i.NetTotalMinor,
+		&i.LedgerEntryID,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -224,15 +338,35 @@ type CreatePayRunLineParams struct {
 
 func (q *Queries) CreatePayRunLine(ctx context.Context, arg CreatePayRunLineParams) (PayRunLine, error) {
 	row := q.db.QueryRow(ctx, createPayRunLine,
-		arg.WorkspaceID, arg.PayRunID, arg.StaffMemberID, arg.StaffName,
-		arg.BasePayMinor, arg.BonusMinor, arg.PayeMinor, arg.PensionMinor,
-		arg.NhfMinor, arg.OtherDeductionsMinor, arg.NetPayMinor, arg.Notes,
+		arg.WorkspaceID,
+		arg.PayRunID,
+		arg.StaffMemberID,
+		arg.StaffName,
+		arg.BasePayMinor,
+		arg.BonusMinor,
+		arg.PayeMinor,
+		arg.PensionMinor,
+		arg.NhfMinor,
+		arg.OtherDeductionsMinor,
+		arg.NetPayMinor,
+		arg.Notes,
 	)
 	var i PayRunLine
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.PayRunID, &i.StaffMemberID, &i.StaffName,
-		&i.BasePayMinor, &i.BonusMinor, &i.PayeMinor, &i.PensionMinor,
-		&i.NhfMinor, &i.OtherDeductionsMinor, &i.NetPayMinor, &i.Notes, &i.CreatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.PayRunID,
+		&i.StaffMemberID,
+		&i.StaffName,
+		&i.BasePayMinor,
+		&i.BonusMinor,
+		&i.PayeMinor,
+		&i.PensionMinor,
+		&i.NhfMinor,
+		&i.OtherDeductionsMinor,
+		&i.NetPayMinor,
+		&i.Notes,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -273,17 +407,51 @@ type CreateSalarySlipParams struct {
 
 func (q *Queries) CreateSalarySlip(ctx context.Context, arg CreateSalarySlipParams) (SalarySlip, error) {
 	row := q.db.QueryRow(ctx, createSalarySlip,
-		arg.WorkspaceID, arg.EmployerID, arg.EmployerName, arg.PeriodStart, arg.PeriodEnd, arg.PayDate,
-		arg.GrossMinor, arg.TaxMinor, arg.PensionMinor, arg.NhfMinor, arg.OtherDeductionsMinor, arg.NetMinor,
-		arg.Currency, arg.CurrencyExponent, arg.MoneyAccountID, arg.MoneyTransactionID, arg.LedgerEntryID,
-		arg.Notes, arg.IdempotencyKey, arg.CreatedByUserID,
+		arg.WorkspaceID,
+		arg.EmployerID,
+		arg.EmployerName,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+		arg.PayDate,
+		arg.GrossMinor,
+		arg.TaxMinor,
+		arg.PensionMinor,
+		arg.NhfMinor,
+		arg.OtherDeductionsMinor,
+		arg.NetMinor,
+		arg.Currency,
+		arg.CurrencyExponent,
+		arg.MoneyAccountID,
+		arg.MoneyTransactionID,
+		arg.LedgerEntryID,
+		arg.Notes,
+		arg.IdempotencyKey,
+		arg.CreatedByUserID,
 	)
 	var i SalarySlip
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.EmployerID, &i.EmployerName, &i.PeriodStart, &i.PeriodEnd, &i.PayDate,
-		&i.GrossMinor, &i.TaxMinor, &i.PensionMinor, &i.NhfMinor, &i.OtherDeductionsMinor, &i.NetMinor,
-		&i.Currency, &i.CurrencyExponent, &i.MoneyAccountID, &i.MoneyTransactionID, &i.LedgerEntryID,
-		&i.Notes, &i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.EmployerID,
+		&i.EmployerName,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PayDate,
+		&i.GrossMinor,
+		&i.TaxMinor,
+		&i.PensionMinor,
+		&i.NhfMinor,
+		&i.OtherDeductionsMinor,
+		&i.NetMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.MoneyTransactionID,
+		&i.LedgerEntryID,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -315,17 +483,45 @@ type CreateStaffMemberParams struct {
 	IdempotencyKey    pgtype.Text `json:"idempotency_key"`
 }
 
+// Business: Staff
 func (q *Queries) CreateStaffMember(ctx context.Context, arg CreateStaffMemberParams) (StaffMember, error) {
 	row := q.db.QueryRow(ctx, createStaffMember,
-		arg.WorkspaceID, arg.FullName, arg.Role, arg.Phone, arg.Email, arg.PayType, arg.BasePayMinor,
-		arg.Currency, arg.CurrencyExponent, arg.BankName, arg.BankAccountNumber, arg.BankAccountName,
-		arg.StartDate, arg.IdempotencyKey,
+		arg.WorkspaceID,
+		arg.FullName,
+		arg.Role,
+		arg.Phone,
+		arg.Email,
+		arg.PayType,
+		arg.BasePayMinor,
+		arg.Currency,
+		arg.CurrencyExponent,
+		arg.BankName,
+		arg.BankAccountNumber,
+		arg.BankAccountName,
+		arg.StartDate,
+		arg.IdempotencyKey,
 	)
 	var i StaffMember
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.FullName, &i.Role, &i.Phone, &i.Email, &i.PayType, &i.BasePayMinor,
-		&i.Currency, &i.CurrencyExponent, &i.BankName, &i.BankAccountNumber, &i.BankAccountName,
-		&i.StartDate, &i.EndDate, &i.Status, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.FullName,
+		&i.Role,
+		&i.Phone,
+		&i.Email,
+		&i.PayType,
+		&i.BasePayMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.BankName,
+		&i.BankAccountNumber,
+		&i.BankAccountName,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -360,10 +556,26 @@ func (q *Queries) GetContractorPayoutByIDForUpdate(ctx context.Context, arg GetC
 	row := q.db.QueryRow(ctx, getContractorPayoutByIDForUpdate, arg.ID, arg.WorkspaceID)
 	var i ContractorPayout
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.CounterpartyID, &i.PersonName, &i.WorkDescription, &i.PayoutDate,
-		&i.GrossMinor, &i.WhtMinor, &i.NetMinor, &i.Currency, &i.CurrencyExponent,
-		&i.MoneyAccountID, &i.JobID, &i.LedgerEntryID, &i.Status, &i.VoidReason, &i.VoidedAt,
-		&i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.CounterpartyID,
+		&i.PersonName,
+		&i.WorkDescription,
+		&i.PayoutDate,
+		&i.GrossMinor,
+		&i.WhtMinor,
+		&i.NetMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.JobID,
+		&i.LedgerEntryID,
+		&i.Status,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -382,10 +594,26 @@ func (q *Queries) GetContractorPayoutByIdempotency(ctx context.Context, arg GetC
 	row := q.db.QueryRow(ctx, getContractorPayoutByIdempotency, arg.WorkspaceID, arg.IdempotencyKey)
 	var i ContractorPayout
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.CounterpartyID, &i.PersonName, &i.WorkDescription, &i.PayoutDate,
-		&i.GrossMinor, &i.WhtMinor, &i.NetMinor, &i.Currency, &i.CurrencyExponent,
-		&i.MoneyAccountID, &i.JobID, &i.LedgerEntryID, &i.Status, &i.VoidReason, &i.VoidedAt,
-		&i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.CounterpartyID,
+		&i.PersonName,
+		&i.WorkDescription,
+		&i.PayoutDate,
+		&i.GrossMinor,
+		&i.WhtMinor,
+		&i.NetMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.JobID,
+		&i.LedgerEntryID,
+		&i.Status,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -404,8 +632,18 @@ func (q *Queries) GetEmployerByID(ctx context.Context, arg GetEmployerByIDParams
 	row := q.db.QueryRow(ctx, getEmployerByID, arg.ID, arg.WorkspaceID)
 	var i Employer
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.Name, &i.Role, &i.BaseSalaryMinor, &i.Currency,
-		&i.CurrencyExponent, &i.PayDay, &i.Notes, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Role,
+		&i.BaseSalaryMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.PayDay,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -424,8 +662,18 @@ func (q *Queries) GetEmployerByIdempotency(ctx context.Context, arg GetEmployerB
 	row := q.db.QueryRow(ctx, getEmployerByIdempotency, arg.WorkspaceID, arg.IdempotencyKey)
 	var i Employer
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.Name, &i.Role, &i.BaseSalaryMinor, &i.Currency,
-		&i.CurrencyExponent, &i.PayDay, &i.Notes, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Role,
+		&i.BaseSalaryMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.PayDay,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -444,10 +692,26 @@ func (q *Queries) GetGigByID(ctx context.Context, arg GetGigByIDParams) (Gig, er
 	row := q.db.QueryRow(ctx, getGigByID, arg.ID, arg.WorkspaceID)
 	var i Gig
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.GigClientID, &i.ClientName, &i.Title, &i.AmountMinor, &i.PlatformFeeMinor,
-		&i.Currency, &i.CurrencyExponent, &i.Status, &i.DueDate, &i.PaidDate, &i.MoneyAccountID,
-		&i.MoneyTransactionID, &i.LedgerEntryID, &i.Notes, &i.IdempotencyKey, &i.CreatedByUserID,
-		&i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.GigClientID,
+		&i.ClientName,
+		&i.Title,
+		&i.AmountMinor,
+		&i.PlatformFeeMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.Status,
+		&i.DueDate,
+		&i.PaidDate,
+		&i.MoneyAccountID,
+		&i.MoneyTransactionID,
+		&i.LedgerEntryID,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -467,10 +731,26 @@ func (q *Queries) GetGigByIDForUpdate(ctx context.Context, arg GetGigByIDForUpda
 	row := q.db.QueryRow(ctx, getGigByIDForUpdate, arg.ID, arg.WorkspaceID)
 	var i Gig
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.GigClientID, &i.ClientName, &i.Title, &i.AmountMinor, &i.PlatformFeeMinor,
-		&i.Currency, &i.CurrencyExponent, &i.Status, &i.DueDate, &i.PaidDate, &i.MoneyAccountID,
-		&i.MoneyTransactionID, &i.LedgerEntryID, &i.Notes, &i.IdempotencyKey, &i.CreatedByUserID,
-		&i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.GigClientID,
+		&i.ClientName,
+		&i.Title,
+		&i.AmountMinor,
+		&i.PlatformFeeMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.Status,
+		&i.DueDate,
+		&i.PaidDate,
+		&i.MoneyAccountID,
+		&i.MoneyTransactionID,
+		&i.LedgerEntryID,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -489,10 +769,26 @@ func (q *Queries) GetGigByIdempotency(ctx context.Context, arg GetGigByIdempoten
 	row := q.db.QueryRow(ctx, getGigByIdempotency, arg.WorkspaceID, arg.IdempotencyKey)
 	var i Gig
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.GigClientID, &i.ClientName, &i.Title, &i.AmountMinor, &i.PlatformFeeMinor,
-		&i.Currency, &i.CurrencyExponent, &i.Status, &i.DueDate, &i.PaidDate, &i.MoneyAccountID,
-		&i.MoneyTransactionID, &i.LedgerEntryID, &i.Notes, &i.IdempotencyKey, &i.CreatedByUserID,
-		&i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.GigClientID,
+		&i.ClientName,
+		&i.Title,
+		&i.AmountMinor,
+		&i.PlatformFeeMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.Status,
+		&i.DueDate,
+		&i.PaidDate,
+		&i.MoneyAccountID,
+		&i.MoneyTransactionID,
+		&i.LedgerEntryID,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -511,7 +807,15 @@ func (q *Queries) GetGigClientByID(ctx context.Context, arg GetGigClientByIDPara
 	row := q.db.QueryRow(ctx, getGigClientByID, arg.ID, arg.WorkspaceID)
 	var i GigClient
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.Name, &i.Phone, &i.Email, &i.Notes, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Phone,
+		&i.Email,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -530,7 +834,15 @@ func (q *Queries) GetGigClientByIdempotency(ctx context.Context, arg GetGigClien
 	row := q.db.QueryRow(ctx, getGigClientByIdempotency, arg.WorkspaceID, arg.IdempotencyKey)
 	var i GigClient
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.Name, &i.Phone, &i.Email, &i.Notes, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Phone,
+		&i.Email,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -549,9 +861,25 @@ func (q *Queries) GetPayRunByID(ctx context.Context, arg GetPayRunByIDParams) (P
 	row := q.db.QueryRow(ctx, getPayRunByID, arg.ID, arg.WorkspaceID)
 	var i PayRun
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.PeriodStart, &i.PeriodEnd, &i.PayDate, &i.Status, &i.Currency, &i.CurrencyExponent,
-		&i.MoneyAccountID, &i.GrossTotalMinor, &i.DeductionsTotalMinor, &i.NetTotalMinor, &i.LedgerEntryID,
-		&i.VoidReason, &i.VoidedAt, &i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PayDate,
+		&i.Status,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.GrossTotalMinor,
+		&i.DeductionsTotalMinor,
+		&i.NetTotalMinor,
+		&i.LedgerEntryID,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -571,9 +899,25 @@ func (q *Queries) GetPayRunByIDForUpdate(ctx context.Context, arg GetPayRunByIDF
 	row := q.db.QueryRow(ctx, getPayRunByIDForUpdate, arg.ID, arg.WorkspaceID)
 	var i PayRun
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.PeriodStart, &i.PeriodEnd, &i.PayDate, &i.Status, &i.Currency, &i.CurrencyExponent,
-		&i.MoneyAccountID, &i.GrossTotalMinor, &i.DeductionsTotalMinor, &i.NetTotalMinor, &i.LedgerEntryID,
-		&i.VoidReason, &i.VoidedAt, &i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PayDate,
+		&i.Status,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.GrossTotalMinor,
+		&i.DeductionsTotalMinor,
+		&i.NetTotalMinor,
+		&i.LedgerEntryID,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -592,9 +936,25 @@ func (q *Queries) GetPayRunByIdempotency(ctx context.Context, arg GetPayRunByIde
 	row := q.db.QueryRow(ctx, getPayRunByIdempotency, arg.WorkspaceID, arg.IdempotencyKey)
 	var i PayRun
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.PeriodStart, &i.PeriodEnd, &i.PayDate, &i.Status, &i.Currency, &i.CurrencyExponent,
-		&i.MoneyAccountID, &i.GrossTotalMinor, &i.DeductionsTotalMinor, &i.NetTotalMinor, &i.LedgerEntryID,
-		&i.VoidReason, &i.VoidedAt, &i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PayDate,
+		&i.Status,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.GrossTotalMinor,
+		&i.DeductionsTotalMinor,
+		&i.NetTotalMinor,
+		&i.LedgerEntryID,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -613,10 +973,28 @@ func (q *Queries) GetSalarySlipByIdempotency(ctx context.Context, arg GetSalaryS
 	row := q.db.QueryRow(ctx, getSalarySlipByIdempotency, arg.WorkspaceID, arg.IdempotencyKey)
 	var i SalarySlip
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.EmployerID, &i.EmployerName, &i.PeriodStart, &i.PeriodEnd, &i.PayDate,
-		&i.GrossMinor, &i.TaxMinor, &i.PensionMinor, &i.NhfMinor, &i.OtherDeductionsMinor, &i.NetMinor,
-		&i.Currency, &i.CurrencyExponent, &i.MoneyAccountID, &i.MoneyTransactionID, &i.LedgerEntryID,
-		&i.Notes, &i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.EmployerID,
+		&i.EmployerName,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PayDate,
+		&i.GrossMinor,
+		&i.TaxMinor,
+		&i.PensionMinor,
+		&i.NhfMinor,
+		&i.OtherDeductionsMinor,
+		&i.NetMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.MoneyTransactionID,
+		&i.LedgerEntryID,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -635,9 +1013,25 @@ func (q *Queries) GetStaffMemberByID(ctx context.Context, arg GetStaffMemberByID
 	row := q.db.QueryRow(ctx, getStaffMemberByID, arg.ID, arg.WorkspaceID)
 	var i StaffMember
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.FullName, &i.Role, &i.Phone, &i.Email, &i.PayType, &i.BasePayMinor,
-		&i.Currency, &i.CurrencyExponent, &i.BankName, &i.BankAccountNumber, &i.BankAccountName,
-		&i.StartDate, &i.EndDate, &i.Status, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.FullName,
+		&i.Role,
+		&i.Phone,
+		&i.Email,
+		&i.PayType,
+		&i.BasePayMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.BankName,
+		&i.BankAccountNumber,
+		&i.BankAccountName,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -656,9 +1050,25 @@ func (q *Queries) GetStaffMemberByIdempotency(ctx context.Context, arg GetStaffM
 	row := q.db.QueryRow(ctx, getStaffMemberByIdempotency, arg.WorkspaceID, arg.IdempotencyKey)
 	var i StaffMember
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.FullName, &i.Role, &i.Phone, &i.Email, &i.PayType, &i.BasePayMinor,
-		&i.Currency, &i.CurrencyExponent, &i.BankName, &i.BankAccountNumber, &i.BankAccountName,
-		&i.StartDate, &i.EndDate, &i.Status, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.FullName,
+		&i.Role,
+		&i.Phone,
+		&i.Email,
+		&i.PayType,
+		&i.BasePayMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.BankName,
+		&i.BankAccountNumber,
+		&i.BankAccountName,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -685,16 +1095,35 @@ func (q *Queries) ListContractorPayouts(ctx context.Context, arg ListContractorP
 	for rows.Next() {
 		var i ContractorPayout
 		if err := rows.Scan(
-			&i.ID, &i.WorkspaceID, &i.CounterpartyID, &i.PersonName, &i.WorkDescription, &i.PayoutDate,
-			&i.GrossMinor, &i.WhtMinor, &i.NetMinor, &i.Currency, &i.CurrencyExponent,
-			&i.MoneyAccountID, &i.JobID, &i.LedgerEntryID, &i.Status, &i.VoidReason, &i.VoidedAt,
-			&i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt,
+			&i.ID,
+			&i.WorkspaceID,
+			&i.CounterpartyID,
+			&i.PersonName,
+			&i.WorkDescription,
+			&i.PayoutDate,
+			&i.GrossMinor,
+			&i.WhtMinor,
+			&i.NetMinor,
+			&i.Currency,
+			&i.CurrencyExponent,
+			&i.MoneyAccountID,
+			&i.JobID,
+			&i.LedgerEntryID,
+			&i.Status,
+			&i.VoidReason,
+			&i.VoidedAt,
+			&i.IdempotencyKey,
+			&i.CreatedByUserID,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listEmployers = `-- name: ListEmployers :many
@@ -719,14 +1148,27 @@ func (q *Queries) ListEmployers(ctx context.Context, arg ListEmployersParams) ([
 	for rows.Next() {
 		var i Employer
 		if err := rows.Scan(
-			&i.ID, &i.WorkspaceID, &i.Name, &i.Role, &i.BaseSalaryMinor, &i.Currency,
-			&i.CurrencyExponent, &i.PayDay, &i.Notes, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Name,
+			&i.Role,
+			&i.BaseSalaryMinor,
+			&i.Currency,
+			&i.CurrencyExponent,
+			&i.PayDay,
+			&i.Notes,
+			&i.IdempotencyKey,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listGigClients = `-- name: ListGigClients :many
@@ -751,13 +1193,24 @@ func (q *Queries) ListGigClients(ctx context.Context, arg ListGigClientsParams) 
 	for rows.Next() {
 		var i GigClient
 		if err := rows.Scan(
-			&i.ID, &i.WorkspaceID, &i.Name, &i.Phone, &i.Email, &i.Notes, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Name,
+			&i.Phone,
+			&i.Email,
+			&i.Notes,
+			&i.IdempotencyKey,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listGigs = `-- name: ListGigs :many
@@ -784,16 +1237,35 @@ func (q *Queries) ListGigs(ctx context.Context, arg ListGigsParams) ([]Gig, erro
 	for rows.Next() {
 		var i Gig
 		if err := rows.Scan(
-			&i.ID, &i.WorkspaceID, &i.GigClientID, &i.ClientName, &i.Title, &i.AmountMinor, &i.PlatformFeeMinor,
-			&i.Currency, &i.CurrencyExponent, &i.Status, &i.DueDate, &i.PaidDate, &i.MoneyAccountID,
-			&i.MoneyTransactionID, &i.LedgerEntryID, &i.Notes, &i.IdempotencyKey, &i.CreatedByUserID,
-			&i.CreatedAt, &i.UpdatedAt,
+			&i.ID,
+			&i.WorkspaceID,
+			&i.GigClientID,
+			&i.ClientName,
+			&i.Title,
+			&i.AmountMinor,
+			&i.PlatformFeeMinor,
+			&i.Currency,
+			&i.CurrencyExponent,
+			&i.Status,
+			&i.DueDate,
+			&i.PaidDate,
+			&i.MoneyAccountID,
+			&i.MoneyTransactionID,
+			&i.LedgerEntryID,
+			&i.Notes,
+			&i.IdempotencyKey,
+			&i.CreatedByUserID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPayRunLines = `-- name: ListPayRunLines :many
@@ -817,15 +1289,29 @@ func (q *Queries) ListPayRunLines(ctx context.Context, arg ListPayRunLinesParams
 	for rows.Next() {
 		var i PayRunLine
 		if err := rows.Scan(
-			&i.ID, &i.WorkspaceID, &i.PayRunID, &i.StaffMemberID, &i.StaffName,
-			&i.BasePayMinor, &i.BonusMinor, &i.PayeMinor, &i.PensionMinor,
-			&i.NhfMinor, &i.OtherDeductionsMinor, &i.NetPayMinor, &i.Notes, &i.CreatedAt,
+			&i.ID,
+			&i.WorkspaceID,
+			&i.PayRunID,
+			&i.StaffMemberID,
+			&i.StaffName,
+			&i.BasePayMinor,
+			&i.BonusMinor,
+			&i.PayeMinor,
+			&i.PensionMinor,
+			&i.NhfMinor,
+			&i.OtherDeductionsMinor,
+			&i.NetPayMinor,
+			&i.Notes,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPayRuns = `-- name: ListPayRuns :many
@@ -850,15 +1336,34 @@ func (q *Queries) ListPayRuns(ctx context.Context, arg ListPayRunsParams) ([]Pay
 	for rows.Next() {
 		var i PayRun
 		if err := rows.Scan(
-			&i.ID, &i.WorkspaceID, &i.PeriodStart, &i.PeriodEnd, &i.PayDate, &i.Status, &i.Currency, &i.CurrencyExponent,
-			&i.MoneyAccountID, &i.GrossTotalMinor, &i.DeductionsTotalMinor, &i.NetTotalMinor, &i.LedgerEntryID,
-			&i.VoidReason, &i.VoidedAt, &i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt, &i.UpdatedAt,
+			&i.ID,
+			&i.WorkspaceID,
+			&i.PeriodStart,
+			&i.PeriodEnd,
+			&i.PayDate,
+			&i.Status,
+			&i.Currency,
+			&i.CurrencyExponent,
+			&i.MoneyAccountID,
+			&i.GrossTotalMinor,
+			&i.DeductionsTotalMinor,
+			&i.NetTotalMinor,
+			&i.LedgerEntryID,
+			&i.VoidReason,
+			&i.VoidedAt,
+			&i.IdempotencyKey,
+			&i.CreatedByUserID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSalarySlips = `-- name: ListSalarySlips :many
@@ -883,16 +1388,37 @@ func (q *Queries) ListSalarySlips(ctx context.Context, arg ListSalarySlipsParams
 	for rows.Next() {
 		var i SalarySlip
 		if err := rows.Scan(
-			&i.ID, &i.WorkspaceID, &i.EmployerID, &i.EmployerName, &i.PeriodStart, &i.PeriodEnd, &i.PayDate,
-			&i.GrossMinor, &i.TaxMinor, &i.PensionMinor, &i.NhfMinor, &i.OtherDeductionsMinor, &i.NetMinor,
-			&i.Currency, &i.CurrencyExponent, &i.MoneyAccountID, &i.MoneyTransactionID, &i.LedgerEntryID,
-			&i.Notes, &i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt,
+			&i.ID,
+			&i.WorkspaceID,
+			&i.EmployerID,
+			&i.EmployerName,
+			&i.PeriodStart,
+			&i.PeriodEnd,
+			&i.PayDate,
+			&i.GrossMinor,
+			&i.TaxMinor,
+			&i.PensionMinor,
+			&i.NhfMinor,
+			&i.OtherDeductionsMinor,
+			&i.NetMinor,
+			&i.Currency,
+			&i.CurrencyExponent,
+			&i.MoneyAccountID,
+			&i.MoneyTransactionID,
+			&i.LedgerEntryID,
+			&i.Notes,
+			&i.IdempotencyKey,
+			&i.CreatedByUserID,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listStaffMembers = `-- name: ListStaffMembers :many
@@ -919,15 +1445,34 @@ func (q *Queries) ListStaffMembers(ctx context.Context, arg ListStaffMembersPara
 	for rows.Next() {
 		var i StaffMember
 		if err := rows.Scan(
-			&i.ID, &i.WorkspaceID, &i.FullName, &i.Role, &i.Phone, &i.Email, &i.PayType, &i.BasePayMinor,
-			&i.Currency, &i.CurrencyExponent, &i.BankName, &i.BankAccountNumber, &i.BankAccountName,
-			&i.StartDate, &i.EndDate, &i.Status, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+			&i.ID,
+			&i.WorkspaceID,
+			&i.FullName,
+			&i.Role,
+			&i.Phone,
+			&i.Email,
+			&i.PayType,
+			&i.BasePayMinor,
+			&i.Currency,
+			&i.CurrencyExponent,
+			&i.BankName,
+			&i.BankAccountNumber,
+			&i.BankAccountName,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Status,
+			&i.IdempotencyKey,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const markContractorPayoutVoided = `-- name: MarkContractorPayoutVoided :one
@@ -949,10 +1494,26 @@ func (q *Queries) MarkContractorPayoutVoided(ctx context.Context, arg MarkContra
 	row := q.db.QueryRow(ctx, markContractorPayoutVoided, arg.ID, arg.WorkspaceID, arg.VoidReason)
 	var i ContractorPayout
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.CounterpartyID, &i.PersonName, &i.WorkDescription, &i.PayoutDate,
-		&i.GrossMinor, &i.WhtMinor, &i.NetMinor, &i.Currency, &i.CurrencyExponent,
-		&i.MoneyAccountID, &i.JobID, &i.LedgerEntryID, &i.Status, &i.VoidReason, &i.VoidedAt,
-		&i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.CounterpartyID,
+		&i.PersonName,
+		&i.WorkDescription,
+		&i.PayoutDate,
+		&i.GrossMinor,
+		&i.WhtMinor,
+		&i.NetMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.JobID,
+		&i.LedgerEntryID,
+		&i.Status,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -982,14 +1543,36 @@ type MarkGigPaidParams struct {
 
 func (q *Queries) MarkGigPaid(ctx context.Context, arg MarkGigPaidParams) (Gig, error) {
 	row := q.db.QueryRow(ctx, markGigPaid,
-		arg.ID, arg.WorkspaceID, arg.PaidDate, arg.PlatformFeeMinor, arg.MoneyAccountID, arg.MoneyTransactionID, arg.LedgerEntryID,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.PaidDate,
+		arg.PlatformFeeMinor,
+		arg.MoneyAccountID,
+		arg.MoneyTransactionID,
+		arg.LedgerEntryID,
 	)
 	var i Gig
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.GigClientID, &i.ClientName, &i.Title, &i.AmountMinor, &i.PlatformFeeMinor,
-		&i.Currency, &i.CurrencyExponent, &i.Status, &i.DueDate, &i.PaidDate, &i.MoneyAccountID,
-		&i.MoneyTransactionID, &i.LedgerEntryID, &i.Notes, &i.IdempotencyKey, &i.CreatedByUserID,
-		&i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.GigClientID,
+		&i.ClientName,
+		&i.Title,
+		&i.AmountMinor,
+		&i.PlatformFeeMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.Status,
+		&i.DueDate,
+		&i.PaidDate,
+		&i.MoneyAccountID,
+		&i.MoneyTransactionID,
+		&i.LedgerEntryID,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -1014,12 +1597,34 @@ type MarkPayRunPaidParams struct {
 }
 
 func (q *Queries) MarkPayRunPaid(ctx context.Context, arg MarkPayRunPaidParams) (PayRun, error) {
-	row := q.db.QueryRow(ctx, markPayRunPaid, arg.ID, arg.WorkspaceID, arg.MoneyAccountID, arg.PayDate, arg.LedgerEntryID)
+	row := q.db.QueryRow(ctx, markPayRunPaid,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.MoneyAccountID,
+		arg.PayDate,
+		arg.LedgerEntryID,
+	)
 	var i PayRun
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.PeriodStart, &i.PeriodEnd, &i.PayDate, &i.Status, &i.Currency, &i.CurrencyExponent,
-		&i.MoneyAccountID, &i.GrossTotalMinor, &i.DeductionsTotalMinor, &i.NetTotalMinor, &i.LedgerEntryID,
-		&i.VoidReason, &i.VoidedAt, &i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PayDate,
+		&i.Status,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.GrossTotalMinor,
+		&i.DeductionsTotalMinor,
+		&i.NetTotalMinor,
+		&i.LedgerEntryID,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -1044,9 +1649,25 @@ func (q *Queries) MarkPayRunVoided(ctx context.Context, arg MarkPayRunVoidedPara
 	row := q.db.QueryRow(ctx, markPayRunVoided, arg.ID, arg.WorkspaceID, arg.VoidReason)
 	var i PayRun
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.PeriodStart, &i.PeriodEnd, &i.PayDate, &i.Status, &i.Currency, &i.CurrencyExponent,
-		&i.MoneyAccountID, &i.GrossTotalMinor, &i.DeductionsTotalMinor, &i.NetTotalMinor, &i.LedgerEntryID,
-		&i.VoidReason, &i.VoidedAt, &i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PayDate,
+		&i.Status,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.GrossTotalMinor,
+		&i.DeductionsTotalMinor,
+		&i.NetTotalMinor,
+		&i.LedgerEntryID,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -1070,9 +1691,25 @@ func (q *Queries) MarkStaffMemberLeft(ctx context.Context, arg MarkStaffMemberLe
 	row := q.db.QueryRow(ctx, markStaffMemberLeft, arg.ID, arg.WorkspaceID, arg.EndDate)
 	var i StaffMember
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.FullName, &i.Role, &i.Phone, &i.Email, &i.PayType, &i.BasePayMinor,
-		&i.Currency, &i.CurrencyExponent, &i.BankName, &i.BankAccountNumber, &i.BankAccountName,
-		&i.StartDate, &i.EndDate, &i.Status, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.FullName,
+		&i.Role,
+		&i.Phone,
+		&i.Email,
+		&i.PayType,
+		&i.BasePayMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.BankName,
+		&i.BankAccountNumber,
+		&i.BankAccountName,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -1105,15 +1742,38 @@ type UpdateGigParams struct {
 
 func (q *Queries) UpdateGig(ctx context.Context, arg UpdateGigParams) (Gig, error) {
 	row := q.db.QueryRow(ctx, updateGig,
-		arg.ID, arg.WorkspaceID, arg.Title, arg.ClientName, arg.AmountMinor, arg.PlatformFeeMinor,
-		arg.Status, arg.DueDate, arg.Notes,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.Title,
+		arg.ClientName,
+		arg.AmountMinor,
+		arg.PlatformFeeMinor,
+		arg.Status,
+		arg.DueDate,
+		arg.Notes,
 	)
 	var i Gig
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.GigClientID, &i.ClientName, &i.Title, &i.AmountMinor, &i.PlatformFeeMinor,
-		&i.Currency, &i.CurrencyExponent, &i.Status, &i.DueDate, &i.PaidDate, &i.MoneyAccountID,
-		&i.MoneyTransactionID, &i.LedgerEntryID, &i.Notes, &i.IdempotencyKey, &i.CreatedByUserID,
-		&i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.GigClientID,
+		&i.ClientName,
+		&i.Title,
+		&i.AmountMinor,
+		&i.PlatformFeeMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.Status,
+		&i.DueDate,
+		&i.PaidDate,
+		&i.MoneyAccountID,
+		&i.MoneyTransactionID,
+		&i.LedgerEntryID,
+		&i.Notes,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -1137,12 +1797,34 @@ type UpdatePayRunTotalsParams struct {
 }
 
 func (q *Queries) UpdatePayRunTotals(ctx context.Context, arg UpdatePayRunTotalsParams) (PayRun, error) {
-	row := q.db.QueryRow(ctx, updatePayRunTotals, arg.ID, arg.WorkspaceID, arg.GrossTotalMinor, arg.DeductionsTotalMinor, arg.NetTotalMinor)
+	row := q.db.QueryRow(ctx, updatePayRunTotals,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.GrossTotalMinor,
+		arg.DeductionsTotalMinor,
+		arg.NetTotalMinor,
+	)
 	var i PayRun
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.PeriodStart, &i.PeriodEnd, &i.PayDate, &i.Status, &i.Currency, &i.CurrencyExponent,
-		&i.MoneyAccountID, &i.GrossTotalMinor, &i.DeductionsTotalMinor, &i.NetTotalMinor, &i.LedgerEntryID,
-		&i.VoidReason, &i.VoidedAt, &i.IdempotencyKey, &i.CreatedByUserID, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PayDate,
+		&i.Status,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.MoneyAccountID,
+		&i.GrossTotalMinor,
+		&i.DeductionsTotalMinor,
+		&i.NetTotalMinor,
+		&i.LedgerEntryID,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.IdempotencyKey,
+		&i.CreatedByUserID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -1181,14 +1863,40 @@ type UpdateStaffMemberParams struct {
 
 func (q *Queries) UpdateStaffMember(ctx context.Context, arg UpdateStaffMemberParams) (StaffMember, error) {
 	row := q.db.QueryRow(ctx, updateStaffMember,
-		arg.ID, arg.WorkspaceID, arg.FullName, arg.Role, arg.Phone, arg.Email, arg.PayType, arg.BasePayMinor,
-		arg.BankName, arg.BankAccountNumber, arg.BankAccountName, arg.StartDate,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.FullName,
+		arg.Role,
+		arg.Phone,
+		arg.Email,
+		arg.PayType,
+		arg.BasePayMinor,
+		arg.BankName,
+		arg.BankAccountNumber,
+		arg.BankAccountName,
+		arg.StartDate,
 	)
 	var i StaffMember
 	err := row.Scan(
-		&i.ID, &i.WorkspaceID, &i.FullName, &i.Role, &i.Phone, &i.Email, &i.PayType, &i.BasePayMinor,
-		&i.Currency, &i.CurrencyExponent, &i.BankName, &i.BankAccountNumber, &i.BankAccountName,
-		&i.StartDate, &i.EndDate, &i.Status, &i.IdempotencyKey, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID,
+		&i.WorkspaceID,
+		&i.FullName,
+		&i.Role,
+		&i.Phone,
+		&i.Email,
+		&i.PayType,
+		&i.BasePayMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.BankName,
+		&i.BankAccountNumber,
+		&i.BankAccountName,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
