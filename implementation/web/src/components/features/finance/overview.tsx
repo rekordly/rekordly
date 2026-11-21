@@ -133,10 +133,10 @@ function WorkspaceOverview({
       ) : null}
 
       <KpiRow className="lg:grid-cols-4">
+        <KpiCard loading={isLoading} tone="accent" icon={Vault} label="Cash balance" value={show(data?.cash_balance_minor)} hint="Across active accounts" />
         <KpiCard loading={isLoading} icon={ArrowDownLeft} label="Income" value={show(data?.income_minor)} hint="In this period" />
         <KpiCard loading={isLoading} icon={ArrowUpRight} label="Expenses" value={show(data?.expense_minor)} hint="In this period" />
         <KpiCard loading={isLoading} icon={ChartLineUp} label={Number(data?.net_minor ?? 0) < 0 ? "Net loss" : "Net profit"} value={show(data?.net_minor)} hint="Income minus expenses" />
-        <KpiCard loading={isLoading} tone="accent" icon={Vault} label="Cash balance" value={show(data?.cash_balance_minor)} hint="Across active accounts" />
       </KpiRow>
 
       {showRecent ? <Segmented aria-label="Dashboard sections" options={SECTIONS} value={section} onChange={setSection} /> : null}

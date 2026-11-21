@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, ArrowsLeftRight, Money } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 
 import { Alert } from "@/components/ui/alert";
@@ -15,6 +15,7 @@ import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { DashboardCard } from "@/components/ui/dashboard-card";
 import { chargesForSubmit, PaymentChargesField, type FormCharge } from "@/components/features/payment-charges-field";
+import { FormPage, FormSection } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/page";
 import { moneyApi, moneyKeys } from "@/lib/money";
@@ -38,12 +39,14 @@ export function MoneyCaptureForm({
   onCreated,
   onCancel,
   bare = false,
+  expensePage = false,
   initialDirection = "money_out",
 }: {
   onCreated?: () => void;
   onCancel?: () => void;
   /** Render without its own card, for use inside a drawer. */
   bare?: boolean;
+  expensePage?: boolean;
   initialDirection?: CaptureDirection;
 }) {
   const { workspaceId } = useActiveWorkspace();
@@ -60,7 +63,7 @@ export function MoneyCaptureForm({
 
   // Keyed by workspace: switching spaces resets the form, so accounts picked in
   // one workspace can never be submitted against another.
-  return <CaptureForm key={workspaceId} workspaceId={workspaceId} onCreated={onCreated} onCancel={onCancel} bare={bare} initialDirection={initialDirection} />;
+  return <CaptureForm key={workspaceId} workspaceId={workspaceId} onCreated={onCreated} onCancel={onCancel} bare={bare} expensePage={expensePage} initialDirection={expensePage ? "money_out" : initialDirection} />;
 }
 
 function CaptureForm({
@@ -68,15 +71,18 @@ function CaptureForm({
   onCreated,
   onCancel,
   bare,
+  expensePage,
   initialDirection,
 }: {
   workspaceId: number;
   onCreated?: () => void;
   onCancel?: () => void;
   bare: boolean;
+  expensePage: boolean;
   initialDirection: CaptureDirection;
 }) {
   const router = useRouter();
+  const formId = useId();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   // One key per intended record, so a retry can never post it twice.
@@ -145,7 +151,8 @@ function CaptureForm({
       toast.success("Record saved");
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
       onCreated?.();
-      if (!bare) router.push("/transactions");
+      if (expensePage) router.push("/expenses");
+      else if (!bare) router.push("/transactions");
     },
     onError: (mutationError: Error) => setError(mutationError.message),
   });
@@ -163,159 +170,165 @@ function CaptureForm({
   );
   const Wrapper = bare ? Fragment : DashboardCard;
 
+  const actions = <>
+    <AppButton variant="ghost" label="Cancel" isDisabled={mutation.isPending}
+      onPress={onCancel ?? (() => expensePage ? router.push("/expenses") : router.back())} />
+    <AppButton type="submit" form={formId} size="lg" label="Confirm and save" isLoading={mutation.isPending}
+      endContent={direction === "transfer" ? <ArrowsLeftRight /> : <ArrowRight />} />
+  </>;
+  const errorAlert = error ? <Alert status="error" description={error} onDismiss={() => setError(null)} /> : null;
+
+  const fields = <>
+    {!expensePage && <Controller
+      control={form.control}
+      name="direction"
+      render={({ field }) => (
+        <div>
+          <p className="mb-2 text-[13px] font-medium text-foreground">What happened?</p>
+          <Segmented aria-label="Record type" options={DIRECTION_OPTIONS} value={field.value} onChange={field.onChange} />
+        </div>
+      )}
+    />}
+
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Controller
+        control={form.control}
+        name="amount"
+        render={({ field, fieldState }) => (
+          <MoneyInput
+            label="Amount"
+            placeholder="0.00"
+            isRequired
+            currency={currency}
+            exponent={exponent}
+            value={field.value}
+            onValueChange={field.onChange}
+            onBlur={field.onBlur}
+            errorMessage={fieldState.error?.message}
+          />
+        )}
+      />
+      <Controller
+        control={form.control}
+        name="effective_date"
+        render={({ field, fieldState }) => (
+          <AppInput
+            label="Date"
+            type="date"
+            isRequired
+            max={today()}
+            value={field.value}
+            onChange={(event) => field.onChange(event.target.value)}
+            onBlur={field.onBlur}
+            errorMessage={fieldState.error?.message}
+          />
+        )}
+      />
+    </div>
+
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Controller
+        control={form.control}
+        name="money_account_id"
+        render={({ field, fieldState }) => (
+          <AppSelect
+            label={direction === "transfer" ? "From account" : direction === "money_in" ? "Money arrived in" : "Paid from"}
+            placeholder={accounts.isPending ? "Loading accounts…" : "Choose account"}
+            options={accountOptions}
+            selectedKey={field.value || undefined}
+            onSelectionChange={field.onChange}
+            error={fieldState.error?.message}
+          />
+        )}
+      />
+      {direction === "transfer" ? (
+        <Controller
+          control={form.control}
+          name="destination_account_id"
+          render={({ field, fieldState }) => (
+            <AppSelect
+              label="To account"
+              placeholder="Choose destination"
+              options={accountOptions.filter((option) => option.key !== accountId)}
+              selectedKey={field.value || undefined}
+              onSelectionChange={field.onChange}
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+      ) : (
+        <Controller
+          control={form.control}
+          name="category_id"
+          render={({ field }) => (
+            <AppSelect
+              label="Category"
+              placeholder={categories.isPending ? "Loading categories…" : categories.isError ? "Categories could not load" : "Choose category"}
+              options={(categories.data ?? []).map((category) => ({ key: String(category.id), label: category.name }))}
+              selectedKey={field.value || undefined}
+              onSelectionChange={field.onChange}
+            />
+          )}
+        />
+      )}
+    </div>
+
+    {selectedAccount ? (
+      <PaymentChargesField
+        workspaceId={workspaceId}
+        direction={direction}
+        amount={amount}
+        account={selectedAccount}
+        value={charges}
+        onChange={setCharges}
+      />
+    ) : null}
+
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Controller
+        control={form.control}
+        name="purpose"
+        render={({ field }) => (
+          <AppInput label="Purpose" placeholder="What was this for?" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
+        )}
+      />
+      <Controller
+        control={form.control}
+        name="counterparty_name"
+        render={({ field }) => (
+          <AppInput label="Customer or supplier" placeholder="Optional external party" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
+        )}
+      />
+    </div>
+
+    <Controller
+      control={form.control}
+      name="notes"
+      render={({ field }) => (
+        <AppTextarea label="Note" placeholder="Optional note or reference" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
+      )}
+    />
+
+  </>;
+
+  if (expensePage) {
+    return (
+      <FormPage title="Record expense" back={{ href: "/expenses", label: "Expenses" }} actions={actions}>
+        <form id={formId} noValidate onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
+          <FormSection title="Expense details">{errorAlert}{fields}</FormSection>
+        </form>
+      </FormPage>
+    );
+  }
+
   return (
     <Wrapper>
       {heading}
-
-      {error ? <Alert status="error" description={error} className="mt-5" onDismiss={() => setError(null)} /> : null}
-
-      <form
-        noValidate
-        className={bare ? "grid gap-5" : "mt-6 grid gap-5"}
-        onSubmit={(event) => {
-          void form.handleSubmit((values) => mutation.mutate(values))(event);
-        }}
-      >
-        <Controller
-          control={form.control}
-          name="direction"
-          render={({ field }) => (
-            <div>
-              <p className="mb-2 text-[13px] font-medium text-foreground">What happened?</p>
-              <Segmented aria-label="Record type" options={DIRECTION_OPTIONS} value={field.value} onChange={field.onChange} />
-            </div>
-          )}
-        />
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Controller
-            control={form.control}
-            name="amount"
-            render={({ field, fieldState }) => (
-              <MoneyInput
-                label="Amount"
-                placeholder="0.00"
-                isRequired
-                currency={currency}
-                exponent={exponent}
-                value={field.value}
-                onValueChange={field.onChange}
-                onBlur={field.onBlur}
-                errorMessage={fieldState.error?.message}
-              />
-            )}
-          />
-          <Controller
-            control={form.control}
-            name="effective_date"
-            render={({ field, fieldState }) => (
-              <AppInput
-                label="Date"
-                type="date"
-                isRequired
-                max={today()}
-                value={field.value}
-                onChange={(event) => field.onChange(event.target.value)}
-                onBlur={field.onBlur}
-                errorMessage={fieldState.error?.message}
-              />
-            )}
-          />
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Controller
-            control={form.control}
-            name="money_account_id"
-            render={({ field, fieldState }) => (
-              <AppSelect
-                label={direction === "transfer" ? "From account" : direction === "money_in" ? "Money arrived in" : "Paid from"}
-                placeholder={accounts.isPending ? "Loading accounts…" : "Choose account"}
-                options={accountOptions}
-                selectedKey={field.value || undefined}
-                onSelectionChange={field.onChange}
-                error={fieldState.error?.message}
-              />
-            )}
-          />
-          {direction === "transfer" ? (
-            <Controller
-              control={form.control}
-              name="destination_account_id"
-              render={({ field, fieldState }) => (
-                <AppSelect
-                  label="To account"
-                  placeholder="Choose destination"
-                  options={accountOptions.filter((option) => option.key !== accountId)}
-                  selectedKey={field.value || undefined}
-                  onSelectionChange={field.onChange}
-                  error={fieldState.error?.message}
-                />
-              )}
-            />
-          ) : (
-            <Controller
-              control={form.control}
-              name="category_id"
-              render={({ field }) => (
-                <AppSelect
-                  label="Category"
-                  placeholder={categories.isPending ? "Loading categories…" : categories.isError ? "Categories could not load" : "Choose category"}
-                  options={(categories.data ?? []).map((category) => ({ key: String(category.id), label: category.name }))}
-                  selectedKey={field.value || undefined}
-                  onSelectionChange={field.onChange}
-                />
-              )}
-            />
-          )}
-        </div>
-
-        {selectedAccount ? (
-          <PaymentChargesField
-            workspaceId={workspaceId}
-            direction={direction}
-            amount={amount}
-            account={selectedAccount}
-            value={charges}
-            onChange={setCharges}
-          />
-        ) : null}
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Controller
-            control={form.control}
-            name="purpose"
-            render={({ field }) => (
-              <AppInput label="Purpose" placeholder="What was this for?" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
-            )}
-          />
-          <Controller
-            control={form.control}
-            name="counterparty_name"
-            render={({ field }) => (
-              <AppInput label="Customer or supplier" placeholder="Optional external party" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
-            )}
-          />
-        </div>
-
-        <Controller
-          control={form.control}
-          name="notes"
-          render={({ field }) => (
-            <AppTextarea label="Note" placeholder="Optional note or reference" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
-          )}
-        />
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <AppButton variant="ghost" label="Cancel" onPress={onCancel ?? (() => router.back())} />
-          <AppButton
-            type="submit"
-            size="lg"
-            label="Confirm and save"
-            isLoading={mutation.isPending}
-            endContent={direction === "transfer" ? <ArrowsLeftRight /> : <ArrowRight />}
-          />
-        </div>
+      {errorAlert}
+      <form id={formId} noValidate className={bare ? "grid gap-5" : "mt-6 grid gap-5"}
+        onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
+        {fields}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">{actions}</div>
       </form>
     </Wrapper>
   );

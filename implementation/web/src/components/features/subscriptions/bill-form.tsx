@@ -1,15 +1,21 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
 import { AccountField, CategoryField, ContactField } from "@/components/pickers";
 import { AppSwitch } from "@/components/ui/app-switch";
-import { FormDrawer } from "@/components/ui/form-drawer";
-import { billFrequencies, subscriptionsApi, type BillFields, type RecurringBill } from "@/lib/subscriptions";
+import { PermissionGuard } from "@/components/auth/can";
+import { Alert } from "@/components/ui/alert";
+import { AppButton } from "@/components/ui/app-button";
+import { FormGrid, FormPage, FormSection } from "@/components/ui/form-kit";
+import { Page, PageHeader } from "@/components/ui/page";
+import { billFrequencies, subscriptionsApi, subscriptionsKeys, type BillFields, type RecurringBill } from "@/lib/subscriptions";
 import { MoneyField, NotesField, SelectField, TextInputField } from "../finance/fields";
-import { today, type WorkspaceInfo } from "../finance/shared";
+import { today, WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 import { billAmountInput, useBillAction } from "./bill-action";
 
 const schema = z.object({
@@ -40,10 +46,9 @@ const schema = z.object({
 
 type Values = z.infer<typeof schema>;
 
-export function BillForm({ workspaceId, currency, isBusiness, bill, onClose }: WorkspaceInfo & {
-  bill?: RecurringBill;
-  onClose: () => void;
-}) {
+function BillEditor({ workspaceId, currency, isBusiness, bill }: WorkspaceInfo & { bill?: RecurringBill }) {
+  const router = useRouter();
+  const onClose = () => router.push("/subscriptions");
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -85,34 +90,60 @@ export function BillForm({ workspaceId, currency, isBusiness, bill, onClose }: W
   }, bill ? "Bill updated" : "Bill added", onClose);
 
   return (
-    <FormDrawer
-      isOpen
-      onOpenChange={(open) => { if (!open && !submit.isPending) onClose(); }}
-      title={bill ? "Edit bill" : "Add bill"}
-      size="lg"
-      submitLabel={bill ? "Save changes" : "Add bill"}
-      isSubmitting={submit.isPending}
-      onSubmit={form.handleSubmit((values) => submit.mutate(values))}
-    >
-      <div className="grid gap-4">
-        <TextInputField control={form.control} name="name" label="Bill name" placeholder="e.g. Internet" isRequired />
-        <TextInputField control={form.control} name="payee_name" label="Payee (optional)" />
-        {isBusiness && <ContactField control={form.control} name="party" workspaceId={workspaceId} kind="suppliers" label="Link supplier (optional)" />}
-        <MoneyField control={form.control} name="amount" label={amountVaries ? "Estimated amount (optional)" : "Amount"} currency={bill?.currency ?? currency} exponent={bill?.currency_exponent} isRequired={!amountVaries} />
-        <Controller control={form.control} name="amount_varies" render={({ field }) => (
-          <AppSwitch label="Amount changes each time" isSelected={field.value} onChange={field.onChange} />
-        )} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField control={form.control} name="frequency" label="How often?" options={[...billFrequencies]} isRequired />
-          {frequency === "custom_days" && <TextInputField control={form.control} name="interval" label="Repeat every (days)" isRequired />}
-          <TextInputField control={form.control} name="next_due_date" label="Next due date" type="date" isRequired />
-          <TextInputField control={form.control} name="reminder_days" label="Remind me (days before)" />
-          <TextInputField control={form.control} name="end_date" label="End date (optional)" type="date" />
-        </div>
-        <CategoryField control={form.control} name="category_id" workspaceId={workspaceId} direction="money_out" isRequired />
-        <AccountField control={form.control} name="default_money_account_id" workspaceId={workspaceId} label="Usual payment account (optional)" currency={bill?.currency ?? currency} />
-        <NotesField control={form.control} name="notes" label="Notes (optional)" />
-      </div>
-    </FormDrawer>
+    <FormPage title={bill ? "Edit bill" : "Add bill"} back={{ href: "/subscriptions", label: "Bills & subscriptions" }} actions={<>
+      <AppButton label="Cancel" variant="ghost" isDisabled={submit.isPending} onPress={onClose} />
+      <AppButton label={bill ? "Save changes" : "Add bill"} type="submit" form="recurring-bill-form" isLoading={submit.isPending} />
+    </>}>
+      <form id="recurring-bill-form" className="grid gap-4" onSubmit={form.handleSubmit((values) => submit.mutate(values))}>
+        <FormSection step={1} title="Bill details">
+          <TextInputField control={form.control} name="name" label="Bill name" placeholder="e.g. Internet" isRequired />
+          <TextInputField control={form.control} name="payee_name" label="Payee (optional)" />
+          {isBusiness && <ContactField control={form.control} name="party" workspaceId={workspaceId} kind="suppliers" label="Link supplier (optional)" />}
+          <CategoryField control={form.control} name="category_id" workspaceId={workspaceId} direction="money_out" isRequired />
+        </FormSection>
+        <FormSection step={2} title="Amount and payment">
+          <MoneyField control={form.control} name="amount" label={amountVaries ? "Estimated amount (optional)" : "Amount"} currency={bill?.currency ?? currency} exponent={bill?.currency_exponent} isRequired={!amountVaries} />
+          <Controller control={form.control} name="amount_varies" render={({ field }) => (
+            <AppSwitch label="Amount changes each time" isSelected={field.value} onChange={field.onChange} />
+          )} />
+          <AccountField control={form.control} name="default_money_account_id" workspaceId={workspaceId} label="Usual payment account (optional)" currency={bill?.currency ?? currency} />
+        </FormSection>
+        <FormSection step={3} title="Payment schedule">
+          <FormGrid>
+            <SelectField control={form.control} name="frequency" label="How often?" options={[...billFrequencies]} isRequired />
+            {frequency === "custom_days" && <TextInputField control={form.control} name="interval" label="Repeat every (days)" isRequired />}
+            <TextInputField control={form.control} name="next_due_date" label="Next due date" type="date" isRequired />
+            <TextInputField control={form.control} name="reminder_days" label="Remind me (days before)" />
+            <TextInputField control={form.control} name="end_date" label="End date (optional)" type="date" />
+          </FormGrid>
+          <NotesField control={form.control} name="notes" label="Notes (optional)" />
+        </FormSection>
+      </form>
+    </FormPage>
   );
+}
+
+function BillEditorRoute({ id, ...workspace }: WorkspaceInfo & { id?: number }) {
+  const detail = useQuery({
+    queryKey: subscriptionsKeys.detail(workspace.workspaceId, id ?? 0, 0),
+    queryFn: () => subscriptionsApi.detail(workspace.workspaceId, id!, 0),
+    enabled: id !== undefined,
+  });
+
+  if (id !== undefined && !detail.data) {
+    return <Page><PageHeader title="Edit bill" />
+      {detail.isError ? <Alert status="error" description={detail.error.message} /> :
+        <div className="h-48 animate-pulse rounded-2xl bg-surface" aria-label="Loading bill" />}
+    </Page>;
+  }
+
+  return <BillEditor {...workspace} bill={detail.data?.bill} />;
+}
+
+export function BillFormPage({ id }: { id?: number }) {
+  return <WorkspaceGate>{(workspace) => (
+    <PermissionGuard permission="money.create">
+      <BillEditorRoute key={`${workspace.workspaceId}:${id ?? "new"}`} {...workspace} id={id} />
+    </PermissionGuard>
+  )}</WorkspaceGate>;
 }

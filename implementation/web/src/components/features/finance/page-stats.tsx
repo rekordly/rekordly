@@ -140,10 +140,10 @@ export function PageStats({ kind, workspaceId, currency }: { kind: PageStatsKind
   // records
   return (
     <KpiRow className="lg:grid-cols-4">
+      <KpiCard loading={loading} tone="accent" icon={Wallet} label="Cash balance" value={show(d?.cash_balance_minor)} hint="Across active accounts" />
       <KpiCard loading={loading} icon={ArrowDownLeft} label="Income this month" value={show(d?.income_minor)} delta={delta(d?.income_minor, d?.previous?.income_minor)} />
       <KpiCard loading={loading} icon={ArrowUpRight} label="Expenses this month" value={show(d?.expense_minor)} delta={delta(d?.expense_minor, d?.previous?.expense_minor, "down")} />
       <KpiCard loading={loading} icon={CoinVertical} label={Number(d?.net_minor ?? 0) < 0 ? "Net loss" : "Net profit"} value={show(d?.net_minor)} delta={delta(d?.net_minor, d?.previous?.net_minor)} />
-      <KpiCard loading={loading} tone="accent" icon={Wallet} label="Cash balance" value={show(d?.cash_balance_minor)} hint="Across active accounts" />
     </KpiRow>
   );
 }
