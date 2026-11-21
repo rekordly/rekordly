@@ -12,6 +12,30 @@ import (
 	"github.com/rekordly/rekordly-api/internal/db"
 )
 
+type ContractorPayoutView struct {
+	db.ContractorPayout
+	GrossMinor int64 `json:"gross_minor,string"`
+	WhtMinor   int64 `json:"wht_minor,string"`
+	NetMinor   int64 `json:"net_minor,string"`
+}
+
+func toContractorPayoutView(p db.ContractorPayout) ContractorPayoutView {
+	return ContractorPayoutView{
+		ContractorPayout: p,
+		GrossMinor:       p.GrossMinor,
+		WhtMinor:         p.WhtMinor,
+		NetMinor:         p.NetMinor,
+	}
+}
+
+func toContractorPayoutViews(items []db.ContractorPayout) []ContractorPayoutView {
+	out := make([]ContractorPayoutView, 0, len(items))
+	for _, item := range items {
+		out = append(out, toContractorPayoutView(item))
+	}
+	return out
+}
+
 type CreateContractorPayoutInput struct {
 	CounterpartyID  int64  `json:"counterparty_id"`
 	PersonName      string `json:"person_name" binding:"required"`

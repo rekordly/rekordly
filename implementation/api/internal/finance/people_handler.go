@@ -286,7 +286,7 @@ func (h *Handler) listContractorPayouts(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "LIST_CONTRACTOR_PAYOUTS_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"payouts": payouts}})
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"payouts": toContractorPayoutViews(payouts)}})
 }
 
 func (h *Handler) createContractorPayout(c *gin.Context) {
@@ -307,7 +307,7 @@ func (h *Handler) createContractorPayout(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "CREATE_CONTRACTOR_PAYOUT_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"payout": rec}})
+	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"payout": toContractorPayoutView(rec)}})
 }
 
 func (h *Handler) voidContractorPayout(c *gin.Context) {
@@ -336,7 +336,7 @@ func (h *Handler) voidContractorPayout(c *gin.Context) {
 		c.JSON(status, gin.H{"error": gin.H{"code": "VOID_CONTRACTOR_PAYOUT_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"payout": rec}})
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"payout": toContractorPayoutView(rec)}})
 }
 
 func (h *Handler) listEmployers(c *gin.Context) {
@@ -349,7 +349,7 @@ func (h *Handler) listEmployers(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "LIST_EMPLOYERS_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"employers": items}})
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"employers": toEmployerViews(items)}})
 }
 
 func (h *Handler) createEmployer(c *gin.Context) {
@@ -370,7 +370,7 @@ func (h *Handler) createEmployer(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "CREATE_EMPLOYER_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"employer": rec}})
+	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"employer": toEmployerView(rec)}})
 }
 
 func (h *Handler) listSalarySlips(c *gin.Context) {
@@ -383,7 +383,7 @@ func (h *Handler) listSalarySlips(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "LIST_SALARY_SLIPS_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"salary_slips": items}})
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"salary_slips": toSalarySlipViews(items)}})
 }
 
 func (h *Handler) createSalarySlip(c *gin.Context) {
@@ -404,7 +404,7 @@ func (h *Handler) createSalarySlip(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "CREATE_SALARY_SLIP_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"salary_slip": rec}})
+	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"salary_slip": toSalarySlipView(rec)}})
 }
 
 func (h *Handler) listGigClients(c *gin.Context) {
@@ -451,7 +451,7 @@ func (h *Handler) listGigs(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "LIST_GIGS_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"gigs": items}})
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"gigs": toGigViews(items)}})
 }
 
 func (h *Handler) createGig(c *gin.Context) {
@@ -472,7 +472,7 @@ func (h *Handler) createGig(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "CREATE_GIG_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"gig": rec}})
+	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"gig": toGigView(rec)}})
 }
 
 func (h *Handler) updateGig(c *gin.Context) {
@@ -499,7 +499,7 @@ func (h *Handler) updateGig(c *gin.Context) {
 		c.JSON(status, gin.H{"error": gin.H{"code": "UPDATE_GIG_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"gig": rec}})
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"gig": toGigView(rec)}})
 }
 
 func (h *Handler) markGigPaid(c *gin.Context) {
@@ -526,5 +526,5 @@ func (h *Handler) markGigPaid(c *gin.Context) {
 		c.JSON(status, gin.H{"error": gin.H{"code": "MARK_GIG_PAID_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"gig": rec}})
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"gig": toGigView(rec)}})
 }

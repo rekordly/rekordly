@@ -1,0 +1,434 @@
+package finance_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/rekordly/rekordly-api/internal/finance"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	// 2^53 + 1 — exceeds JavaScript's Number.MAX_SAFE_INTEGER (9007199254740991)
+	// and would lose precision to 9007199254740992 if serialized as a JSON number.
+	unsafeJSMajor = "90071992547409.93"
+	unsafeJSMinor = "9007199254740993"
+)
+
+func decodeJSONStrict(t *testing.T, body []byte) map[string]any {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var out map[string]any
+	require.NoError(t, dec.Decode(&out), "invalid JSON: %s", string(body))
+	return out
+}
+
+func assertJSONString(t *testing.T, obj map[string]any, field string, want ...string) {
+	t.Helper()
+	raw, ok := obj[field]
+	require.True(t, ok, "missing field %q in %v", field, obj)
+	s, isStr := raw.(string)
+	require.True(t, isStr, "field %q must be JSON string, got %T (%v)", field, raw, raw)
+	if len(want) > 0 {
+		require.Equal(t, want[0], s, "field %q value mismatch", field)
+	}
+}
+
+func assertJSONNumber(t *testing.T, obj map[string]any, field string) {
+	t.Helper()
+	raw, ok := obj[field]
+	require.True(t, ok, "missing field %q in %v", field, obj)
+	_, isNum := raw.(json.Number)
+	require.True(t, isNum, "field %q must be JSON number, got %T (%v)", field, raw, raw)
+}
+
+func newJobsPeopleTestRouter(svc *finance.Service, wsID, userID int64) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	h := finance.NewHandler(svc, nil)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set(finance.ContextWorkspaceKey, finance.WorkspaceContext{
+			WorkspaceID: wsID,
+			UserID:      userID,
+			Kind:        "business",
+			RoleCode:    "owner",
+			Permissions: []string{
+				"invoices.view", "invoices.create",
+				"sales.view", "sales.create",
+				"payments.create",
+				"money.view", "money.create",
+			},
+		})
+		c.Next()
+	})
+	v1 := r.Group("/api/v1")
+	h.RegisterJobRoutes(v1)
+	h.RegisterPeopleRoutes(v1)
+	return r
+}
+
+func doJSONRequest(t *testing.T, r *gin.Engine, method, path string, payload any) *httptest.ResponseRecorder {
+	t.Helper()
+	var bodyReader *bytes.Reader
+	if payload != nil {
+		b, err := json.Marshal(payload)
+		require.NoError(t, err)
+		bodyReader = bytes.NewReader(b)
+	} else {
+		bodyReader = bytes.NewReader(nil)
+	}
+	req := httptest.NewRequest(method, path, bodyReader)
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func TestJobsHTTP_MoneyFieldsSerializeAsStringsBeyondJSSafeInteger(t *testing.T) {
+	pool := testPool(t)
+	wsID, userID := createTestWorkspace(t, pool, "jobs-json-str")
+	svc := finance.NewService(pool)
+	ctx := context.Background()
+
+	acc, err := svc.CreateAccount(ctx, wsID, finance.CreateAccountInput{
+		Name:        "Main Bank",
+		AccountType: "bank",
+		Currency:    "NGN",
+	})
+	require.NoError(t, err)
+
+	cust, err := svc.CreateCounterparty(ctx, wsID, finance.CreateCounterpartyInput{
+		Name:      "Enterprise Client",
+		PartyType: "customer",
+	})
+	require.NoError(t, err)
+
+	r := newJobsPeopleTestRouter(svc, wsID, userID)
+
+	// 1. Create a job
+	w := doJSONRequest(t, r, http.MethodPost, "/api/v1/jobs", map[string]any{
+		"title":           "Industrial Plant Wiring",
+		"customer_id":     cust.ID,
+		"start_date":      "2026-11-15",
+		"due_date":        "2026-11-30",
+		"idempotency_key": "jobs-http-1",
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	jobResp := decodeJSONStrict(t, w.Body.Bytes())
+	jobDetail := jobResp["data"].(map[string]any)["job"].(map[string]any)
+	jobObj := jobDetail["job"].(map[string]any)
+	assertJSONNumber(t, jobObj, "id")
+	assertJSONNumber(t, jobObj, "workspace_id")
+	jobID, err := jobObj["id"].(json.Number).Int64()
+	require.NoError(t, err)
+
+	// 2. Record deposit above JS MAX_SAFE_INTEGER via HTTP
+	w = doJSONRequest(t, r, http.MethodPost, fmt.Sprintf("/api/v1/jobs/%d/deposits", jobID), map[string]any{
+		"amount":           unsafeJSMajor,
+		"currency":         "NGN",
+		"deposit_date":     "2026-11-15",
+		"money_account_id": acc.ID,
+		"idempotency_key":  "jobs-http-dep-1",
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	depResp := decodeJSONStrict(t, w.Body.Bytes())
+	dep := depResp["data"].(map[string]any)["deposit"].(map[string]any)
+	assertJSONNumber(t, dep, "id")
+	assertJSONNumber(t, dep, "job_id")
+	assertJSONNumber(t, dep, "currency_exponent")
+	assertJSONString(t, dep, "amount_minor", unsafeJSMinor)
+	assertJSONString(t, dep, "applied_minor", "0")
+
+	// 3. Create an invoice attached to this job
+	_, err = svc.CreateInvoice(ctx, wsID, userID, finance.CreateInvoiceInput{
+		CustomerID: cust.ID,
+		IssueDate:  "2026-11-16",
+		DueDate:    "2026-11-30",
+		Currency:   "NGN",
+		Status:     "finalized",
+		JobID:      jobID,
+		Items: []finance.InvoiceItemInput{
+			{Section: finance.DocumentSectionWorkmanship, Description: "Engineering", Quantity: 1, UnitPriceMinor: 9007199254740993},
+		},
+	})
+	require.NoError(t, err)
+
+	// 4. Create an expense and link it as a job cost via HTTP
+	expTx, err := svc.CreateTransaction(ctx, wsID, userID, finance.CreateTransactionInput{
+		Direction:      "money_out",
+		AmountMinor:    125000,
+		Currency:       "NGN",
+		EffectiveDate:  "2026-11-17",
+		MoneyAccountID: acc.ID,
+		Purpose:        "Materials",
+		IdempotencyKey: "jobs-http-exp-1",
+	})
+	require.NoError(t, err)
+
+	w = doJSONRequest(t, r, http.MethodPost, fmt.Sprintf("/api/v1/jobs/%d/costs", jobID), map[string]any{
+		"source_type": "money_transaction",
+		"source_id":   expTx.Transaction.ID,
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	costResp := decodeJSONStrict(t, w.Body.Bytes())
+	costLink := costResp["data"].(map[string]any)["cost_link"].(map[string]any)
+	assertJSONNumber(t, costLink, "id")
+	assertJSONNumber(t, costLink, "job_id")
+	assertJSONNumber(t, costLink, "source_id")
+	assertJSONString(t, costLink, "amount_minor", "125000")
+
+	// 5. GET /api/v1/jobs/:id — verify embedded deposits, invoices, costs, and totals
+	w = doJSONRequest(t, r, http.MethodGet, fmt.Sprintf("/api/v1/jobs/%d", jobID), nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	detailResp := decodeJSONStrict(t, w.Body.Bytes())
+	detail := detailResp["data"].(map[string]any)["job"].(map[string]any)
+
+	assertJSONString(t, detail, "deposits_received_minor", unsafeJSMinor)
+	assertJSONString(t, detail, "deposits_applied_minor", "0")
+	assertJSONString(t, detail, "deposits_left_minor", unsafeJSMinor)
+	assertJSONString(t, detail, "invoiced_total_minor", unsafeJSMinor)
+	assertJSONString(t, detail, "invoiced_income_minor", unsafeJSMinor)
+	assertJSONString(t, detail, "invoiced_paid_minor", "0")
+	assertJSONString(t, detail, "costs_total_minor", "125000")
+	assertJSONString(t, detail, "profit_minor", "9007199254615993")
+
+	deposits := detail["deposits"].([]any)
+	require.Len(t, deposits, 1)
+	dep0 := deposits[0].(map[string]any)
+	assertJSONString(t, dep0, "amount_minor", unsafeJSMinor)
+	assertJSONString(t, dep0, "applied_minor", "0")
+	assertJSONNumber(t, dep0, "id")
+
+	invoices := detail["invoices"].([]any)
+	require.Len(t, invoices, 1)
+	inv0 := invoices[0].(map[string]any)
+	assertJSONNumber(t, inv0, "id")
+	assertJSONNumber(t, inv0, "currency_exponent")
+	assertJSONString(t, inv0, "subtotal_minor", unsafeJSMinor)
+	assertJSONString(t, inv0, "tax_amount_minor", "0")
+	assertJSONString(t, inv0, "total_amount_minor", unsafeJSMinor)
+	assertJSONString(t, inv0, "paid_amount_minor", "0")
+	assertJSONString(t, inv0, "discount_minor", "0")
+	assertJSONString(t, inv0, "delivery_fee_minor", "0")
+
+	costs := detail["costs"].([]any)
+	require.Len(t, costs, 1)
+	cost0 := costs[0].(map[string]any)
+	assertJSONNumber(t, cost0, "id")
+	assertJSONString(t, cost0, "amount_minor", "125000")
+
+	requireLedgerBalanced(t, pool, wsID)
+}
+
+func TestPeopleHTTP_MoneyFieldsSerializeAsStringsBeyondJSSafeInteger(t *testing.T) {
+	pool := testPool(t)
+	wsID, userID := createTestWorkspace(t, pool, "people-json-str")
+	svc := finance.NewService(pool)
+	ctx := context.Background()
+
+	acc, err := svc.CreateAccount(ctx, wsID, finance.CreateAccountInput{
+		Name:        "Payroll Bank",
+		AccountType: "bank",
+		Currency:    "NGN",
+	})
+	require.NoError(t, err)
+
+	r := newJobsPeopleTestRouter(svc, wsID, userID)
+
+	// 1. Staff member (POST + GET) with base_pay above JS safe integer
+	w := doJSONRequest(t, r, http.MethodPost, "/api/v1/staff", map[string]any{
+		"full_name":       "Chidi Eze",
+		"role":            "Lead Engineer",
+		"pay_type":        "monthly",
+		"base_pay":        unsafeJSMajor,
+		"currency":        "NGN",
+		"idempotency_key": "people-http-staff-1",
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	staffResp := decodeJSONStrict(t, w.Body.Bytes())
+	staffObj := staffResp["data"].(map[string]any)["staff"].(map[string]any)
+	assertJSONNumber(t, staffObj, "id")
+	assertJSONNumber(t, staffObj, "workspace_id")
+	assertJSONNumber(t, staffObj, "currency_exponent")
+	assertJSONString(t, staffObj, "base_pay_minor", unsafeJSMinor)
+	staffID, err := staffObj["id"].(json.Number).Int64()
+	require.NoError(t, err)
+
+	w = doJSONRequest(t, r, http.MethodGet, "/api/v1/staff", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	staffList := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["staff"].([]any)
+	require.Len(t, staffList, 1)
+	assertJSONString(t, staffList[0].(map[string]any), "base_pay_minor", unsafeJSMinor)
+
+	// 2. Pay run + lines (POST, GET list, GET detail)
+	w = doJSONRequest(t, r, http.MethodPost, "/api/v1/pay-runs", map[string]any{
+		"period_start":    "2026-11-01",
+		"period_end":      "2026-11-30",
+		"pay_date":        "2026-11-28",
+		"currency":        "NGN",
+		"idempotency_key": "people-http-pr-1",
+		"lines": []map[string]any{
+			{
+				"staff_member_id":  staffID,
+				"base_pay":         unsafeJSMajor,
+				"bonus":            "100.00",
+				"paye":             "50.00",
+				"pension":          "25.00",
+				"nhf":              "10.00",
+				"other_deductions": "5.00",
+			},
+		},
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	prDetail := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["pay_run"].(map[string]any)
+	prObj := prDetail["pay_run"].(map[string]any)
+	assertJSONNumber(t, prObj, "id")
+	assertJSONNumber(t, prObj, "currency_exponent")
+	assertJSONString(t, prObj, "gross_total_minor", "9007199254750993")
+	assertJSONString(t, prObj, "deductions_total_minor", "9000")
+	assertJSONString(t, prObj, "net_total_minor", "9007199254741993")
+
+	prLines := prDetail["lines"].([]any)
+	require.Len(t, prLines, 1)
+	line0 := prLines[0].(map[string]any)
+	assertJSONNumber(t, line0, "id")
+	assertJSONNumber(t, line0, "staff_member_id")
+	assertJSONString(t, line0, "base_pay_minor", unsafeJSMinor)
+	assertJSONString(t, line0, "bonus_minor", "10000")
+	assertJSONString(t, line0, "paye_minor", "5000")
+	assertJSONString(t, line0, "pension_minor", "2500")
+	assertJSONString(t, line0, "nhf_minor", "1000")
+	assertJSONString(t, line0, "other_deductions_minor", "500")
+	assertJSONString(t, line0, "net_pay_minor", "9007199254741993")
+
+	w = doJSONRequest(t, r, http.MethodGet, "/api/v1/pay-runs", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	prList := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["pay_runs"].([]any)
+	require.Len(t, prList, 1)
+	assertJSONString(t, prList[0].(map[string]any), "gross_total_minor", "9007199254750993")
+	assertJSONString(t, prList[0].(map[string]any), "deductions_total_minor", "9000")
+	assertJSONString(t, prList[0].(map[string]any), "net_total_minor", "9007199254741993")
+
+	// 3. Contractor payout (POST + GET)
+	w = doJSONRequest(t, r, http.MethodPost, "/api/v1/contractor-payouts", map[string]any{
+		"person_name":      "Tunde Electrician",
+		"work_description": "Substation audit",
+		"payout_date":      "2026-11-18",
+		"gross":            unsafeJSMajor,
+		"wht":              "100.00",
+		"currency":         "NGN",
+		"money_account_id": acc.ID,
+		"idempotency_key":  "people-http-cp-1",
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	cpObj := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["payout"].(map[string]any)
+	assertJSONNumber(t, cpObj, "id")
+	assertJSONNumber(t, cpObj, "currency_exponent")
+	assertJSONString(t, cpObj, "gross_minor", unsafeJSMinor)
+	assertJSONString(t, cpObj, "wht_minor", "10000")
+	assertJSONString(t, cpObj, "net_minor", "9007199254730993")
+
+	w = doJSONRequest(t, r, http.MethodGet, "/api/v1/contractor-payouts", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	cpList := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["payouts"].([]any)
+	require.Len(t, cpList, 1)
+	assertJSONString(t, cpList[0].(map[string]any), "gross_minor", unsafeJSMinor)
+	assertJSONString(t, cpList[0].(map[string]any), "wht_minor", "10000")
+	assertJSONString(t, cpList[0].(map[string]any), "net_minor", "9007199254730993")
+
+	// 4. Employer (POST + GET)
+	w = doJSONRequest(t, r, http.MethodPost, "/api/v1/employers", map[string]any{
+		"name":            "Acme Corp",
+		"role":            "Principal",
+		"base_salary":     unsafeJSMajor,
+		"currency":        "NGN",
+		"idempotency_key": "people-http-emp-1",
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	empObj := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["employer"].(map[string]any)
+	assertJSONNumber(t, empObj, "id")
+	assertJSONString(t, empObj, "base_salary_minor", unsafeJSMinor)
+	empID, err := empObj["id"].(json.Number).Int64()
+	require.NoError(t, err)
+
+	w = doJSONRequest(t, r, http.MethodGet, "/api/v1/employers", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	empList := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["employers"].([]any)
+	require.Len(t, empList, 1)
+	assertJSONString(t, empList[0].(map[string]any), "base_salary_minor", unsafeJSMinor)
+
+	// 5. Salary slip (POST + GET)
+	w = doJSONRequest(t, r, http.MethodPost, "/api/v1/salary-slips", map[string]any{
+		"employer_id":      empID,
+		"employer_name":    "Acme Corp",
+		"period_start":     "2026-11-01",
+		"period_end":       "2026-11-30",
+		"pay_date":         "2026-11-28",
+		"gross":            unsafeJSMajor,
+		"tax":              "100.00",
+		"pension":          "50.00",
+		"nhf":              "20.00",
+		"other_deductions": "10.00",
+		"currency":         "NGN",
+		"money_account_id": acc.ID,
+		"idempotency_key":  "people-http-slip-1",
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	slipObj := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["salary_slip"].(map[string]any)
+	assertJSONNumber(t, slipObj, "id")
+	assertJSONString(t, slipObj, "gross_minor", unsafeJSMinor)
+	assertJSONString(t, slipObj, "tax_minor", "10000")
+	assertJSONString(t, slipObj, "pension_minor", "5000")
+	assertJSONString(t, slipObj, "nhf_minor", "2000")
+	assertJSONString(t, slipObj, "other_deductions_minor", "1000")
+	assertJSONString(t, slipObj, "net_minor", "9007199254722993")
+
+	w = doJSONRequest(t, r, http.MethodGet, "/api/v1/salary-slips", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	slipList := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["salary_slips"].([]any)
+	require.Len(t, slipList, 1)
+	assertJSONString(t, slipList[0].(map[string]any), "gross_minor", unsafeJSMinor)
+	assertJSONString(t, slipList[0].(map[string]any), "net_minor", "9007199254722993")
+
+	// 6. Gig (POST, GET, mark-paid)
+	w = doJSONRequest(t, r, http.MethodPost, "/api/v1/gigs", map[string]any{
+		"client_name":     "Global Studio",
+		"title":           "Design System",
+		"amount":          unsafeJSMajor,
+		"platform_fee":    "250.00",
+		"currency":        "NGN",
+		"idempotency_key": "people-http-gig-1",
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	gigObj := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["gig"].(map[string]any)
+	assertJSONNumber(t, gigObj, "id")
+	assertJSONString(t, gigObj, "amount_minor", unsafeJSMinor)
+	assertJSONString(t, gigObj, "platform_fee_minor", "25000")
+	gigID, err := gigObj["id"].(json.Number).Int64()
+	require.NoError(t, err)
+
+	w = doJSONRequest(t, r, http.MethodPost, fmt.Sprintf("/api/v1/gigs/%d/mark-paid", gigID), map[string]any{
+		"paid_date":        "2026-11-20",
+		"money_account_id": acc.ID,
+	})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	paidGig := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["gig"].(map[string]any)
+	assertJSONString(t, paidGig, "amount_minor", unsafeJSMinor)
+	assertJSONString(t, paidGig, "platform_fee_minor", "25000")
+
+	w = doJSONRequest(t, r, http.MethodGet, "/api/v1/gigs", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	gigList := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["gigs"].([]any)
+	require.Len(t, gigList, 1)
+	assertJSONString(t, gigList[0].(map[string]any), "amount_minor", unsafeJSMinor)
+	assertJSONString(t, gigList[0].(map[string]any), "platform_fee_minor", "25000")
+
+	requireLedgerBalanced(t, pool, wsID)
+}

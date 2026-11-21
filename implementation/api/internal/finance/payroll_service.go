@@ -58,7 +58,7 @@ type StaffMemberView struct {
 	Phone                   string `json:"phone,omitempty"`
 	Email                   string `json:"email,omitempty"`
 	PayType                 string `json:"pay_type"`
-	BasePayMinor            int64  `json:"base_pay_minor"`
+	BasePayMinor            int64  `json:"base_pay_minor,string"`
 	Currency                string `json:"currency"`
 	CurrencyExponent        int16  `json:"currency_exponent"`
 	BankName                string `json:"bank_name,omitempty"`
@@ -349,9 +349,57 @@ type PayPayRunInput struct {
 	PayDate        string `json:"pay_date"`
 }
 
+type PayRunView struct {
+	db.PayRun
+	GrossTotalMinor      int64 `json:"gross_total_minor,string"`
+	DeductionsTotalMinor int64 `json:"deductions_total_minor,string"`
+	NetTotalMinor        int64 `json:"net_total_minor,string"`
+}
+
+func toPayRunView(r db.PayRun) PayRunView {
+	return PayRunView{
+		PayRun:               r,
+		GrossTotalMinor:      r.GrossTotalMinor,
+		DeductionsTotalMinor: r.DeductionsTotalMinor,
+		NetTotalMinor:        r.NetTotalMinor,
+	}
+}
+
+type PayRunLineView struct {
+	db.PayRunLine
+	BasePayMinor         int64 `json:"base_pay_minor,string"`
+	BonusMinor           int64 `json:"bonus_minor,string"`
+	PayeMinor            int64 `json:"paye_minor,string"`
+	PensionMinor         int64 `json:"pension_minor,string"`
+	NhfMinor             int64 `json:"nhf_minor,string"`
+	OtherDeductionsMinor int64 `json:"other_deductions_minor,string"`
+	NetPayMinor          int64 `json:"net_pay_minor,string"`
+}
+
+func toPayRunLineView(l db.PayRunLine) PayRunLineView {
+	return PayRunLineView{
+		PayRunLine:           l,
+		BasePayMinor:         l.BasePayMinor,
+		BonusMinor:           l.BonusMinor,
+		PayeMinor:            l.PayeMinor,
+		PensionMinor:         l.PensionMinor,
+		NhfMinor:             l.NhfMinor,
+		OtherDeductionsMinor: l.OtherDeductionsMinor,
+		NetPayMinor:          l.NetPayMinor,
+	}
+}
+
+func toPayRunLineViews(lines []db.PayRunLine) []PayRunLineView {
+	out := make([]PayRunLineView, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, toPayRunLineView(l))
+	}
+	return out
+}
+
 type PayRunDetail struct {
-	PayRun db.PayRun       `json:"pay_run"`
-	Lines  []db.PayRunLine `json:"lines"`
+	PayRun PayRunView       `json:"pay_run"`
+	Lines  []PayRunLineView `json:"lines"`
 }
 
 func parseMinorOrMajor(minor int64, major string, exponent int) (int64, error) {
@@ -545,14 +593,22 @@ func (s *Service) CreatePayRun(ctx context.Context, workspaceID, userID int64, i
 	if err := tx.Commit(ctx); err != nil {
 		return PayRunDetail{}, err
 	}
-	return PayRunDetail{PayRun: run, Lines: savedLines}, nil
+	return PayRunDetail{PayRun: toPayRunView(run), Lines: toPayRunLineViews(savedLines)}, nil
 }
 
-func (s *Service) ListPayRuns(ctx context.Context, workspaceID int64, limit int32) ([]db.PayRun, error) {
+func (s *Service) ListPayRuns(ctx context.Context, workspaceID int64, limit int32) ([]PayRunView, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	return s.queries.ListPayRuns(ctx, db.ListPayRunsParams{WorkspaceID: workspaceID, Limit: limit})
+	rows, err := s.queries.ListPayRuns(ctx, db.ListPayRunsParams{WorkspaceID: workspaceID, Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PayRunView, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toPayRunView(r))
+	}
+	return out, nil
 }
 
 func (s *Service) GetPayRun(ctx context.Context, workspaceID, payRunID int64) (PayRunDetail, error) {
@@ -566,7 +622,7 @@ func (s *Service) GetPayRun(ctx context.Context, workspaceID, payRunID int64) (P
 	if err != nil {
 		return PayRunDetail{}, err
 	}
-	return PayRunDetail{PayRun: run, Lines: lines}, nil
+	return PayRunDetail{PayRun: toPayRunView(run), Lines: toPayRunLineViews(lines)}, nil
 }
 
 func (s *Service) UpdatePayRunLines(ctx context.Context, workspaceID, payRunID int64, lineInputs []PayRunLineInput) (PayRunDetail, error) {
@@ -671,7 +727,7 @@ func (s *Service) UpdatePayRunLines(ctx context.Context, workspaceID, payRunID i
 	if err := tx.Commit(ctx); err != nil {
 		return PayRunDetail{}, err
 	}
-	return PayRunDetail{PayRun: updated, Lines: savedLines}, nil
+	return PayRunDetail{PayRun: toPayRunView(updated), Lines: toPayRunLineViews(savedLines)}, nil
 }
 
 func (s *Service) PayPayRun(ctx context.Context, workspaceID, userID, payRunID int64, in PayPayRunInput) (PayRunDetail, error) {
@@ -806,7 +862,7 @@ func (s *Service) PayPayRun(ctx context.Context, workspaceID, userID, payRunID i
 	if err := tx.Commit(ctx); err != nil {
 		return PayRunDetail{}, err
 	}
-	return PayRunDetail{PayRun: paid, Lines: lines}, nil
+	return PayRunDetail{PayRun: toPayRunView(paid), Lines: toPayRunLineViews(lines)}, nil
 }
 
 func (s *Service) VoidPayRun(ctx context.Context, workspaceID, payRunID int64, reason string) (PayRunDetail, error) {
@@ -922,5 +978,5 @@ func (s *Service) VoidPayRun(ctx context.Context, workspaceID, payRunID int64, r
 	if err := tx.Commit(ctx); err != nil {
 		return PayRunDetail{}, err
 	}
-	return PayRunDetail{PayRun: voided, Lines: lines}, nil
+	return PayRunDetail{PayRun: toPayRunView(voided), Lines: toPayRunLineViews(lines)}, nil
 }

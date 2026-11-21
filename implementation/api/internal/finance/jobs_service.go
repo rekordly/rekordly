@@ -92,18 +92,66 @@ type JobEstimateVsActual struct {
 	ActualProfitMinor    string `json:"actual_profit_minor"`
 }
 
+type JobDepositView struct {
+	db.JobDeposit
+	AmountMinor  int64 `json:"amount_minor,string"`
+	AppliedMinor int64 `json:"applied_minor,string"`
+}
+
+func toJobDepositView(d db.JobDeposit) JobDepositView {
+	return JobDepositView{
+		JobDeposit:   d,
+		AmountMinor:  d.AmountMinor,
+		AppliedMinor: d.AppliedMinor,
+	}
+}
+
+type JobCostLinkView struct {
+	db.JobCostLink
+	AmountMinor int64 `json:"amount_minor,string"`
+}
+
+func toJobCostLinkView(c db.JobCostLink) JobCostLinkView {
+	return JobCostLinkView{
+		JobCostLink: c,
+		AmountMinor: c.AmountMinor,
+	}
+}
+
+type JobInvoiceView struct {
+	db.Invoice
+	SubtotalMinor    int64 `json:"subtotal_minor,string"`
+	TaxAmountMinor   int64 `json:"tax_amount_minor,string"`
+	TotalAmountMinor int64 `json:"total_amount_minor,string"`
+	PaidAmountMinor  int64 `json:"paid_amount_minor,string"`
+	DiscountMinor    int64 `json:"discount_minor,string"`
+	DeliveryFeeMinor int64 `json:"delivery_fee_minor,string"`
+}
+
+func toJobInvoiceView(inv db.Invoice) JobInvoiceView {
+	return JobInvoiceView{
+		Invoice:          inv,
+		SubtotalMinor:    inv.SubtotalMinor,
+		TaxAmountMinor:   inv.TaxAmountMinor,
+		TotalAmountMinor: inv.TotalAmountMinor,
+		PaidAmountMinor:  inv.PaidAmountMinor,
+		DiscountMinor:    inv.DiscountMinor,
+		DeliveryFeeMinor: inv.DeliveryFeeMinor,
+	}
+}
+
 type JobDetail struct {
 	Job                   db.ServiceJob        `json:"job"`
 	Quote                 *JobQuoteSummary     `json:"quote,omitempty"`
-	Deposits              []db.JobDeposit      `json:"deposits"`
+	Deposits              []JobDepositView     `json:"deposits"`
 	DepositsReceivedMinor string               `json:"deposits_received_minor"`
 	DepositsAppliedMinor  string               `json:"deposits_applied_minor"`
 	DepositsLeftMinor     string               `json:"deposits_left_minor"`
-	Invoices              []db.Invoice         `json:"invoices"`
+	Invoices              []JobInvoiceView     `json:"invoices"`
 	InvoicedTotalMinor    string               `json:"invoiced_total_minor"`
 	InvoicedIncomeMinor   string               `json:"invoiced_income_minor"`
 	InvoicedPaidMinor     string               `json:"invoiced_paid_minor"`
-	Costs                 []db.JobCostLink     `json:"costs"`
+	Costs                 []JobCostLinkView    `json:"costs"`
 	CostsTotalMinor       string               `json:"costs_total_minor"`
 	CostsBySource         []JobCostBreakdown   `json:"costs_by_source"`
 	ProfitMinor           string               `json:"profit_minor"`
@@ -496,18 +544,31 @@ func (s *Service) GetServiceJob(ctx context.Context, workspaceID, jobID int64) (
 		}
 	}
 
+	depositViews := make([]JobDepositView, 0, len(deposits))
+	for _, d := range deposits {
+		depositViews = append(depositViews, toJobDepositView(d))
+	}
+	invoiceViews := make([]JobInvoiceView, 0, len(invoices))
+	for _, inv := range invoices {
+		invoiceViews = append(invoiceViews, toJobInvoiceView(inv))
+	}
+	costViews := make([]JobCostLinkView, 0, len(costs))
+	for _, c := range costs {
+		costViews = append(costViews, toJobCostLinkView(c))
+	}
+
 	return JobDetail{
 		Job:                   job,
 		Quote:                 quoteSummary,
-		Deposits:              deposits,
+		Deposits:              depositViews,
 		DepositsReceivedMinor: strconv.FormatInt(depositsReceived, 10),
 		DepositsAppliedMinor:  strconv.FormatInt(depositsApplied, 10),
 		DepositsLeftMinor:     strconv.FormatInt(depositsLeft, 10),
-		Invoices:              invoices,
+		Invoices:              invoiceViews,
 		InvoicedTotalMinor:    strconv.FormatInt(invoicedTotal, 10),
 		InvoicedIncomeMinor:   strconv.FormatInt(invoicedIncome, 10),
 		InvoicedPaidMinor:     strconv.FormatInt(invoicedPaid, 10),
-		Costs:                 costs,
+		Costs:                 costViews,
 		CostsTotalMinor:       strconv.FormatInt(costsTotal, 10),
 		CostsBySource:         costsBySource,
 		ProfitMinor:           strconv.FormatInt(profitMinor, 10),
@@ -515,7 +576,7 @@ func (s *Service) GetServiceJob(ctx context.Context, workspaceID, jobID int64) (
 	}, nil
 }
 
-func (s *Service) RecordJobDeposit(ctx context.Context, workspaceID, userID, jobID int64, in RecordJobDepositInput) (db.JobDeposit, error) {
+func (s *Service) RecordJobDeposit(ctx context.Context, workspaceID, userID, jobID int64, in RecordJobDepositInput) (JobDepositView, error) {
 	idempKey := strings.TrimSpace(in.IdempotencyKey)
 	if idempKey != "" {
 		existing, err := s.queries.GetJobDepositByIdempotency(ctx, db.GetJobDepositByIdempotencyParams{
@@ -523,9 +584,9 @@ func (s *Service) RecordJobDeposit(ctx context.Context, workspaceID, userID, job
 			IdempotencyKey: pgtype.Text{String: idempKey, Valid: true},
 		})
 		if err == nil {
-			return existing, nil
+			return toJobDepositView(existing), nil
 		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return db.JobDeposit{}, err
+			return JobDepositView{}, err
 		}
 	}
 
@@ -534,9 +595,9 @@ func (s *Service) RecordJobDeposit(ctx context.Context, workspaceID, userID, job
 		WorkspaceID: workspaceID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return db.JobDeposit{}, ErrNotFound
+		return JobDepositView{}, ErrNotFound
 	} else if err != nil {
-		return db.JobDeposit{}, err
+		return JobDepositView{}, err
 	}
 
 	acc, err := s.queries.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{
@@ -544,7 +605,7 @@ func (s *Service) RecordJobDeposit(ctx context.Context, workspaceID, userID, job
 		WorkspaceID: workspaceID,
 	})
 	if err != nil {
-		return db.JobDeposit{}, errors.New("money account not found in workspace")
+		return JobDepositView{}, errors.New("money account not found in workspace")
 	}
 
 	currency := strings.ToUpper(strings.TrimSpace(in.Currency))
@@ -557,22 +618,22 @@ func (s *Service) RecordJobDeposit(ctx context.Context, workspaceID, userID, job
 	if amountMinor == 0 && strings.TrimSpace(in.Amount) != "" {
 		parsed, err := ParseMajorToMinor(in.Amount, exponent)
 		if err != nil {
-			return db.JobDeposit{}, fmt.Errorf("invalid deposit amount: %w", err)
+			return JobDepositView{}, fmt.Errorf("invalid deposit amount: %w", err)
 		}
 		amountMinor = parsed
 	}
 	if amountMinor <= 0 {
-		return db.JobDeposit{}, errors.New("deposit amount must be greater than zero")
+		return JobDepositView{}, errors.New("deposit amount must be greater than zero")
 	}
 
 	depDate, err := time.Parse("2006-01-02", strings.TrimSpace(in.DepositDate))
 	if err != nil {
-		return db.JobDeposit{}, fmt.Errorf("invalid deposit_date: %w", err)
+		return JobDepositView{}, fmt.Errorf("invalid deposit_date: %w", err)
 	}
 
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return db.JobDeposit{}, err
+		return JobDepositView{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	qtx := s.queries.WithTx(tx)
@@ -582,7 +643,7 @@ func (s *Service) RecordJobDeposit(ctx context.Context, workspaceID, userID, job
 		WorkspaceID:         workspaceID,
 		CurrentBalanceMinor: amountMinor,
 	}); err != nil {
-		return db.JobDeposit{}, fmt.Errorf("update account balance for job deposit: %w", err)
+		return JobDepositView{}, fmt.Errorf("update account balance for job deposit: %w", err)
 	}
 
 	entry, err := qtx.CreateLedgerEntry(ctx, db.CreateLedgerEntryParams{
@@ -595,7 +656,7 @@ func (s *Service) RecordJobDeposit(ctx context.Context, workspaceID, userID, job
 		Description:      pgtype.Text{String: fmt.Sprintf("Customer deposit for %s (%s)", job.JobNumber, job.Title), Valid: true},
 	})
 	if err != nil {
-		return db.JobDeposit{}, fmt.Errorf("create job deposit ledger entry: %w", err)
+		return JobDepositView{}, fmt.Errorf("create job deposit ledger entry: %w", err)
 	}
 
 	// Debit money account (Asset), Credit Customer deposits (Liability) — NOT revenue!
@@ -608,7 +669,7 @@ func (s *Service) RecordJobDeposit(ctx context.Context, workspaceID, userID, job
 		CreditMinor:   0,
 		Description:   pgtype.Text{String: "Deposit received into " + acc.Name, Valid: true},
 	}); err != nil {
-		return db.JobDeposit{}, err
+		return JobDepositView{}, err
 	}
 	if _, err := qtx.CreateLedgerLine(ctx, db.CreateLedgerLineParams{
 		LedgerEntryID: entry.ID,
@@ -619,7 +680,7 @@ func (s *Service) RecordJobDeposit(ctx context.Context, workspaceID, userID, job
 		CreditMinor:   amountMinor,
 		Description:   pgtype.Text{String: "Customer deposits", Valid: true},
 	}); err != nil {
-		return db.JobDeposit{}, err
+		return JobDepositView{}, err
 	}
 
 	dep, err := qtx.CreateJobDeposit(ctx, db.CreateJobDepositParams{
@@ -637,13 +698,13 @@ func (s *Service) RecordJobDeposit(ctx context.Context, workspaceID, userID, job
 		CreatedByUserID:  pgtype.Int8{Int64: userID, Valid: userID > 0},
 	})
 	if err != nil {
-		return db.JobDeposit{}, fmt.Errorf("create job deposit: %w", err)
+		return JobDepositView{}, fmt.Errorf("create job deposit: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return db.JobDeposit{}, err
+		return JobDepositView{}, err
 	}
-	return dep, nil
+	return toJobDepositView(dep), nil
 }
 
 func (s *Service) ApplyJobDepositToInvoice(ctx context.Context, workspaceID, userID, invoiceID int64, in ApplyJobDepositInput) (InvoiceDetail, error) {
@@ -766,15 +827,15 @@ func (s *Service) ApplyJobDepositToInvoice(ctx context.Context, workspaceID, use
 	return s.GetInvoice(ctx, workspaceID, inv.ID)
 }
 
-func (s *Service) LinkJobCost(ctx context.Context, workspaceID, userID, jobID int64, in LinkJobCostInput) (db.JobCostLink, error) {
+func (s *Service) LinkJobCost(ctx context.Context, workspaceID, userID, jobID int64, in LinkJobCostInput) (JobCostLinkView, error) {
 	if _, err := s.queries.GetServiceJobByID(ctx, db.GetServiceJobByIDParams{
 		ID:          jobID,
 		WorkspaceID: workspaceID,
 	}); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return db.JobCostLink{}, ErrNotFound
+			return JobCostLinkView{}, ErrNotFound
 		}
-		return db.JobCostLink{}, err
+		return JobCostLinkView{}, err
 	}
 
 	sourceType := strings.ToLower(strings.TrimSpace(in.SourceType))
@@ -802,12 +863,12 @@ func (s *Service) LinkJobCost(ctx context.Context, workspaceID, userID, jobID in
 			in.SourceID, workspaceID,
 		).Scan(&amountMinor)
 	default:
-		return db.JobCostLink{}, fmt.Errorf("unsupported source_type %q", in.SourceType)
+		return JobCostLinkView{}, fmt.Errorf("unsupported source_type %q", in.SourceType)
 	}
 	if errors.Is(lookupErr, pgx.ErrNoRows) {
-		return db.JobCostLink{}, ErrNotFound
+		return JobCostLinkView{}, ErrNotFound
 	} else if lookupErr != nil {
-		return db.JobCostLink{}, lookupErr
+		return JobCostLinkView{}, lookupErr
 	}
 
 	link, err := s.queries.CreateJobCostLink(ctx, db.CreateJobCostLinkParams{
@@ -821,11 +882,11 @@ func (s *Service) LinkJobCost(ctx context.Context, workspaceID, userID, jobID in
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return db.JobCostLink{}, ErrCostAlreadyLinked
+			return JobCostLinkView{}, ErrCostAlreadyLinked
 		}
-		return db.JobCostLink{}, err
+		return JobCostLinkView{}, err
 	}
-	return link, nil
+	return toJobCostLinkView(link), nil
 }
 
 func (s *Service) UnlinkJobCost(ctx context.Context, workspaceID, jobID, linkID int64) error {
