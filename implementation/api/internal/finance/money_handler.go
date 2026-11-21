@@ -69,6 +69,9 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	// Invoices, Estimates, Shares, Returns and Customer Wallets
 	h.RegisterInvoicesWalletsRoutes(protected)
 	h.RegisterEstimateRoutes(protected)
+	h.RegisterDocumentTemplateRoutes(protected)
+	h.RegisterJobRoutes(protected)
+	h.RegisterPeopleRoutes(protected)
 	h.RegisterInvoiceShareRoutes(protected)
 	h.RegisterSalesReturnRoutes(protected)
 	// Point of sale: tills, counter catalogue, counter sales, receipts and sale returns.

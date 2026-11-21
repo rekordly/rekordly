@@ -956,6 +956,11 @@ type Estimate struct {
 	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
 	DiscountMinor      int64              `json:"discount_minor"`
 	DeliveryFeeMinor   int64              `json:"delivery_fee_minor"`
+	UseSections        bool               `json:"use_sections"`
+	CustomerView       string             `json:"customer_view"`
+	DepositType        pgtype.Text        `json:"deposit_type"`
+	DepositValue       pgtype.Text        `json:"deposit_value"`
+	JobID              pgtype.Int8        `json:"job_id"`
 }
 
 type EstimateItem struct {
@@ -968,6 +973,23 @@ type EstimateItem struct {
 	AmountMinor    int64              `json:"amount_minor"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	DiscountMinor  int64              `json:"discount_minor"`
+	Section        string             `json:"section"`
+	CostMinor      pgtype.Int8        `json:"cost_minor"`
+	Position       int32              `json:"position"`
+	ProductID      pgtype.Int8        `json:"product_id"`
+	VariantID      pgtype.Int8        `json:"variant_id"`
+}
+
+type DocumentTemplate struct {
+	ID              int64              `json:"id"`
+	WorkspaceID     int64              `json:"workspace_id"`
+	Name            string             `json:"name"`
+	Kind            string             `json:"kind"`
+	Payload         []byte             `json:"payload"`
+	IdempotencyKey  pgtype.Text        `json:"idempotency_key"`
+	CreatedByUserID pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
 }
 
 type EstimateShare struct {
@@ -1549,6 +1571,11 @@ type Invoice struct {
 	OutletID                pgtype.Int8        `json:"outlet_id"`
 	DocumentKind            string             `json:"document_kind"`
 	ConvertedFromProformaID pgtype.Int8        `json:"converted_from_proforma_id"`
+	UseSections             bool               `json:"use_sections"`
+	CustomerView            string             `json:"customer_view"`
+	DepositType             pgtype.Text        `json:"deposit_type"`
+	DepositValue            pgtype.Text        `json:"deposit_value"`
+	JobID                   pgtype.Int8        `json:"job_id"`
 }
 
 type InvoiceItem struct {
@@ -1563,6 +1590,9 @@ type InvoiceItem struct {
 	DiscountMinor  int64              `json:"discount_minor"`
 	ProductID      pgtype.Int8        `json:"product_id"`
 	VariantID      pgtype.Int8        `json:"variant_id"`
+	Section        string             `json:"section"`
+	CostMinor      pgtype.Int8        `json:"cost_minor"`
+	Position       int32              `json:"position"`
 }
 
 type InvoiceShare struct {
@@ -4156,4 +4186,215 @@ type WorkspaceTaxSetting struct {
 	DefaultVatRateBasisPoints int32              `json:"default_vat_rate_basis_points"`
 	IsVatRegistered           bool               `json:"is_vat_registered"`
 	UpdatedAt                 pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ServiceJobSequence struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	LastNumber  int64 `json:"last_number"`
+}
+
+type ServiceJob struct {
+	ID              int64              `json:"id"`
+	WorkspaceID     int64              `json:"workspace_id"`
+	JobNumber       string             `json:"job_number"`
+	Title           string             `json:"title"`
+	CustomerID      pgtype.Int8        `json:"customer_id"`
+	CustomerName    string             `json:"customer_name"`
+	Status          string             `json:"status"`
+	StartDate       pgtype.Date        `json:"start_date"`
+	DueDate         pgtype.Date        `json:"due_date"`
+	Notes           pgtype.Text        `json:"notes"`
+	EstimateID      pgtype.Int8        `json:"estimate_id"`
+	IdempotencyKey  pgtype.Text        `json:"idempotency_key"`
+	CreatedByUserID pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type JobDeposit struct {
+	ID               int64              `json:"id"`
+	WorkspaceID      int64              `json:"workspace_id"`
+	JobID            int64              `json:"job_id"`
+	AmountMinor      int64              `json:"amount_minor"`
+	Currency         string             `json:"currency"`
+	CurrencyExponent int16              `json:"currency_exponent"`
+	DepositDate      pgtype.Date        `json:"deposit_date"`
+	MoneyAccountID   int64              `json:"money_account_id"`
+	PaymentID        pgtype.Int8        `json:"payment_id"`
+	LedgerEntryID    pgtype.Int8        `json:"ledger_entry_id"`
+	AppliedMinor     int64              `json:"applied_minor"`
+	Notes            pgtype.Text        `json:"notes"`
+	IdempotencyKey   pgtype.Text        `json:"idempotency_key"`
+	CreatedByUserID  pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+}
+
+type JobCostLink struct {
+	ID             int64              `json:"id"`
+	WorkspaceID    int64              `json:"workspace_id"`
+	JobID          int64              `json:"job_id"`
+	SourceType     string             `json:"source_type"`
+	SourceID       int64              `json:"source_id"`
+	AmountMinor    int64              `json:"amount_minor"`
+	LinkedAt       pgtype.Timestamptz `json:"linked_at"`
+	LinkedByUserID pgtype.Int8        `json:"linked_by_user_id"`
+}
+
+type StaffMember struct {
+	ID                int64              `json:"id"`
+	WorkspaceID       int64              `json:"workspace_id"`
+	FullName          string             `json:"full_name"`
+	Role              string             `json:"role"`
+	Phone             pgtype.Text        `json:"phone"`
+	Email             pgtype.Text        `json:"email"`
+	PayType           string             `json:"pay_type"`
+	BasePayMinor      int64              `json:"base_pay_minor"`
+	Currency          string             `json:"currency"`
+	CurrencyExponent  int16              `json:"currency_exponent"`
+	BankName          pgtype.Text        `json:"bank_name"`
+	BankAccountNumber pgtype.Text        `json:"bank_account_number"`
+	BankAccountName   pgtype.Text        `json:"bank_account_name"`
+	StartDate         pgtype.Date        `json:"start_date"`
+	EndDate           pgtype.Date        `json:"end_date"`
+	Status            string             `json:"status"`
+	IdempotencyKey    pgtype.Text        `json:"idempotency_key"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+type PayRun struct {
+	ID                   int64              `json:"id"`
+	WorkspaceID          int64              `json:"workspace_id"`
+	PeriodStart          pgtype.Date        `json:"period_start"`
+	PeriodEnd            pgtype.Date        `json:"period_end"`
+	PayDate              pgtype.Date        `json:"pay_date"`
+	Status               string             `json:"status"`
+	Currency             string             `json:"currency"`
+	CurrencyExponent     int16              `json:"currency_exponent"`
+	MoneyAccountID       pgtype.Int8        `json:"money_account_id"`
+	GrossTotalMinor      int64              `json:"gross_total_minor"`
+	DeductionsTotalMinor int64              `json:"deductions_total_minor"`
+	NetTotalMinor        int64              `json:"net_total_minor"`
+	LedgerEntryID        pgtype.Int8        `json:"ledger_entry_id"`
+	VoidReason           pgtype.Text        `json:"void_reason"`
+	VoidedAt             pgtype.Timestamptz `json:"voided_at"`
+	IdempotencyKey       pgtype.Text        `json:"idempotency_key"`
+	CreatedByUserID      pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+}
+
+type PayRunLine struct {
+	ID                   int64              `json:"id"`
+	WorkspaceID          int64              `json:"workspace_id"`
+	PayRunID             int64              `json:"pay_run_id"`
+	StaffMemberID        int64              `json:"staff_member_id"`
+	StaffName            string             `json:"staff_name"`
+	BasePayMinor         int64              `json:"base_pay_minor"`
+	BonusMinor           int64              `json:"bonus_minor"`
+	PayeMinor            int64              `json:"paye_minor"`
+	PensionMinor         int64              `json:"pension_minor"`
+	NhfMinor             int64              `json:"nhf_minor"`
+	OtherDeductionsMinor int64              `json:"other_deductions_minor"`
+	NetPayMinor          int64              `json:"net_pay_minor"`
+	Notes                pgtype.Text        `json:"notes"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+}
+
+type ContractorPayout struct {
+	ID               int64              `json:"id"`
+	WorkspaceID      int64              `json:"workspace_id"`
+	CounterpartyID   pgtype.Int8        `json:"counterparty_id"`
+	PersonName       string             `json:"person_name"`
+	WorkDescription  string             `json:"work_description"`
+	PayoutDate       pgtype.Date        `json:"payout_date"`
+	GrossMinor       int64              `json:"gross_minor"`
+	WhtMinor         int64              `json:"wht_minor"`
+	NetMinor         int64              `json:"net_minor"`
+	Currency         string             `json:"currency"`
+	CurrencyExponent int16              `json:"currency_exponent"`
+	MoneyAccountID   int64              `json:"money_account_id"`
+	JobID            pgtype.Int8        `json:"job_id"`
+	LedgerEntryID    pgtype.Int8        `json:"ledger_entry_id"`
+	Status           string             `json:"status"`
+	VoidReason       pgtype.Text        `json:"void_reason"`
+	VoidedAt         pgtype.Timestamptz `json:"voided_at"`
+	IdempotencyKey   pgtype.Text        `json:"idempotency_key"`
+	CreatedByUserID  pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+}
+
+type Employer struct {
+	ID               int64              `json:"id"`
+	WorkspaceID      int64              `json:"workspace_id"`
+	Name             string             `json:"name"`
+	Role             string             `json:"role"`
+	BaseSalaryMinor  int64              `json:"base_salary_minor"`
+	Currency         string             `json:"currency"`
+	CurrencyExponent int16              `json:"currency_exponent"`
+	PayDay           pgtype.Int2        `json:"pay_day"`
+	Notes            pgtype.Text        `json:"notes"`
+	IdempotencyKey   pgtype.Text        `json:"idempotency_key"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
+type SalarySlip struct {
+	ID                   int64              `json:"id"`
+	WorkspaceID          int64              `json:"workspace_id"`
+	EmployerID           pgtype.Int8        `json:"employer_id"`
+	EmployerName         string             `json:"employer_name"`
+	PeriodStart          pgtype.Date        `json:"period_start"`
+	PeriodEnd            pgtype.Date        `json:"period_end"`
+	PayDate              pgtype.Date        `json:"pay_date"`
+	GrossMinor           int64              `json:"gross_minor"`
+	TaxMinor             int64              `json:"tax_minor"`
+	PensionMinor         int64              `json:"pension_minor"`
+	NhfMinor             int64              `json:"nhf_minor"`
+	OtherDeductionsMinor int64              `json:"other_deductions_minor"`
+	NetMinor             int64              `json:"net_minor"`
+	Currency             string             `json:"currency"`
+	CurrencyExponent     int16              `json:"currency_exponent"`
+	MoneyAccountID       int64              `json:"money_account_id"`
+	MoneyTransactionID   pgtype.Int8        `json:"money_transaction_id"`
+	LedgerEntryID        pgtype.Int8        `json:"ledger_entry_id"`
+	Notes                pgtype.Text        `json:"notes"`
+	IdempotencyKey       pgtype.Text        `json:"idempotency_key"`
+	CreatedByUserID      pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+}
+
+type GigClient struct {
+	ID             int64              `json:"id"`
+	WorkspaceID    int64              `json:"workspace_id"`
+	Name           string             `json:"name"`
+	Phone          pgtype.Text        `json:"phone"`
+	Email          pgtype.Text        `json:"email"`
+	Notes          pgtype.Text        `json:"notes"`
+	IdempotencyKey pgtype.Text        `json:"idempotency_key"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+}
+
+type Gig struct {
+	ID                 int64              `json:"id"`
+	WorkspaceID        int64              `json:"workspace_id"`
+	GigClientID        pgtype.Int8        `json:"gig_client_id"`
+	ClientName         string             `json:"client_name"`
+	Title              string             `json:"title"`
+	AmountMinor        int64              `json:"amount_minor"`
+	PlatformFeeMinor   int64              `json:"platform_fee_minor"`
+	Currency           string             `json:"currency"`
+	CurrencyExponent   int16              `json:"currency_exponent"`
+	Status             string             `json:"status"`
+	DueDate            pgtype.Date        `json:"due_date"`
+	PaidDate           pgtype.Date        `json:"paid_date"`
+	MoneyAccountID     pgtype.Int8        `json:"money_account_id"`
+	MoneyTransactionID pgtype.Int8        `json:"money_transaction_id"`
+	LedgerEntryID      pgtype.Int8        `json:"ledger_entry_id"`
+	Notes              pgtype.Text        `json:"notes"`
+	IdempotencyKey     pgtype.Text        `json:"idempotency_key"`
+	CreatedByUserID    pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
 }

@@ -912,7 +912,7 @@ func (q *Queries) ListInvoiceTaxLines(ctx context.Context, arg ListInvoiceTaxLin
 }
 
 const listInvoicesByKind = `-- name: ListInvoicesByKind :many
-SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id FROM invoices
+SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id FROM invoices
 WHERE workspace_id = $1
   AND document_kind = $2
   AND ($4::text IS NULL OR status = $4)
@@ -979,6 +979,11 @@ func (q *Queries) ListInvoicesByKind(ctx context.Context, arg ListInvoicesByKind
 			&i.OutletID,
 			&i.DocumentKind,
 			&i.ConvertedFromProformaID,
+			&i.UseSections,
+			&i.CustomerView,
+			&i.DepositType,
+			&i.DepositValue,
+			&i.JobID,
 		); err != nil {
 			return nil, err
 		}
@@ -1065,7 +1070,7 @@ SET document_kind = $3,
     converted_from_proforma_id = $5,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id
+RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type SetInvoiceDocumentKindParams struct {
@@ -1116,6 +1121,11 @@ func (q *Queries) SetInvoiceDocumentKind(ctx context.Context, arg SetInvoiceDocu
 		&i.OutletID,
 		&i.DocumentKind,
 		&i.ConvertedFromProformaID,
+		&i.UseSections,
+		&i.CustomerView,
+		&i.DepositType,
+		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }

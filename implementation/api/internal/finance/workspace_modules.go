@@ -39,24 +39,29 @@ var moduleCatalog = []moduleDef{
 	{Key: "accounting", Kind: "business"},
 	{Key: "ai_capture", Kind: "business"},
 	{Key: "automation", Kind: "business"},
+	{Key: "jobs", Kind: "business"},
+	{Key: "payroll", Kind: "business"},
+	{Key: "contractors", Kind: "business"},
 
 	{Key: "budgets", Kind: "personal"},
 	{Key: "loans", Kind: "personal"},
 	{Key: "investments", Kind: "personal"},
 	{Key: "assets", Kind: "personal"},
 	{Key: "ai_capture", Kind: "personal"},
+	{Key: "salary", Kind: "personal"},
+	{Key: "gigs", Kind: "personal"},
 }
 
 // Business types offered at onboarding and in Settings. Anything else
 // (including the older "small_business" and "general_business", or no type)
 // gets every module, so existing workspaces keep the pages they have today.
 var businessTypeModules = map[string][]string{
-	"retail":        {"pos", "stock", "purchases", "budgets", "ai_capture"},
+	"retail":        {"pos", "stock", "purchases", "budgets", "ai_capture", "contractors", "payroll"},
 	"online_seller": {"store", "pos", "stock", "purchases", "ai_capture"},
-	"service":       {"purchases", "budgets", "ai_capture"},
-	"maker":         {"stock", "purchases", "budgets", "ai_capture"},
-	"rental":        {"purchases", "budgets", "ai_capture"},
-	"wholesale":     {"stock", "purchases", "procurement", "wallets", "accounting", "ai_capture"},
+	"service":       {"purchases", "budgets", "ai_capture", "jobs", "contractors"},
+	"maker":         {"stock", "purchases", "budgets", "ai_capture", "jobs", "contractors"},
+	"rental":        {"purchases", "budgets", "ai_capture", "jobs", "contractors"},
+	"wholesale":     {"stock", "purchases", "procurement", "wallets", "accounting", "ai_capture", "payroll"},
 }
 
 func moduleKind(workspaceKind string) string {

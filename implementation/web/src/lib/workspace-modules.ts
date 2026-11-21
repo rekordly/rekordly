@@ -19,9 +19,14 @@ export type ModuleKey =
   | "accounting"
   | "ai_capture"
   | "automation"
+  | "jobs"
+  | "payroll"
+  | "contractors"
   | "loans"
   | "investments"
-  | "assets";
+  | "assets"
+  | "salary"
+  | "gigs";
 
 export interface WorkspaceModule {
   key: ModuleKey;
@@ -47,9 +52,14 @@ export const MODULE_TEXT: Record<ModuleKey, { label: string; description: string
   accounting: { label: "Accounting", description: "Ledger, chart of accounts, accounting reports and period close." },
   ai_capture: { label: "Type what happened", description: "Describe a sale or expense in words and Rekordly fills the form." },
   automation: { label: "Automation", description: "Scheduled jobs and automatic rules." },
+  jobs: { label: "Jobs", description: "Track client jobs from quote and deposit through costs, invoices and profit." },
+  payroll: { label: "Payroll & staff", description: "Pay staff salaries, bonuses and deductions like PAYE, pension and NHF." },
+  contractors: { label: "Contractors & helpers", description: "Pay casual helpers or contractors with optional WHT and job linking." },
   loans: { label: "Loans", description: "Money you borrowed or lent, with repayments." },
   investments: { label: "Investments", description: "Savings and investments, and what they earn." },
   assets: { label: "Assets", description: "Car, land, gadgets and what they are worth." },
+  salary: { label: "Salary", description: "Record your monthly salary slips and see tax and deductions." },
+  gigs: { label: "Gigs", description: "Track freelance jobs from promised and invoiced to paid." },
 };
 
 /** Business types offered at onboarding and in Settings. Each starts a different set of features. */

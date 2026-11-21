@@ -17,6 +17,7 @@ import {
   FileText,
   HandCoins,
   PaperPlaneTilt,
+  PencilSimple,
   Plus,
   Prohibit,
   ShareNetwork,
@@ -25,6 +26,7 @@ import {
   WhatsappLogo,
   XCircle,
 } from "@phosphor-icons/react";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 
@@ -38,6 +40,7 @@ import { RecordCard } from "@/components/ui/record-card";
 import { toast } from "@heroui/react";
 import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount } from "@/lib/money";
+import { jobsApi } from "@/lib/jobs";
 import {
   estimateSchema,
   invoiceSchema,
@@ -173,6 +176,7 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
     currency: string;
     currencyExponent: number;
   } | null>(null);
+  const router = useRouter();
   const [shareData, setShareData] = useState<{ share_url: string; token: string; expires_at: string } | null>(null);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
 
@@ -724,6 +728,16 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
               },
             ]
           : []),
+        ...(row.status === "draft"
+          ? [
+              {
+                key: "edit_draft",
+                label: "Edit draft",
+                icon: <PencilSimple size={16} aria-hidden="true" />,
+                onClick: () => router.push(`/invoices/${row.id}/edit`),
+              },
+            ]
+          : []),
         {
           key: "finalize",
           label: "Finalize",
@@ -788,6 +802,34 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
           icon: <ClockCounterClockwise size={16} aria-hidden="true" />,
           onClick: () => openInspector("estimate", row),
         },
+        ...(row.status === "draft"
+          ? [
+              {
+                key: "edit_draft",
+                label: "Edit draft",
+                icon: <PencilSimple size={16} aria-hidden="true" />,
+                onClick: () => router.push(`/quotes/${row.id}/edit`),
+              },
+            ]
+          : []),
+        ...(row.status === "accepted" && !row.job_id
+          ? [
+              {
+                key: "start_job",
+                label: "Start job",
+                icon: <Plus size={16} aria-hidden="true" />,
+                onClick: async () => {
+                  try {
+                    const detail = await jobsApi.startFromEstimate(workspaceId, row.id, `start-job-${row.id}-${Date.now()}`);
+                    toast.success(`Started ${detail.job.job_number}`);
+                    router.push(`/jobs/${detail.job.id}`);
+                  } catch (err: unknown) {
+                    toast.danger(err instanceof Error ? err.message : "Could not start job");
+                  }
+                },
+              },
+            ]
+          : []),
         {
           key: "convert",
           label: "Convert to Invoice",
@@ -829,11 +871,11 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
         actions={
           <div className="flex items-center gap-2">
             {activeTab === "estimates" ? (
-              <AppButton startContent={<Plus weight="bold" />} label="New quotation" onPress={() => setIsEstimateOpen(true)} />
+              <AppButton startContent={<Plus weight="bold" />} label="New quotation" onPress={() => router.push("/quotes/new")} />
             ) : activeTab === "debit-notes" ? (
               <AppButton startContent={<FilePlus weight="bold" />} label="New debit note" onPress={() => setIsDebitNoteOpen(true)} />
             ) : (
-              <AppButton startContent={<Plus weight="bold" />} label="New invoice" onPress={() => setIsInvoiceOpen(true)} />
+              <AppButton startContent={<Plus weight="bold" />} label="New invoice" onPress={() => router.push("/invoices/new")} />
             )}
           </div>
         }
@@ -903,7 +945,7 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
               icon={FileText}
               title="No invoices yet"
               description="Create an invoice to bill a customer."
-              action={<AppButton startContent={<Plus weight="bold" />} label="New invoice" onPress={() => setIsInvoiceOpen(true)} />}
+              action={<AppButton startContent={<Plus weight="bold" />} label="New invoice" onPress={() => router.push("/invoices/new")} />}
             />
           }
           columns={[
@@ -957,7 +999,7 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
               icon={FileText}
               title="No quotations yet"
               description="Send a price quote to prospective customers before issuing an invoice."
-              action={<AppButton startContent={<Plus weight="bold" />} label="New quotation" onPress={() => setIsEstimateOpen(true)} />}
+              action={<AppButton startContent={<Plus weight="bold" />} label="New quotation" onPress={() => router.push("/quotes/new")} />}
             />
           }
           columns={[
@@ -1122,6 +1164,7 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
         />
       )}
 
+      {/* Replaced by documents-editor; remove after review */}
       {/* MULTI-STEP INVOICE DRAWER */}
       <FormDrawer
         isOpen={isInvoiceOpen}
@@ -1264,6 +1307,7 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
         </div>
       </FormDrawer>
 
+      {/* Replaced by documents-editor; remove after review */}
       {/* MULTI-STEP ESTIMATE DRAWER */}
       <FormDrawer
         isOpen={isEstimateOpen}

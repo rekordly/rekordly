@@ -91,7 +91,7 @@ INSERT INTO invoice_items (
 -- name: ListInvoiceItemsByInvoiceID :many
 SELECT * FROM invoice_items
 WHERE invoice_id = $1 AND workspace_id = $2
-ORDER BY id ASC;
+ORDER BY position ASC, id ASC;
 
 -- name: DeleteInvoiceItemsByInvoiceID :execrows
 DELETE FROM invoice_items
@@ -146,5 +146,23 @@ RETURNING *;
 UPDATE invoice_items
 SET discount_minor = $3,
     amount_minor = $4
+WHERE id = $1 AND workspace_id = $2
+RETURNING *;
+
+-- name: SetInvoiceSectionOptions :one
+UPDATE invoices
+SET use_sections = $3,
+    customer_view = $4,
+    deposit_type = $5,
+    deposit_value = $6,
+    updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+RETURNING *;
+
+-- name: SetInvoiceItemMeta :one
+UPDATE invoice_items
+SET section = $3,
+    cost_minor = $4,
+    position = $5
 WHERE id = $1 AND workspace_id = $2
 RETURNING *;
