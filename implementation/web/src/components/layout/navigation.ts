@@ -98,6 +98,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           icon: Receipt,
           children: [
             { label: "Sales", href: "/sales", permission: PERMISSIONS.SALES_VIEW },
+            { label: "Point of sale", href: "/pos", permission: PERMISSIONS.SALES_CREATE },
             { label: "Invoices", href: "/invoices" },
             { label: "Payments", href: "/payments" },
           ],
