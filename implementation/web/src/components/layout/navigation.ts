@@ -2,6 +2,7 @@
 // the add menu and the command menu.
 
 import {
+  Armchair,
   ArrowDownLeft,
   ArrowsLeftRight,
   ArrowUpRight,
@@ -114,6 +115,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           ],
         },
         { label: "Customers", href: "/customers", icon: UsersThree },
+        { label: "Assets", href: "/assets", icon: Armchair, permission: PERMISSIONS.MONEY_VIEW, module: "assets" },
         {
           label: "Purchases",
           href: "/purchases",
@@ -222,6 +224,7 @@ const BUSINESS_ADD_ACTIONS: AddAction[] = [
   { key: "sale", href: "/sales/new", label: "Sold something", description: "A sale paid now or later", icon: Receipt, permission: PERMISSIONS.SALES_VIEW },
   { key: "invoice", href: "/invoices/new", label: "Sent an invoice", description: "Bill a customer to pay later", icon: FileText },
   { key: "purchase", href: "/purchases/new", label: "Bought stock or supplies", description: "From a supplier, paid or owed", icon: ShoppingCart, permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
+  { key: "asset", href: "/assets?add=1", label: "Bought equipment", description: "Record something your business will keep using", icon: Armchair, permission: "money.create", module: "assets" },
   { key: "money_out", direction: "money_out", label: "Paid an expense", description: "Fuel, rent, data, repairs and more", icon: ArrowUpRight },
   { key: "money_in", direction: "money_in", label: "Other money in", description: "Money that is not from a sale", icon: ArrowDownLeft },
   { key: "transfer", direction: "transfer", label: "Moved money", description: "Between your accounts", icon: ArrowsLeftRight },

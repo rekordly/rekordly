@@ -396,6 +396,8 @@ WHERE workspace_id = $1 AND idempotency_key = $2;
 SELECT * FROM assets
 WHERE workspace_id = $1
   AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
+  AND (sqlc.narg('before_id')::bigint IS NULL OR id < sqlc.narg('before_id'))
+  AND (sqlc.narg('search')::text IS NULL OR STRPOS(LOWER(name), LOWER(sqlc.narg('search'))) > 0)
 ORDER BY id DESC
 LIMIT $2;
 
@@ -439,12 +441,12 @@ INSERT INTO asset_events (
     workspace_id, asset_id, event_type, effective_date,
     amount_minor, disposal_costs_minor, counterparty_name,
     money_account_id, money_transaction_id, ledger_entry_id,
-    notes, evidence_key, idempotency_key, created_by_user_id
+    notes, evidence_key, idempotency_key, created_by_user_id, period_month
 ) VALUES (
     $1, $2, $3, $4,
     $5, $6, $7,
     $8, $9, $10,
-    $11, $12, $13, $14
+    $11, $12, $13, $14, $15
 ) RETURNING *;
 
 -- name: GetAssetEventByIdempotency :one

@@ -1,5 +1,5 @@
 import { moneyApi } from "@/lib/money";
-import type { EvidenceAsset } from "@/types/finance";
+import type { EvidenceAsset, EvidenceUploadAuthorization } from "@/types/finance";
 
 export const EVIDENCE_MAX_BYTES = 10 * 1024 * 1024;
 
@@ -46,16 +46,30 @@ export async function uploadPrivateEvidence(input: {
   draftId: string;
   evidence: EvidenceUploadFile;
 }): Promise<EvidenceAsset> {
-  const invalid = validateEvidenceFile(input.evidence);
+  return uploadVerifiedEvidence(
+    input.evidence,
+    (body) => moneyApi.authorizeEvidenceUpload(input.workspaceId, input.draftId, body),
+    (body) => moneyApi.registerEvidenceAsset(input.workspaceId, input.draftId, body),
+  );
+}
+
+type EvidenceMetadata = { file_name: string; mime_type: string; size_bytes: string };
+
+export async function uploadVerifiedEvidence(
+  evidence: EvidenceUploadFile,
+  authorize: (body: EvidenceMetadata) => Promise<{ upload: EvidenceUploadAuthorization }>,
+  register: (body: EvidenceMetadata & { asset_id: string; sha256_hash?: string }) => Promise<{ evidence: EvidenceAsset }>,
+): Promise<EvidenceAsset> {
+  const invalid = validateEvidenceFile(evidence);
   if (invalid) throw new Error(invalid);
 
-  const authorization = await moneyApi.authorizeEvidenceUpload(input.workspaceId, input.draftId, {
-    file_name: input.evidence.fileName,
-    mime_type: input.evidence.mimeType,
-    size_bytes: String(input.evidence.sizeBytes),
+  const authorization = await authorize({
+    file_name: evidence.fileName,
+    mime_type: evidence.mimeType,
+    size_bytes: String(evidence.sizeBytes),
   });
   const fields = new FormData();
-  fields.set("file", input.evidence.file, input.evidence.fileName);
+  fields.set("file", evidence.file, evidence.fileName);
   fields.set("api_key", authorization.upload.api_key);
   fields.set("timestamp", authorization.upload.timestamp);
   fields.set("signature", authorization.upload.signature);
@@ -67,12 +81,12 @@ export async function uploadPrivateEvidence(input: {
   const uploaded = (await response.json()) as { public_id?: string };
   if (!uploaded.public_id) throw new Error("The evidence provider did not return an asset ID.");
 
-  const registered = await moneyApi.registerEvidenceAsset(input.workspaceId, input.draftId, {
+  const registered = await register({
     asset_id: uploaded.public_id,
-    file_name: input.evidence.fileName,
-    mime_type: input.evidence.mimeType,
-    size_bytes: String(input.evidence.sizeBytes),
-    sha256_hash: await sha256(input.evidence.file),
+    file_name: evidence.fileName,
+    mime_type: evidence.mimeType,
+    size_bytes: String(evidence.sizeBytes),
+    sha256_hash: await sha256(evidence.file),
   });
   return registered.evidence;
 }

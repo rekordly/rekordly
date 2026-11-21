@@ -146,31 +146,40 @@ type AiUsageReservation struct {
 }
 
 type Asset struct {
-	ID                     int64              `json:"id"`
-	WorkspaceID            int64              `json:"workspace_id"`
-	Name                   string             `json:"name"`
-	AssetType              string             `json:"asset_type"`
-	Currency               string             `json:"currency"`
-	CurrencyExponent       int32              `json:"currency_exponent"`
-	AcquisitionDate        pgtype.Date        `json:"acquisition_date"`
-	AcquisitionCostMinor   int64              `json:"acquisition_cost_minor"`
-	IsOpeningAsset         bool               `json:"is_opening_asset"`
-	MoneyAccountID         pgtype.Int8        `json:"money_account_id"`
-	LatestManualValueMinor pgtype.Int8        `json:"latest_manual_value_minor"`
-	LatestValuationDate    pgtype.Date        `json:"latest_valuation_date"`
-	LatestValuationSource  pgtype.Text        `json:"latest_valuation_source"`
-	DisposalDate           pgtype.Date        `json:"disposal_date"`
-	DisposalProceedsMinor  pgtype.Int8        `json:"disposal_proceeds_minor"`
-	DisposalCostsMinor     pgtype.Int8        `json:"disposal_costs_minor"`
-	RealizedGainLossMinor  pgtype.Int8        `json:"realized_gain_loss_minor"`
-	Status                 string             `json:"status"`
-	EvidenceKey            pgtype.Text        `json:"evidence_key"`
-	Notes                  pgtype.Text        `json:"notes"`
-	Version                int32              `json:"version"`
-	IdempotencyKey         pgtype.Text        `json:"idempotency_key"`
-	CreatedByUserID        pgtype.Int8        `json:"created_by_user_id"`
-	CreatedAt              pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt              pgtype.Timestamptz `json:"updated_at"`
+	ID                           int64              `json:"id"`
+	WorkspaceID                  int64              `json:"workspace_id"`
+	Name                         string             `json:"name"`
+	AssetType                    string             `json:"asset_type"`
+	Currency                     string             `json:"currency"`
+	CurrencyExponent             int32              `json:"currency_exponent"`
+	AcquisitionDate              pgtype.Date        `json:"acquisition_date"`
+	AcquisitionCostMinor         int64              `json:"acquisition_cost_minor"`
+	IsOpeningAsset               bool               `json:"is_opening_asset"`
+	MoneyAccountID               pgtype.Int8        `json:"money_account_id"`
+	LatestManualValueMinor       pgtype.Int8        `json:"latest_manual_value_minor"`
+	LatestValuationDate          pgtype.Date        `json:"latest_valuation_date"`
+	LatestValuationSource        pgtype.Text        `json:"latest_valuation_source"`
+	DisposalDate                 pgtype.Date        `json:"disposal_date"`
+	DisposalProceedsMinor        pgtype.Int8        `json:"disposal_proceeds_minor"`
+	DisposalCostsMinor           pgtype.Int8        `json:"disposal_costs_minor"`
+	RealizedGainLossMinor        pgtype.Int8        `json:"realized_gain_loss_minor"`
+	Status                       string             `json:"status"`
+	EvidenceKey                  pgtype.Text        `json:"evidence_key"`
+	Notes                        pgtype.Text        `json:"notes"`
+	Version                      int32              `json:"version"`
+	IdempotencyKey               pgtype.Text        `json:"idempotency_key"`
+	CreatedByUserID              pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt                    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt                    pgtype.Timestamptz `json:"updated_at"`
+	UsefulLifeMonths             pgtype.Int4        `json:"useful_life_months"`
+	ResidualValueMinor           int64              `json:"residual_value_minor"`
+	DepreciationMethod           string             `json:"depreciation_method"`
+	DepreciationStartDate        pgtype.Date        `json:"depreciation_start_date"`
+	AccumulatedDepreciationMinor int64              `json:"accumulated_depreciation_minor"`
+	LocationID                   pgtype.Int8        `json:"location_id"`
+	SerialNumber                 pgtype.Text        `json:"serial_number"`
+	SupplierID                   pgtype.Int8        `json:"supplier_id"`
+	SupplierBillID               pgtype.Int8        `json:"supplier_bill_id"`
 }
 
 type AssetEvent struct {
@@ -190,6 +199,7 @@ type AssetEvent struct {
 	IdempotencyKey     pgtype.Text        `json:"idempotency_key"`
 	CreatedByUserID    pgtype.Int8        `json:"created_by_user_id"`
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	PeriodMonth        pgtype.Date        `json:"period_month"`
 }
 
 type AssetValuation struct {

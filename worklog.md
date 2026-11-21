@@ -461,3 +461,10 @@
   - `bun run lint`: 0 errors.
   - `bun test`: 52/52 tests passed across 4 files.
   - `bun run build`: Next.js production build compiled cleanly including `/store`, `/s/[slug]`, and `/orders/status/[token]`.
+
+## Assets module
+
+- Added a shared Assets list and detail page for business and personal workspaces. Verified that navigation uses the workspace module and that writes use existing money permissions by static inspection.
+- Added paid, supplier-owed, and opening acquisitions. Linked unpaid acquisitions to approved supplier bills so existing payment routes can settle the payable.
+- Added depreciation, rental income, disposal, and write-off postings. Wrote integration coverage for ledger balancing, retries, depreciation limits, gain and loss, and workspace isolation.
+- Runtime verification is pending under planning document 45. Validate the migration, regenerate sqlc, and run the written tests when the environment is available.

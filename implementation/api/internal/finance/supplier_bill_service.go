@@ -1259,6 +1259,15 @@ func (s *Service) TransitionSupplierBill(ctx context.Context, ws, user, id int64
 	if b.Version != in.ExpectedVersion {
 		return SupplierBillView{}, ErrPurchaseRequestVersion
 	}
+	linkedAsset, e := q.SupplierBillHasAsset(ctx, db.SupplierBillHasAssetParams{
+		WorkspaceID: ws, SupplierBillID: pgtype.Int8{Int64: id, Valid: true},
+	})
+	if e != nil {
+		return SupplierBillView{}, e
+	}
+	if linkedAsset {
+		return SupplierBillView{}, errors.New("This bill records an asset acquisition and cannot be reversed or disputed separately.")
+	}
 	var nextStatus string
 	switch command {
 	case "reject":

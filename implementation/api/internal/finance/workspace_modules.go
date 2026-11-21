@@ -39,6 +39,7 @@ var moduleCatalog = []moduleDef{
 	{Key: "accounting", Kind: "business"},
 	{Key: "ai_capture", Kind: "business"},
 	{Key: "automation", Kind: "business"},
+	{Key: "assets", Kind: "business"},
 
 	{Key: "budgets", Kind: "personal"},
 	{Key: "loans", Kind: "personal"},
@@ -53,10 +54,10 @@ var moduleCatalog = []moduleDef{
 var businessTypeModules = map[string][]string{
 	"retail":        {"pos", "stock", "purchases", "budgets", "ai_capture"},
 	"online_seller": {"store", "pos", "stock", "purchases", "ai_capture"},
-	"service":       {"purchases", "budgets", "ai_capture"},
-	"maker":         {"stock", "purchases", "budgets", "ai_capture"},
-	"rental":        {"purchases", "budgets", "ai_capture"},
-	"wholesale":     {"stock", "purchases", "procurement", "wallets", "accounting", "ai_capture"},
+	"service":       {"purchases", "budgets", "ai_capture", "assets"},
+	"maker":         {"stock", "purchases", "budgets", "ai_capture", "assets"},
+	"rental":        {"purchases", "budgets", "ai_capture", "assets"},
+	"wholesale":     {"stock", "purchases", "procurement", "wallets", "accounting", "ai_capture", "assets"},
 }
 
 func moduleKind(workspaceKind string) string {

@@ -49,7 +49,7 @@ export const MODULE_TEXT: Record<ModuleKey, { label: string; description: string
   automation: { label: "Automation", description: "Scheduled jobs and automatic rules." },
   loans: { label: "Loans", description: "Money you borrowed or lent, with repayments." },
   investments: { label: "Investments", description: "Savings and investments, and what they earn." },
-  assets: { label: "Assets", description: "Car, land, gadgets and what they are worth." },
+  assets: { label: "Assets", description: "Equipment, vehicles and other things you own, with their value and rent earned." },
 };
 
 /** Business types offered at onboarding and in Settings. Each starts a different set of features. */
