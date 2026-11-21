@@ -83,6 +83,8 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 
 	// Budgets and Tax-Readiness Reports
 	h.RegisterBudgetsTaxRoutes(protected)
+	h.RegisterBudgetPlanRoutes(protected)
+	h.RegisterTargetRoutes(protected)
 
 	// Blueprint 10: Personal Finance, Budgets, Loans, Assets, Investments, Owner Transfers & All Summary
 	h.RegisterPersonalFinanceRoutes(protected)

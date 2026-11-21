@@ -452,6 +452,9 @@ type Budget struct {
 	CopiedFromBudgetID pgtype.Int8        `json:"copied_from_budget_id"`
 	Timezone           string             `json:"timezone"`
 	SyncVersion        int64              `json:"sync_version"`
+	Repeat             string             `json:"repeat"`
+	CarryOver          bool               `json:"carry_over"`
+	OutletID           pgtype.Int8        `json:"outlet_id"`
 }
 
 type BudgetAlertEvent struct {
@@ -465,6 +468,7 @@ type BudgetAlertEvent struct {
 	Message          string             `json:"message"`
 	AcknowledgedAt   pgtype.Timestamptz `json:"acknowledged_at"`
 	TriggeredAt      pgtype.Timestamptz `json:"triggered_at"`
+	BudgetLineID     pgtype.Int8        `json:"budget_line_id"`
 }
 
 type BudgetLine struct {
@@ -477,6 +481,9 @@ type BudgetLine struct {
 	Version     int32              `json:"version"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	CategoryGroup    pgtype.Text        `json:"category_group"`
+	IsEverythingElse bool               `json:"is_everything_else"`
+	BaseLimitMinor   pgtype.Int8        `json:"base_limit_minor"`
 }
 
 type BudgetVersion struct {
@@ -3872,6 +3879,29 @@ type SupportMessage struct {
 	Body          string             `json:"body"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 }
+
+type Target struct {
+	ID                  int64              `json:"id"`
+	WorkspaceID         int64              `json:"workspace_id"`
+	Name                string             `json:"name"`
+	Metric              string             `json:"metric"`
+	StartDate           pgtype.Date        `json:"start_date"`
+	EndDate             pgtype.Date        `json:"end_date"`
+	Repeat              string             `json:"repeat"`
+	AmountMinor         int64              `json:"amount_minor"`
+	Currency            string             `json:"currency"`
+	CurrencyExponent    int32              `json:"currency_exponent"`
+	OutletID            pgtype.Int8        `json:"outlet_id"`
+	StaffUserID         pgtype.Int8        `json:"staff_user_id"`
+	Status              string             `json:"status"`
+	IdempotencyKey      pgtype.Text        `json:"idempotency_key"`
+	CopiedFromTargetID  pgtype.Int8        `json:"copied_from_target_id"`
+	Version             int32              `json:"version"`
+	CreatedByUserID     pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt           pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+}
+
 
 type TaxCode struct {
 	ID             int64              `json:"id"`

@@ -33,16 +33,29 @@ SELECT COUNT(*)::bigint FROM budgets
 WHERE workspace_id = $1 AND is_active = true;
 
 -- name: UpdateBudget :one
-UPDATE budgets
-SET name = $3,
-    amount_minor = $4,
-    start_date = $5,
-    end_date = $6,
-    notes = $7,
-    is_active = $8,
-    updated_at = now()
-WHERE id = $1 AND workspace_id = $2
-RETURNING *;
+WITH updated AS (
+    UPDATE budgets
+    SET name = $3,
+        amount_minor = $4,
+        start_date = $5,
+        end_date = $6,
+        notes = $7,
+        is_active = $8,
+        updated_at = now()
+    WHERE id = $1 AND workspace_id = $2
+    RETURNING *
+), synced AS (
+    UPDATE budget_lines l
+    SET limit_minor = u.amount_minor, base_limit_minor = u.amount_minor,
+        version = l.version + 1, updated_at = now()
+    FROM updated u
+    WHERE l.workspace_id = u.workspace_id AND l.budget_id = u.id AND l.category_id = u.category_id
+      AND NOT EXISTS (
+          SELECT 1 FROM budget_lines other WHERE other.workspace_id = u.workspace_id
+            AND other.budget_id = u.id AND other.id <> l.id
+      )
+)
+SELECT * FROM updated;
 
 -- name: DeleteBudget :exec
 DELETE FROM budgets

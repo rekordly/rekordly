@@ -5,11 +5,12 @@
 // Row 2: budgets + where your money went | recent records.
 // Row 3: cash flow (income vs expenses) | cash by account + loans due soon.
 
-import { ArrowDownLeft, ArrowsLeftRight, ArrowUpRight, ChartLineUp, HandCoins, PiggyBank, Tag, Target, WarningCircle } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowsLeftRight, ArrowUpRight, ChartLineUp, HandCoins, PiggyBank, Tag, WarningCircle } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { format, parse, startOfMonth, subMonths } from "date-fns";
 import Link from "next/link";
 
+import { DashboardBudgetsCard } from "@/components/features/budgets/dashboard-budgets-card";
 import { Alert } from "@/components/ui/alert";
 import { BalanceHeroCard, CardFrame, CardHeader, CardSkeleton, CashFlowCard, KpiCard, ProgressListCard } from "@/components/ui/cards";
 import { PageHeader, StatusPill } from "@/components/ui/page";
@@ -133,19 +134,7 @@ export function PersonalDashboard({
       {/* Row 2: budgets + where money went | recent records */}
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="flex flex-col gap-4">
-          <ProgressListCard
-            loading={loading}
-            icon={Target}
-            title="Budgets"
-            action={<Link href="/budgets" className="text-[13px] font-semibold hover:underline">All</Link>}
-            empty="No active budgets. Set a monthly limit to see how close you are."
-            items={(d?.budgets ?? []).slice(0, 3).map((budget) => ({
-              key: String(budget.budget.id),
-              label: budget.budget.name,
-              progress: budget.usage_basis_points / 10_000,
-              detail: `${show(budget.actual_spending_minor)} / ${show(budget.budget_amount_minor)}`,
-            }))}
-          />
+          <DashboardBudgetsCard workspaceId={workspace.id} />
           <ProgressListCard
             className="flex-1"
             loading={loading}

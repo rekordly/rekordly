@@ -374,29 +374,17 @@ func (s *Service) GetBudgetStatus(ctx context.Context, workspaceID, budgetID int
 		return BudgetStatusResult{}, err
 	}
 
-	actualMinor, err := s.queries.CalculateBudgetActualSpending(ctx, db.CalculateBudgetActualSpendingParams{
-		WorkspaceID: workspaceID,
-		FromDate:    budget.StartDate,
-		ToDate:      budget.EndDate,
-		CategoryID:  budget.CategoryID,
-	})
+	spending, err := readBudgetSpending(ctx, s.queries, budget)
 	if err != nil {
 		return BudgetStatusResult{}, fmt.Errorf("calculate budget spending: %w", err)
 	}
-
-	remainingMinor := budget.AmountMinor - actualMinor
-	var usageBasisPoints int64
-	if budget.AmountMinor > 0 {
-		usageBasisPoints = (actualMinor * 10000) / budget.AmountMinor
+	actualMinor := spending.forCategory(budget.CategoryID)
+	remainingMinor, err := budgetLeft(budget.AmountMinor, actualMinor)
+	if err != nil {
+		return BudgetStatusResult{}, err
 	}
-
-	// Format basis points into exact XX.XX% string with pure integer division
-	wholePercent := usageBasisPoints / 100
-	remainderPercent := usageBasisPoints % 100
-	if remainderPercent < 0 {
-		remainderPercent = -remainderPercent
-	}
-	formattedUsage := fmt.Sprintf("%d.%02d%%", wholePercent, remainderPercent)
+	usageBasisPoints := budgetUsage(actualMinor, budget.AmountMinor)
+	formattedUsage := budgetBasisPointsLabel(usageBasisPoints)
 
 	return BudgetStatusResult{
 		Budget:                   budget,

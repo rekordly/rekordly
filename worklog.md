@@ -475,3 +475,7 @@
 - Paid occurrences use the existing categorized money-out posting within the same transaction. Skips advance the schedule without posting money.
 - Added the desktop and mobile list, add and edit drawer, payment sheet, history, and pause, resume and end controls.
 - Wrote tests for payment posting, repeat requests, month ends, skips, notification deduplication, and workspace isolation. Runtime verification is pending under planning document 45.
+
+## Budget plans and targets
+
+Added shared ledger-backed budget plans, repeat and carry-over, quick start, category hints and threshold alerts. Existing single-category budgets retain their routes and receive a matching plan line. Added business targets and dashboard summaries. Wrote unit and integration coverage for ledger spending, legacy budgets, repeats, hints, target progress and workspace isolation. Runtime verification remains pending under planning document 45.

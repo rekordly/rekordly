@@ -311,9 +311,9 @@ func (q *Queries) CreateAssetValuation(ctx context.Context, arg CreateAssetValua
 }
 
 const createBudgetLine = `-- name: CreateBudgetLine :one
-INSERT INTO budget_lines (workspace_id, budget_id, category_id, limit_minor, notes)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, workspace_id, budget_id, category_id, limit_minor, notes, version, created_at, updated_at
+INSERT INTO budget_lines (workspace_id, budget_id, category_id, limit_minor, notes, category_group, is_everything_else, base_limit_minor)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, workspace_id, budget_id, category_id, limit_minor, notes, version, created_at, updated_at, category_group, is_everything_else, base_limit_minor
 `
 
 type CreateBudgetLineParams struct {
@@ -322,6 +322,9 @@ type CreateBudgetLineParams struct {
 	CategoryID  pgtype.Int8 `json:"category_id"`
 	LimitMinor  int64       `json:"limit_minor"`
 	Notes       pgtype.Text `json:"notes"`
+	CategoryGroup pgtype.Text `json:"category_group"`
+	IsEverythingElse bool `json:"is_everything_else"`
+	BaseLimitMinor pgtype.Int8 `json:"base_limit_minor"`
 }
 
 func (q *Queries) CreateBudgetLine(ctx context.Context, arg CreateBudgetLineParams) (BudgetLine, error) {
@@ -331,6 +334,9 @@ func (q *Queries) CreateBudgetLine(ctx context.Context, arg CreateBudgetLinePara
 		arg.CategoryID,
 		arg.LimitMinor,
 		arg.Notes,
+		arg.CategoryGroup,
+		arg.IsEverythingElse,
+		arg.BaseLimitMinor,
 	)
 	var i BudgetLine
 	err := row.Scan(
@@ -343,6 +349,9 @@ func (q *Queries) CreateBudgetLine(ctx context.Context, arg CreateBudgetLinePara
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CategoryGroup,
+		&i.IsEverythingElse,
+		&i.BaseLimitMinor,
 	)
 	return i, err
 }
@@ -880,7 +889,7 @@ INSERT INTO budgets (
     $6, $7, $8, $9,
     $10, $11, $12, $13, $14,
     $15, $16, $17, $18, $19
-) RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version
+) RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id
 `
 
 type CreatePersonalBudgetParams struct {
@@ -954,6 +963,9 @@ func (q *Queries) CreatePersonalBudget(ctx context.Context, arg CreatePersonalBu
 		&i.CopiedFromBudgetID,
 		&i.Timezone,
 		&i.SyncVersion,
+		&i.Repeat,
+		&i.CarryOver,
+		&i.OutletID,
 	)
 	return i, err
 }
@@ -1809,8 +1821,8 @@ INSERT INTO budget_alert_events (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7
 )
-ON CONFLICT (workspace_id, budget_id, threshold_percent) DO NOTHING
-RETURNING id, workspace_id, budget_id, threshold_percent, actual_minor, limit_minor, usage_basis_points, message, acknowledged_at, triggered_at
+ON CONFLICT (workspace_id, budget_id, threshold_percent) WHERE budget_line_id IS NULL DO NOTHING
+RETURNING id, workspace_id, budget_id, threshold_percent, actual_minor, limit_minor, usage_basis_points, message, acknowledged_at, triggered_at, budget_line_id
 `
 
 type InsertBudgetAlertEventParams struct {
@@ -1845,6 +1857,7 @@ func (q *Queries) InsertBudgetAlertEvent(ctx context.Context, arg InsertBudgetAl
 		&i.Message,
 		&i.AcknowledgedAt,
 		&i.TriggeredAt,
+		&i.BudgetLineID,
 	)
 	return i, err
 }
@@ -2013,7 +2026,7 @@ func (q *Queries) ListAssets(ctx context.Context, arg ListAssetsParams) ([]Asset
 }
 
 const listBudgetAlertEvents = `-- name: ListBudgetAlertEvents :many
-SELECT id, workspace_id, budget_id, threshold_percent, actual_minor, limit_minor, usage_basis_points, message, acknowledged_at, triggered_at FROM budget_alert_events
+SELECT id, workspace_id, budget_id, threshold_percent, actual_minor, limit_minor, usage_basis_points, message, acknowledged_at, triggered_at, budget_line_id FROM budget_alert_events
 WHERE workspace_id = $1
   AND ($3::bigint IS NULL OR budget_id = $3)
 ORDER BY triggered_at DESC, id DESC
@@ -2046,6 +2059,7 @@ func (q *Queries) ListBudgetAlertEvents(ctx context.Context, arg ListBudgetAlert
 			&i.Message,
 			&i.AcknowledgedAt,
 			&i.TriggeredAt,
+			&i.BudgetLineID,
 		); err != nil {
 			return nil, err
 		}
@@ -2058,11 +2072,12 @@ func (q *Queries) ListBudgetAlertEvents(ctx context.Context, arg ListBudgetAlert
 }
 
 const listBudgetLines = `-- name: ListBudgetLines :many
-SELECT bl.id, bl.workspace_id, bl.budget_id, bl.category_id, bl.limit_minor, bl.notes, bl.version, bl.created_at, bl.updated_at, c.name AS category_name
+SELECT bl.id, bl.workspace_id, bl.budget_id, bl.category_id, bl.limit_minor, bl.notes, bl.version, bl.created_at, bl.updated_at, bl.category_group, bl.is_everything_else, bl.base_limit_minor, c.name AS category_name
 FROM budget_lines bl
 LEFT JOIN categories c ON c.id = bl.category_id AND c.workspace_id = bl.workspace_id
 WHERE bl.workspace_id = $1 AND bl.budget_id = $2
 ORDER BY bl.id ASC
+LIMIT 101
 `
 
 type ListBudgetLinesParams struct {
@@ -2080,6 +2095,9 @@ type ListBudgetLinesRow struct {
 	Version      int32              `json:"version"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	CategoryGroup    pgtype.Text        `json:"category_group"`
+	IsEverythingElse bool               `json:"is_everything_else"`
+	BaseLimitMinor pgtype.Int8 `json:"base_limit_minor"`
 	CategoryName pgtype.Text        `json:"category_name"`
 }
 
@@ -2102,6 +2120,9 @@ func (q *Queries) ListBudgetLines(ctx context.Context, arg ListBudgetLinesParams
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CategoryGroup,
+			&i.IsEverythingElse,
+			&i.BaseLimitMinor,
 			&i.CategoryName,
 		); err != nil {
 			return nil, err
@@ -3509,7 +3530,7 @@ SET name = $3,
     version = version + 1,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version
+RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id
 `
 
 type UpdatePersonalBudgetPlanParams struct {
@@ -3564,6 +3585,9 @@ func (q *Queries) UpdatePersonalBudgetPlan(ctx context.Context, arg UpdatePerson
 		&i.CopiedFromBudgetID,
 		&i.Timezone,
 		&i.SyncVersion,
+		&i.Repeat,
+		&i.CarryOver,
+		&i.OutletID,
 	)
 	return i, err
 }
