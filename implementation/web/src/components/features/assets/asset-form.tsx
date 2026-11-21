@@ -13,7 +13,7 @@ import { PermissionGuard } from "@/components/auth/can";
 import { AccountField, ContactField, useOutlets } from "@/components/pickers";
 import { AppButton } from "@/components/ui/app-button";
 import { AppSelect } from "@/components/ui/app-select";
-import { ChoiceCards, FormGrid, FormPage, FormSection, type Choice } from "@/components/ui/form-kit";
+import { ChoiceCards, FormGrid, FormSection, RecordFormFlow, SummaryPanel, type Choice } from "@/components/ui/form-kit";
 import { assetsApi, assetsKeys, assetTypes, uploadAssetReceipt } from "@/lib/assets";
 import { moneyKeys } from "@/lib/money";
 import { createIdempotencyKey } from "@/lib/utils";
@@ -116,13 +116,16 @@ function AssetEditor({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
     evidence_key: receipt?.id,
   }, key), "Asset added", onClose);
 
+  const [name, cost] = useWatch({ control: form.control, name: ["name", "cost"] });
+
   return (
-    <FormPage title="Add asset" back={{ href: "/assets", label: "Assets" }} actions={<>
-      <AppButton label="Cancel" variant="ghost" isDisabled={submit.isPending || upload.isPending} onPress={onClose} />
-      <AppButton label="Add asset" type="submit" form="asset-form" isLoading={submit.isPending} isDisabled={upload.isPending} />
-    </>}>
-      <form id="asset-form" className="grid gap-4" onSubmit={form.handleSubmit((values) => { if (!upload.isPending) submit.mutate(values); })}>
-        <FormSection step={1} title="Asset details">
+    <RecordFormFlow title="Add asset" back={{ href: "/assets", label: "Assets" }}
+      aside={<SummaryPanel rows={[{ label: "Asset", value: name || "—" }]}
+        total={{ label: "Cost", value: cost ? `${currency} ${cost}` : "—" }} />}
+      submitLabel="Add asset" pending={submit.isPending} blocked={upload.isPending} onCancel={onClose}
+      onSubmit={form.handleSubmit((values) => submit.mutate(values))}
+      steps={[
+        { label: "Asset details", validate: () => form.trigger(["name", "asset_type", "acquisition_date", "serial_number"]), fields: <>
           <TextInputField control={form.control} name="name" label="Asset name" placeholder="e.g. Generator" isRequired />
           <FormGrid>
             <Controller control={form.control} name="asset_type" render={({ field, fieldState }) => (
@@ -135,17 +138,17 @@ function AssetEditor({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
           </FormGrid>
           {isBusiness && <AssetOutletField workspaceId={workspaceId} control={form.control} />}
           <TextInputField control={form.control} name="serial_number" label="Serial number (optional)" />
-        </FormSection>
-        <FormSection step={2} title="Cost and payment">
+        </> },
+        { label: "Cost and payment", fields: <>
           <MoneyField control={form.control} name="cost" currency={currency} label="Cost" isRequired />
           <Controller control={form.control} name="paid_how" render={({ field }) => (
             <ChoiceCards label="Paid how?" options={choices} value={field.value} onChange={field.onChange} />
           )} />
           {payment === "paid_now" && <AccountField control={form.control} name="money_account_id" workspaceId={workspaceId} currency={currency} label="Paid from" isRequired />}
           {isBusiness && <ContactField control={form.control} name="supplier" workspaceId={workspaceId} kind="suppliers" label={payment === "owed" ? "Supplier" : "Supplier (optional)"} clearable={payment !== "owed"} />}
-        </FormSection>
+
         {type !== "land" && (
-          <FormSection title="Depreciation">
+          <FormSection title="Depreciation" collapsible defaultOpen>
             <FormGrid>
               <TextInputField control={form.control} name="useful_life_months" label="Useful life (months)" description="How long you expect to use it" />
               <MoneyField control={form.control} name="residual_value" currency={currency} label="Residual value (optional)" />
@@ -177,8 +180,9 @@ function AssetEditor({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
             )}
           </div>
         </FormSection>
-      </form>
-    </FormPage>
+        </> },
+      ]}
+    />
   );
 }
 

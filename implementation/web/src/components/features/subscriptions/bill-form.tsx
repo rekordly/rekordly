@@ -11,7 +11,7 @@ import { AppSwitch } from "@/components/ui/app-switch";
 import { PermissionGuard } from "@/components/auth/can";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
-import { FormGrid, FormPage, FormSection } from "@/components/ui/form-kit";
+import { FormGrid, RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
 import { Page, PageHeader } from "@/components/ui/page";
 import { billFrequencies, subscriptionsApi, subscriptionsKeys, type BillFields, type RecurringBill } from "@/lib/subscriptions";
 import { MoneyField, NotesField, SelectField, TextInputField } from "../finance/fields";
@@ -89,26 +89,28 @@ function BillEditor({ workspaceId, currency, isBusiness, bill }: WorkspaceInfo &
       : subscriptionsApi.create(workspaceId, fields, key);
   }, bill ? "Bill updated" : "Bill added", onClose);
 
+  const [name, amount, dueDate] = useWatch({ control: form.control, name: ["name", "amount", "next_due_date"] });
+  const currencyCode = bill?.currency ?? currency;
+
   return (
-    <FormPage title={bill ? "Edit bill" : "Add bill"} back={{ href: "/subscriptions", label: "Bills & subscriptions" }} actions={<>
-      <AppButton label="Cancel" variant="ghost" isDisabled={submit.isPending} onPress={onClose} />
-      <AppButton label={bill ? "Save changes" : "Add bill"} type="submit" form="recurring-bill-form" isLoading={submit.isPending} />
-    </>}>
-      <form id="recurring-bill-form" className="grid gap-4" onSubmit={form.handleSubmit((values) => submit.mutate(values))}>
-        <FormSection step={1} title="Bill details">
+    <RecordFormFlow title={bill ? "Edit bill" : "Add bill"} back={{ href: "/subscriptions", label: "Bills & subscriptions" }}
+      aside={<SummaryPanel rows={[{ label: "Bill", value: name || "—" }, { label: "Next due", value: dueDate || "—" }]}
+        total={{ label: "Amount", value: amount ? `${currencyCode} ${amount}` : amountVaries ? "Varies" : "—" }} />}
+      pending={submit.isPending} submitLabel={bill ? "Save changes" : "Add bill"} onCancel={onClose}
+      onSubmit={form.handleSubmit((values) => submit.mutate(values))}
+      steps={[
+        { label: "Bill and amount", validate: () => form.trigger(["name", "payee_name", "party", "category_id", "amount"]), fields: <>
           <TextInputField control={form.control} name="name" label="Bill name" placeholder="e.g. Internet" isRequired />
           <TextInputField control={form.control} name="payee_name" label="Payee (optional)" />
           {isBusiness && <ContactField control={form.control} name="party" workspaceId={workspaceId} kind="suppliers" label="Link supplier (optional)" />}
           <CategoryField control={form.control} name="category_id" workspaceId={workspaceId} direction="money_out" isRequired />
-        </FormSection>
-        <FormSection step={2} title="Amount and payment">
           <MoneyField control={form.control} name="amount" label={amountVaries ? "Estimated amount (optional)" : "Amount"} currency={bill?.currency ?? currency} exponent={bill?.currency_exponent} isRequired={!amountVaries} />
           <Controller control={form.control} name="amount_varies" render={({ field }) => (
             <AppSwitch label="Amount changes each time" isSelected={field.value} onChange={field.onChange} />
           )} />
           <AccountField control={form.control} name="default_money_account_id" workspaceId={workspaceId} label="Usual payment account (optional)" currency={bill?.currency ?? currency} />
-        </FormSection>
-        <FormSection step={3} title="Payment schedule">
+        </> },
+        { label: "Payment schedule", fields: <>
           <FormGrid>
             <SelectField control={form.control} name="frequency" label="How often?" options={[...billFrequencies]} isRequired />
             {frequency === "custom_days" && <TextInputField control={form.control} name="interval" label="Repeat every (days)" isRequired />}
@@ -117,9 +119,9 @@ function BillEditor({ workspaceId, currency, isBusiness, bill }: WorkspaceInfo &
             <TextInputField control={form.control} name="end_date" label="End date (optional)" type="date" />
           </FormGrid>
           <NotesField control={form.control} name="notes" label="Notes (optional)" />
-        </FormSection>
-      </form>
-    </FormPage>
+        </> },
+      ]}
+    />
   );
 }
 

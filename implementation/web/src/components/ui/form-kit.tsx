@@ -12,7 +12,8 @@
 import { Drawer } from "@heroui/react";
 import { ArrowLeft, CaretDown, Check, MagnifyingGlass, Plus, X, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useId, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { AppButton } from "./app-button";
 import { ListAddRow } from "./list-rows";
 
 /* -------------------------------------------------------------------------- */
@@ -36,6 +37,12 @@ export function FormPage({
   actions: ReactNode;
   children: ReactNode;
 }) {
+  const summary = aside ?? (description && (
+    <section className="rounded-2xl border border-border bg-surface p-5">
+      <h2 className="text-[15px] font-semibold">Summary</h2>
+      <p className="mt-1 text-sm text-muted">{description}</p>
+    </section>
+  ));
   return (
     <div className="mx-auto -mb-10 flex w-full max-w-[1120px] flex-1 flex-col">
       <div className="pt-2">
@@ -49,9 +56,9 @@ export function FormPage({
         {description ? <p className="mt-1 text-[14px] text-muted">{description}</p> : null}
       </div>
 
-      <div className={`mt-6 ${aside ? "grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start" : "space-y-4"}`}>
-        <div className="space-y-4">{children}</div>
-        {aside ? <aside className="space-y-4 xl:sticky xl:top-6">{aside}</aside> : null}
+      <div className="mt-6 grid gap-5 lg:grid-cols-12 lg:items-start">
+        <div className="min-w-0 space-y-4 lg:col-span-8">{children}</div>
+        {summary && <aside className={`min-w-0 space-y-4 lg:sticky lg:top-6 lg:col-span-4 ${aside ? "" : "hidden lg:block"}`}>{summary}</aside>}
       </div>
 
       <div aria-hidden="true" className="min-h-6 flex-1" />
@@ -59,6 +66,46 @@ export function FormPage({
         <div className="flex w-full flex-wrap items-center justify-end gap-2">{actions}</div>
       </div>
     </div>
+  );
+}
+
+export function RecordFormFlow({
+  title, back, aside, steps, pending, blocked, submitLabel, onCancel, onSubmit,
+}: {
+  title: string;
+  back: { href: string; label: string };
+  aside?: ReactNode;
+  steps: { label: string; fields: ReactNode; validate?: () => boolean | Promise<boolean> }[];
+  pending: boolean;
+  blocked?: boolean;
+  submitLabel: string;
+  onCancel: () => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
+}) {
+  const [step, setStep] = useState(1);
+  const formId = useId();
+  const current = steps[step - 1];
+  const last = step === steps.length;
+  const busy = pending || blocked;
+
+  return (
+    <FormPage title={title} back={back} aside={aside} actions={
+      <div className="flex w-full justify-between gap-2">
+        <AppButton variant="ghost" label={step === 1 ? "Cancel" : "Back"} isDisabled={busy}
+          onPress={() => step === 1 ? onCancel() : setStep(step - 1)} />
+        <AppButton type="submit" form={formId} label={last ? submitLabel : "Continue"} isLoading={pending} isDisabled={blocked} />
+      </div>
+    }>
+      <StepNav steps={steps} current={step} onStep={(next) => { if (!busy) setStep(next); }} />
+      <form id={formId} noValidate onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy) return;
+        if (last) await onSubmit(event);
+        else if (!current.validate || await current.validate()) setStep(step + 1);
+      }}>
+        <FormSection step={step} title={current.label}>{current.fields}</FormSection>
+      </form>
+    </FormPage>
   );
 }
 
@@ -439,7 +486,7 @@ export function SummaryPanel({ title = "Summary", rows, total, note }: { title?:
           <div key={row.label} className="flex items-center justify-between gap-3">
             <dt className="text-muted">{row.label}</dt>
             <dd
-              className={`font-semibold tabular ${
+              className={`min-w-0 text-right font-semibold tabular [overflow-wrap:anywhere] ${
                 row.tone === "positive" ? "text-primary" : row.tone === "negative" ? "text-danger" : row.tone === "muted" ? "text-muted" : "text-foreground"
               }`}
             >
@@ -450,7 +497,7 @@ export function SummaryPanel({ title = "Summary", rows, total, note }: { title?:
       </dl>
       <div className="mt-4 flex items-end justify-between gap-3 border-t border-separator pt-4">
         <span className="text-[13px] font-medium text-muted">{total.label}</span>
-        <span key={String(total.value)} className="animate-fade-up text-[24px] leading-none font-bold tracking-tight tabular">
+        <span key={String(total.value)} className="animate-fade-up text-right text-[24px] leading-none font-bold tracking-tight tabular [overflow-wrap:anywhere]">
           {total.value}
         </span>
       </div>
