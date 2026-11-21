@@ -25,6 +25,9 @@ type SalesReturnItemInput struct {
 	UnitPrice        string `json:"unit_price"` // optional major string
 	RestockInventory bool   `json:"restock_inventory"`
 	OutletID         int64  `json:"outlet_id"` // required if RestockInventory is true
+	// SaleItemID links the item to a line of SaleID. When set, stock goes back to
+	// the sale's outlet and variant, and the amount comes from the sale line.
+	SaleItemID int64 `json:"sale_item_id"`
 }
 
 type CreateSalesReturnInput struct {
@@ -41,6 +44,11 @@ type CreateSalesReturnInput struct {
 	ActionTaken    string                 `json:"action_taken"` // customer_credit, refund, invoice_reduction
 	Items          []SalesReturnItemInput `json:"items" binding:"required"`
 	IdempotencyKey string                 `json:"idempotency_key"`
+	// Refunds for a sale return: the account the money is paid from, how it was
+	// paid (cash, transfer, card, other) and, optionally, the till it came out of.
+	RefundMoneyAccountID int64  `json:"refund_money_account_id"`
+	RefundMethod         string `json:"refund_method"`
+	PosSessionID         int64  `json:"pos_session_id"`
 }
 
 type SalesReturnDetail struct {
@@ -56,6 +64,22 @@ type CustomerCreditDetail struct {
 func (s *Service) CreateSalesReturn(ctx context.Context, workspaceID, userID int64, in CreateSalesReturnInput) (SalesReturnDetail, error) {
 	if len(in.Items) == 0 {
 		return SalesReturnDetail{}, ErrNoReturnItems
+	}
+	if in.SaleID > 0 {
+		linked := false
+		for _, it := range in.Items {
+			if it.SaleItemID > 0 {
+				linked = true
+				break
+			}
+		}
+		if linked {
+			return s.createReturnForSale(ctx, workspaceID, userID, in)
+		}
+		// Older clients send free-form items; the sale must still be this workspace's.
+		if _, err := s.queries.GetSaleByID(ctx, db.GetSaleByIDParams{ID: in.SaleID, WorkspaceID: workspaceID}); err != nil {
+			return SalesReturnDetail{}, ErrForbiddenRecord
+		}
 	}
 
 	currency := strings.ToUpper(strings.TrimSpace(in.Currency))

@@ -2321,6 +2321,60 @@ type PolicyAcceptance struct {
 	WithdrawnAt   pgtype.Timestamptz `json:"withdrawn_at"`
 }
 
+type PosReceiptSequence struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	NextValue   int64 `json:"next_value"`
+}
+
+type PosSale struct {
+	ID                 int64              `json:"id"`
+	WorkspaceID        int64              `json:"workspace_id"`
+	SaleID             int64              `json:"sale_id"`
+	PosSessionID       int64              `json:"pos_session_id"`
+	CashierUserID      pgtype.Int8        `json:"cashier_user_id"`
+	ReceiptNumber      string             `json:"receipt_number"`
+	SubtotalMinor      int64              `json:"subtotal_minor"`
+	LineDiscountMinor  int64              `json:"line_discount_minor"`
+	OrderDiscountMinor int64              `json:"order_discount_minor"`
+	TotalMinor         int64              `json:"total_minor"`
+	CashTenderedMinor  int64              `json:"cash_tendered_minor"`
+	ChangeDueMinor     int64              `json:"change_due_minor"`
+	IdempotencyKey     string             `json:"idempotency_key"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+}
+
+type PosSalePayment struct {
+	ID             int64              `json:"id"`
+	WorkspaceID    int64              `json:"workspace_id"`
+	PosSaleID      int64              `json:"pos_sale_id"`
+	PosSessionID   int64              `json:"pos_session_id"`
+	Method         string             `json:"method"`
+	MoneyAccountID int64              `json:"money_account_id"`
+	AmountMinor    int64              `json:"amount_minor"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type PosSession struct {
+	ID                int64              `json:"id"`
+	WorkspaceID       int64              `json:"workspace_id"`
+	OutletID          int64              `json:"outlet_id"`
+	CashAccountID     int64              `json:"cash_account_id"`
+	Currency          string             `json:"currency"`
+	CurrencyExponent  int32              `json:"currency_exponent"`
+	Status            string             `json:"status"`
+	OpenedByUserID    int64              `json:"opened_by_user_id"`
+	OpenedAt          pgtype.Timestamptz `json:"opened_at"`
+	OpeningFloatMinor int64              `json:"opening_float_minor"`
+	ClosedByUserID    pgtype.Int8        `json:"closed_by_user_id"`
+	ClosedAt          pgtype.Timestamptz `json:"closed_at"`
+	CountedCashMinor  pgtype.Int8        `json:"counted_cash_minor"`
+	ExpectedCashMinor pgtype.Int8        `json:"expected_cash_minor"`
+	DifferenceMinor   pgtype.Int8        `json:"difference_minor"`
+	Note              pgtype.Text        `json:"note"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
 type PostingTemplateVersion struct {
 	ID          int64              `json:"id"`
 	TemplateKey string             `json:"template_key"`
@@ -2938,6 +2992,42 @@ type SalesReturnItem struct {
 	RestockInventory bool               `json:"restock_inventory"`
 	OutletID         pgtype.Int8        `json:"outlet_id"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+}
+
+type SalesReturnLine struct {
+	ID                int64              `json:"id"`
+	WorkspaceID       int64              `json:"workspace_id"`
+	SalesReturnID     int64              `json:"sales_return_id"`
+	SalesReturnItemID int64              `json:"sales_return_item_id"`
+	SaleID            int64              `json:"sale_id"`
+	SaleItemID        int64              `json:"sale_item_id"`
+	Quantity          decimal.Decimal    `json:"quantity"`
+	AmountMinor       int64              `json:"amount_minor"`
+	Restocked         bool               `json:"restocked"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+}
+
+type SalesReturnRefund struct {
+	ID             int64              `json:"id"`
+	WorkspaceID    int64              `json:"workspace_id"`
+	SalesReturnID  int64              `json:"sales_return_id"`
+	SaleID         pgtype.Int8        `json:"sale_id"`
+	PaymentID      int64              `json:"payment_id"`
+	MoneyAccountID int64              `json:"money_account_id"`
+	Method         string             `json:"method"`
+	AmountMinor    int64              `json:"amount_minor"`
+	PosSessionID   pgtype.Int8        `json:"pos_session_id"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type SalesReturnSettlement struct {
+	ID                 int64              `json:"id"`
+	WorkspaceID        int64              `json:"workspace_id"`
+	SalesReturnID      int64              `json:"sales_return_id"`
+	SaleID             int64              `json:"sale_id"`
+	CreditMinor        int64              `json:"credit_minor"`
+	OwedReductionMinor int64              `json:"owed_reduction_minor"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
 }
 
 type SecurityEvent struct {

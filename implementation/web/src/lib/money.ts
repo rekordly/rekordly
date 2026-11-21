@@ -21,7 +21,9 @@ import type {
   StockTransfer,
   StockCount,
   StockAdjustment,
+  MinorAmount,
   Purchase,
+  Sale,
   PurchaseRequest,
   PurchaseOrder,
   PurchaseOrderVersion,
@@ -644,6 +646,12 @@ export const financeApi = {
   procurementReport: (workspaceId: number, asOf?: string) => scopedGet<ProcurementReport>(workspaceId, "/api/v1/reports/procurement", asOf ? { as_of: asOf } : {}),
 
   createSale: (workspaceId: number, body: unknown, key: string) => scopedPost(workspaceId, "/api/v1/sales", body, key),
+  getSale: (workspaceId: number, id: number) =>
+    scopedGet<{
+      sale: Sale & { location_id?: number | null };
+      items?: Array<{ id: number; product_id?: number | null; variant_id?: number | null; description: string; quantity: string; unit_price_minor: MinorAmount; amount_minor: MinorAmount }>;
+      payments?: PaymentDetail[];
+    }>(workspaceId, `/api/v1/sales/${id}`),
   createPurchase: (workspaceId: number, body: unknown, key: string) =>
     scopedPost<{ purchase: Purchase; items?: Array<{ id: number; description: string; quantity: string; unit_price_minor: number; line_total_minor: number }>; payments?: PaymentDetail[] }>(workspaceId, "/api/v1/purchases", body, key),
   getPurchase: (workspaceId: number, id: number) =>

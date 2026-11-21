@@ -451,7 +451,7 @@ func (s *Service) ListSales(ctx context.Context, workspaceID int64, f ListSalesF
 		statusParam = pgtype.Text{String: f.Status, Valid: true}
 	}
 	var sourceParam pgtype.Text
-	if f.Source == "in_person" || f.Source == "online_store" {
+	if f.Source == "in_person" || f.Source == "online_store" || f.Source == "pos" {
 		sourceParam = pgtype.Text{String: f.Source, Valid: true}
 	}
 

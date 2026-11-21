@@ -723,7 +723,7 @@ export interface Sale extends TradeRecord {
   customer_id?: number | null;
   customer_name: string;
   sale_date: string;
-  source: "in_person" | "online_store";
+  source: "in_person" | "online_store" | "pos";
   storefront_order_id?: number | null;
 }
 

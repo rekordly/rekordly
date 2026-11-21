@@ -51,9 +51,22 @@ func (h *Handler) createSalesReturn(c *gin.Context) {
 	if err != nil {
 		code := "CREATE_SALES_RETURN_FAILED"
 		status := http.StatusBadRequest
-		if errors.Is(err, ErrForbiddenParty) {
+		switch {
+		case errors.Is(err, ErrForbiddenParty):
 			code = "FORBIDDEN_PARTY"
 			status = http.StatusForbidden
+		case errors.Is(err, ErrNotFound):
+			code = "NOT_FOUND"
+			status = http.StatusNotFound
+			err = errors.New("sale not found")
+		case errors.Is(err, ErrForbiddenRecord):
+			code = "FORBIDDEN_RECORD"
+			status = http.StatusForbidden
+			err = errors.New("that sale is not in this business")
+		case errors.Is(err, ErrForbiddenAccount):
+			code = "FORBIDDEN_ACCOUNT"
+			status = http.StatusForbidden
+			err = errors.New("that money account is not in this business")
 		}
 		c.JSON(status, gin.H{"error": gin.H{"code": code, "message": err.Error()}})
 		return

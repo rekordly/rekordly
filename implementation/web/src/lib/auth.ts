@@ -51,6 +51,7 @@ const ALLOWLISTED_RETURN_PREFIXES: readonly string[] = [
   "/loans",
   "/notifications",
   "/payments",
+  "/pos",
   "/purchases",
   "/reports",
   "/review",

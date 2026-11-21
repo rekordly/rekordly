@@ -2,10 +2,11 @@
 
 // Sales and purchases lists. Recording happens on its own page (/sales/new, /purchases/new).
 
-import { HandCoins, Plus, Receipt, ShoppingCart } from "@phosphor-icons/react";
+import { CashRegister, HandCoins, Plus, Receipt, ShoppingCart } from "@phosphor-icons/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { Can } from "@/components/auth/can";
 import { AppButton } from "@/components/ui/app-button";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { DataView } from "@/components/ui/data-view";
@@ -96,16 +97,12 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
     <AppRowActions
       ariaLabel={`${copy.party} actions`}
       items={[
-        ...(kind === "purchase"
-          ? [
-              {
-                key: "open",
-                label: "Open details",
-                icon: <Receipt size={16} aria-hidden="true" />,
-                onClick: () => router.push(`/purchases/${row.id}`),
-              },
-            ]
-          : []),
+        {
+          key: "open",
+          label: "Open details",
+          icon: <Receipt size={16} aria-hidden="true" />,
+          onClick: () => router.push(detailHref(row)),
+        },
         {
           key: "payment",
           label: kind === "sale" ? "Record payment" : "Pay supplier",
@@ -118,10 +115,22 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
   );
 
   const addButton = <AppButton startContent={<Plus weight="bold" />} label={copy.add} onPress={() => router.push(copy.newHref)} />;
+  const headerActions =
+    kind === "sale" ? (
+      <div className="flex flex-wrap gap-2">
+        <Can permission="sales.create">
+          <AppButton variant="secondary" startContent={<CashRegister />} label="Open POS" onPress={() => router.push("/pos")} />
+        </Can>
+        {addButton}
+      </div>
+    ) : (
+      addButton
+    );
+  const detailHref = (row: TradeRow) => (kind === "sale" ? `/sales/${row.id}` : `/purchases/${row.id}`);
 
   return (
     <Page>
-      <PageHeader title={copy.title} description={copy.description} actions={addButton} />
+      <PageHeader title={copy.title} description={copy.description} actions={headerActions} />
       <PageStats kind={kind === "sale" ? "sales" : "purchases"} workspaceId={workspaceId} currency={currency} />
       <DataView<TradeRow>
         title={copy.title}
@@ -130,15 +139,15 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
         isLoading={records.isPending}
         isError={records.isError}
         server={records.controls}
-        onRowClick={kind === "purchase" ? (row) => router.push(`/purchases/${row.id}`) : undefined}
+        onRowClick={(row) => router.push(detailHref(row))}
         searchPlaceholder={`Search ${copy.party.toLowerCase()} or reference`}
-        filters={kind === "sale" ? <select aria-label="Sale source" value={source} onChange={(event) => setSource(event.target.value)} className="h-9 rounded-lg border border-border bg-surface px-2 text-sm"><option value="">All sources</option><option value="in_person">In person</option><option value="online_store">Online store</option></select> : undefined}
+        filters={kind === "sale" ? <select aria-label="Sale source" value={source} onChange={(event) => setSource(event.target.value)} className="h-9 rounded-lg border border-border bg-surface px-2 text-sm"><option value="">All sources</option><option value="in_person">In person</option><option value="online_store">Online store</option><option value="pos">Point of sale</option></select> : undefined}
         empty={<EmptyState icon={kind === "sale" ? ShoppingCart : Receipt} title={copy.emptyTitle} description={copy.emptyBody} action={addButton} />}
         columns={[
           { key: "date", label: "Date", render: (row) => formatDate(row.date), sortValue: (row) => row.date },
           { key: "party", label: copy.party, render: (row) => <span className="font-medium text-foreground">{row.party}</span>, sortValue: (row) => row.party },
           { key: "ref", label: "Reference", render: (row) => row.reference ?? "—" },
-          ...(kind === "sale" ? [{ key: "source", label: "Source", render: (row: TradeRow) => row.source === "online_store" ? "Online store" : "In person" }] : []),
+          ...(kind === "sale" ? [{ key: "source", label: "Source", render: (row: TradeRow) => (row.source === "online_store" ? "Online store" : row.source === "pos" ? "Point of sale" : "In person") }] : []),
           { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
           { key: "paid", label: "Paid", align: "right", render: (row) => <span className="tabular">{money(row.paid, row)}</span>, sortValue: (row) => Number(row.paid) },
           { key: "total", label: "Total", align: "right", render: (row) => <span className="tabular font-semibold">{money(row.total, row)}</span>, sortValue: (row) => Number(row.total) },
@@ -156,7 +165,7 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
               { label: "Date", value: formatDate(row.date) },
               { label: "Paid", value: money(row.paid, row) },
             ]}
-            onView={kind === "purchase" ? () => router.push(`/purchases/${row.id}`) : undefined}
+            onView={() => router.push(detailHref(row))}
             actions={actions(row)}
           />
         )}

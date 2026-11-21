@@ -2,6 +2,7 @@
 export const PERMISSIONS = {
   MONEY_VIEW: "money.view",
   SALES_VIEW: "sales.view",
+  SALES_CREATE: "sales.create",
   PURCHASES_VIEW: "purchases.view",
   INVENTORY_VIEW_QUANTITY: "inventory.view_quantity",
   STOREFRONT_VIEW: "storefront.view",
