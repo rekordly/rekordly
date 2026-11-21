@@ -10,7 +10,6 @@ import { AccountField, CategoryField, ContactField } from "@/components/pickers"
 import { AppSwitch } from "@/components/ui/app-switch";
 import { PermissionGuard } from "@/components/auth/can";
 import { Alert } from "@/components/ui/alert";
-import { AppButton } from "@/components/ui/app-button";
 import { FormGrid, RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
 import { Page, PageHeader } from "@/components/ui/page";
 import { billFrequencies, subscriptionsApi, subscriptionsKeys, type BillFields, type RecurringBill } from "@/lib/subscriptions";
