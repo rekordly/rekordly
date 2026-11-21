@@ -339,3 +339,13 @@ Budgets cap **spending**. Businesses also need **targets** for what they want to
 10. **Budget plans and business targets** (reading spending from every module, with in-form warnings and alerts).
 11. **Production** as one shared module for makers, switched on by business type.
 12. **Reports:** job profit, who owes me / who I owe, cash flow, income by module, deductible expenses, VAT and WHT returns.
+
+### Who builds what (from 21 Nov 2026)
+
+Step 2 is done (commit `1c02693`). The shared rules are in `planning/45-agent-build-standards.md`. Every agent works without a test environment for now.
+
+| Who | Steps | Branch | Migrations | Prompt |
+|---|---|---|---|---|
+| Codex | 4 Assets, 5 Bills & subscriptions, 10 Budget plans & targets | `codex/assets-bills-budgets` | 000080–000089 | `planning/46-…` |
+| Antigravity | 6 Quote and invoice section editor, 7 Jobs, 8 People (payroll, contractors, salary, gigs) | `antigravity/quotes-jobs-people` | 000090–000099 | `planning/47-…` |
+| Claude (owner session) | POS branch fixes; 3 Charges and Taxes (tax pickers go on lines after the editor lands); 9 Category clean-up and AI two-step; wiring the budget hint into the money form; "This is equipment" on purchase lines; then 12 Reports and 11 Production | `feat/product-variants-stock` and short branches | 000100+ | none |
