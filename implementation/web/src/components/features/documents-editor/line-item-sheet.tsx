@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, MagnifyingGlass, Trash } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
@@ -64,8 +64,11 @@ export function LineItemSheet({
     enabled: isOpen && showProductSearch,
   });
 
-  useEffect(() => {
-    if (!isOpen) return;
+  // Reset the fields each time the sheet opens for a line (or a new line).
+  const openedFor = isOpen ? (line ?? defaultSection) : null;
+  const [resetFor, setResetFor] = useState<typeof openedFor>(null);
+  if (openedFor !== resetFor) {
+    setResetFor(openedFor);
     setSection(line?.section ?? defaultSection);
     setDescription(line?.description ?? "");
     setQuantity(line?.quantity ?? "1");
@@ -77,7 +80,7 @@ export function LineItemSheet({
     setShowProductSearch(false);
     setError("");
     setConfirmRemove(false);
-  }, [isOpen, line, defaultSection]);
+  }
 
   const filteredProducts = (products.data ?? [])
     .filter((item) => item.status === "active")
@@ -120,7 +123,7 @@ export function LineItemSheet({
     <>
       <SideSheet
         isOpen={isOpen}
-        onOpenChange={onOpenChange}
+        onClose={() => onOpenChange(false)}
         title={line ? "Edit line" : "Add line"}
         description="Pick a product from your catalogue or type a custom line."
         footer={

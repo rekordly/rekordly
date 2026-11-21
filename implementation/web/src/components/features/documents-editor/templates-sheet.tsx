@@ -74,7 +74,7 @@ export function TemplatesSheet({
     <>
       <SideSheet
         isOpen={isOpen}
-        onOpenChange={onOpenChange}
+        onClose={() => onOpenChange(false)}
         title={mode === "save" ? "Save as template" : "Start from template"}
         description={
           mode === "save"

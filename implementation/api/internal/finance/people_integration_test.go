@@ -119,7 +119,7 @@ func TestPeople_PayrollContractorsSalaryAndGigs(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(4750000), payout.NetMinor)
 
-	jobAfterPayout, err := svc.GetJob(ctx, wsID, job.Job.ID)
+	jobAfterPayout, err := svc.GetServiceJob(ctx, wsID, job.Job.ID)
 	require.NoError(t, err)
 	require.Equal(t, "5000000", jobAfterPayout.CostsTotalMinor)
 

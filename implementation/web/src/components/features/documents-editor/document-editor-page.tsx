@@ -4,7 +4,7 @@ import { CaretDown, CaretRight, FileText, FloppyDisk, Plus } from "@phosphor-ico
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { ContactPicker, type ContactValue } from "@/components/pickers";
 import { Alert } from "@/components/ui/alert";
@@ -29,7 +29,7 @@ import {
 } from "@/lib/documents-editor";
 import { formatMinorAmount, moneyKeys } from "@/lib/money";
 import { createIdempotencyKey } from "@/lib/utils";
-import { useActiveWorkspace } from "@/stores/workspace-store";
+import { useWorkspaceModules } from "@/lib/workspace-modules";
 import type { CustomerViewMode, DocumentSection } from "@/types/finance";
 import { CustomerViewPreview } from "./customer-view-preview";
 import { LineItemSheet } from "./line-item-sheet";
@@ -69,16 +69,16 @@ function DocumentEditorContent({
   const searchParams = useSearchParams();
   const jobIdParam = Number(searchParams.get("job_id") ?? "0") || 0;
   const queryClient = useQueryClient();
-  const { active } = useActiveWorkspace();
   const isEdit = Boolean(documentId);
   const exponent = 2;
 
   const [customer, setCustomer] = useState<ContactValue | null>(null);
   const [issueDate, setIssueDate] = useState(today());
   const [secondDate, setSecondDate] = useState(daysFromToday(14));
-  const [useSections, setUseSections] = useState<boolean>(() =>
-    defaultSectionsForBusinessType(active?.business_type),
-  );
+  // Sections default from the business type (service, maker, rental) until the user or a loaded document sets them.
+  const modules = useWorkspaceModules(workspaceId);
+  const [useSectionsChoice, setUseSections] = useState<boolean | null>(null);
+  const useSections = useSectionsChoice ?? defaultSectionsForBusinessType(modules.query.data?.business_type);
   const [activeSections, setActiveSections] = useState<DocumentSection[]>(DEFAULT_SECTIONS);
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [customerView, setCustomerView] = useState<CustomerViewMode>("full");
@@ -105,15 +105,16 @@ function DocumentEditorContent({
       kind === "estimate"
         ? documentEditorKeys.estimate(workspaceId, documentId ?? 0)
         : documentEditorKeys.invoice(workspaceId, documentId ?? 0),
-    queryFn: () =>
+    // The two detail types differ; the effect below narrows by kind.
+    queryFn: (): Promise<unknown> =>
       kind === "estimate"
         ? documentEditorApi.getEstimate(workspaceId, documentId!)
         : documentEditorApi.getInvoice(workspaceId, documentId!),
     enabled: isEdit && Boolean(documentId),
   });
 
-  useEffect(() => {
-    if (!isEdit || hydrated || !existingQuery.data) return;
+  // Fill the editor once from the loaded document.
+  if (isEdit && !hydrated && existingQuery.data) {
     if (kind === "estimate") {
       const detail = existingQuery.data as Awaited<ReturnType<typeof documentEditorApi.getEstimate>>;
       const est = detail.estimate;
@@ -175,7 +176,7 @@ function DocumentEditorContent({
       }
       setHydrated(true);
     }
-  }, [isEdit, hydrated, existingQuery.data, kind]);
+  }
 
   const totals = useMemo(() => computeEditorTotals(lines, exponent), [lines]);
   const fmt = (v: bigint) => formatMinorAmount(v.toString(), currency, exponent);
@@ -369,7 +370,7 @@ function DocumentEditorContent({
   if (isEdit && existingQuery.isError) {
     return (
       <Alert
-        status="danger"
+        status="error"
         title="Could not load this document"
         description={existingQuery.error instanceof Error ? existingQuery.error.message : "Try again."}
       />
@@ -540,7 +541,7 @@ function DocumentEditorContent({
                   <ListItemRow
                     key={line.localId}
                     title={line.description}
-                    meta={`${line.quantity || "1"} × ${formatMinorAmount(majorToMinorBigInt(line.unit_price, exponent).toString(), currency, exponent)}${line.cost ? ` · Your cost ${formatMinorAmount(majorToMinorBigInt(line.cost, exponent).toString(), currency, exponent)}` : ""}`}
+                    description={`${line.quantity || "1"} × ${formatMinorAmount(majorToMinorBigInt(line.unit_price, exponent).toString(), currency, exponent)}${line.cost ? ` · Your cost ${formatMinorAmount(majorToMinorBigInt(line.cost, exponent).toString(), currency, exponent)}` : ""}`}
                     trailing={fmt(lineTotal)}
                     onPress={() => openEditLine(index)}
                   />
@@ -588,7 +589,7 @@ function DocumentEditorContent({
                             <ListItemRow
                               key={line.localId}
                               title={line.description}
-                              meta={`${line.quantity || "1"} × ${formatMinorAmount(majorToMinorBigInt(line.unit_price, exponent).toString(), currency, exponent)}${line.cost ? ` · Your cost ${formatMinorAmount(majorToMinorBigInt(line.cost, exponent).toString(), currency, exponent)}` : ""}`}
+                              description={`${line.quantity || "1"} × ${formatMinorAmount(majorToMinorBigInt(line.unit_price, exponent).toString(), currency, exponent)}${line.cost ? ` · Your cost ${formatMinorAmount(majorToMinorBigInt(line.cost, exponent).toString(), currency, exponent)}` : ""}`}
                               trailing={fmt(lineTotal)}
                               onPress={() => openEditLine(index)}
                             />

@@ -160,7 +160,7 @@ function JobDetailContent({
   if (jobQuery.isError || !jobQuery.data) {
     return (
       <Alert
-        status="danger"
+        status="error"
         title="Could not load job"
         description={jobQuery.error instanceof Error ? jobQuery.error.message : "Job not found."}
       />
@@ -401,7 +401,7 @@ function JobDetailContent({
       {/* Record Deposit SideSheet */}
       <SideSheet
         isOpen={depositOpen}
-        onOpenChange={setDepositOpen}
+        onClose={() => setDepositOpen(false)}
         title="Record customer deposit"
         description="Adds money to your account and records it as a customer deposit until invoiced."
         footer={
@@ -435,7 +435,7 @@ function JobDetailContent({
       {/* Apply Deposit to Invoice SideSheet */}
       <SideSheet
         isOpen={applyInvoice !== null}
-        onOpenChange={(open) => !open && setApplyInvoice(null)}
+        onClose={() => setApplyInvoice(null)}
         title="Apply customer deposit"
         description={applyInvoice ? `Apply a deposit toward ${applyInvoice.invoice_number}.` : undefined}
         footer={
@@ -470,7 +470,7 @@ function JobDetailContent({
       {/* Link Cost SideSheet */}
       <SideSheet
         isOpen={costOpen}
-        onOpenChange={setCostOpen}
+        onClose={() => setCostOpen(false)}
         title="Link a cost to this job"
         description="Linking tags an existing expense or purchase to this job without posting again."
         footer={

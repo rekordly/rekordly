@@ -143,7 +143,7 @@ func (s *Service) CreateJob(ctx context.Context, workspaceID, userID int64, in C
 			IdempotencyKey: pgtype.Text{String: idempKey, Valid: true},
 		})
 		if err == nil {
-			return s.GetJob(ctx, workspaceID, existing.ID)
+			return s.GetServiceJob(ctx, workspaceID, existing.ID)
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return JobDetail{}, err
 		}
@@ -245,7 +245,7 @@ func (s *Service) CreateJob(ctx context.Context, workspaceID, userID int64, in C
 		return JobDetail{}, err
 	}
 
-	return s.GetJob(ctx, workspaceID, job.ID)
+	return s.GetServiceJob(ctx, workspaceID, job.ID)
 }
 
 func (s *Service) StartJobFromEstimate(ctx context.Context, workspaceID, userID, estimateID int64, idempotencyKey string) (JobDetail, error) {
@@ -259,7 +259,7 @@ func (s *Service) StartJobFromEstimate(ctx context.Context, workspaceID, userID,
 		return JobDetail{}, err
 	}
 	if est.JobID.Valid {
-		return s.GetJob(ctx, workspaceID, est.JobID.Int64)
+		return s.GetServiceJob(ctx, workspaceID, est.JobID.Int64)
 	}
 	title := strings.TrimSpace(est.CustomerName)
 	if title != "" {
@@ -379,10 +379,10 @@ func (s *Service) UpdateJob(ctx context.Context, workspaceID, jobID int64, in Up
 	}); err != nil {
 		return JobDetail{}, err
 	}
-	return s.GetJob(ctx, workspaceID, jobID)
+	return s.GetServiceJob(ctx, workspaceID, jobID)
 }
 
-func (s *Service) GetJob(ctx context.Context, workspaceID, jobID int64) (JobDetail, error) {
+func (s *Service) GetServiceJob(ctx context.Context, workspaceID, jobID int64) (JobDetail, error) {
 	job, err := s.queries.GetServiceJobByID(ctx, db.GetServiceJobByIDParams{
 		ID:          jobID,
 		WorkspaceID: workspaceID,

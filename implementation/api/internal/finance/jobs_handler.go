@@ -11,7 +11,7 @@ import (
 func (h *Handler) RegisterJobRoutes(protected *gin.RouterGroup) {
 	protected.POST("/jobs", h.createJob)
 	protected.GET("/jobs", h.listJobs)
-	protected.GET("/jobs/:id", h.getJob)
+	protected.GET("/jobs/:id", h.getServiceJob)
 	protected.PATCH("/jobs/:id", h.updateJob)
 	protected.POST("/estimates/:id/start-job", h.startJobFromEstimate)
 	protected.POST("/jobs/:id/deposits", h.recordJobDeposit)
@@ -67,7 +67,7 @@ func (h *Handler) listJobs(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"jobs": jobs}})
 }
 
-func (h *Handler) getJob(c *gin.Context) {
+func (h *Handler) getServiceJob(c *gin.Context) {
 	wsCtx, ok := requirePermission(c, "invoices.view", "sales.view")
 	if !ok {
 		return
@@ -77,7 +77,7 @@ func (h *Handler) getJob(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_ID", "message": "invalid job id"}})
 		return
 	}
-	detail, err := h.service.GetJob(c.Request.Context(), wsCtx.WorkspaceID, id)
+	detail, err := h.service.GetServiceJob(c.Request.Context(), wsCtx.WorkspaceID, id)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": "job not found"}})

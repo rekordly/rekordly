@@ -17,7 +17,7 @@ import { FormDrawer } from "@/components/ui/form-drawer";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
 import { formatDate } from "@/lib/format";
-import { jobsApi, jobsKeys, type JobStatus, type ServiceJob } from "@/lib/jobs";
+import { jobsApi, jobsKeys, type ServiceJob } from "@/lib/jobs";
 import { createIdempotencyKey } from "@/lib/utils";
 
 const STATUS_TABS: Array<{ key: string; label: string }> = [
@@ -143,10 +143,8 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
               reference={row.job_number}
               title={row.title}
               status={<StatusBadge status={row.status} />}
-              meta={[
-                { label: "Customer", value: row.customer_name || "—" },
-                { label: "Due", value: row.due_date ? formatDate(row.due_date) : "Not set" },
-              ]}
+              amount={row.due_date ? `Due ${formatDate(row.due_date)}` : "No due date"}
+              meta={[{ label: "Customer", value: row.customer_name || "—" }]}
             />
           </Link>
         )}

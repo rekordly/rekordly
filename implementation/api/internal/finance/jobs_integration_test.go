@@ -139,7 +139,7 @@ func TestJobs_DepositApplicationCostLinksAndProfit(t *testing.T) {
 	require.ErrorIs(t, err, finance.ErrCostAlreadyLinked)
 
 	// 8. Job profit = invoiced income (excluding customer_funded: ₦100,000) - linked costs (₦30,000) = ₦70,000.
-	finalJob, err := svc.GetJob(ctx, wsID, jobID)
+	finalJob, err := svc.GetServiceJob(ctx, wsID, jobID)
 	require.NoError(t, err)
 	require.Equal(t, "5000000", finalJob.DepositsReceivedMinor)
 	require.Equal(t, "5000000", finalJob.DepositsAppliedMinor)

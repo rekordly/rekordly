@@ -3,7 +3,7 @@
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
@@ -65,8 +65,8 @@ function PayRunFormContent({
     enabled: isExisting && Boolean(payRunId),
   });
 
-  useEffect(() => {
-    if (hydrated) return;
+  // Fill the form once from the loaded pay run, or from active staff for a new one.
+  if (!hydrated) {
     if (isExisting && existingQuery.data) {
       const { pay_run, lines: existingLines } = existingQuery.data;
       setPeriodStart(String(pay_run.period_start).slice(0, 10));
@@ -101,7 +101,7 @@ function PayRunFormContent({
       );
       setHydrated(true);
     }
-  }, [hydrated, isExisting, existingQuery.data, activeStaffQuery.data]);
+  }
 
   const status = existingQuery.data?.pay_run.status ?? "draft";
   const isDraft = status === "draft";
@@ -212,7 +212,7 @@ function PayRunFormContent({
     return <p className="py-12 text-center text-[14px] text-muted">Loading pay run…</p>;
   }
   if (isExisting && existingQuery.isError) {
-    return <Alert status="danger" title="Could not load pay run" description="Please try again." />;
+    return <Alert status="error" title="Could not load pay run" description="Please try again." />;
   }
 
   const editingLine = editingIdx !== null ? lines[editingIdx] : null;
@@ -298,7 +298,7 @@ function PayRunFormContent({
                   <ListItemRow
                     key={l.staff_member_id}
                     title={l.staff_name}
-                    meta={`Gross ${fmt(gross)}${ded > BigInt(0) ? ` · Deductions ${fmt(ded)}` : ""}`}
+                    description={`Gross ${fmt(gross)}${ded > BigInt(0) ? ` · Deductions ${fmt(ded)}` : ""}`}
                     trailing={fmt(net)}
                     onPress={isDraft ? () => setEditingIdx(idx) : undefined}
                   />
@@ -311,7 +311,7 @@ function PayRunFormContent({
 
       <SideSheet
         isOpen={editingLine !== null}
-        onOpenChange={(open) => !open && setEditingIdx(null)}
+        onClose={() => setEditingIdx(null)}
         title={editingLine ? editingLine.staff_name : "Edit staff pay"}
         description="Adjust base pay, bonus, or statutory deductions for this period."
         footer={

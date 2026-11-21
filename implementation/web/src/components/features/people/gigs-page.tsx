@@ -234,7 +234,7 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
 
       <SideSheet
         isOpen={payingGig !== null}
-        onOpenChange={(open) => !open && setPayingGig(null)}
+        onClose={() => setPayingGig(null)}
         title="Mark gig paid"
         description={payingGig ? `Record payment for "${payingGig.title}".` : undefined}
         footer={
