@@ -94,12 +94,35 @@ export function ReceiptPrintStyles() {
   return (
     <style>{`
 @media print {
-  @page { size: 80mm auto; margin: 0; }
-  html, body { background: #fff !important; }
-  body * { visibility: hidden !important; }
-  .pos-print-area, .pos-print-area * { visibility: visible !important; }
-  .pos-print-area { position: absolute; left: 0; top: 0; width: 80mm; }
-  .pos-print-area .pos-receipt-paper { max-width: 80mm; width: 80mm; padding: 4mm 3mm; box-shadow: none; }
+  @page { margin: 0; }
+  html, body { margin: 0 !important; background: #fff !important; }
+  body:has(.pos-print-area) :not(.pos-print-area, .pos-print-area *, :has(.pos-print-area)) {
+    display: none !important;
+  }
+  body:has(.pos-print-area), body :has(.pos-print-area) {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .pos-print-area {
+    display: block !important;
+    width: 80mm !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .pos-print-area .pos-receipt-paper {
+    width: 100%;
+    max-width: none;
+    padding: 4mm 3mm;
+  }
 }
 `}</style>
   );
