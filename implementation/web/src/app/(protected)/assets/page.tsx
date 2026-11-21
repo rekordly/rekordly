@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import { AssetsPage } from "@/components/features/personal/assets-page";
+import { AssetsPage } from "@/components/features/assets/assets-page";
 
-export const metadata: Metadata = {
-  title: "Personal Assets — Rekordly",
-  description: "Track vehicles, property, equipment, manual valuations, and disposals.",
-};
+export const metadata: Metadata = { title: "Assets — Rekordly" };
 
-export default function Page() {
-  return <AssetsPage />;
+export default async function Page({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
+  const { add } = await searchParams;
+  return <AssetsPage initialAdd={add === "1"} />;
 }

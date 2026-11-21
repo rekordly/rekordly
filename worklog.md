@@ -461,3 +461,21 @@
   - `bun run lint`: 0 errors.
   - `bun test`: 52/52 tests passed across 4 files.
   - `bun run build`: Next.js production build compiled cleanly including `/store`, `/s/[slug]`, and `/orders/status/[token]`.
+
+## Assets module
+
+- Added a shared Assets list and detail page for business and personal workspaces. Verified that navigation uses the workspace module and that writes use existing money permissions by static inspection.
+- Added paid, supplier-owed, and opening acquisitions. Linked unpaid acquisitions to approved supplier bills so existing payment routes can settle the payable.
+- Added depreciation, rental income, disposal, and write-off postings. Wrote integration coverage for ledger balancing, retries, depreciation limits, gain and loss, and workspace isolation.
+- Runtime verification is pending under planning document 45. Validate the migration, regenerate sqlc, and run the written tests when the environment is available.
+
+## Bills and subscriptions
+
+- Added recurring bill schedules, due-date groups, three monthly forecasts, and repeat-safe owner reminders.
+- Paid occurrences use the existing categorized money-out posting within the same transaction. Skips advance the schedule without posting money.
+- Added the desktop and mobile list, add and edit drawer, payment sheet, history, and pause, resume and end controls.
+- Wrote tests for payment posting, repeat requests, month ends, skips, notification deduplication, and workspace isolation. Runtime verification is pending under planning document 45.
+
+## Budget plans and targets
+
+Added shared ledger-backed budget plans, repeat and carry-over, quick start, category hints and threshold alerts. Existing single-category budgets retain their routes and receive a matching plan line. Added business targets and dashboard summaries. Wrote unit and integration coverage for ledger spending, legacy budgets, repeats, hints, target progress and workspace isolation. Runtime verification remains pending under planning document 45.

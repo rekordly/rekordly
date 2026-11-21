@@ -474,6 +474,29 @@ func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int
 		}
 	}
 
+	// Execute within database transaction
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return TransactionDetail{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	detail, err := s.createTransactionInTx(ctx, s.queries.WithTx(tx), workspaceID, userID, in)
+	if err != nil {
+		return TransactionDetail{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return TransactionDetail{}, fmt.Errorf("commit transaction: %w", err)
+	}
+
+	return detail, nil
+}
+
+// createTransactionInTx shares normal Records posting with workflows that also
+// need to commit their own state in the same database transaction.
+func (s *Service) createTransactionInTx(ctx context.Context, qtx *db.Queries, workspaceID, userID int64, in CreateTransactionInput) (TransactionDetail, error) {
+	idempKey := strings.TrimSpace(in.IdempotencyKey)
 	// Validate direction
 	dir := strings.ToLower(strings.TrimSpace(in.Direction))
 	switch dir {
@@ -520,7 +543,7 @@ func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int
 	}
 
 	// Validate money account ownership
-	sourceAcc, err := s.queries.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{
+	sourceAcc, err := qtx.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{
 		ID:          in.MoneyAccountID,
 		WorkspaceID: workspaceID,
 	})
@@ -538,7 +561,7 @@ func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int
 			if *in.DestinationAccountID == in.MoneyAccountID {
 				return TransactionDetail{}, ErrTransferSameAccount
 			}
-			destAcc, err := s.queries.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{
+			destAcc, err := qtx.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{
 				ID:          *in.DestinationAccountID,
 				WorkspaceID: workspaceID,
 			})
@@ -551,7 +574,7 @@ func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int
 
 	var catID pgtype.Int8
 	if in.CategoryID != nil && *in.CategoryID > 0 {
-		cat, err := s.queries.GetCategoryByID(ctx, db.GetCategoryByIDParams{
+		cat, err := qtx.GetCategoryByID(ctx, db.GetCategoryByIDParams{
 			ID:          *in.CategoryID,
 			WorkspaceID: workspaceID,
 		})
@@ -565,15 +588,6 @@ func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int
 	if purpose == "" {
 		purpose = "other"
 	}
-
-	// Execute within database transaction
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return TransactionDetail{}, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	qtx := s.queries.WithTx(tx)
 
 	var postedAt pgtype.Timestamptz
 	if status == "posted" {
@@ -643,10 +657,6 @@ func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int
 			return TransactionDetail{}, fmt.Errorf("record attachment metadata: %w", err)
 		}
 		attachments = append(attachments, savedAtt)
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return TransactionDetail{}, fmt.Errorf("commit transaction: %w", err)
 	}
 
 	return TransactionDetail{

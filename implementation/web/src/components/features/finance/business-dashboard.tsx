@@ -11,6 +11,8 @@ import { format, startOfMonth, subMonths } from "date-fns";
 import Link from "next/link";
 import { useState } from "react";
 
+import { DashboardBudgetsCard } from "@/components/features/budgets/dashboard-budgets-card";
+import { DashboardTargetsCard } from "@/components/features/budgets/dashboard-targets-card";
 import { Alert } from "@/components/ui/alert";
 import { BalanceHeroCard, CardFrame, KpiCard, SummaryRowsCard, type Delta } from "@/components/ui/cards";
 import { PageHeader } from "@/components/ui/page";
@@ -223,6 +225,8 @@ export function BusinessDashboard({
           emptyText="No income recorded in the last 7 days"
         />
       </div>
+
+      <div className="grid gap-4 empty:hidden md:grid-cols-2"><DashboardBudgetsCard workspaceId={workspace.id} /><DashboardTargetsCard workspaceId={workspace.id} /></div>
 
       {/* Row 2: money to collect and pay + cash by account | recent records */}
       <div className="grid gap-4 xl:grid-cols-3">

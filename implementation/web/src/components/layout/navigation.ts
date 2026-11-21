@@ -2,6 +2,7 @@
 // the add menu and the command menu.
 
 import {
+  Armchair,
   ArrowDownLeft,
   ArrowsLeftRight,
   ArrowUpRight,
@@ -83,6 +84,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Budgets", href: "/budgets", module: "budgets" },
             { label: "Accounts", href: "/accounts" },
             { label: "Categories", href: "/categories" },
+            { label: "Bills & subscriptions", href: "/subscriptions", permission: PERMISSIONS.MONEY_VIEW, module: "subscriptions" },
           ],
         },
         { label: "Reports", href: "/reports", icon: ChartLineUp },
@@ -127,6 +129,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           ],
         },
         { label: "Customers", href: "/customers", icon: UsersThree },
+        { label: "Assets", href: "/assets", icon: Armchair, permission: PERMISSIONS.MONEY_VIEW, module: "assets" },
         {
           label: "Purchases",
           href: "/purchases",
@@ -149,6 +152,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Wallets", href: "/wallets", module: "wallets" },
             { label: "Budgets", href: "/budgets", module: "budgets" },
             { label: "CSV imports", href: "/transactions/import", permission: PERMISSIONS.IMPORTS_CREATE },
+            { label: "Bills & subscriptions", href: "/subscriptions", permission: PERMISSIONS.MONEY_VIEW, module: "subscriptions" },
           ],
         },
         {
@@ -241,6 +245,7 @@ const PERSONAL_ADD_ACTIONS: AddAction[] = [
   { key: "capture", href: "/capture", label: "Type it instead", description: "Describe it and we fill the form", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
   { key: "salary", href: "/salary?new=1", label: "Got my salary", description: "Record net pay and slip deductions", icon: HandCoins, module: "salary" },
   { key: "gig", href: "/gigs?new=1", label: "Got paid for a gig", description: "Log freelance work and platform fees", icon: Receipt, module: "gigs" },
+  { key: "pay_bill", href: "/subscriptions?pay=1", label: "Paid a bill", description: "Record a recurring payment", icon: Receipt, permission: "money.create", module: "subscriptions" },
 ];
 
 const BUSINESS_ADD_ACTIONS: AddAction[] = [
@@ -248,12 +253,14 @@ const BUSINESS_ADD_ACTIONS: AddAction[] = [
   { key: "sale", href: "/sales/new", label: "Sold something", description: "A sale paid now or later", icon: Receipt, permission: PERMISSIONS.SALES_VIEW },
   { key: "invoice", href: "/invoices/new", label: "Sent an invoice", description: "Bill a customer to pay later", icon: FileText },
   { key: "purchase", href: "/purchases/new", label: "Bought stock or supplies", description: "From a supplier, paid or owed", icon: ShoppingCart, permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
+  { key: "asset", href: "/assets?add=1", label: "Bought equipment", description: "Record something your business will keep using", icon: Armchair, permission: "money.create", module: "assets" },
   { key: "money_out", direction: "money_out", label: "Paid an expense", description: "Fuel, rent, data, repairs and more", icon: ArrowUpRight },
   { key: "money_in", direction: "money_in", label: "Other money in", description: "Money that is not from a sale", icon: ArrowDownLeft },
   { key: "transfer", direction: "transfer", label: "Moved money", description: "Between your accounts", icon: ArrowsLeftRight },
   { key: "capture", href: "/capture", label: "Type it instead", description: "Describe it and we fill the form", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
   { key: "payroll", href: "/people/payroll/new", label: "Paid staff", description: "Run payroll with bonuses and deductions", icon: UsersFour, module: "payroll" },
   { key: "contractor", href: "/people/contractors?new=1", label: "Paid a helper", description: "Pay a contractor or casual helper", icon: HandCoins, module: "contractors" },
+  { key: "pay_bill", href: "/subscriptions?pay=1", label: "Paid a bill", description: "Record a recurring payment", icon: Receipt, permission: "money.create", module: "subscriptions" },
 ];
 
 /**

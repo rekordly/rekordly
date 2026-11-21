@@ -532,51 +532,35 @@ func (s *Service) GetPersonalBudgetDetail(ctx context.Context, workspaceID, budg
 		return PersonalBudgetDetail{}, err
 	}
 
-	actual, err := s.queries.CalculatePersonalBudgetActual(ctx, db.CalculatePersonalBudgetActualParams{
-		WorkspaceID: workspaceID,
-		CategoryID:  b.CategoryID,
-		FromDate:    b.StartDate,
-		ToDate:      b.EndDate,
-	})
+	spending, err := readBudgetSpending(ctx, s.queries, b)
 	if err != nil {
 		return PersonalBudgetDetail{}, fmt.Errorf("calculate personal budget actual: %w", err)
 	}
-
-	remaining := b.AmountMinor - actual
-	var bps int64
-	if b.AmountMinor > 0 {
-		bps = (actual * 10000) / b.AmountMinor
+	actual := spending.forCategory(b.CategoryID)
+	remaining, err := budgetLeft(b.AmountMinor, actual)
+	if err != nil {
+		return PersonalBudgetDetail{}, err
 	}
-
-	lines, err := s.queries.ListBudgetLines(ctx, db.ListBudgetLinesParams{
-		WorkspaceID: workspaceID,
-		BudgetID:    budgetID,
+	bps := budgetUsage(actual, b.AmountMinor)
+	rawLines, err := s.queries.ListBudgetLines(ctx, db.ListBudgetLinesParams{
+		WorkspaceID: workspaceID, BudgetID: budgetID,
 	})
 	if err != nil {
 		return PersonalBudgetDetail{}, err
 	}
-
-	lineStatuses := make([]BudgetLineStatus, 0, len(lines))
-	for _, l := range lines {
-		lActual, err := s.queries.CalculatePersonalBudgetActual(ctx, db.CalculatePersonalBudgetActualParams{
-			WorkspaceID: workspaceID,
-			CategoryID:  l.CategoryID,
-			FromDate:    b.StartDate,
-			ToDate:      b.EndDate,
-		})
-		if err != nil {
-			return PersonalBudgetDetail{}, err
-		}
-		var lBps int64
-		if l.LimitMinor > 0 {
-			lBps = (lActual * 10000) / l.LimitMinor
-		}
+	plan, err := buildBudgetPlanView(ctx, s.queries, b, rawLines, spending)
+	if err != nil {
+		return PersonalBudgetDetail{}, err
+	}
+	lineStatuses := make([]BudgetLineStatus, 0, len(rawLines))
+	for i, raw := range rawLines {
+		line := plan.Lines[i]
 		lineStatuses = append(lineStatuses, BudgetLineStatus{
-			Line:                     l,
-			ActualSpendingMinor:      lActual,
-			RemainingMinor:           l.LimitMinor - lActual,
-			UsageBasisPoints:         lBps,
-			UsagePercentageFormatted: fmt.Sprintf("%.2f%%", float64(lBps)/100.0),
+			Line:                     raw,
+			ActualSpendingMinor:      line.SpentMinor,
+			RemainingMinor:           line.LeftMinor,
+			UsageBasisPoints:         line.UsageBasisPoints,
+			UsagePercentageFormatted: budgetBasisPointsLabel(line.UsageBasisPoints),
 		})
 	}
 
@@ -603,7 +587,7 @@ func (s *Service) GetPersonalBudgetDetail(ctx context.Context, workspaceID, budg
 		ActualSpendingMinor:      actual,
 		RemainingMinor:           remaining,
 		UsageBasisPoints:         bps,
-		UsagePercentageFormatted: fmt.Sprintf("%.2f%%", float64(bps)/100.0),
+		UsagePercentageFormatted: budgetBasisPointsLabel(bps),
 		IsOverBudget:             actual > b.AmountMinor,
 		Lines:                    lineStatuses,
 		Alerts:                   alerts,

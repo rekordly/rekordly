@@ -124,7 +124,7 @@ INSERT INTO assets (
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9, $10
-) RETURNING id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at
+) RETURNING id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at, useful_life_months, residual_value_minor, depreciation_method, depreciation_start_date, accumulated_depreciation_minor, location_id, serial_number, supplier_id, supplier_bill_id
 `
 
 type CreateAssetParams struct {
@@ -181,6 +181,15 @@ func (q *Queries) CreateAsset(ctx context.Context, arg CreateAssetParams) (Asset
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UsefulLifeMonths,
+		&i.ResidualValueMinor,
+		&i.DepreciationMethod,
+		&i.DepreciationStartDate,
+		&i.AccumulatedDepreciationMinor,
+		&i.LocationID,
+		&i.SerialNumber,
+		&i.SupplierID,
+		&i.SupplierBillID,
 	)
 	return i, err
 }
@@ -190,13 +199,13 @@ INSERT INTO asset_events (
     workspace_id, asset_id, event_type, effective_date,
     amount_minor, disposal_costs_minor, counterparty_name,
     money_account_id, money_transaction_id, ledger_entry_id,
-    notes, evidence_key, idempotency_key, created_by_user_id
+    notes, evidence_key, idempotency_key, created_by_user_id, period_month
 ) VALUES (
     $1, $2, $3, $4,
     $5, $6, $7,
     $8, $9, $10,
-    $11, $12, $13, $14
-) RETURNING id, workspace_id, asset_id, event_type, effective_date, amount_minor, disposal_costs_minor, counterparty_name, money_account_id, money_transaction_id, ledger_entry_id, notes, evidence_key, idempotency_key, created_by_user_id, created_at
+    $11, $12, $13, $14, $15
+) RETURNING id, workspace_id, asset_id, event_type, effective_date, amount_minor, disposal_costs_minor, counterparty_name, money_account_id, money_transaction_id, ledger_entry_id, notes, evidence_key, idempotency_key, created_by_user_id, created_at, period_month
 `
 
 type CreateAssetEventParams struct {
@@ -214,6 +223,7 @@ type CreateAssetEventParams struct {
 	EvidenceKey        pgtype.Text `json:"evidence_key"`
 	IdempotencyKey     pgtype.Text `json:"idempotency_key"`
 	CreatedByUserID    pgtype.Int8 `json:"created_by_user_id"`
+	PeriodMonth        pgtype.Date `json:"period_month"`
 }
 
 func (q *Queries) CreateAssetEvent(ctx context.Context, arg CreateAssetEventParams) (AssetEvent, error) {
@@ -232,6 +242,7 @@ func (q *Queries) CreateAssetEvent(ctx context.Context, arg CreateAssetEventPara
 		arg.EvidenceKey,
 		arg.IdempotencyKey,
 		arg.CreatedByUserID,
+		arg.PeriodMonth,
 	)
 	var i AssetEvent
 	err := row.Scan(
@@ -251,6 +262,7 @@ func (q *Queries) CreateAssetEvent(ctx context.Context, arg CreateAssetEventPara
 		&i.IdempotencyKey,
 		&i.CreatedByUserID,
 		&i.CreatedAt,
+		&i.PeriodMonth,
 	)
 	return i, err
 }
@@ -299,9 +311,9 @@ func (q *Queries) CreateAssetValuation(ctx context.Context, arg CreateAssetValua
 }
 
 const createBudgetLine = `-- name: CreateBudgetLine :one
-INSERT INTO budget_lines (workspace_id, budget_id, category_id, limit_minor, notes)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, workspace_id, budget_id, category_id, limit_minor, notes, version, created_at, updated_at
+INSERT INTO budget_lines (workspace_id, budget_id, category_id, limit_minor, notes, category_group, is_everything_else, base_limit_minor)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, workspace_id, budget_id, category_id, limit_minor, notes, version, created_at, updated_at, category_group, is_everything_else, base_limit_minor
 `
 
 type CreateBudgetLineParams struct {
@@ -310,6 +322,9 @@ type CreateBudgetLineParams struct {
 	CategoryID  pgtype.Int8 `json:"category_id"`
 	LimitMinor  int64       `json:"limit_minor"`
 	Notes       pgtype.Text `json:"notes"`
+	CategoryGroup pgtype.Text `json:"category_group"`
+	IsEverythingElse bool `json:"is_everything_else"`
+	BaseLimitMinor pgtype.Int8 `json:"base_limit_minor"`
 }
 
 func (q *Queries) CreateBudgetLine(ctx context.Context, arg CreateBudgetLineParams) (BudgetLine, error) {
@@ -319,6 +334,9 @@ func (q *Queries) CreateBudgetLine(ctx context.Context, arg CreateBudgetLinePara
 		arg.CategoryID,
 		arg.LimitMinor,
 		arg.Notes,
+		arg.CategoryGroup,
+		arg.IsEverythingElse,
+		arg.BaseLimitMinor,
 	)
 	var i BudgetLine
 	err := row.Scan(
@@ -331,6 +349,9 @@ func (q *Queries) CreateBudgetLine(ctx context.Context, arg CreateBudgetLinePara
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CategoryGroup,
+		&i.IsEverythingElse,
+		&i.BaseLimitMinor,
 	)
 	return i, err
 }
@@ -868,7 +889,7 @@ INSERT INTO budgets (
     $6, $7, $8, $9,
     $10, $11, $12, $13, $14,
     $15, $16, $17, $18, $19
-) RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version
+) RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id
 `
 
 type CreatePersonalBudgetParams struct {
@@ -942,6 +963,9 @@ func (q *Queries) CreatePersonalBudget(ctx context.Context, arg CreatePersonalBu
 		&i.CopiedFromBudgetID,
 		&i.Timezone,
 		&i.SyncVersion,
+		&i.Repeat,
+		&i.CarryOver,
+		&i.OutletID,
 	)
 	return i, err
 }
@@ -989,7 +1013,7 @@ func (q *Queries) DeleteBudgetLinesByBudget(ctx context.Context, arg DeleteBudge
 }
 
 const getAssetByID = `-- name: GetAssetByID :one
-SELECT id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at FROM assets
+SELECT id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at, useful_life_months, residual_value_minor, depreciation_method, depreciation_start_date, accumulated_depreciation_minor, location_id, serial_number, supplier_id, supplier_bill_id FROM assets
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -1027,12 +1051,21 @@ func (q *Queries) GetAssetByID(ctx context.Context, arg GetAssetByIDParams) (Ass
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UsefulLifeMonths,
+		&i.ResidualValueMinor,
+		&i.DepreciationMethod,
+		&i.DepreciationStartDate,
+		&i.AccumulatedDepreciationMinor,
+		&i.LocationID,
+		&i.SerialNumber,
+		&i.SupplierID,
+		&i.SupplierBillID,
 	)
 	return i, err
 }
 
 const getAssetByIdempotency = `-- name: GetAssetByIdempotency :one
-SELECT id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at FROM assets
+SELECT id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at, useful_life_months, residual_value_minor, depreciation_method, depreciation_start_date, accumulated_depreciation_minor, location_id, serial_number, supplier_id, supplier_bill_id FROM assets
 WHERE workspace_id = $1 AND idempotency_key = $2
 `
 
@@ -1070,12 +1103,21 @@ func (q *Queries) GetAssetByIdempotency(ctx context.Context, arg GetAssetByIdemp
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UsefulLifeMonths,
+		&i.ResidualValueMinor,
+		&i.DepreciationMethod,
+		&i.DepreciationStartDate,
+		&i.AccumulatedDepreciationMinor,
+		&i.LocationID,
+		&i.SerialNumber,
+		&i.SupplierID,
+		&i.SupplierBillID,
 	)
 	return i, err
 }
 
 const getAssetEventByIdempotency = `-- name: GetAssetEventByIdempotency :one
-SELECT id, workspace_id, asset_id, event_type, effective_date, amount_minor, disposal_costs_minor, counterparty_name, money_account_id, money_transaction_id, ledger_entry_id, notes, evidence_key, idempotency_key, created_by_user_id, created_at FROM asset_events
+SELECT id, workspace_id, asset_id, event_type, effective_date, amount_minor, disposal_costs_minor, counterparty_name, money_account_id, money_transaction_id, ledger_entry_id, notes, evidence_key, idempotency_key, created_by_user_id, created_at, period_month FROM asset_events
 WHERE workspace_id = $1 AND idempotency_key = $2
 `
 
@@ -1104,12 +1146,13 @@ func (q *Queries) GetAssetEventByIdempotency(ctx context.Context, arg GetAssetEv
 		&i.IdempotencyKey,
 		&i.CreatedByUserID,
 		&i.CreatedAt,
+		&i.PeriodMonth,
 	)
 	return i, err
 }
 
 const getAssetForUpdate = `-- name: GetAssetForUpdate :one
-SELECT id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at FROM assets
+SELECT id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at, useful_life_months, residual_value_minor, depreciation_method, depreciation_start_date, accumulated_depreciation_minor, location_id, serial_number, supplier_id, supplier_bill_id FROM assets
 WHERE id = $1 AND workspace_id = $2
 FOR UPDATE
 `
@@ -1148,6 +1191,15 @@ func (q *Queries) GetAssetForUpdate(ctx context.Context, arg GetAssetForUpdatePa
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UsefulLifeMonths,
+		&i.ResidualValueMinor,
+		&i.DepreciationMethod,
+		&i.DepreciationStartDate,
+		&i.AccumulatedDepreciationMinor,
+		&i.LocationID,
+		&i.SerialNumber,
+		&i.SupplierID,
+		&i.SupplierBillID,
 	)
 	return i, err
 }
@@ -1769,8 +1821,8 @@ INSERT INTO budget_alert_events (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7
 )
-ON CONFLICT (workspace_id, budget_id, threshold_percent) DO NOTHING
-RETURNING id, workspace_id, budget_id, threshold_percent, actual_minor, limit_minor, usage_basis_points, message, acknowledged_at, triggered_at
+ON CONFLICT (workspace_id, budget_id, threshold_percent) WHERE budget_line_id IS NULL DO NOTHING
+RETURNING id, workspace_id, budget_id, threshold_percent, actual_minor, limit_minor, usage_basis_points, message, acknowledged_at, triggered_at, budget_line_id
 `
 
 type InsertBudgetAlertEventParams struct {
@@ -1805,12 +1857,13 @@ func (q *Queries) InsertBudgetAlertEvent(ctx context.Context, arg InsertBudgetAl
 		&i.Message,
 		&i.AcknowledgedAt,
 		&i.TriggeredAt,
+		&i.BudgetLineID,
 	)
 	return i, err
 }
 
 const listAssetEvents = `-- name: ListAssetEvents :many
-SELECT id, workspace_id, asset_id, event_type, effective_date, amount_minor, disposal_costs_minor, counterparty_name, money_account_id, money_transaction_id, ledger_entry_id, notes, evidence_key, idempotency_key, created_by_user_id, created_at FROM asset_events
+SELECT id, workspace_id, asset_id, event_type, effective_date, amount_minor, disposal_costs_minor, counterparty_name, money_account_id, money_transaction_id, ledger_entry_id, notes, evidence_key, idempotency_key, created_by_user_id, created_at, period_month FROM asset_events
 WHERE workspace_id = $1 AND asset_id = $2
 ORDER BY effective_date DESC, id DESC
 `
@@ -1846,6 +1899,7 @@ func (q *Queries) ListAssetEvents(ctx context.Context, arg ListAssetEventsParams
 			&i.IdempotencyKey,
 			&i.CreatedByUserID,
 			&i.CreatedAt,
+			&i.PeriodMonth,
 		); err != nil {
 			return nil, err
 		}
@@ -1899,9 +1953,11 @@ func (q *Queries) ListAssetValuations(ctx context.Context, arg ListAssetValuatio
 }
 
 const listAssets = `-- name: ListAssets :many
-SELECT id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at FROM assets
+SELECT id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at, useful_life_months, residual_value_minor, depreciation_method, depreciation_start_date, accumulated_depreciation_minor, location_id, serial_number, supplier_id, supplier_bill_id FROM assets
 WHERE workspace_id = $1
   AND ($3::text IS NULL OR status = $3)
+  AND ($4::bigint IS NULL OR id < $4)
+  AND ($5::text IS NULL OR STRPOS(LOWER(name), LOWER($5)) > 0)
 ORDER BY id DESC
 LIMIT $2
 `
@@ -1910,10 +1966,12 @@ type ListAssetsParams struct {
 	WorkspaceID int64       `json:"workspace_id"`
 	Limit       int32       `json:"limit"`
 	Status      pgtype.Text `json:"status"`
+	BeforeID    pgtype.Int8 `json:"before_id"`
+	Search      pgtype.Text `json:"search"`
 }
 
 func (q *Queries) ListAssets(ctx context.Context, arg ListAssetsParams) ([]Asset, error) {
-	rows, err := q.db.Query(ctx, listAssets, arg.WorkspaceID, arg.Limit, arg.Status)
+	rows, err := q.db.Query(ctx, listAssets, arg.WorkspaceID, arg.Limit, arg.Status, arg.BeforeID, arg.Search)
 	if err != nil {
 		return nil, err
 	}
@@ -1947,6 +2005,15 @@ func (q *Queries) ListAssets(ctx context.Context, arg ListAssetsParams) ([]Asset
 			&i.CreatedByUserID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.UsefulLifeMonths,
+			&i.ResidualValueMinor,
+			&i.DepreciationMethod,
+			&i.DepreciationStartDate,
+			&i.AccumulatedDepreciationMinor,
+			&i.LocationID,
+			&i.SerialNumber,
+			&i.SupplierID,
+			&i.SupplierBillID,
 		); err != nil {
 			return nil, err
 		}
@@ -1959,7 +2026,7 @@ func (q *Queries) ListAssets(ctx context.Context, arg ListAssetsParams) ([]Asset
 }
 
 const listBudgetAlertEvents = `-- name: ListBudgetAlertEvents :many
-SELECT id, workspace_id, budget_id, threshold_percent, actual_minor, limit_minor, usage_basis_points, message, acknowledged_at, triggered_at FROM budget_alert_events
+SELECT id, workspace_id, budget_id, threshold_percent, actual_minor, limit_minor, usage_basis_points, message, acknowledged_at, triggered_at, budget_line_id FROM budget_alert_events
 WHERE workspace_id = $1
   AND ($3::bigint IS NULL OR budget_id = $3)
 ORDER BY triggered_at DESC, id DESC
@@ -1992,6 +2059,7 @@ func (q *Queries) ListBudgetAlertEvents(ctx context.Context, arg ListBudgetAlert
 			&i.Message,
 			&i.AcknowledgedAt,
 			&i.TriggeredAt,
+			&i.BudgetLineID,
 		); err != nil {
 			return nil, err
 		}
@@ -2004,11 +2072,12 @@ func (q *Queries) ListBudgetAlertEvents(ctx context.Context, arg ListBudgetAlert
 }
 
 const listBudgetLines = `-- name: ListBudgetLines :many
-SELECT bl.id, bl.workspace_id, bl.budget_id, bl.category_id, bl.limit_minor, bl.notes, bl.version, bl.created_at, bl.updated_at, c.name AS category_name
+SELECT bl.id, bl.workspace_id, bl.budget_id, bl.category_id, bl.limit_minor, bl.notes, bl.version, bl.created_at, bl.updated_at, bl.category_group, bl.is_everything_else, bl.base_limit_minor, c.name AS category_name
 FROM budget_lines bl
 LEFT JOIN categories c ON c.id = bl.category_id AND c.workspace_id = bl.workspace_id
 WHERE bl.workspace_id = $1 AND bl.budget_id = $2
 ORDER BY bl.id ASC
+LIMIT 101
 `
 
 type ListBudgetLinesParams struct {
@@ -2026,6 +2095,9 @@ type ListBudgetLinesRow struct {
 	Version      int32              `json:"version"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	CategoryGroup    pgtype.Text        `json:"category_group"`
+	IsEverythingElse bool               `json:"is_everything_else"`
+	BaseLimitMinor pgtype.Int8 `json:"base_limit_minor"`
 	CategoryName pgtype.Text        `json:"category_name"`
 }
 
@@ -2048,6 +2120,9 @@ func (q *Queries) ListBudgetLines(ctx context.Context, arg ListBudgetLinesParams
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CategoryGroup,
+			&i.IsEverythingElse,
+			&i.BaseLimitMinor,
 			&i.CategoryName,
 		); err != nil {
 			return nil, err
@@ -2954,7 +3029,7 @@ SET acquisition_date = $3,
     version = version + 1,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at
+RETURNING id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at, useful_life_months, residual_value_minor, depreciation_method, depreciation_start_date, accumulated_depreciation_minor, location_id, serial_number, supplier_id, supplier_bill_id
 `
 
 type UpdateAssetAcquisitionParams struct {
@@ -3004,6 +3079,15 @@ func (q *Queries) UpdateAssetAcquisition(ctx context.Context, arg UpdateAssetAcq
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UsefulLifeMonths,
+		&i.ResidualValueMinor,
+		&i.DepreciationMethod,
+		&i.DepreciationStartDate,
+		&i.AccumulatedDepreciationMinor,
+		&i.LocationID,
+		&i.SerialNumber,
+		&i.SupplierID,
+		&i.SupplierBillID,
 	)
 	return i, err
 }
@@ -3018,7 +3102,7 @@ SET disposal_date = $3,
     version = version + 1,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at
+RETURNING id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at, useful_life_months, residual_value_minor, depreciation_method, depreciation_start_date, accumulated_depreciation_minor, location_id, serial_number, supplier_id, supplier_bill_id
 `
 
 type UpdateAssetDisposalParams struct {
@@ -3066,6 +3150,15 @@ func (q *Queries) UpdateAssetDisposal(ctx context.Context, arg UpdateAssetDispos
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UsefulLifeMonths,
+		&i.ResidualValueMinor,
+		&i.DepreciationMethod,
+		&i.DepreciationStartDate,
+		&i.AccumulatedDepreciationMinor,
+		&i.LocationID,
+		&i.SerialNumber,
+		&i.SupplierID,
+		&i.SupplierBillID,
 	)
 	return i, err
 }
@@ -3078,7 +3171,7 @@ SET latest_manual_value_minor = $3,
     version = version + 1,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at
+RETURNING id, workspace_id, name, asset_type, currency, currency_exponent, acquisition_date, acquisition_cost_minor, is_opening_asset, money_account_id, latest_manual_value_minor, latest_valuation_date, latest_valuation_source, disposal_date, disposal_proceeds_minor, disposal_costs_minor, realized_gain_loss_minor, status, evidence_key, notes, version, idempotency_key, created_by_user_id, created_at, updated_at, useful_life_months, residual_value_minor, depreciation_method, depreciation_start_date, accumulated_depreciation_minor, location_id, serial_number, supplier_id, supplier_bill_id
 `
 
 type UpdateAssetManualValuationParams struct {
@@ -3124,6 +3217,15 @@ func (q *Queries) UpdateAssetManualValuation(ctx context.Context, arg UpdateAsse
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.UsefulLifeMonths,
+		&i.ResidualValueMinor,
+		&i.DepreciationMethod,
+		&i.DepreciationStartDate,
+		&i.AccumulatedDepreciationMinor,
+		&i.LocationID,
+		&i.SerialNumber,
+		&i.SupplierID,
+		&i.SupplierBillID,
 	)
 	return i, err
 }
@@ -3428,7 +3530,7 @@ SET name = $3,
     version = version + 1,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version
+RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id
 `
 
 type UpdatePersonalBudgetPlanParams struct {
@@ -3483,6 +3585,9 @@ func (q *Queries) UpdatePersonalBudgetPlan(ctx context.Context, arg UpdatePerson
 		&i.CopiedFromBudgetID,
 		&i.Timezone,
 		&i.SyncVersion,
+		&i.Repeat,
+		&i.CarryOver,
+		&i.OutletID,
 	)
 	return i, err
 }

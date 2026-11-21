@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/rekordly/rekordly-api/internal/db"
@@ -615,20 +617,6 @@ func (s *Service) AcquirePersonalAsset(ctx context.Context, workspaceID, userID 
 	defer tx.Rollback(ctx)
 	qtx := s.queries.WithTx(tx)
 
-	if idempKey != "" {
-		existingEv, err := qtx.GetAssetEventByIdempotency(ctx, db.GetAssetEventByIdempotencyParams{
-			WorkspaceID:    workspaceID,
-			IdempotencyKey: pgtype.Text{String: idempKey, Valid: true},
-		})
-		if err == nil {
-			tx.Rollback(ctx)
-			return s.GetPersonalAssetDetail(ctx, workspaceID, existingEv.AssetID)
-		}
-		if !isNoRows(err) {
-			return AssetDetail{}, err
-		}
-	}
-
 	asset, err := qtx.GetAssetForUpdate(ctx, db.GetAssetForUpdateParams{
 		ID:          in.AssetID,
 		WorkspaceID: workspaceID,
@@ -639,6 +627,23 @@ func (s *Service) AcquirePersonalAsset(ctx context.Context, workspaceID, userID 
 	if err != nil {
 		return AssetDetail{}, err
 	}
+	if idempKey != "" {
+		existingEv, err := qtx.GetAssetEventByIdempotency(ctx, db.GetAssetEventByIdempotencyParams{
+			WorkspaceID:    workspaceID,
+			IdempotencyKey: pgtype.Text{String: idempKey, Valid: true},
+		})
+		if err == nil {
+			if existingEv.AssetID != asset.ID || (existingEv.EventType != "acquisition" && existingEv.EventType != "opening") {
+				return AssetDetail{}, ErrDuplicateIdempotent
+			}
+			tx.Rollback(ctx)
+			return s.GetPersonalAssetDetail(ctx, workspaceID, existingEv.AssetID)
+		}
+		if !isNoRows(err) {
+			return AssetDetail{}, err
+		}
+	}
+
 	if asset.Status == "disposed" || asset.Status == "active" {
 		return AssetDetail{}, errors.New("asset is already acquired or disposed")
 	}
@@ -651,34 +656,50 @@ func (s *Service) AcquirePersonalAsset(ctx context.Context, workspaceID, userID 
 		return AssetDetail{}, errors.New("acquisition cost must be greater than zero")
 	}
 
+	if err := s.postAssetAcquisition(ctx, qtx, asset, userID, idempKey, in, acqDate, costMinor, 0); err != nil {
+		return AssetDetail{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return AssetDetail{}, fmt.Errorf("commit asset acquisition: %w", err)
+	}
+	return s.GetPersonalAssetDetail(ctx, workspaceID, asset.ID)
+}
+
+func (s *Service) postAssetAcquisition(ctx context.Context, qtx *db.Queries, asset db.Asset,
+	userID int64, idempKey string, in AcquireAssetInput, acqDate time.Time, costMinor, supplierLedgerID int64,
+) error {
+	workspaceID := asset.WorkspaceID
 	var mtID pgtype.Int8
 	var lines []ledgerPostingLine
 	evType := "acquisition"
-	if in.IsOpeningAsset {
+	if supplierLedgerID > 0 {
+		// The approved supplier bill already posts the asset and payable.
+	} else if in.IsOpeningAsset {
 		evType = "opening"
 		lines = []ledgerPostingLine{
-			{AccountClass: "asset", DebitMinor: costMinor, Description: "Opening personal asset: " + asset.Name},
+			{AccountClass: "asset", DebitMinor: costMinor, Description: "Opening asset: " + asset.Name},
 			{AccountClass: "equity", CreditMinor: costMinor, Description: "Opening asset equity"},
 		}
 	} else {
 		if in.MoneyAccountID == nil || *in.MoneyAccountID <= 0 {
-			return AssetDetail{}, errors.New("money_account_id is required for cash asset acquisition")
+			return errors.New("money_account_id is required for cash asset acquisition")
 		}
 		acc, err := qtx.GetMoneyAccountForUpdate(ctx, db.GetMoneyAccountForUpdateParams{
 			ID:          *in.MoneyAccountID,
 			WorkspaceID: workspaceID,
 		})
 		if isNoRows(err) {
-			return AssetDetail{}, ErrForbiddenAccount
+			return ErrForbiddenAccount
 		}
 		if err != nil {
-			return AssetDetail{}, err
+			return err
 		}
 		if !acc.IsActive {
-			return AssetDetail{}, ErrAccountArchived
+			return ErrAccountArchived
 		}
 		if acc.Currency != asset.Currency {
-			return AssetDetail{}, ErrAccountCurrencyMismatch
+			return ErrAccountCurrencyMismatch
 		}
 
 		mt, err := qtx.CreateMoneyTransaction(ctx, db.CreateMoneyTransactionParams{
@@ -696,7 +717,7 @@ func (s *Service) AcquirePersonalAsset(ctx context.Context, workspaceID, userID 
 			PostedAt:         pgtype.Timestamptz{Time: acqDate, Valid: true},
 		})
 		if err != nil {
-			return AssetDetail{}, err
+			return err
 		}
 		mtID = pgtype.Int8{Int64: mt.ID, Valid: true}
 
@@ -705,21 +726,25 @@ func (s *Service) AcquirePersonalAsset(ctx context.Context, workspaceID, userID 
 			WorkspaceID:         workspaceID,
 			CurrentBalanceMinor: -costMinor,
 		}); err != nil {
-			return AssetDetail{}, err
+			return err
 		}
 
 		lines = []ledgerPostingLine{
-			{AccountClass: "asset", DebitMinor: costMinor, Description: "Personal asset acquired: " + asset.Name},
+			{AccountClass: "asset", DebitMinor: costMinor, Description: "Asset acquired: " + asset.Name},
 			{AccountID: &acc.ID, AccountClass: accountBalanceClass(acc.AccountType), CreditMinor: costMinor, Description: "Cash paid for asset"},
 		}
 	}
 
-	le, err := postBalancedLedgerTx(
-		ctx, qtx, workspaceID, "asset_event", asset.ID, acqDate,
-		asset.Currency, asset.CurrencyExponent, "Personal asset acquisition: "+asset.Name, lines,
-	)
-	if err != nil {
-		return AssetDetail{}, err
+	ledgerID := supplierLedgerID
+	if ledgerID == 0 {
+		le, err := postBalancedLedgerTx(
+			ctx, qtx, workspaceID, "asset_event", asset.ID, acqDate,
+			asset.Currency, asset.CurrencyExponent, "Asset acquisition: "+asset.Name, lines,
+		)
+		if err != nil {
+			return err
+		}
+		ledgerID = le.ID
 	}
 
 	var idempParam pgtype.Text
@@ -734,13 +759,13 @@ func (s *Service) AcquirePersonalAsset(ctx context.Context, workspaceID, userID 
 		AmountMinor:        costMinor,
 		MoneyAccountID:     pgInt8Ptr(in.MoneyAccountID),
 		MoneyTransactionID: mtID,
-		LedgerEntryID:      pgtype.Int8{Int64: le.ID, Valid: true},
+		LedgerEntryID:      pgtype.Int8{Int64: ledgerID, Valid: true},
 		Notes:              optionalPgText(in.Notes),
 		EvidenceKey:        optionalPgText(in.EvidenceKey),
 		IdempotencyKey:     idempParam,
 		CreatedByUserID:    pgtype.Int8{Int64: userID, Valid: true},
 	}); err != nil {
-		return AssetDetail{}, err
+		return err
 	}
 
 	if _, err := qtx.UpdateAssetAcquisition(ctx, db.UpdateAssetAcquisitionParams{
@@ -752,18 +777,22 @@ func (s *Service) AcquirePersonalAsset(ctx context.Context, workspaceID, userID 
 		MoneyAccountID:       pgInt8Ptr(in.MoneyAccountID),
 		EvidenceKey:          optionalPgText(in.EvidenceKey),
 	}); err != nil {
-		return AssetDetail{}, err
+		return err
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		return AssetDetail{}, fmt.Errorf("commit asset acquisition: %w", err)
-	}
-	return s.GetPersonalAssetDetail(ctx, workspaceID, asset.ID)
+	return nil
 }
 
 func (s *Service) DisposePersonalAsset(ctx context.Context, workspaceID, userID int64, idempKey string, in DisposeAssetInput) (AssetDetail, error) {
+	return s.disposeAsset(ctx, workspaceID, userID, idempKey, in, false)
+}
+
+func (s *Service) disposeAsset(ctx context.Context, workspaceID, userID int64, idempKey string, in DisposeAssetInput, allowWriteOff bool) (AssetDetail, error) {
 	if idempKey == "" {
 		idempKey = in.IdempotencyKey
+	}
+	if allowWriteOff && (strings.TrimSpace(idempKey) == "" || len(idempKey) > 200) {
+		return AssetDetail{}, errAssetPostingKey
 	}
 	dispDate, err := parseDateStrict(in.DisposalDate)
 	if err != nil {
@@ -777,20 +806,6 @@ func (s *Service) DisposePersonalAsset(ctx context.Context, workspaceID, userID 
 	defer tx.Rollback(ctx)
 	qtx := s.queries.WithTx(tx)
 
-	if idempKey != "" {
-		existingEv, err := qtx.GetAssetEventByIdempotency(ctx, db.GetAssetEventByIdempotencyParams{
-			WorkspaceID:    workspaceID,
-			IdempotencyKey: pgtype.Text{String: idempKey, Valid: true},
-		})
-		if err == nil {
-			tx.Rollback(ctx)
-			return s.GetPersonalAssetDetail(ctx, workspaceID, existingEv.AssetID)
-		}
-		if !isNoRows(err) {
-			return AssetDetail{}, err
-		}
-	}
-
 	asset, err := qtx.GetAssetForUpdate(ctx, db.GetAssetForUpdateParams{
 		ID:          in.AssetID,
 		WorkspaceID: workspaceID,
@@ -801,6 +816,23 @@ func (s *Service) DisposePersonalAsset(ctx context.Context, workspaceID, userID 
 	if err != nil {
 		return AssetDetail{}, err
 	}
+	if idempKey != "" {
+		existingEv, err := qtx.GetAssetEventByIdempotency(ctx, db.GetAssetEventByIdempotencyParams{
+			WorkspaceID:    workspaceID,
+			IdempotencyKey: pgtype.Text{String: idempKey, Valid: true},
+		})
+		if err == nil {
+			if existingEv.AssetID != asset.ID || (existingEv.EventType != "disposal" && existingEv.EventType != "write_off") {
+				return AssetDetail{}, ErrDuplicateIdempotent
+			}
+			tx.Rollback(ctx)
+			return s.GetPersonalAssetDetail(ctx, workspaceID, existingEv.AssetID)
+		}
+		if !isNoRows(err) {
+			return AssetDetail{}, err
+		}
+	}
+
 	if asset.Status == "disposed" {
 		return AssetDetail{}, ErrAssetAlreadyDisposed
 	}
@@ -817,24 +849,38 @@ func (s *Service) DisposePersonalAsset(ctx context.Context, workspaceID, userID 
 		return AssetDetail{}, errors.New("proceeds and disposal costs cannot be negative")
 	}
 
-	acc, err := qtx.GetMoneyAccountForUpdate(ctx, db.GetMoneyAccountForUpdateParams{
-		ID:          in.MoneyAccountID,
-		WorkspaceID: workspaceID,
-	})
-	if isNoRows(err) {
-		return AssetDetail{}, ErrForbiddenAccount
+	if allowWriteOff && (asset.Status != "active" || (asset.AcquisitionDate.Valid && dispDate.Before(asset.AcquisitionDate.Time))) {
+		return AssetDetail{}, errAssetRentStatus
 	}
-	if err != nil {
-		return AssetDetail{}, err
+	if allowWriteOff && dispDate.After(time.Now().UTC()) {
+		return AssetDetail{}, errAssetPostingDate
 	}
-	if !acc.IsActive {
-		return AssetDetail{}, ErrAccountArchived
-	}
-	if acc.Currency != asset.Currency {
-		return AssetDetail{}, ErrAccountCurrencyMismatch
+	writeOff := allowWriteOff && proceedsMinor == 0 && costsMinor == 0
+	var acc db.MoneyAccount
+	if !writeOff {
+		acc, err = qtx.GetMoneyAccountForUpdate(ctx, db.GetMoneyAccountForUpdateParams{
+			ID:          in.MoneyAccountID,
+			WorkspaceID: workspaceID,
+		})
+		if isNoRows(err) {
+			return AssetDetail{}, ErrForbiddenAccount
+		}
+		if err != nil {
+			return AssetDetail{}, err
+		}
+		if !acc.IsActive {
+			return AssetDetail{}, ErrAccountArchived
+		}
+		if acc.Currency != asset.Currency {
+			return AssetDetail{}, ErrAccountCurrencyMismatch
+		}
 	}
 
 	netProceeds := proceedsMinor - costsMinor
+	if (netProceeds < 0 && asset.AcquisitionCostMinor > math.MaxInt64 + netProceeds) ||
+		(netProceeds > 0 && asset.AccumulatedDepreciationMinor > math.MaxInt64 - netProceeds) {
+		return AssetDetail{}, errors.New("The disposal amount is too large.")
+	}
 	var mtID pgtype.Int8
 	if netProceeds != 0 {
 		mtDir := "money_in"
@@ -875,7 +921,8 @@ func (s *Service) DisposePersonalAsset(ctx context.Context, workspaceID, userID 
 	var realizedGL pgtype.Int8
 	var lines []ledgerPostingLine
 	if asset.AcquisitionCostMinor > 0 {
-		gl := netProceeds - asset.AcquisitionCostMinor
+		bookValue := asset.AcquisitionCostMinor - asset.AccumulatedDepreciationMinor
+		gl := netProceeds - bookValue
 		realizedGL = pgtype.Int8{Int64: gl, Valid: true}
 		if netProceeds > 0 {
 			lines = append(lines, ledgerPostingLine{AccountID: &acc.ID, AccountClass: accountBalanceClass(acc.AccountType), DebitMinor: netProceeds, Description: "Asset disposal net proceeds"})
@@ -883,6 +930,9 @@ func (s *Service) DisposePersonalAsset(ctx context.Context, workspaceID, userID 
 			lines = append(lines, ledgerPostingLine{AccountID: &acc.ID, AccountClass: accountBalanceClass(acc.AccountType), CreditMinor: -netProceeds, Description: "Asset disposal net cost"})
 		}
 		lines = append(lines, ledgerPostingLine{AccountClass: "asset", CreditMinor: asset.AcquisitionCostMinor, Description: "Remove asset cost basis"})
+		if asset.AccumulatedDepreciationMinor > 0 {
+			lines = append(lines, ledgerPostingLine{AccountClass: "asset", DebitMinor: asset.AccumulatedDepreciationMinor, Description: "Remove accumulated depreciation"})
+		}
 		if gl > 0 {
 			lines = append(lines, ledgerPostingLine{AccountClass: "revenue", CreditMinor: gl, Description: "Realized asset disposal gain"})
 		} else if gl < 0 {
@@ -907,7 +957,7 @@ func (s *Service) DisposePersonalAsset(ctx context.Context, workspaceID, userID 
 	if len(lines) > 0 {
 		le, err := postBalancedLedgerTx(
 			ctx, qtx, workspaceID, "asset_event", asset.ID, dispDate,
-			asset.Currency, asset.CurrencyExponent, "Personal asset disposal: "+asset.Name, lines,
+			asset.Currency, asset.CurrencyExponent, "Asset disposal: "+asset.Name, lines,
 		)
 		if err != nil {
 			return AssetDetail{}, err
@@ -919,15 +969,22 @@ func (s *Service) DisposePersonalAsset(ctx context.Context, workspaceID, userID 
 	if idempKey != "" {
 		idempParam = pgtype.Text{String: idempKey, Valid: true}
 	}
+	eventType := "disposal"
+	var accountID pgtype.Int8
+	if writeOff {
+		eventType = "write_off"
+	} else {
+		accountID = pgtype.Int8{Int64: acc.ID, Valid: true}
+	}
 	if _, err := qtx.CreateAssetEvent(ctx, db.CreateAssetEventParams{
 		WorkspaceID:        workspaceID,
 		AssetID:            asset.ID,
-		EventType:          "disposal",
+		EventType:          eventType,
 		EffectiveDate:      pgtype.Date{Time: dispDate, Valid: true},
 		AmountMinor:        proceedsMinor,
 		DisposalCostsMinor: costsMinor,
 		CounterpartyName:   optionalPgText(in.CounterpartyName),
-		MoneyAccountID:     pgtype.Int8{Int64: acc.ID, Valid: true},
+		MoneyAccountID:     accountID,
 		MoneyTransactionID: mtID,
 		LedgerEntryID:      leID,
 		Notes:              optionalPgText(in.Notes),

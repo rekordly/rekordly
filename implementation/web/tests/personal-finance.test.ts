@@ -231,7 +231,7 @@ describe("Blueprint 10 Personal Finance Frontend", () => {
     const featureFiles = [
       "src/components/features/personal/loans-page.tsx",
       "src/components/features/personal/investments-page.tsx",
-      "src/components/features/personal/assets-page.tsx",
+      "src/components/features/assets/assets-page.tsx",
       "src/components/features/personal/categories-page.tsx",
       "src/components/features/personal/owner-transfers-page.tsx",
       "src/components/features/personal/personal-activity.tsx",

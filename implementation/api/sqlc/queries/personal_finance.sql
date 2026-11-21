@@ -109,8 +109,8 @@ WHERE id = $1 AND workspace_id = $2
 RETURNING *;
 
 -- name: CreateBudgetLine :one
-INSERT INTO budget_lines (workspace_id, budget_id, category_id, limit_minor, notes)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO budget_lines (workspace_id, budget_id, category_id, limit_minor, notes, category_group, is_everything_else, base_limit_minor)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
 -- name: ListBudgetLines :many
@@ -118,7 +118,8 @@ SELECT bl.*, c.name AS category_name
 FROM budget_lines bl
 LEFT JOIN categories c ON c.id = bl.category_id AND c.workspace_id = bl.workspace_id
 WHERE bl.workspace_id = $1 AND bl.budget_id = $2
-ORDER BY bl.id ASC;
+ORDER BY bl.id ASC
+LIMIT 101;
 
 -- name: DeleteBudgetLinesByBudget :exec
 DELETE FROM budget_lines
@@ -140,7 +141,7 @@ INSERT INTO budget_alert_events (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7
 )
-ON CONFLICT (workspace_id, budget_id, threshold_percent) DO NOTHING
+ON CONFLICT (workspace_id, budget_id, threshold_percent) WHERE budget_line_id IS NULL DO NOTHING
 RETURNING *;
 
 -- name: ListBudgetAlertEvents :many
@@ -396,6 +397,8 @@ WHERE workspace_id = $1 AND idempotency_key = $2;
 SELECT * FROM assets
 WHERE workspace_id = $1
   AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
+  AND (sqlc.narg('before_id')::bigint IS NULL OR id < sqlc.narg('before_id'))
+  AND (sqlc.narg('search')::text IS NULL OR STRPOS(LOWER(name), LOWER(sqlc.narg('search'))) > 0)
 ORDER BY id DESC
 LIMIT $2;
 
@@ -439,12 +442,12 @@ INSERT INTO asset_events (
     workspace_id, asset_id, event_type, effective_date,
     amount_minor, disposal_costs_minor, counterparty_name,
     money_account_id, money_transaction_id, ledger_entry_id,
-    notes, evidence_key, idempotency_key, created_by_user_id
+    notes, evidence_key, idempotency_key, created_by_user_id, period_month
 ) VALUES (
     $1, $2, $3, $4,
     $5, $6, $7,
     $8, $9, $10,
-    $11, $12, $13, $14
+    $11, $12, $13, $14, $15
 ) RETURNING *;
 
 -- name: GetAssetEventByIdempotency :one

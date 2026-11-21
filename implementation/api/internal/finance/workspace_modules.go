@@ -42,6 +42,8 @@ var moduleCatalog = []moduleDef{
 	{Key: "jobs", Kind: "business"},
 	{Key: "payroll", Kind: "business"},
 	{Key: "contractors", Kind: "business"},
+	{Key: "assets", Kind: "business"},
+	{Key: "subscriptions", Kind: "business"},
 
 	{Key: "budgets", Kind: "personal"},
 	{Key: "loans", Kind: "personal"},
@@ -50,18 +52,19 @@ var moduleCatalog = []moduleDef{
 	{Key: "ai_capture", Kind: "personal"},
 	{Key: "salary", Kind: "personal"},
 	{Key: "gigs", Kind: "personal"},
+	{Key: "subscriptions", Kind: "personal"},
 }
 
 // Business types offered at onboarding and in Settings. Anything else
 // (including the older "small_business" and "general_business", or no type)
 // gets every module, so existing workspaces keep the pages they have today.
 var businessTypeModules = map[string][]string{
-	"retail":        {"pos", "stock", "purchases", "budgets", "ai_capture", "contractors", "payroll"},
-	"online_seller": {"store", "pos", "stock", "purchases", "ai_capture"},
-	"service":       {"purchases", "budgets", "ai_capture", "jobs", "contractors"},
-	"maker":         {"stock", "purchases", "budgets", "ai_capture", "jobs", "contractors"},
-	"rental":        {"purchases", "budgets", "ai_capture", "jobs", "contractors"},
-	"wholesale":     {"stock", "purchases", "procurement", "wallets", "accounting", "ai_capture", "payroll"},
+	"retail":        {"pos", "stock", "purchases", "budgets", "ai_capture", "contractors", "payroll", "subscriptions"},
+	"online_seller": {"store", "pos", "stock", "purchases", "ai_capture", "subscriptions"},
+	"service":       {"purchases", "budgets", "ai_capture", "jobs", "contractors", "assets", "subscriptions"},
+	"maker":         {"stock", "purchases", "budgets", "ai_capture", "jobs", "contractors", "assets", "subscriptions"},
+	"rental":        {"purchases", "budgets", "ai_capture", "jobs", "contractors", "assets", "subscriptions"},
+	"wholesale":     {"stock", "purchases", "procurement", "wallets", "accounting", "ai_capture", "payroll", "assets"},
 }
 
 func moduleKind(workspaceKind string) string {

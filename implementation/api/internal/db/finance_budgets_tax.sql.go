@@ -175,7 +175,7 @@ INSERT INTO budgets (
     is_active, notes, idempotency_key, created_by_user_id
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
-) RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version
+) RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id
 `
 
 type CreateBudgetParams struct {
@@ -240,6 +240,9 @@ func (q *Queries) CreateBudget(ctx context.Context, arg CreateBudgetParams) (Bud
 		&i.CopiedFromBudgetID,
 		&i.Timezone,
 		&i.SyncVersion,
+		&i.Repeat,
+		&i.CarryOver,
+		&i.OutletID,
 	)
 	return i, err
 }
@@ -260,7 +263,7 @@ func (q *Queries) DeleteBudget(ctx context.Context, arg DeleteBudgetParams) erro
 }
 
 const getBudgetByID = `-- name: GetBudgetByID :one
-SELECT id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version FROM budgets
+SELECT id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id FROM budgets
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -297,12 +300,15 @@ func (q *Queries) GetBudgetByID(ctx context.Context, arg GetBudgetByIDParams) (B
 		&i.CopiedFromBudgetID,
 		&i.Timezone,
 		&i.SyncVersion,
+		&i.Repeat,
+		&i.CarryOver,
+		&i.OutletID,
 	)
 	return i, err
 }
 
 const getBudgetByIdempotency = `-- name: GetBudgetByIdempotency :one
-SELECT id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version FROM budgets
+SELECT id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id FROM budgets
 WHERE workspace_id = $1 AND idempotency_key = $2
 `
 
@@ -339,6 +345,9 @@ func (q *Queries) GetBudgetByIdempotency(ctx context.Context, arg GetBudgetByIde
 		&i.CopiedFromBudgetID,
 		&i.Timezone,
 		&i.SyncVersion,
+		&i.Repeat,
+		&i.CarryOver,
+		&i.OutletID,
 	)
 	return i, err
 }
@@ -362,7 +371,7 @@ func (q *Queries) GetWorkspaceTaxSettings(ctx context.Context, workspaceID int64
 }
 
 const listBudgets = `-- name: ListBudgets :many
-SELECT id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version FROM budgets
+SELECT id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id FROM budgets
 WHERE workspace_id = $1
   AND ($3::text IS NULL OR scope = $3)
   AND ($4::boolean IS NULL OR is_active = $4)
@@ -422,6 +431,9 @@ func (q *Queries) ListBudgets(ctx context.Context, arg ListBudgetsParams) ([]Bud
 			&i.CopiedFromBudgetID,
 			&i.Timezone,
 			&i.SyncVersion,
+			&i.Repeat,
+			&i.CarryOver,
+			&i.OutletID,
 		); err != nil {
 			return nil, err
 		}
@@ -434,16 +446,29 @@ func (q *Queries) ListBudgets(ctx context.Context, arg ListBudgetsParams) ([]Bud
 }
 
 const updateBudget = `-- name: UpdateBudget :one
-UPDATE budgets
-SET name = $3,
-    amount_minor = $4,
-    start_date = $5,
-    end_date = $6,
-    notes = $7,
-    is_active = $8,
-    updated_at = now()
-WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version
+WITH updated AS (
+    UPDATE budgets
+    SET name = $3,
+        amount_minor = $4,
+        start_date = $5,
+        end_date = $6,
+        notes = $7,
+        is_active = $8,
+        updated_at = now()
+    WHERE id = $1 AND workspace_id = $2
+    RETURNING id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id
+), synced AS (
+    UPDATE budget_lines l
+    SET limit_minor = u.amount_minor, base_limit_minor = u.amount_minor,
+        version = l.version + 1, updated_at = now()
+    FROM updated u
+    WHERE l.workspace_id = u.workspace_id AND l.budget_id = u.id AND l.category_id = u.category_id
+      AND NOT EXISTS (
+          SELECT 1 FROM budget_lines other WHERE other.workspace_id = u.workspace_id
+            AND other.budget_id = u.id AND other.id <> l.id
+      )
+)
+SELECT id, workspace_id, name, category_id, scope, period, amount_minor, currency, currency_exponent, start_date, end_date, is_active, notes, idempotency_key, created_by_user_id, created_at, updated_at, status, income_goal_minor, alert_thresholds, version, copied_from_budget_id, timezone, sync_version, repeat, carry_over, outlet_id FROM updated
 `
 
 type UpdateBudgetParams struct {
@@ -494,6 +519,9 @@ func (q *Queries) UpdateBudget(ctx context.Context, arg UpdateBudgetParams) (Bud
 		&i.CopiedFromBudgetID,
 		&i.Timezone,
 		&i.SyncVersion,
+		&i.Repeat,
+		&i.CarryOver,
+		&i.OutletID,
 	)
 	return i, err
 }

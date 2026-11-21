@@ -26,7 +26,8 @@ export type ModuleKey =
   | "investments"
   | "assets"
   | "salary"
-  | "gigs";
+  | "gigs"
+  | "subscriptions";
 
 export interface WorkspaceModule {
   key: ModuleKey;
@@ -57,7 +58,8 @@ export const MODULE_TEXT: Record<ModuleKey, { label: string; description: string
   contractors: { label: "Contractors & helpers", description: "Pay casual helpers or contractors with optional WHT and job linking." },
   loans: { label: "Loans", description: "Money you borrowed or lent, with repayments." },
   investments: { label: "Investments", description: "Savings and investments, and what they earn." },
-  assets: { label: "Assets", description: "Car, land, gadgets and what they are worth." },
+  assets: { label: "Assets", description: "Equipment, vehicles and other things you own, with their value and rent earned." },
+  subscriptions: { label: "Bills & subscriptions", description: "Rent, internet, power and other costs that repeat, with due dates." },
   salary: { label: "Salary", description: "Record your monthly salary slips and see tax and deductions." },
   gigs: { label: "Gigs", description: "Track freelance jobs from promised and invoiced to paid." },
 };
