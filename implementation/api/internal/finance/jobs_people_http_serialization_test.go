@@ -64,6 +64,7 @@ func newJobsPeopleTestRouter(svc *finance.Service, wsID, userID int64) *gin.Engi
 				"sales.view", "sales.create",
 				"payments.create",
 				"money.view", "money.create",
+				"reports.view_basic", "reports.tax",
 			},
 		})
 		c.Next()
@@ -71,6 +72,7 @@ func newJobsPeopleTestRouter(svc *finance.Service, wsID, userID int64) *gin.Engi
 	v1 := r.Group("/api/v1")
 	h.RegisterJobRoutes(v1)
 	h.RegisterPeopleRoutes(v1)
+	h.RegisterBudgetsTaxRoutes(v1)
 	return r
 }
 
@@ -223,6 +225,28 @@ func TestJobsHTTP_MoneyFieldsSerializeAsStringsBeyondJSSafeInteger(t *testing.T)
 	cost0 := costs[0].(map[string]any)
 	assertJSONNumber(t, cost0, "id")
 	assertJSONString(t, cost0, "amount_minor", "125000")
+
+	// 6. POST /api/v1/invoices/:id/apply-job-deposit — verify invoice & item money fields are JSON strings
+	depID, err := dep0["id"].(json.Number).Int64()
+	require.NoError(t, err)
+	invID, err := inv0["id"].(json.Number).Int64()
+	require.NoError(t, err)
+	w = doJSONRequest(t, r, http.MethodPost, fmt.Sprintf("/api/v1/invoices/%d/apply-job-deposit", invID), map[string]any{
+		"job_deposit_id": depID,
+		"amount":         "100.00",
+		"applied_date":   "2026-11-18",
+	})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	applyInvDetail := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["invoice"].(map[string]any)
+	appliedInv := applyInvDetail["invoice"].(map[string]any)
+	assertJSONString(t, appliedInv, "subtotal_minor", unsafeJSMinor)
+	assertJSONString(t, appliedInv, "total_amount_minor", unsafeJSMinor)
+	assertJSONString(t, appliedInv, "paid_amount_minor", "10000")
+	appliedItems := applyInvDetail["items"].([]any)
+	require.Len(t, appliedItems, 1)
+	assertJSONString(t, appliedItems[0].(map[string]any), "unit_price_minor", unsafeJSMinor)
+	assertJSONString(t, appliedItems[0].(map[string]any), "amount_minor", unsafeJSMinor)
+	assertJSONString(t, appliedItems[0].(map[string]any), "discount_minor", "0")
 
 	requireLedgerBalanced(t, pool, wsID)
 }
@@ -431,4 +455,77 @@ func TestPeopleHTTP_MoneyFieldsSerializeAsStringsBeyondJSSafeInteger(t *testing.
 	assertJSONString(t, gigList[0].(map[string]any), "platform_fee_minor", "25000")
 
 	requireLedgerBalanced(t, pool, wsID)
+}
+
+func TestBudgetsAndTaxReadinessHTTP_MoneyFieldsSerializeAsStringsBeyondJSSafeInteger(t *testing.T) {
+	pool := testPool(t)
+	wsID, userID := createTestWorkspace(t, pool, "budgets-tax-json-str")
+	svc := finance.NewService(pool)
+	r := newJobsPeopleTestRouter(svc, wsID, userID)
+
+	// 1. POST /api/v1/budgets with amount above JS MAX_SAFE_INTEGER
+	w := doJSONRequest(t, r, http.MethodPost, "/api/v1/budgets", map[string]any{
+		"name":       "Enterprise CapEx",
+		"scope":      "business",
+		"period":     "monthly",
+		"amount":     unsafeJSMajor,
+		"currency":   "NGN",
+		"start_date": "2026-11-01",
+		"end_date":   "2026-11-30",
+	})
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	budgetObj := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)
+	assertJSONNumber(t, budgetObj, "id")
+	assertJSONNumber(t, budgetObj, "currency_exponent")
+	assertJSONString(t, budgetObj, "amount_minor", unsafeJSMinor)
+	assertJSONString(t, budgetObj, "income_goal_minor", "0")
+	budgetID, err := budgetObj["id"].(json.Number).Int64()
+	require.NoError(t, err)
+
+	// 2. GET /api/v1/budgets & GET /api/v1/budgets/:id
+	w = doJSONRequest(t, r, http.MethodGet, "/api/v1/budgets", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	budgetList := decodeJSONStrict(t, w.Body.Bytes())["data"].([]any)
+	require.Len(t, budgetList, 1)
+	assertJSONString(t, budgetList[0].(map[string]any), "amount_minor", unsafeJSMinor)
+	assertJSONString(t, budgetList[0].(map[string]any), "income_goal_minor", "0")
+
+	w = doJSONRequest(t, r, http.MethodGet, fmt.Sprintf("/api/v1/budgets/%d", budgetID), nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	gotBudget := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)
+	assertJSONString(t, gotBudget, "amount_minor", unsafeJSMinor)
+
+	// 3. GET /api/v1/budgets/:id/status
+	w = doJSONRequest(t, r, http.MethodGet, fmt.Sprintf("/api/v1/budgets/%d/status", budgetID), nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	statusObj := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)
+	assertJSONString(t, statusObj, "budget_amount_minor", unsafeJSMinor)
+	assertJSONString(t, statusObj, "actual_spending_minor", "0")
+	assertJSONString(t, statusObj, "remaining_minor", unsafeJSMinor)
+	assertJSONNumber(t, statusObj, "usage_basis_points")
+	statusBudget := statusObj["budget"].(map[string]any)
+	assertJSONString(t, statusBudget, "amount_minor", unsafeJSMinor)
+	assertJSONString(t, statusBudget, "income_goal_minor", "0")
+
+	// 4. GET /api/v1/reports/tax-readiness
+	w = doJSONRequest(t, r, http.MethodGet, "/api/v1/reports/tax-readiness?from_date=2026-11-01&to_date=2026-11-30&scope=business", nil)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	report := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)
+
+	outVAT := report["output_vat"].(map[string]any)
+	assertJSONString(t, outVAT, "taxable_sales_minor", "0")
+	assertJSONString(t, outVAT, "output_vat_minor", "0")
+	assertJSONString(t, outVAT, "total_gross_minor", "0")
+	assertJSONNumber(t, outVAT, "invoices_count")
+	assertJSONNumber(t, outVAT, "sales_count")
+	assertJSONNumber(t, outVAT, "total_count")
+
+	inVAT := report["input_vat"].(map[string]any)
+	assertJSONString(t, inVAT, "taxable_purchases_minor", "0")
+	assertJSONString(t, inVAT, "input_vat_minor", "0")
+	assertJSONString(t, inVAT, "total_gross_minor", "0")
+	assertJSONNumber(t, inVAT, "purchases_count")
+
+	netVAT := report["net_vat"].(map[string]any)
+	assertJSONString(t, netVAT, "net_vat_payable_minor", "0")
 }

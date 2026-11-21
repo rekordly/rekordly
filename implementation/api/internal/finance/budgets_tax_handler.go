@@ -64,7 +64,7 @@ func (h *Handler) createBudget(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"data": detail.Budget})
+	c.JSON(http.StatusCreated, gin.H{"data": toBudgetView(detail.Budget)})
 }
 
 // @Summary List budgets
@@ -108,7 +108,7 @@ func (h *Handler) listBudgets(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": budgets})
+	c.JSON(http.StatusOK, gin.H{"data": toBudgetViews(budgets)})
 }
 
 // @Summary Get a budget
@@ -142,7 +142,7 @@ func (h *Handler) getBudget(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": detail.Budget})
+	c.JSON(http.StatusOK, gin.H{"data": toBudgetView(detail.Budget)})
 }
 
 // @Summary Update a budget
@@ -189,7 +189,7 @@ func (h *Handler) updateBudget(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": updated.Budget})
+	c.JSON(http.StatusOK, gin.H{"data": toBudgetView(updated.Budget)})
 }
 
 // @Summary Delete a budget

@@ -140,6 +140,40 @@ func toJobInvoiceView(inv db.Invoice) JobInvoiceView {
 	}
 }
 
+type JobInvoiceItemView struct {
+	db.InvoiceItem
+	UnitPriceMinor int64 `json:"unit_price_minor,string"`
+	AmountMinor    int64 `json:"amount_minor,string"`
+	DiscountMinor  int64 `json:"discount_minor,string"`
+}
+
+type JobInvoiceDetailView struct {
+	Invoice  JobInvoiceView           `json:"invoice"`
+	Items    []JobInvoiceItemView     `json:"items"`
+	TaxLines []db.InvoiceTaxLine      `json:"tax_lines,omitempty"`
+	Payments []PaymentDetail          `json:"payments,omitempty"`
+	Summary  DocumentFinancialSummary `json:"summary"`
+}
+
+func toJobInvoiceDetailView(d InvoiceDetail) JobInvoiceDetailView {
+	items := make([]JobInvoiceItemView, 0, len(d.Items))
+	for _, it := range d.Items {
+		items = append(items, JobInvoiceItemView{
+			InvoiceItem:    it,
+			UnitPriceMinor: it.UnitPriceMinor,
+			AmountMinor:    it.AmountMinor,
+			DiscountMinor:  it.DiscountMinor,
+		})
+	}
+	return JobInvoiceDetailView{
+		Invoice:  toJobInvoiceView(d.Invoice),
+		Items:    items,
+		TaxLines: d.TaxLines,
+		Payments: d.Payments,
+		Summary:  d.Summary,
+	}
+}
+
 type JobDetail struct {
 	Job                   db.ServiceJob        `json:"job"`
 	Quote                 *JobQuoteSummary     `json:"quote,omitempty"`
