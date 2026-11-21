@@ -753,7 +753,7 @@ func (s *Service) CreatePosSale(ctx context.Context, workspaceID, userID int64, 
 	}
 	spreadOrderDiscount(items, orderDiscount)
 
-	payments, cashKept, tendered, change, err := s.preparePosPayments(ctx, workspaceID, currency, exponent, total, in.Payments, in.CashTendered)
+	payments, cashKept, tendered, change, err := s.preparePosPayments(ctx, workspaceID, session.CashAccountID, currency, exponent, total, in.Payments, in.CashTendered)
 	if err != nil {
 		return PosSaleResult{}, err
 	}
@@ -945,7 +945,9 @@ func spreadOrderDiscount(items []preparedStockLine, discount int64) {
 // preparePosPayments checks the payments against the total. Only cash may be
 // more than needed; the extra is change. Returns the payments with cash cut to
 // what was kept, the cash kept, the cash tendered and the change due.
-func (s *Service) preparePosPayments(ctx context.Context, workspaceID int64, currency string, exponent int, total int64, in []PosPaymentInput, cashTenderedRaw string) ([]posPreparedPayment, int64, int64, int64, error) {
+// Cash always goes into the till's cash account, whatever account was sent:
+// the till counts cash as drawer money, so it must land where the till is counted.
+func (s *Service) preparePosPayments(ctx context.Context, workspaceID, tillCashAccountID int64, currency string, exponent int, total int64, in []PosPaymentInput, cashTenderedRaw string) ([]posPreparedPayment, int64, int64, int64, error) {
 	if len(in) == 0 {
 		return nil, 0, 0, 0, errors.New("choose how the customer paid")
 	}
@@ -959,10 +961,14 @@ func (s *Service) preparePosPayments(ctx context.Context, workspaceID int64, cur
 		if !posPaymentMethods[method] {
 			return nil, 0, 0, 0, fmt.Errorf("payment %d: choose cash, transfer, card or other", index+1)
 		}
-		if p.MoneyAccountID <= 0 {
+		accountID := p.MoneyAccountID
+		if method == "cash" {
+			accountID = tillCashAccountID
+		}
+		if accountID <= 0 {
 			return nil, 0, 0, 0, fmt.Errorf("payment %d: choose the account the money goes into", index+1)
 		}
-		account, err := s.queries.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{ID: p.MoneyAccountID, WorkspaceID: workspaceID})
+		account, err := s.queries.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{ID: accountID, WorkspaceID: workspaceID})
 		if err != nil {
 			return nil, 0, 0, 0, ErrForbiddenAccount
 		}

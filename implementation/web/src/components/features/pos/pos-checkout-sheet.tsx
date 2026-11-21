@@ -103,7 +103,7 @@ export function CheckoutSheet({
     if (mode === "split") {
       const cashGiven = splitRows.filter((r) => r.method === "cash").reduce((sum, r) => sum + majorToMinor(r.amount, exponent), BigInt(0));
       onConfirm(
-        splitRows.map((r) => ({ method: r.method, money_account_id: Number(r.accountId), amount: r.amount })),
+        splitRows.map((r) => ({ method: r.method, money_account_id: r.method === "cash" ? cashAccountId : Number(r.accountId), amount: r.amount })),
         cashGiven > BigInt(0) ? minorToMajor(cashGiven, exponent) : undefined,
       );
       return;
@@ -190,7 +190,15 @@ export function CheckoutSheet({
                     selectedKey={row.method}
                     onSelectionChange={(key) => updateRow(row.id, { method: key as PosPaymentMethod, accountId: defaultFor(key as PosPaymentMethod) })}
                   />
-                  <AppSelect aria-label="Account" size="sm" options={accountOptions} selectedKey={row.accountId} onSelectionChange={(key) => updateRow(row.id, { accountId: key })} />
+                  {/* Cash always goes into the till's cash account, so its account is fixed. */}
+                  <AppSelect
+                    aria-label="Account"
+                    size="sm"
+                    options={accountOptions}
+                    selectedKey={row.method === "cash" ? String(cashAccountId) : row.accountId}
+                    isDisabled={row.method === "cash"}
+                    onSelectionChange={(key) => updateRow(row.id, { accountId: key })}
+                  />
                 </div>
                 <div className="flex items-center gap-2">
                   <MoneyInput aria-label="Amount" size="sm" containerClassName="flex-1" value={row.amount} onValueChange={(v) => updateRow(row.id, { amount: v })} currency={currency} exponent={exponent} placeholder={splitLeft > BigInt(0) ? minorToMajor(splitLeft, exponent) : "0.00"} />

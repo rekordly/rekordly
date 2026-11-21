@@ -214,3 +214,18 @@ LEFT JOIN money_accounts a ON a.id = f.money_account_id AND a.workspace_id = r.w
 WHERE r.workspace_id = $1 AND r.sale_id = $2
 ORDER BY r.id DESC
 LIMIT 50;
+
+-- name: CreateSalesReturnSettlement :one
+INSERT INTO sales_return_settlements (
+    workspace_id, sales_return_id, sale_id, credit_minor, owed_reduction_minor
+) VALUES (
+    $1, $2, $3, $4, $5
+)
+RETURNING *;
+
+-- name: GetSaleReturnSettlementTotals :one
+SELECT COALESCE(SUM(st.credit_minor), 0)::bigint AS credit_minor,
+       COALESCE(SUM(st.owed_reduction_minor), 0)::bigint AS owed_reduction_minor
+FROM sales_return_settlements st
+JOIN sales_returns r ON r.id = st.sales_return_id AND r.workspace_id = st.workspace_id
+WHERE st.workspace_id = $1 AND st.sale_id = $2 AND r.status <> 'voided';

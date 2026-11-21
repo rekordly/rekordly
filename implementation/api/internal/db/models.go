@@ -3020,6 +3020,16 @@ type SalesReturnRefund struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type SalesReturnSettlement struct {
+	ID                 int64              `json:"id"`
+	WorkspaceID        int64              `json:"workspace_id"`
+	SalesReturnID      int64              `json:"sales_return_id"`
+	SaleID             int64              `json:"sale_id"`
+	CreditMinor        int64              `json:"credit_minor"`
+	OwedReductionMinor int64              `json:"owed_reduction_minor"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+}
+
 type SecurityEvent struct {
 	ID              int64              `json:"id"`
 	UserID          int64              `json:"user_id"`

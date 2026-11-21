@@ -133,3 +133,18 @@ ALTER TABLE ledger_entries ADD CONSTRAINT ledger_entries_source_type_check
         'investment_event','asset_event','owner_transfer','manual_journal','tax_payment',
         'sales_return','sales_return_stock','pos_till_variance'
     ));
+
+-- How each sale return was settled: the part paid back as store credit, and
+-- the part that only reduced what the customer still owed on the sale (that
+-- part is added to the sale's paid amount). Refunds are in sales_return_refunds.
+CREATE TABLE IF NOT EXISTS sales_return_settlements (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    workspace_id BIGINT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    sales_return_id BIGINT NOT NULL REFERENCES sales_returns(id) ON DELETE CASCADE,
+    sale_id BIGINT NOT NULL REFERENCES sales(id) ON DELETE RESTRICT,
+    credit_minor BIGINT NOT NULL DEFAULT 0 CHECK (credit_minor >= 0),
+    owed_reduction_minor BIGINT NOT NULL DEFAULT 0 CHECK (owed_reduction_minor >= 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (sales_return_id)
+);
+CREATE INDEX IF NOT EXISTS sales_return_settlements_sale_idx ON sales_return_settlements (workspace_id, sale_id);

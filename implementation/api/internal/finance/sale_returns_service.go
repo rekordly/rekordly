@@ -97,8 +97,10 @@ func (s *Service) GetSaleReturnable(ctx context.Context, workspaceID, saleID int
 		Lines:            make([]ReturnableSaleLine, 0, len(items)),
 		Returns:          []SaleReturnSummary{},
 	}
-	if out.RefundableMinor = sale.PaidAmountMinor - refunded; out.RefundableMinor < 0 {
-		out.RefundableMinor = 0
+	// What can still come back as money: paid, less refunds, credits and the
+	// part of earlier returns that only reduced what was owed.
+	if out.RefundableMinor, err = saleMoneyAvailableForReturn(ctx, s.queries, workspaceID, sale); err != nil {
+		return SaleReturnable{}, err
 	}
 	if sale.LocationID.Valid {
 		if loc, err := s.queries.GetInventoryLocation(ctx, db.GetInventoryLocationParams{WorkspaceID: workspaceID, ID: sale.LocationID.Int64}); err == nil {
@@ -194,6 +196,18 @@ func (s *Service) createReturnForSale(ctx context.Context, workspaceID, userID i
 		}
 		return SalesReturnDetail{}, err
 	}
+	// A second request with the same key waited on the lock above; if the first
+	// one saved the return, hand that back instead of saving it again.
+	if key != "" {
+		if existing, err := qtx.GetSalesReturnByIdempotency(ctx, db.GetSalesReturnByIdempotencyParams{
+			WorkspaceID: workspaceID, IdempotencyKey: pgtype.Text{String: key, Valid: true},
+		}); err == nil {
+			_ = tx.Rollback(ctx)
+			return s.GetSalesReturn(ctx, workspaceID, existing.ID)
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return SalesReturnDetail{}, err
+		}
+	}
 	sale, err := qtx.GetSaleByID(ctx, db.GetSaleByIDParams{ID: in.SaleID, WorkspaceID: workspaceID})
 	if err != nil {
 		return SalesReturnDetail{}, err
@@ -288,17 +302,6 @@ func (s *Service) createReturnForSale(ctx context.Context, workspaceID, userID i
 	}
 	switch action {
 	case "refund":
-		if in.RefundMoneyAccountID <= 0 {
-			return SalesReturnDetail{}, errors.New("choose the account the refund is paid from")
-		}
-		refunded, err := qtx.GetRefundedTotalBySale(ctx, db.GetRefundedTotalBySaleParams{WorkspaceID: workspaceID, SaleID: pgtype.Int8{Int64: sale.ID, Valid: true}})
-		if err != nil {
-			return SalesReturnDetail{}, err
-		}
-		if refundable := sale.PaidAmountMinor - refunded; total > refundable {
-			return SalesReturnDetail{}, fmt.Errorf("you can refund at most %s %s for this sale, which is what was paid and not yet refunded",
-				currency, formatMinorString(maxInt64(refundable, 0), int32(exponent)))
-		}
 	case "customer_credit":
 		if !sale.CustomerID.Valid {
 			return SalesReturnDetail{}, errors.New("this sale has no saved customer to credit. Refund the money instead")
@@ -307,13 +310,31 @@ func (s *Service) createReturnForSale(ctx context.Context, workspaceID, userID i
 		return SalesReturnDetail{}, errors.New("choose a refund or a credit for the customer")
 	}
 
+	// Only money the customer actually paid comes back (as a refund or credit).
+	// The rest of the return comes off what they still owe on the sale.
+	available, err := saleMoneyAvailableForReturn(ctx, qtx, workspaceID, sale)
+	if err != nil {
+		return SalesReturnDetail{}, err
+	}
+	moneyPart := total
+	if moneyPart > available {
+		moneyPart = available
+	}
+	owedPart := total - moneyPart
+	if action == "refund" && moneyPart > 0 && in.RefundMoneyAccountID <= 0 {
+		return SalesReturnDetail{}, errors.New("choose the account the refund is paid from")
+	}
+
 	retNumber := strings.TrimSpace(in.ReturnNumber)
 	if retNumber == "" {
 		count, _ := s.countSalesReturns(ctx, workspaceID)
 		retNumber = fmt.Sprintf("CRN-%04d", count+1)
 	}
 	status := "issued"
-	if action == "refund" {
+	switch {
+	case moneyPart == 0:
+		status = "applied" // nothing to pay back: it only reduced what is owed
+	case action == "refund":
 		status = "refunded"
 	}
 	ret, err := qtx.CreateSalesReturn(ctx, db.CreateSalesReturnParams{
@@ -387,20 +408,22 @@ func (s *Service) createReturnForSale(ctx context.Context, workspaceID, userID i
 		}
 	}
 
-	switch action {
-	case "refund":
-		if err := s.payReturnRefund(ctx, qtx, workspaceID, userID, sale, ret, in); err != nil {
+	var creditPart int64
+	switch {
+	case moneyPart > 0 && action == "refund":
+		if err := s.payReturnRefund(ctx, qtx, workspaceID, userID, sale, ret, moneyPart, in); err != nil {
 			return SalesReturnDetail{}, err
 		}
-	case "customer_credit":
+	case moneyPart > 0 && action == "customer_credit":
+		creditPart = moneyPart
 		credit, err := qtx.UpsertCustomerCredit(ctx, db.UpsertCustomerCreditParams{
-			WorkspaceID: workspaceID, CustomerID: sale.CustomerID.Int64, Currency: currency, BalanceMinor: total,
+			WorkspaceID: workspaceID, CustomerID: sale.CustomerID.Int64, Currency: currency, BalanceMinor: creditPart,
 		})
 		if err != nil {
 			return SalesReturnDetail{}, fmt.Errorf("credit customer: %w", err)
 		}
 		if _, err := qtx.CreateCustomerCreditTransaction(ctx, db.CreateCustomerCreditTransactionParams{
-			WorkspaceID: workspaceID, CreditID: credit.ID, Direction: "credit", AmountMinor: total,
+			WorkspaceID: workspaceID, CreditID: credit.ID, Direction: "credit", AmountMinor: creditPart,
 			SourceType: "sales_return", SourceID: pgtype.Int8{Int64: ret.ID, Valid: true},
 			Notes: pgtype.Text{String: fmt.Sprintf("Credit from %s: %s", retNumber, reason), Valid: true},
 		}); err != nil {
@@ -409,10 +432,29 @@ func (s *Service) createReturnForSale(ctx context.Context, workspaceID, userID i
 		// Revenue goes down; what the business owes the customer goes up.
 		if err := postBalancedPair(ctx, qtx, workspaceID, "sales_return", ret.ID, retDate, currency,
 			fmt.Sprintf("Return %s credited to %s", retNumber, sale.CustomerName),
-			db.CreateLedgerLineParams{AccountClass: "revenue", DebitMinor: total},
-			db.CreateLedgerLineParams{AccountClass: "liability", CreditMinor: total}); err != nil {
+			db.CreateLedgerLineParams{AccountClass: "revenue", DebitMinor: creditPart},
+			db.CreateLedgerLineParams{AccountClass: "liability", CreditMinor: creditPart}); err != nil {
 			return SalesReturnDetail{}, err
 		}
+	}
+	if owedPart > 0 {
+		// The customer owes less: the sale counts this much as settled, revenue
+		// goes down and so does what the customer owes.
+		if _, err := qtx.UpdateSalePaidAmount(ctx, db.UpdateSalePaidAmountParams{ID: sale.ID, WorkspaceID: workspaceID, PaidAmountMinor: owedPart}); err != nil {
+			return SalesReturnDetail{}, fmt.Errorf("reduce what is owed: %w", err)
+		}
+		if err := postBalancedPair(ctx, qtx, workspaceID, "sales_return", ret.ID, retDate, currency,
+			fmt.Sprintf("Return %s: %s owes less", retNumber, sale.CustomerName),
+			db.CreateLedgerLineParams{AccountClass: "revenue", DebitMinor: owedPart},
+			db.CreateLedgerLineParams{AccountClass: "asset", CreditMinor: owedPart, Description: optionalPgText("Owed by customer")}); err != nil {
+			return SalesReturnDetail{}, err
+		}
+	}
+	if _, err := qtx.CreateSalesReturnSettlement(ctx, db.CreateSalesReturnSettlementParams{
+		WorkspaceID: workspaceID, SalesReturnID: ret.ID, SaleID: sale.ID,
+		CreditMinor: creditPart, OwedReductionMinor: owedPart,
+	}); err != nil {
+		return SalesReturnDetail{}, fmt.Errorf("save return split: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -468,18 +510,13 @@ func restockReturnedSaleLine(ctx context.Context, q *db.Queries, workspaceID, sa
 
 // payReturnRefund pays the refund out of a money account: an outgoing payment,
 // the account balance and a balanced ledger entry (revenue down, cash down).
-// A refund made while the cashier has a till open at the sale's outlet is
-// recorded against that till.
-func (s *Service) payReturnRefund(ctx context.Context, qtx *db.Queries, workspaceID, userID int64, sale db.Sale, ret db.SalesReturn, in CreateSalesReturnInput) error {
+// A cash refund made while the cashier has a till open (the one sent, or their
+// own open till at the sale's outlet) is recorded against that till and paid
+// from the till's cash account, so the till's expected cash stays right.
+func (s *Service) payReturnRefund(ctx context.Context, qtx *db.Queries, workspaceID, userID int64, sale db.Sale, ret db.SalesReturn, amount int64, in CreateSalesReturnInput) error {
 	account, err := qtx.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{ID: in.RefundMoneyAccountID, WorkspaceID: workspaceID})
 	if err != nil {
 		return ErrForbiddenAccount
-	}
-	if !account.IsActive || account.ArchivedAt.Valid {
-		return fmt.Errorf("%s is closed. Choose another account", account.Name)
-	}
-	if account.Currency != sale.Currency {
-		return fmt.Errorf("%s is in %s but the sale is in %s", account.Name, account.Currency, sale.Currency)
 	}
 	method := strings.ToLower(strings.TrimSpace(in.RefundMethod))
 	if method == "" {
@@ -491,28 +528,56 @@ func (s *Service) payReturnRefund(ctx context.Context, qtx *db.Queries, workspac
 	if !posPaymentMethods[method] {
 		return errors.New("refund method must be cash, transfer, card or other")
 	}
-	amount := ret.TotalAmountMinor
 
+	// Only cash refunds belong to a till; the till must be this cashier's own.
 	var sessionParam pgtype.Int8
-	if in.PosSessionID > 0 {
-		session, err := qtx.GetPosSession(ctx, db.GetPosSessionParams{WorkspaceID: workspaceID, ID: in.PosSessionID})
-		if err != nil {
-			return ErrPosSessionNotFound
+	if method == "cash" {
+		var session db.PosSession
+		found := false
+		if in.PosSessionID > 0 {
+			session, err = qtx.GetPosSession(ctx, db.GetPosSessionParams{WorkspaceID: workspaceID, ID: in.PosSessionID})
+			if err != nil {
+				return ErrPosSessionNotFound
+			}
+			if session.Status != "open" {
+				return ErrPosSessionClosed
+			}
+			if session.OpenedByUserID != userID {
+				return ErrPosNotYourTill
+			}
+			if sale.LocationID.Valid && session.OutletID != sale.LocationID.Int64 {
+				return errors.New("this till is at another outlet. Refund from a till at the outlet the sale was made")
+			}
+			found = true
+		} else {
+			var outletParam pgtype.Int8
+			if sale.LocationID.Valid {
+				outletParam = sale.LocationID
+			}
+			session, err = qtx.GetCurrentPosSession(ctx, db.GetCurrentPosSessionParams{WorkspaceID: workspaceID, UserID: userID, OutletID: outletParam})
+			if err == nil {
+				found = true
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 		}
-		if session.Status != "open" {
-			return ErrPosSessionClosed
-		}
-		sessionParam = pgtype.Int8{Int64: session.ID, Valid: true}
-	} else {
-		var outletParam pgtype.Int8
-		if sale.LocationID.Valid {
-			outletParam = sale.LocationID
-		}
-		if session, err := qtx.GetCurrentPosSession(ctx, db.GetCurrentPosSessionParams{WorkspaceID: workspaceID, UserID: userID, OutletID: outletParam}); err == nil {
+		if found {
 			sessionParam = pgtype.Int8{Int64: session.ID, Valid: true}
-		} else if !errors.Is(err, pgx.ErrNoRows) {
-			return err
+			if account.ID != session.CashAccountID {
+				account, err = qtx.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{ID: session.CashAccountID, WorkspaceID: workspaceID})
+				if err != nil {
+					return ErrForbiddenAccount
+				}
+			}
 		}
+	} else if in.PosSessionID > 0 {
+		return errors.New("only cash refunds come out of a till. Choose cash, or leave the till out")
+	}
+	if !account.IsActive || account.ArchivedAt.Valid {
+		return fmt.Errorf("%s is closed. Choose another account", account.Name)
+	}
+	if account.Currency != sale.Currency {
+		return fmt.Errorf("%s is in %s but the sale is in %s", account.Name, account.Currency, sale.Currency)
 	}
 
 	description := fmt.Sprintf("Refund for return %s", ret.ReturnNumber)
@@ -578,4 +643,24 @@ func postBalancedPair(ctx context.Context, q *db.Queries, workspaceID int64, sou
 		}
 	}
 	return nil
+}
+
+// saleMoneyAvailableForReturn is the money the customer paid on a sale that has
+// not already gone back to them: paid − refunds − store credit from returns −
+// the part of earlier returns that only reduced what they owed (that part was
+// added to paid_amount_minor, so it is taken off here).
+func saleMoneyAvailableForReturn(ctx context.Context, q *db.Queries, workspaceID int64, sale db.Sale) (int64, error) {
+	refunded, err := q.GetRefundedTotalBySale(ctx, db.GetRefundedTotalBySaleParams{WorkspaceID: workspaceID, SaleID: pgtype.Int8{Int64: sale.ID, Valid: true}})
+	if err != nil {
+		return 0, err
+	}
+	settled, err := q.GetSaleReturnSettlementTotals(ctx, db.GetSaleReturnSettlementTotalsParams{WorkspaceID: workspaceID, SaleID: sale.ID})
+	if err != nil {
+		return 0, err
+	}
+	available := sale.PaidAmountMinor - refunded - settled.CreditMinor - settled.OwedReductionMinor
+	if available < 0 {
+		available = 0
+	}
+	return available, nil
 }

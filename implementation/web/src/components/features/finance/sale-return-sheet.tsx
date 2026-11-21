@@ -70,7 +70,10 @@ export function SaleReturnSheet({
     if (sold === BigInt(0)) return sum;
     return sum + (BigInt(l.amount_minor) * qtyUnits(quantities[l.sale_item_id] ?? "0")) / sold;
   }, BigInt(0));
-  const overRefund = action === "refund" && estimate > BigInt(returnable.refundable_minor);
+  // Only money actually paid comes back; the rest comes off what the customer still owes.
+  const refundable = BigInt(returnable.refundable_minor);
+  const moneyBack = estimate > refundable ? refundable : estimate;
+  const owedLess = estimate - moneyBack;
 
   const save = useFinanceAction(
     workspaceId,
@@ -106,7 +109,7 @@ export function SaleReturnSheet({
     setQty(id, String(next > cap ? cap : next));
   };
 
-  const ready = picked.length > 0 && reason.trim() !== "" && (action === "customer_credit" || Boolean(chosenAccount)) && !overRefund;
+  const ready = picked.length > 0 && reason.trim() !== "" && (action === "customer_credit" || moneyBack === BigInt(0) || Boolean(chosenAccount));
 
   return (
     <SideSheet
@@ -198,7 +201,12 @@ export function SaleReturnSheet({
           ) : (
             <p className="text-[13px] text-muted">The amount is added to {returnable.customer_name}&apos;s credit to use on a later invoice.</p>
           )}
-          {overRefund ? <p className="text-[13px] text-danger">That is more than was paid and not yet refunded.</p> : null}
+          {owedLess > BigInt(0) ? (
+            <p className="text-[13px] text-muted">
+              {moneyBack > BigInt(0) ? `${money(moneyBack)} comes back${action === "refund" ? "" : " as credit"}. ` : "Nothing was paid yet, so no money goes back. "}
+              {money(owedLess)} comes off what {returnable.customer_name || "the customer"} still owes.
+            </p>
+          ) : null}
         </div>
       </div>
     </SideSheet>
