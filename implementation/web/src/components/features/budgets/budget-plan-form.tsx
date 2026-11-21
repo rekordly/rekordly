@@ -3,9 +3,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
@@ -14,7 +13,7 @@ import { CategoryField, useOutlets } from "@/components/pickers";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppSwitch } from "@/components/ui/app-switch";
-import { ChoiceCards, FormPage, FormSection, SummaryPanel } from "@/components/ui/form-kit";
+import { ChoiceCards, FormGrid, FormPage, FormSection, StepNav, SummaryPanel } from "@/components/ui/form-kit";
 import { ListAddRow, ListItemRow, ListRowIconButton } from "@/components/ui/list-rows";
 import { Page, PageHeader } from "@/components/ui/page";
 import { SideSheet } from "@/components/ui/side-sheet";
@@ -22,6 +21,8 @@ import { budgetKeys, budgetPlansApi, minorForInput, repeatOptions, type BudgetPl
 import { formatMinorAmount } from "@/lib/money";
 import { MoneyField, NotesField, SelectField, TextInputField } from "../finance/fields";
 import { today, useCategoryOptions, useFinanceAction, WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
+
+const planSteps = [{ label: "Plan details" }, { label: "Budget period" }, { label: "Spending limits" }];
 
 const periods = [
   { key: "weekly", label: "Weekly" }, { key: "monthly", label: "Monthly" },
@@ -116,6 +117,7 @@ function LineSheet({ workspaceId, currency, exponent, initial, used, onSave, onC
 
 function PlanEditor({ workspaceId, currency, isBusiness, plan }: WorkspaceInfo & { plan?: BudgetPlan }) {
   const router = useRouter();
+  const [step, setStep] = useState(1);
   const [editing, setEditing] = useState<number | "add" | null>(null);
   const currencyCode = plan?.currency ?? currency;
   const exponent = plan?.currency_exponent ?? currencyExponent(currencyCode);
@@ -176,6 +178,20 @@ function PlanEditor({ workspaceId, currency, isBusiness, plan }: WorkspaceInfo &
     },
   });
 
+  const submitPlan = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (save.isPending || quickStart.isPending) return;
+    if (step === planSteps.length) {
+      await form.handleSubmit((values) => save.mutate(values), (errors) => {
+        if (errors.name) setStep(1);
+        else if (errors.start_date || errors.end_date) setStep(2);
+      })(event);
+      return;
+    }
+    const valid = await form.trigger(step === 1 ? "name" : ["start_date", "end_date"]);
+    if (valid) setStep(step + 1);
+  };
+
   return (
     <FormPage
       title={plan ? "Edit budget plan" : "New budget plan"}
@@ -183,33 +199,36 @@ function PlanEditor({ workspaceId, currency, isBusiness, plan }: WorkspaceInfo &
       aside={<SummaryPanel rows={[{ label: "Budget lines", value: lines.length }]}
         total={{ label: "Total limit", value: formatMinorAmount(total.toString(), currencyCode, exponent) }} />}
       actions={<div className="flex w-full justify-between">
-        <AppButton label="Cancel" variant="ghost" onPress={() => router.push("/budgets")} isDisabled={save.isPending || quickStart.isPending} />
-        <AppButton label="Save plan" type="submit" form="budget-plan-form" isLoading={save.isPending} isDisabled={quickStart.isPending} />
+        <AppButton label={step === 1 ? "Cancel" : "Back"} variant="ghost" isDisabled={save.isPending || quickStart.isPending}
+          onPress={() => step === 1 ? router.push("/budgets") : setStep(step - 1)} />
+        <AppButton label={step === planSteps.length ? "Save plan" : "Continue"} type="submit" form="budget-plan-form"
+          isLoading={save.isPending} isDisabled={quickStart.isPending} />
       </div>}
     >
-      <form id="budget-plan-form" className="grid gap-4" onSubmit={form.handleSubmit((values) => save.mutate(values))}>
-        <FormSection title="Plan details" action={!plan ? <AppButton variant="ghost" size="sm" label="Start from last month’s spending"
+      <StepNav steps={planSteps} current={step} onStep={setStep} />
+      <form id="budget-plan-form" noValidate onSubmit={submitPlan}>
+        {step === 1 && <FormSection step={1} title="Plan details" action={!plan ? <AppButton variant="ghost" size="sm" label="Start from last month’s spending"
           isLoading={quickStart.isPending} isDisabled={save.isPending}
           onPress={() => quickStart.mutate(undefined)} /> : undefined}>
-          <div className="grid gap-4">
-            <TextInputField control={form.control} name="name" label="Plan name" isRequired />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <SelectField control={form.control} name="period" label="Period" options={periods} />
-              <SelectField control={form.control} name="repeat" label="Repeat" options={repeatOptions} />
-              <TextInputField control={form.control} name="start_date" label="Start date" type="date" isRequired />
-              <TextInputField control={form.control} name="end_date" label="End date" type="date" isRequired />
-            </div>
-            {repeat !== "none" && <Controller control={form.control} name="carry_over" render={({ field }) => (
-              <AppSwitch label="Carry over what’s left" isSelected={field.value} onChange={field.onChange} />
-            )} />}
-            {isBusiness && <SelectField control={form.control} name="outlet" label="Outlet" options={[
-              { key: "0", label: "All outlets" },
-              ...(outlets.data ?? []).filter((outlet) => outlet.is_active).map((outlet) => ({ key: String(outlet.id), label: outlet.name })),
-            ]} />}
-            <NotesField control={form.control} name="notes" label="Notes (optional)" />
-          </div>
-        </FormSection>
-        <FormSection title="Spending limits">
+          <TextInputField control={form.control} name="name" label="Plan name" isRequired />
+        </FormSection>}
+        {step === 2 && <FormSection step={2} title="Budget period">
+          <FormGrid>
+            <SelectField control={form.control} name="period" label="Period" options={periods} />
+            <SelectField control={form.control} name="repeat" label="Repeat" options={repeatOptions} />
+            <TextInputField control={form.control} name="start_date" label="Start date" type="date" isRequired />
+            <TextInputField control={form.control} name="end_date" label="End date" type="date" isRequired />
+          </FormGrid>
+          {repeat !== "none" && <Controller control={form.control} name="carry_over" render={({ field }) => (
+            <AppSwitch label="Carry over what’s left" isSelected={field.value} onChange={field.onChange} />
+          )} />}
+          {isBusiness && <SelectField control={form.control} name="outlet" label="Outlet" options={[
+            { key: "0", label: "All outlets" },
+            ...(outlets.data ?? []).filter((outlet) => outlet.is_active).map((outlet) => ({ key: String(outlet.id), label: outlet.name })),
+          ]} />}
+          <NotesField control={form.control} name="notes" label="Notes (optional)" />
+        </FormSection>}
+        {step === 3 && <FormSection step={3} title="Spending limits">
           <ul className="divide-y divide-separator">
             {fields.map((field, index) => {
               const line = lines[index];
@@ -224,7 +243,7 @@ function PlanEditor({ workspaceId, currency, isBusiness, plan }: WorkspaceInfo &
           </ul>
           <ListAddRow label="Add a line" isDisabled={fields.length >= 100} onPress={() => setEditing("add")} />
           {form.formState.errors.lines?.message && <Alert status="error" description={form.formState.errors.lines.message} />}
-        </FormSection>
+        </FormSection>}
       </form>
       {editing !== null && <LineSheet key={editing} workspaceId={workspaceId} currency={currencyCode} exponent={exponent}
         initial={typeof editing === "number" ? lines[editing] : undefined}
