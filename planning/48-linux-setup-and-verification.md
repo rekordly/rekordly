@@ -12,36 +12,44 @@ Read `AGENT_RULES.md` first. **Local development is native on Linux now, not Doc
 
 ---
 
-## 1. Which branch has the complete project
+## 1. Branches: master is the complete project
 
-| Branch | State |
+**`master` has everything.** Every piece of work so far is merged into it. The owner copies the `rekordly` folder from Windows to Linux, already on `master`; nothing is pushed to GitHub, and GitHub is behind, so don't use `origin/…`.
+
+```bash
+git branch --show-current     # master
+git log --oneline -1          # the latest commit (1547f0d or later)
+git branch                    # lists every branch
+```
+
+**How branches work here:** a branch isn't a folder. All branches live inside the project's hidden `.git` folder, and any folder switches between them with `git checkout <branch>`. One copied folder holds every branch.
+
+### Working branches (one per agent)
+
+| Branch | Who works on it |
 |---|---|
-| **`feat/product-variants-stock`** | **The complete project.** All work is merged here (last commit `d74769b` or later). **Use this branch.** |
-| `master` | Behind: stops at `98540be` (storefront themes), 18+ commits behind `feat/product-variants-stock`. Merge `feat/product-variants-stock` into `master` only after section 6 passes. |
+| `master` | The finished, combined project. Only the owner (or an agent the owner asks) merges into it. |
+| `work/claude` | Claude |
+| `work/codex` | Codex |
+| `work/antigravity` | Antigravity |
 
-The owner **copies the `rekordly` folder from Windows to Linux**; nothing is pushed to GitHub. The copied folder is already on `feat/product-variants-stock`. Check it with `git branch --show-current` and `git log --oneline -1` (expect `d74769b` or later). Don't use `origin/…`: GitHub is behind.
+All three start identical to `master`. How to use them:
 
-### Every branch and where it lives on the Windows machine
+1. Before starting, switch to your branch and bring in the latest `master`:
+   ```bash
+   git checkout work/<you>
+   git merge master
+   ```
+2. Commit your work on your branch.
+3. When it's done and checked, merge it into `master`, resolve any conflicts, run the checks in sections 4 and 5, and commit:
+   ```bash
+   git checkout master
+   git merge work/<you>
+   ```
 
-All of these are already merged into `feat/product-variants-stock` unless the table says otherwise. They're for reference only; work on `feat/product-variants-stock`.
+For this verification job (sections 1b to 7), work on **your own branch**, then merge into `master` once the build and tests pass. If two agents run at once, they mustn't use the same folder: give each its own copy, or a `git worktree add ../rekordly-<you> work/<you>`.
 
-| Branch | Windows folder (git worktree) | Merged into feat? |
-|---|---|---|
-| **`feat/product-variants-stock`** | **`C:\Users\Emperor\Documents\Code\rekordly`** (the main folder: **copy this one**) | is the target |
-| `codex/assets-bills-budgets` | no folder (branch only) | yes |
-| `antigravity/quotes-jobs-people` | `C:\Users\Emperor\Documents\Code\rekordly-quotes-jobs-people` | yes |
-| `claude/pos-and-returns-3d41c1` | `C:\Users\Emperor\Documents\Code\rekordly\.claude\worktrees\pos-and-returns-3d41c1` | yes |
-| `claude/charges-taxes` | no folder (branch only) | yes |
-| `codex/storefront-premium-themes` | `C:\Users\Emperor\.codex\worktrees\storefront-premium-themes\rekordly` | yes |
-| `antigravity/checkout-fixes` | `C:\Users\Emperor\Documents\Code\rekordly-checkout-fixes` | yes |
-| `antigravity/attach-file-fixes` | `C:\Users\Emperor\Documents\Code\rekordly-attach-fix` | yes |
-| `antigravity/feature-map-frontend-03` | `C:\Users\Emperor\Documents\Code\rekordly-feature-map-fe` | yes |
-| `antigravity/finance-backend-foundation` | `C:\Users\Emperor\Documents\Code\rekordly-finance-be` | yes |
-| `antigravity/blueprint-07-inventory`, `feat/ui-redesign-and-products`, `feature/blueprint-08-procurement-controls` | no folder | yes |
-| `antigravity/auth-fe-01-functional` | `C:\Users\Emperor\Documents\Code\rekordly-auth-fe-01-functional` | **no**, 2 old auth commits from 8 Nov, probably replaced by later auth work. Don't merge without asking. |
-| `gemini/auth-frontend-heroui-v3` | `C:\Users\Emperor\Documents\Code\rekordly-auth-fe` | **no**, 2 old auth commits, same as above. |
-
-On Linux you only need the copied `rekordly` folder. Every branch is inside its `.git`. The other folders in the table are separate git worktrees and don't need copying.
+Older branches (`feat/product-variants-stock`, `codex/…`, `antigravity/…`, `claude/…`) are already inside `master` and are kept only as history; don't work on them. Two old auth branches from 8 Nov, `antigravity/auth-fe-01-functional` and `gemini/auth-frontend-heroui-v3`, were **not** merged and are probably replaced by later work. Don't merge them without asking.
 
 ---
 
@@ -56,7 +64,7 @@ cd ~/path/to/rekordly          # wherever the folder was copied
 git worktree prune
 git config core.fileMode false
 git status --short             # expect only: ?? implementation/api/cmd/seed-emperor/
-git branch --show-current      # feat/product-variants-stock
+git branch --show-current      # master
 ```
 
 - **Line endings:** files are stored and checked out with plain LF (`core.autocrlf=false`), so there's nothing to convert. If `git status` still lists almost every file as modified, stop and tell the owner; don't commit that.
@@ -245,6 +253,6 @@ Reply with:
 4. **Migrations:** pass or fail, and any migration you had to fix.
 5. **Tests:** pass and fail counts for the API and web, with the names of failures and what you fixed.
 6. **App check:** each row of section 6 as works, broken (with the reason) or not checked.
-7. **Commits:** small commits on `feat/product-variants-stock` (or a branch from it if the owner asks), e.g. `fix(build): …`. Don't push or merge into `master` unless the owner says so.
+7. **Commits:** small commits on your `work/<you>` branch, e.g. `fix(build): …`. Merge into `master` only when the build and tests pass, and say so in your report. Don't push to GitHub unless the owner asks.
 
 Problems you can't fix: describe them clearly with the error text and the file and line. Don't guess.
