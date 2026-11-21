@@ -215,11 +215,43 @@ func parseOptionalMinor(raw string, exponent int, field string) (int64, error) {
 	if raw == "" {
 		return 0, nil
 	}
+	if isZeroMajorAmount(raw, exponent) {
+		return 0, nil
+	}
 	v, err := ParseMajorToMinor(raw, exponent)
 	if err != nil || v < 0 {
 		return 0, fmt.Errorf("%s must be an amount, like 1500", field)
 	}
 	return v, nil
+}
+
+func isZeroMajorAmount(raw string, exponent int) bool {
+	if raw == "" {
+		return false
+	}
+	parts := strings.Split(raw, ".")
+	if len(parts) > 2 {
+		return false
+	}
+	if parts[0] == "" {
+		return false
+	}
+	for i := 0; i < len(parts[0]); i++ {
+		if parts[0][i] != '0' {
+			return false
+		}
+	}
+	if len(parts) == 2 {
+		if len(parts[1]) == 0 || len(parts[1]) > exponent {
+			return false
+		}
+		for i := 0; i < len(parts[1]); i++ {
+			if parts[1][i] != '0' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (s *Service) workspaceCurrencyAndZone(ctx context.Context, workspaceID int64) (string, *time.Location) {
