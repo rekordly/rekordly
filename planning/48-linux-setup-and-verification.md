@@ -16,10 +16,10 @@ Read `AGENT_RULES.md` first. **Local development is native on Linux now, not Doc
 
 | Branch | State |
 |---|---|
-| **`feat/product-variants-stock`** | **The complete project.** All work is merged here (last commit `d4eaefb` or later). **Use this branch.** |
+| **`feat/product-variants-stock`** | **The complete project.** All work is merged here (last commit `d74769b` or later). **Use this branch.** |
 | `master` | Behind: stops at `98540be` (storefront themes), 18+ commits behind `feat/product-variants-stock`. Merge `feat/product-variants-stock` into `master` only after section 6 passes. |
 
-If `feat/product-variants-stock` isn't on GitHub yet, ask the owner to push it from Windows first. `git log origin/feat/product-variants-stock -1` should show `d4eaefb` or later.
+The owner **copies the `rekordly` folder from Windows to Linux**; nothing is pushed to GitHub. The copied folder is already on `feat/product-variants-stock`. Check it with `git branch --show-current` and `git log --oneline -1` (expect `d74769b` or later). Don't use `origin/…`: GitHub is behind.
 
 ### Every branch and where it lives on the Windows machine
 
@@ -27,8 +27,8 @@ All of these are already merged into `feat/product-variants-stock` unless the ta
 
 | Branch | Windows folder (git worktree) | Merged into feat? |
 |---|---|---|
-| `feat/product-variants-stock` | `C:\Users\Emperor\Documents\Code\rekordly\.claude\worktrees\charges-taxes` | is the target |
-| `codex/assets-bills-budgets` | `C:\Users\Emperor\Documents\Code\rekordly` (the main folder) | yes |
+| **`feat/product-variants-stock`** | **`C:\Users\Emperor\Documents\Code\rekordly`** (the main folder: **copy this one**) | is the target |
+| `codex/assets-bills-budgets` | no folder (branch only) | yes |
 | `antigravity/quotes-jobs-people` | `C:\Users\Emperor\Documents\Code\rekordly-quotes-jobs-people` | yes |
 | `claude/pos-and-returns-3d41c1` | `C:\Users\Emperor\Documents\Code\rekordly\.claude\worktrees\pos-and-returns-3d41c1` | yes |
 | `claude/charges-taxes` | no folder (branch only) | yes |
@@ -41,7 +41,33 @@ All of these are already merged into `feat/product-variants-stock` unless the ta
 | `antigravity/auth-fe-01-functional` | `C:\Users\Emperor\Documents\Code\rekordly-auth-fe-01-functional` | **no**, 2 old auth commits from 8 Nov, probably replaced by later auth work. Don't merge without asking. |
 | `gemini/auth-frontend-heroui-v3` | `C:\Users\Emperor\Documents\Code\rekordly-auth-fe` | **no**, 2 old auth commits, same as above. |
 
-On Linux you only need one clone on `feat/product-variants-stock`.
+On Linux you only need the copied `rekordly` folder. Every branch is inside its `.git`. The other folders in the table are separate git worktrees and don't need copying.
+
+---
+
+## 1b. After copying the folder from Windows (do this first)
+
+The folder was copied as-is, so a few Windows leftovers need cleaning before anything else.
+
+```bash
+cd ~/path/to/rekordly          # wherever the folder was copied
+
+# 1. Git: forget worktrees that pointed at Windows paths (C:/Users/…), and ignore permission-bit noise.
+git worktree prune
+git config core.fileMode false
+git status --short             # expect only: ?? implementation/api/cmd/seed-emperor/
+git branch --show-current      # feat/product-variants-stock
+```
+
+- **Line endings:** files are stored and checked out with plain LF (`core.autocrlf=false`), so there's nothing to convert. If `git status` still lists almost every file as modified, stop and tell the owner; don't commit that.
+- **`node_modules` from Windows won't work on Linux.** It contains Windows-only native packages (SWC, esbuild, lightningcss). Delete it and reinstall:
+  ```bash
+  rm -rf implementation/web/node_modules implementation/web/.next
+  cd implementation/web && npm ci
+  ```
+- **`.env.local` files** (`implementation/api/.env.local`, `implementation/web/.env.local`) came across with the copy. Keep them, but change `DATABASE_URL` to the native Postgres from section 2. Keep `DATA_ENCRYPTION_KEY` exactly as it is: secrets saved in a database are encrypted with it. The old database lived in a Windows Docker container and isn't copied, so you start with an empty database.
+- **`implementation/api/cmd/seed-emperor/`** holds a personal email. It stays untracked: never commit it, and never show its contents.
+- **Leftover Windows folders** (`.claude/worktrees/…`) may still be inside the copy. They're old worktrees, so ignore them and don't commit them. `git worktree prune` already detached them.
 
 ---
 
@@ -70,6 +96,8 @@ sudo -u postgres psql -c "CREATE DATABASE rekordly_test OWNER rekordly;"   # thr
 ```
 
 ### Environment
+
+If `.env.local` files came across with the copy (section 1b), only update `DATABASE_URL` and the `localhost` addresses. Otherwise:
 
 - **API:** copy `implementation/api/.env.local.example` to `implementation/api/.env.local`.
   - Set `DATABASE_URL=postgres://rekordly:rekordly@localhost:5432/rekordly?sslmode=disable`.
