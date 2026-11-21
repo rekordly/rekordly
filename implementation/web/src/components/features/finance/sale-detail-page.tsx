@@ -1,0 +1,219 @@
+"use client";
+
+// One sale: items, payments, returns, and the Return items action.
+//   SaleDetailPage  /sales/[id]
+
+import { ArrowUUpLeft, HandCoins, Printer, ShoppingCart, Wallet } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+import { usePermission } from "@/components/auth/can";
+import { AppButton } from "@/components/ui/app-button";
+import { KpiCard } from "@/components/ui/cards";
+import { capitalise, formatDate } from "@/lib/format";
+import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
+import { PAYMENT_METHOD_LABELS, posApi, type PosPaymentMethod } from "@/lib/pos";
+
+import {
+  DetailsPanel,
+  DocumentActions,
+  DocumentError,
+  DocumentShell,
+  DocumentSkeleton,
+  DocumentTabs,
+  ItemsTable,
+  LineList,
+  minorToInput,
+  StatusTimeline,
+  SummaryRow,
+  trimQty,
+} from "./document-page";
+import { PaymentDrawer } from "./payment-drawer";
+import { SaleReturnSheet } from "./sale-return-sheet";
+import { StatusBadge, WorkspaceGate, type WorkspaceInfo } from "./shared";
+
+const ZERO = BigInt(0);
+const SOURCE_LABELS: Record<string, string> = { in_person: "In person", online_store: "Online store", pos: "Point of sale" };
+
+export function SaleDetailPage({ id }: { id: number }) {
+  return <WorkspaceGate businessOnly>{(ws) => <SaleDetailContent {...ws} id={id} />}</WorkspaceGate>;
+}
+
+function SaleDetailContent({ workspaceId, currency, id }: WorkspaceInfo & { id: number }) {
+  const back = { href: "/sales", label: "Sales" };
+  const router = useRouter();
+  const canSell = usePermission("sales.create");
+  const [paying, setPaying] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const saleQuery = useQuery({ queryKey: [...moneyKeys.workspace(workspaceId), "sale", id], queryFn: () => financeApi.getSale(workspaceId, id) });
+  const returnableQuery = useQuery({ queryKey: [...moneyKeys.workspace(workspaceId), "sale", id, "returnable"], queryFn: () => posApi.returnable(workspaceId, id) });
+
+  if (saleQuery.isPending) return <DocumentSkeleton />;
+  if (saleQuery.isError || !saleQuery.data) return <DocumentError back={back} message="This sale could not be loaded." />;
+
+  const { sale, items = [], payments = [] } = saleQuery.data;
+  const cur = sale.currency || currency;
+  const exp = sale.currency_exponent ?? 2;
+  const money = (minor?: string | number | bigint) => formatMinorAmount((minor ?? 0).toString(), cur, exp);
+  const remaining = BigInt(sale.total_amount_minor) - BigInt(sale.paid_amount_minor);
+  const voided = sale.status === "voided";
+  const returnable = returnableQuery.data;
+  const returns = returnable?.returns ?? [];
+  const canReturn = !voided && canSell && Boolean(returnable?.lines.some((l) => Number(l.returnable_quantity) > 0));
+  const returnedTotal = returns.reduce((sum, r) => sum + BigInt(r.total_minor), ZERO);
+  const lastPayment = payments.map(({ payment }) => payment.payment_date).sort().pop();
+
+  const returnButton = <AppButton startContent={<ArrowUUpLeft weight="duotone" />} label="Return items" onPress={() => setReturning(true)} />;
+  const payButton = <AppButton startContent={<HandCoins weight="duotone" />} label="Record payment" onPress={() => setPaying(true)} />;
+
+  return (
+    <DocumentShell
+      back={back}
+      title={sale.customer_name}
+      subtitle={`Sale #${sale.id} · ${formatDate(sale.sale_date)}`}
+      status={<StatusBadge status={sale.status} />}
+      actions={
+        <DocumentActions
+          primary={remaining > ZERO && !voided ? payButton : canReturn ? returnButton : null}
+          more={[
+            remaining > ZERO && canReturn && { key: "return", label: "Return items", icon: <ArrowUUpLeft size={16} aria-hidden="true" />, onClick: () => setReturning(true) },
+            sale.source === "pos" && { key: "receipt", label: "Print receipt", icon: <Printer size={16} aria-hidden="true" />, onClick: () => router.push(`/sales/${sale.id}/receipt`) },
+          ]}
+        />
+      }
+      kpis={
+        <>
+          <KpiCard tone="accent" icon={ShoppingCart} label="Total" value={money(sale.total_amount_minor)} hint={`${items.length} ${items.length === 1 ? "item" : "items"}`} />
+          <KpiCard icon={HandCoins} label="Paid" value={money(sale.paid_amount_minor)} hint={`${payments.length} ${payments.length === 1 ? "payment" : "payments"}`} />
+          <KpiCard icon={ArrowUUpLeft} label="Returned" value={money(returnedTotal)} hint={returns.length ? `${returns.length} ${returns.length === 1 ? "return" : "returns"}` : "Nothing returned"} />
+          <KpiCard icon={Wallet} label="Still to pay" value={money(remaining > ZERO ? remaining : ZERO)} hint={remaining > ZERO ? "Owed by the customer" : "Fully paid"} />
+        </>
+      }
+      aside={
+        <>
+          <StatusTimeline
+            steps={[
+              { key: "recorded", label: "Sold", state: "done", date: sale.sale_date },
+              {
+                key: "paid",
+                label: "Paid",
+                state: voided ? "skipped" : remaining <= ZERO ? "done" : "current",
+                date: remaining <= ZERO ? lastPayment : undefined,
+                hint: remaining > ZERO ? `${money(sale.paid_amount_minor)} of ${money(sale.total_amount_minor)}` : undefined,
+              },
+            ]}
+          />
+          <DetailsPanel>
+            <SummaryRow label="Customer">{sale.customer_name}</SummaryRow>
+            <SummaryRow label="Date">{formatDate(sale.sale_date)}</SummaryRow>
+            <SummaryRow label="Source">{SOURCE_LABELS[sale.source] ?? capitalise(sale.source)}</SummaryRow>
+            {returnable?.outlet_name ? <SummaryRow label="Outlet">{returnable.outlet_name}</SummaryRow> : null}
+            {sale.reference ? <SummaryRow label="Reference">{sale.reference}</SummaryRow> : null}
+            {sale.notes ? <SummaryRow label="Notes">{sale.notes}</SummaryRow> : null}
+          </DetailsPanel>
+        </>
+      }
+    >
+      <DocumentTabs
+        tabs={[
+          {
+            key: "items",
+            label: "Items",
+            count: items.length,
+            content: (
+              <ItemsTable
+                rows={items}
+                rowKey={(item) => item.id}
+                columns={[
+                  { key: "item", label: "Item", render: (item) => <span className="font-semibold">{item.description}</span> },
+                  {
+                    key: "qty",
+                    label: "Quantity",
+                    align: "right",
+                    render: (item) => {
+                      const line = returnable?.lines.find((l) => l.sale_item_id === item.id);
+                      const back = line && Number(line.returned_quantity) > 0 ? ` (${trimQty(line.returned_quantity)} returned)` : "";
+                      return `${trimQty(item.quantity)}${back}`;
+                    },
+                  },
+                  { key: "price", label: "Unit price", align: "right", render: (item) => money(item.unit_price_minor) },
+                  { key: "total", label: "Total", align: "right", render: (item) => <span className="font-semibold">{money(item.amount_minor)}</span> },
+                ]}
+                card={(item) => ({ title: item.description, sub: `${trimQty(item.quantity)} × ${money(item.unit_price_minor)}`, amount: money(item.amount_minor) })}
+                total={{ label: "Total", amount: money(sale.total_amount_minor) }}
+                empty="No item lines on this sale."
+              />
+            ),
+          },
+          {
+            key: "payments",
+            label: "Payments",
+            count: payments.length,
+            content: (
+              <LineList
+                rows={payments.map(({ payment }) => ({
+                  key: payment.id,
+                  title: formatDate(payment.payment_date),
+                  sub: payment.reference || payment.notes || capitalise(payment.status),
+                  amount: <span className="text-primary">{money(payment.total_amount_minor)}</span>,
+                }))}
+                empty="No payments yet."
+              />
+            ),
+          },
+          {
+            key: "returns",
+            label: "Returns",
+            count: returns.length,
+            content: (
+              <LineList
+                rows={returns.map((r) => ({
+                  key: r.id,
+                  title: `${r.return_number} · ${formatDate(r.return_date)}`,
+                  sub:
+                    r.action_taken === "refund"
+                      ? `Refunded${r.refund_method ? ` by ${PAYMENT_METHOD_LABELS[r.refund_method as PosPaymentMethod]?.toLowerCase() ?? r.refund_method}` : ""}${r.refund_account_name ? ` from ${r.refund_account_name}` : ""} · ${r.reason}`
+                      : `Credited to the customer · ${r.reason}`,
+                  amount: <span className="text-danger">-{money(r.total_minor)}</span>,
+                }))}
+                empty="Nothing has been returned."
+              />
+            ),
+          },
+        ]}
+      />
+
+      <PaymentDrawer
+        workspaceId={workspaceId}
+        currency={cur}
+        isOpen={paying}
+        onClose={() => {
+          setPaying(false);
+          void saleQuery.refetch();
+        }}
+        preset={{
+          direction: "incoming",
+          linkedType: "sale",
+          linkedId: sale.id,
+          partyName: sale.customer_name,
+          defaultAmount: remaining > ZERO ? minorToInput(remaining, exp) : undefined,
+          summary: `${sale.customer_name}: ${money(sale.paid_amount_minor)} paid of ${money(sale.total_amount_minor)}.`,
+        }}
+      />
+      {returnable && returning ? (
+        <SaleReturnSheet
+          workspaceId={workspaceId}
+          returnable={returnable}
+          isOpen
+          onClose={() => setReturning(false)}
+          onDone={() => {
+            setReturning(false);
+            void saleQuery.refetch();
+            void returnableQuery.refetch();
+          }}
+        />
+      ) : null}
+    </DocumentShell>
+  );
+}
