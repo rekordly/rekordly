@@ -49,7 +49,7 @@ All three start identical to `master`. How to use them:
 
 For this verification job (sections 1b to 7), work on **your own branch**, then merge into `master` once the build and tests pass. If two agents run at once, they mustn't use the same folder: give each its own copy, or a `git worktree add ../rekordly-<you> work/<you>`.
 
-Older branches (`feat/product-variants-stock`, `codex/…`, `antigravity/…`, `claude/…`) are already inside `master` and are kept only as history; don't work on them. Two old auth branches from 8 Nov, `antigravity/auth-fe-01-functional` and `gemini/auth-frontend-heroui-v3`, were **not** merged and are probably replaced by later work. Don't merge them without asking.
+These four (`master`, `work/claude`, `work/codex`, `work/antigravity`) are the only branches. All older branches were merged into `master` and deleted on 21 Nov 2026. GitHub (`origin`) still shows some old branch names and is behind; ignore it.
 
 ---
 
@@ -75,7 +75,7 @@ git branch --show-current      # master
   ```
 - **`.env.local` files** (`implementation/api/.env.local`, `implementation/web/.env.local`) came across with the copy. Keep them, but change `DATABASE_URL` to the native Postgres from section 2. Keep `DATA_ENCRYPTION_KEY` exactly as it is: secrets saved in a database are encrypted with it. The old database lived in a Windows Docker container and isn't copied, so you start with an empty database.
 - **`implementation/api/cmd/seed-emperor/`** holds a personal email. It stays untracked: never commit it, and never show its contents.
-- **Leftover Windows folders** (`.claude/worktrees/…`) may still be inside the copy. They're old worktrees, so ignore them and don't commit them. `git worktree prune` already detached them.
+- **Old worktree folders** were all deleted on Windows before copying, so `git worktree prune` should find nothing. That's fine.
 
 ---
 
