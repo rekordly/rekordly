@@ -71,6 +71,8 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	h.RegisterEstimateRoutes(protected)
 	h.RegisterInvoiceShareRoutes(protected)
 	h.RegisterSalesReturnRoutes(protected)
+	// Settings → Charges (presets that pre-fill payment charges) and Settings → Taxes.
+	h.RegisterChargesTaxesRoutes(protected)
 	h.RegisterReconciliationRoutes(protected)
 	h.RegisterWorkspaceOpsRoutes(protected)
 	h.RegisterBlueprintsCompletionRoutes(protected)

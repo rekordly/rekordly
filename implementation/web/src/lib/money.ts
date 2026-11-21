@@ -126,6 +126,8 @@ export interface CreateTransactionInput extends WorkspaceScoped {
   counterparty_name?: string;
   notes?: string;
   status?: "draft" | "posted";
+  /** Charges kept on the form (amounts are major strings; amount includes vat). */
+  charges?: { label: string; category_key: string; amount: string; vat?: string; preset_id?: number }[];
 }
 
 export const moneyApi = {

@@ -14,6 +14,7 @@ import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { DashboardCard } from "@/components/ui/dashboard-card";
+import { chargesForSubmit, PaymentChargesField, type FormCharge } from "@/components/features/payment-charges-field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/page";
 import { moneyApi, moneyKeys } from "@/lib/money";
@@ -97,6 +98,9 @@ function CaptureForm({
   });
   const direction = useWatch({ control: form.control, name: "direction" });
   const accountId = useWatch({ control: form.control, name: "money_account_id" });
+  const amount = useWatch({ control: form.control, name: "amount" });
+  // Charges kept on the form (pre-filled from Settings → Charges, editable).
+  const [charges, setCharges] = useState<FormCharge[]>([]);
 
   const accounts = useQuery({
     queryKey: moneyKeys.accounts(workspaceId),
@@ -133,6 +137,7 @@ function CaptureForm({
         purpose: values.purpose || "other",
         counterparty_name: values.counterparty_name || undefined,
         notes: values.notes || undefined,
+        charges: chargesForSubmit(charges),
       }),
     onSuccess: () => {
       idempotencyKey.current = createIdempotencyKey();
@@ -264,6 +269,17 @@ function CaptureForm({
             />
           )}
         </div>
+
+        {selectedAccount ? (
+          <PaymentChargesField
+            workspaceId={workspaceId}
+            direction={direction}
+            amount={amount}
+            account={selectedAccount}
+            value={charges}
+            onChange={setCharges}
+          />
+        ) : null}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Controller

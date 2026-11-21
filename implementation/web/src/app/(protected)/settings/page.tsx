@@ -24,6 +24,8 @@ import { FormDrawer } from "@/components/ui/form-drawer";
 import { Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
 import { WorkspaceGate, type WorkspaceInfo } from "@/components/features/finance/shared";
 import { WorkspaceFeaturesPanel } from "@/components/features/settings/workspace-features-panel";
+import { ChargePresetsPanel } from "@/components/features/settings/charge-presets-panel";
+import { TaxesPanel } from "@/components/features/settings/taxes-panel";
 import { AppSelect } from "@/components/ui/app-select";
 import { BUSINESS_TYPES, businessTypeLabel, workspaceModulesKey } from "@/lib/workspace-modules";
 import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-store";
@@ -33,6 +35,8 @@ import { financeApi } from "@/lib/money";
 const SETTINGS_TABS = [
   { key: "profile", label: "Workspace Profile" },
   { key: "features", label: "Features" },
+  { key: "charges", label: "Charges" },
+  { key: "taxes", label: "Taxes" },
   { key: "team", label: "Team & Permissions" },
   { key: "sessions", label: "Active Sessions" },
   { key: "account", label: "Account, Privacy & Deletion" },
@@ -68,7 +72,7 @@ interface SessionRow {
 }
 
 function SettingsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
-  const [tab, setTab] = useState<"profile" | "features" | "team" | "sessions" | "account" | "support">("profile");
+  const [tab, setTab] = useState<"profile" | "features" | "charges" | "taxes" | "team" | "sessions" | "account" | "support">("profile");
   const queryClient = useQueryClient();
   const scope = useActiveWorkspace();
   const canManageSettings = hasWorkspacePermission(scope, "settings.manage");
@@ -228,11 +232,21 @@ function SettingsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
         }
       />
 
-      <Segmented aria-label="Settings sections" options={SETTINGS_TABS} value={tab} onChange={setTab} />
+      <Segmented aria-label="Settings sections" options={SETTINGS_TABS.filter((item) => isBusiness || item.key !== "taxes")} value={tab} onChange={setTab} />
 
       {tab === "features" && (
         <div className="max-w-2xl">
           <WorkspaceFeaturesPanel workspaceId={workspaceId} canManage={canManageSettings} />
+        </div>
+      )}
+      {tab === "charges" && (
+        <div className="max-w-2xl">
+          <ChargePresetsPanel workspaceId={workspaceId} canManage={canManageSettings} />
+        </div>
+      )}
+      {tab === "taxes" && (
+        <div className="max-w-2xl">
+          <TaxesPanel workspaceId={workspaceId} canManage={canManageSettings} />
         </div>
       )}
       {tab === "account" && <AccountSecurityPrivacyPanel />}

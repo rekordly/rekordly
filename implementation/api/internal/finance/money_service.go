@@ -447,6 +447,8 @@ type CreateTransactionInput struct {
 	Reference            string            `json:"reference"`
 	IdempotencyKey       string            `json:"idempotency_key"`
 	Attachments          []AttachmentInput `json:"attachments"`
+	// Charges kept on the form (bank fee, stamp duty…). Posted only with a posted record.
+	Charges []PaymentChargeInput `json:"charges"`
 }
 
 type TransactionDetail struct {
@@ -454,6 +456,7 @@ type TransactionDetail struct {
 	Attachments []db.AttachmentsMetadatum `json:"attachments"`
 	LedgerEntry *db.LedgerEntry           `json:"ledger_entry,omitempty"`
 	LedgerLines []db.LedgerLine           `json:"ledger_lines,omitempty"`
+	Charges     []db.PaymentCharge        `json:"charges"`
 }
 
 func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int64, in CreateTransactionInput) (TransactionDetail, error) {
@@ -504,6 +507,10 @@ func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int
 	}
 	if amountMinor <= 0 {
 		return TransactionDetail{}, ErrNegativeAmount
+	}
+	charges, _, err := normalizePaymentCharges(in.Charges, exponent)
+	if err != nil {
+		return TransactionDetail{}, err
 	}
 
 	// Validate date
@@ -613,6 +620,12 @@ func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int
 		ledgerEntry = entry
 		ledgerLines = lines
 	}
+	savedCharges := []db.PaymentCharge{}
+	if status == "posted" && len(charges) > 0 {
+		if savedCharges, err = postTransactionCharges(ctx, qtx, workspaceID, txnRecord, sourceAcc, charges); err != nil {
+			return TransactionDetail{}, err
+		}
+	}
 
 	// Attachments metadata
 	var attachments []db.AttachmentsMetadatum
@@ -641,6 +654,7 @@ func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int
 		Attachments: attachments,
 		LedgerEntry: ledgerEntry,
 		LedgerLines: ledgerLines,
+		Charges:     savedCharges,
 	}, nil
 }
 
@@ -1047,6 +1061,10 @@ func (s *Service) VoidTransaction(ctx context.Context, workspaceID, userID, tran
 	if totalDebit != totalCredit || totalDebit != origTxn.AmountMinor {
 		return TransactionDetail{}, fmt.Errorf("%w: reversal debit %d != credit %d", ErrLedgerUnbalanced, totalDebit, totalCredit)
 	}
+	// Charges taken with the record go back too.
+	if err := reverseTransactionCharges(ctx, qtx, workspaceID, origTxn, reversalTxn.ID); err != nil {
+		return TransactionDetail{}, err
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return TransactionDetail{}, fmt.Errorf("commit void transaction: %w", err)
@@ -1077,10 +1095,17 @@ func (s *Service) GetTransaction(ctx context.Context, workspaceID, transactionID
 	if err != nil {
 		return TransactionDetail{}, err
 	}
+	charges, err := s.queries.ListPaymentChargesByTransaction(ctx, db.ListPaymentChargesByTransactionParams{
+		WorkspaceID: workspaceID, MoneyTransactionID: pgtype.Int8{Int64: txn.ID, Valid: true},
+	})
+	if err != nil {
+		return TransactionDetail{}, err
+	}
 
 	return TransactionDetail{
 		Transaction: txn,
 		Attachments: attachments,
+		Charges:     charges,
 	}, nil
 }
 

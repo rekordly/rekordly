@@ -685,7 +685,7 @@ const createTaxCode = `-- name: CreateTaxCode :one
 
 INSERT INTO tax_codes (workspace_id, code, name, tax_type, classification, rate_bps)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, workspace_id, code, name, tax_type, classification, rate_bps, is_active, created_at
+RETURNING id, workspace_id, code, name, tax_type, classification, rate_bps, is_active, created_at, amount_type, fixed_minor, applies_to, price_includes_tax, is_default, position, updated_at
 `
 
 type CreateTaxCodeParams struct {
@@ -718,6 +718,13 @@ func (q *Queries) CreateTaxCode(ctx context.Context, arg CreateTaxCodeParams) (T
 		&i.RateBps,
 		&i.IsActive,
 		&i.CreatedAt,
+		&i.AmountType,
+		&i.FixedMinor,
+		&i.AppliesTo,
+		&i.PriceIncludesTax,
+		&i.IsDefault,
+		&i.Position,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -2544,7 +2551,7 @@ func (q *Queries) ListReportExports(ctx context.Context, arg ListReportExportsPa
 }
 
 const listTaxCodes = `-- name: ListTaxCodes :many
-SELECT id, workspace_id, code, name, tax_type, classification, rate_bps, is_active, created_at FROM tax_codes
+SELECT id, workspace_id, code, name, tax_type, classification, rate_bps, is_active, created_at, amount_type, fixed_minor, applies_to, price_includes_tax, is_default, position, updated_at FROM tax_codes
 WHERE workspace_id = $1 AND is_active = true
 ORDER BY tax_type ASC, code ASC
 `
@@ -2568,6 +2575,13 @@ func (q *Queries) ListTaxCodes(ctx context.Context, workspaceID int64) ([]TaxCod
 			&i.RateBps,
 			&i.IsActive,
 			&i.CreatedAt,
+			&i.AmountType,
+			&i.FixedMinor,
+			&i.AppliesTo,
+			&i.PriceIncludesTax,
+			&i.IsDefault,
+			&i.Position,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
