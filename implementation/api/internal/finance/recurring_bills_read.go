@@ -30,16 +30,16 @@ type recurringBillMonth struct {
 }
 
 type recurringBillsPage struct {
-	Overdue        []recurringBillRow   `json:"overdue"`
-	DueSoon        []recurringBillRow   `json:"due_soon"`
-	Upcoming       []recurringBillRow   `json:"upcoming"`
-	Inactive       []recurringBillRow   `json:"inactive"`
-	Months         []recurringBillMonth `json:"months"`
-	DueThisMonth   int64                `json:"due_this_month_minor,string"`
-	PaidThisMonth  int64                `json:"paid_this_month_minor,string"`
-	NextBeforeID   *int64               `json:"next_before_id"`
-	Currency       string               `json:"currency"`
-	Exponent       int                  `json:"currency_exponent"`
+	Overdue       []recurringBillRow   `json:"overdue"`
+	DueSoon       []recurringBillRow   `json:"due_soon"`
+	Upcoming      []recurringBillRow   `json:"upcoming"`
+	Inactive      []recurringBillRow   `json:"inactive"`
+	Months        []recurringBillMonth `json:"months"`
+	DueThisMonth  int64                `json:"due_this_month_minor,string"`
+	PaidThisMonth int64                `json:"paid_this_month_minor,string"`
+	NextBeforeID  *int64               `json:"next_before_id"`
+	Currency      string               `json:"currency"`
+	Exponent      int                  `json:"currency_exponent"`
 }
 
 func (s *Service) ListRecurringBills(ctx context.Context, workspaceID, before int64, limit int32) (recurringBillsPage, error) {

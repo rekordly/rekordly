@@ -21,23 +21,23 @@ var (
 )
 
 type RecurringBillInput struct {
-	Name                string `json:"name"`
-	PayeeName           string `json:"payee_name"`
-	PartyID             *int64 `json:"party_id"`
-	CategoryID          int64  `json:"category_id"`
-	Amount              string `json:"amount"`
-	AmountMinor         int64  `json:"amount_minor,string"`
-	AmountVaries        bool   `json:"amount_varies"`
-	Frequency           string `json:"frequency"`
-	IntervalDays        int32  `json:"interval_days"`
-	NextDueDate         string `json:"next_due_date"`
-	RemindDaysBefore    *int32 `json:"remind_days_before"`
-	DefaultAccountID    *int64 `json:"default_money_account_id"`
-	EndDate             string `json:"end_date"`
-	Notes               string `json:"notes"`
-	Status              string `json:"status"`
-	ExpectedVersion     int32  `json:"expected_version"`
-	IdempotencyKey      string `json:"idempotency_key"`
+	Name             string `json:"name"`
+	PayeeName        string `json:"payee_name"`
+	PartyID          *int64 `json:"party_id"`
+	CategoryID       int64  `json:"category_id"`
+	Amount           string `json:"amount"`
+	AmountMinor      int64  `json:"amount_minor,string"`
+	AmountVaries     bool   `json:"amount_varies"`
+	Frequency        string `json:"frequency"`
+	IntervalDays     int32  `json:"interval_days"`
+	NextDueDate      string `json:"next_due_date"`
+	RemindDaysBefore *int32 `json:"remind_days_before"`
+	DefaultAccountID *int64 `json:"default_money_account_id"`
+	EndDate          string `json:"end_date"`
+	Notes            string `json:"notes"`
+	Status           string `json:"status"`
+	ExpectedVersion  int32  `json:"expected_version"`
+	IdempotencyKey   string `json:"idempotency_key"`
 }
 
 type SettleRecurringBillInput struct {
@@ -51,14 +51,14 @@ type SettleRecurringBillInput struct {
 }
 
 type recurringBillFields struct {
-	name, frequency              string
-	payee, notes                 pgtype.Text
-	partyID, accountID            pgtype.Int8
-	amountMinor, categoryID       int64
-	amountVaries                  bool
-	interval                      pgtype.Int4
-	due, end                      pgtype.Date
-	anchor, remind                int32
+	name, frequency         string
+	payee, notes            pgtype.Text
+	partyID, accountID      pgtype.Int8
+	amountMinor, categoryID int64
+	amountVaries            bool
+	interval                pgtype.Int4
+	due, end                pgtype.Date
+	anchor, remind          int32
 }
 
 func recurringBillKey(raw string) (pgtype.Text, error) {

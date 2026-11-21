@@ -48,9 +48,9 @@ func TestDocumentSections_ProfitMathAndCustomerViewUnit(t *testing.T) {
 
 	summary := finance.SummarizeEstimateItems(4500000, items)
 	require.True(t, summary.HasCost)
-	require.Equal(t, "1000000", summary.EstimatedCostMinor)    // (2 * 300,000) + (1 * 400,000)
-	require.Equal(t, "2000000", summary.CustomerFundedMinor)   // pass-through excluded from income
-	require.Equal(t, "1500000", summary.EstimatedProfitMinor)  // (4,500,000 - 2,000,000) - 1,000,000
+	require.Equal(t, "1000000", summary.EstimatedCostMinor)   // (2 * 300,000) + (1 * 400,000)
+	require.Equal(t, "2000000", summary.CustomerFundedMinor)  // pass-through excluded from income
+	require.Equal(t, "1500000", summary.EstimatedProfitMinor) // (4,500,000 - 2,000,000) - 1,000,000
 	require.Len(t, summary.SectionTotals, 3)
 
 	// Public lines for section_totals hide individual descriptions and never contain cost_minor.

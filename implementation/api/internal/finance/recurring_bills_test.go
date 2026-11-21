@@ -8,7 +8,7 @@ import (
 func TestNextRecurringBillDuePreservesAnchorDay(t *testing.T) {
 	for _, tc := range []struct {
 		start, frequency, next, after string
-		interval, anchor             int32
+		interval, anchor              int32
 	}{
 		{"2024-01-31", "monthly", "2024-02-29", "2024-03-31", 0, 31},
 		{"2025-01-31", "monthly", "2025-02-28", "2025-03-31", 0, 31},

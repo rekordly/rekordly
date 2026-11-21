@@ -12,34 +12,34 @@ import (
 )
 
 type StorefrontOverviewDailyView struct {
-	Date                string `json:"date"`
-	PageViews           int64  `json:"page_views"`
-	Visitors            int64  `json:"visitors"`
-	ProductViews        int64  `json:"product_views"`
-	AddToCarts          int64  `json:"add_to_carts"`
-	CheckoutsStarted    int64  `json:"checkouts_started"`
-	CheckoutsSubmitted  int64  `json:"checkouts_submitted"`
-	PaidOrders          int64  `json:"paid_orders"`
-	SalesMinor          string `json:"sales_minor"`
+	Date               string `json:"date"`
+	PageViews          int64  `json:"page_views"`
+	Visitors           int64  `json:"visitors"`
+	ProductViews       int64  `json:"product_views"`
+	AddToCarts         int64  `json:"add_to_carts"`
+	CheckoutsStarted   int64  `json:"checkouts_started"`
+	CheckoutsSubmitted int64  `json:"checkouts_submitted"`
+	PaidOrders         int64  `json:"paid_orders"`
+	SalesMinor         string `json:"sales_minor"`
 }
 
 type StorefrontOverviewView struct {
-	Storefront              StorefrontView                               `json:"storefront"`
-	Period                  string                                       `json:"period"`
-	SinceDate               string                                       `json:"since_date"`
-	Currency                string                                       `json:"currency"`
-	CurrencyExponent        int32                                        `json:"currency_exponent"`
-	SalesMinor              string                                       `json:"sales_minor"`
-	PaidOrders              int64                                        `json:"paid_orders"`
-	Visitors                int64                                        `json:"visitors"`
-	PageViews               int64                                        `json:"page_views"`
-	ConversionRate          string                                       `json:"conversion_rate"`
-	AverageOrderValueMinor  string                                       `json:"average_order_value_minor"`
-	Daily                   []StorefrontOverviewDailyView                `json:"daily"`
-	Funnel                  map[string]int64                             `json:"funnel"`
-	Referrers               []db.GetStorefrontOverviewReferrersRow       `json:"referrers"`
-	TopProducts             []db.GetStorefrontOverviewTopProductsRow     `json:"top_products"`
-	NeedsAction             db.GetStorefrontOverviewActionCountsRow      `json:"needs_action"`
+	Storefront             StorefrontView                           `json:"storefront"`
+	Period                 string                                   `json:"period"`
+	SinceDate              string                                   `json:"since_date"`
+	Currency               string                                   `json:"currency"`
+	CurrencyExponent       int32                                    `json:"currency_exponent"`
+	SalesMinor             string                                   `json:"sales_minor"`
+	PaidOrders             int64                                    `json:"paid_orders"`
+	Visitors               int64                                    `json:"visitors"`
+	PageViews              int64                                    `json:"page_views"`
+	ConversionRate         string                                   `json:"conversion_rate"`
+	AverageOrderValueMinor string                                   `json:"average_order_value_minor"`
+	Daily                  []StorefrontOverviewDailyView            `json:"daily"`
+	Funnel                 map[string]int64                         `json:"funnel"`
+	Referrers              []db.GetStorefrontOverviewReferrersRow   `json:"referrers"`
+	TopProducts            []db.GetStorefrontOverviewTopProductsRow `json:"top_products"`
+	NeedsAction            db.GetStorefrontOverviewActionCountsRow  `json:"needs_action"`
 }
 
 func (s *Service) GetStorefrontOverview(ctx context.Context, workspaceID int64, period string) (StorefrontOverviewView, error) {
@@ -67,7 +67,7 @@ func (s *Service) GetStorefrontOverview(ctx context.Context, workspaceID int64, 
 		return StorefrontOverviewView{}, err
 	}
 
-	since := time.Now().UTC().Truncate(24 * time.Hour).AddDate(0, 0, -(days - 1))
+	since := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -(days - 1))
 	date := pgtype.Date{Time: since, Valid: true}
 	base := db.GetStorefrontOverviewTotalsParams{WorkspaceID: workspaceID, StorefrontID: sf.ID, OccurredOn: date}
 	totals, err := s.queries.GetStorefrontOverviewTotals(ctx, base)

@@ -877,8 +877,8 @@ func (s *Service) disposeAsset(ctx context.Context, workspaceID, userID int64, i
 	}
 
 	netProceeds := proceedsMinor - costsMinor
-	if (netProceeds < 0 && asset.AcquisitionCostMinor > math.MaxInt64 + netProceeds) ||
-		(netProceeds > 0 && asset.AccumulatedDepreciationMinor > math.MaxInt64 - netProceeds) {
+	if (netProceeds < 0 && asset.AcquisitionCostMinor > math.MaxInt64+netProceeds) ||
+		(netProceeds > 0 && asset.AccumulatedDepreciationMinor > math.MaxInt64-netProceeds) {
 		return AssetDetail{}, errors.New("The disposal amount is too large.")
 	}
 	var mtID pgtype.Int8

@@ -14,7 +14,7 @@ func TestPeople_PayrollContractorsSalaryAndGigs(t *testing.T) {
 	svc := finance.NewService(pool)
 	ctx := context.Background()
 
-	acc, err := svc.CreateMoneyAccount(ctx, wsID, finance.CreateMoneyAccountInput{
+	acc, err := svc.CreateAccount(ctx, wsID, finance.CreateAccountInput{
 		Name:        "Operating Bank",
 		AccountType: "bank",
 		Currency:    "NGN",

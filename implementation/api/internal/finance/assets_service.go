@@ -105,10 +105,10 @@ func (s *Service) DepreciateAsset(ctx context.Context, workspaceID, userID, asse
 	if _, err := qtx.CreateAssetEvent(ctx, db.CreateAssetEventParams{
 		WorkspaceID: workspaceID, AssetID: assetID, EventType: "depreciation",
 		EffectiveDate: pgtype.Date{Time: through, Valid: true}, AmountMinor: amount,
-		PeriodMonth: pgtype.Date{Time: period, Valid: true},
-		LedgerEntryID: pgtype.Int8{Int64: entry.ID, Valid: true},
+		PeriodMonth:     pgtype.Date{Time: period, Valid: true},
+		LedgerEntryID:   pgtype.Int8{Int64: entry.ID, Valid: true},
 		CreatedByUserID: pgtype.Int8{Int64: userID, Valid: true},
-		IdempotencyKey: idempotency,
+		IdempotencyKey:  idempotency,
 	}); err != nil {
 		return 0, err
 	}
@@ -222,11 +222,11 @@ func (s *Service) RecordAssetRent(ctx context.Context, workspaceID, userID, asse
 	event, err := qtx.CreateAssetEvent(ctx, db.CreateAssetEventParams{
 		WorkspaceID: workspaceID, AssetID: assetID, EventType: "rent_income",
 		EffectiveDate: pgtype.Date{Time: date, Valid: true}, AmountMinor: amount,
-		MoneyAccountID: pgtype.Int8{Int64: account.ID, Valid: true},
+		MoneyAccountID:   pgtype.Int8{Int64: account.ID, Valid: true},
 		CounterpartyName: customerName, Notes: optionalPgText(in.Note),
-		LedgerEntryID: pgtype.Int8{Int64: entry.ID, Valid: true},
+		LedgerEntryID:   pgtype.Int8{Int64: entry.ID, Valid: true},
 		CreatedByUserID: pgtype.Int8{Int64: userID, Valid: true},
-		IdempotencyKey: idempotency,
+		IdempotencyKey:  idempotency,
 	})
 	if err != nil {
 		return db.AssetEvent{}, err

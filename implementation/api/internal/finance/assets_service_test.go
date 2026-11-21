@@ -9,8 +9,8 @@ import (
 func TestDepreciationDue(t *testing.T) {
 	start := time.Date(2024, time.January, 31, 0, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
-		name string
-		through time.Time
+		name               string
+		through            time.Time
 		cost, posted, want int64
 	}{
 		{"before the first completed month", start.AddDate(0, 0, 28), 1100, 0, 0},

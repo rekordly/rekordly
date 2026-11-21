@@ -93,20 +93,20 @@ type JobEstimateVsActual struct {
 }
 
 type JobDetail struct {
-	Job                  db.ServiceJob       `json:"job"`
-	Quote                *JobQuoteSummary    `json:"quote,omitempty"`
-	Deposits             []db.JobDeposit     `json:"deposits"`
-	DepositsReceivedMinor string             `json:"deposits_received_minor"`
-	DepositsAppliedMinor  string             `json:"deposits_applied_minor"`
-	DepositsLeftMinor     string             `json:"deposits_left_minor"`
-	Invoices             []db.Invoice        `json:"invoices"`
-	InvoicedTotalMinor    string             `json:"invoiced_total_minor"`
-	InvoicedIncomeMinor   string             `json:"invoiced_income_minor"`
-	InvoicedPaidMinor     string             `json:"invoiced_paid_minor"`
-	Costs                []db.JobCostLink    `json:"costs"`
-	CostsTotalMinor       string             `json:"costs_total_minor"`
-	CostsBySource         []JobCostBreakdown `json:"costs_by_source"`
-	ProfitMinor           string             `json:"profit_minor"`
+	Job                   db.ServiceJob        `json:"job"`
+	Quote                 *JobQuoteSummary     `json:"quote,omitempty"`
+	Deposits              []db.JobDeposit      `json:"deposits"`
+	DepositsReceivedMinor string               `json:"deposits_received_minor"`
+	DepositsAppliedMinor  string               `json:"deposits_applied_minor"`
+	DepositsLeftMinor     string               `json:"deposits_left_minor"`
+	Invoices              []db.Invoice         `json:"invoices"`
+	InvoicedTotalMinor    string               `json:"invoiced_total_minor"`
+	InvoicedIncomeMinor   string               `json:"invoiced_income_minor"`
+	InvoicedPaidMinor     string               `json:"invoiced_paid_minor"`
+	Costs                 []db.JobCostLink     `json:"costs"`
+	CostsTotalMinor       string               `json:"costs_total_minor"`
+	CostsBySource         []JobCostBreakdown   `json:"costs_by_source"`
+	ProfitMinor           string               `json:"profit_minor"`
 	EstimateVsActual      *JobEstimateVsActual `json:"estimate_vs_actual,omitempty"`
 }
 

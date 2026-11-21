@@ -343,7 +343,7 @@ func (s *Service) UpdateBudget(ctx context.Context, workspaceID, userID, budgetI
 		return BudgetDetail{}, fmt.Errorf("update budget: %w", err)
 	}
 
-	return BudgetDetail{Budget: updated}, nil
+	return BudgetDetail{Budget: db.Budget(updated)}, nil
 }
 
 func (s *Service) DeleteBudget(ctx context.Context, workspaceID, budgetID int64) error {

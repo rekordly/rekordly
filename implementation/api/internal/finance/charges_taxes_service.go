@@ -340,7 +340,7 @@ func defaultChargePresets(workspaceID int64) []db.CreateChargePresetParams {
 			MinAmountMinor: 1000000, Tiers: []byte("[]"),
 			AccountTypes: []string{"bank", "mobile_wallet"}, MoneyAccountIds: []int64{},
 			ExemptPurposes: []string{"salary_payment", "owner_transfer", "transfer"},
-			CategoryKey: "stamp_duty", IsActive: true, Position: 2,
+			CategoryKey:    "stamp_duty", IsActive: true, Position: 2,
 		},
 		{
 			WorkspaceID: workspaceID, PresetKey: pgtype.Text{String: "card_fee", Valid: true},

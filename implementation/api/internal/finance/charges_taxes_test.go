@@ -45,7 +45,7 @@ func TestNormalizePaymentCharges(t *testing.T) {
 func TestParseChargePresetInput(t *testing.T) {
 	f, err := parseChargePresetInput(ChargePresetInput{
 		Name: "Transfer fee", Kind: "tiered", Direction: "money_out", AddVat: true,
-		Tiers: []ChargeTierInput{{UpTo: "5000", Amount: "10"}, {UpTo: "50000", Amount: "25"}, {Amount: "50"}},
+		Tiers:        []ChargeTierInput{{UpTo: "5000", Amount: "10"}, {UpTo: "50000", Amount: "25"}, {Amount: "50"}},
 		AccountTypes: []string{"bank", "nonsense"},
 	}, 2)
 	if err != nil {

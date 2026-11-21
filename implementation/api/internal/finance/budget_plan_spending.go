@@ -102,8 +102,8 @@ func readBudgetSpending(ctx context.Context, q *db.Queries, plan db.Budget) (bud
 	}
 	spending := budgetSpending{category: make(map[int64]int64, len(rows))}
 	for _, row := range rows {
-		if row.CategoryID.Valid {
-			spending.category[row.CategoryID.Int64] = row.AmountMinor
+		if row.CategoryID > 0 {
+			spending.category[row.CategoryID] = row.AmountMinor
 		}
 		spending.total, err = budgetAdd(spending.total, row.AmountMinor)
 		if err != nil {
@@ -195,7 +195,7 @@ func buildBudgetPlanView(ctx context.Context, q *db.Queries, plan db.Budget, lin
 		view.Lines = append(view.Lines, budgetPlanLineStatus{
 			ID: line.ID, CategoryID: line.CategoryID, CategoryGroup: line.CategoryGroup, Name: name,
 			IsEverythingElse: line.IsEverythingElse || (!line.CategoryID.Valid && !line.CategoryGroup.Valid),
-			LimitMinor: line.LimitMinor, SpentMinor: actual, LeftMinor: left,
+			LimitMinor:       line.LimitMinor, SpentMinor: actual, LeftMinor: left,
 			UsageBasisPoints: budgetUsage(actual, line.LimitMinor),
 		})
 		view.LimitMinor, err = budgetAdd(view.LimitMinor, line.LimitMinor)

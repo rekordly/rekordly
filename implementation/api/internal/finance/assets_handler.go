@@ -65,9 +65,9 @@ func (h *Handler) listAssets(c *gin.Context) {
 
 	type assetRow struct {
 		assetJSON
-		BookValueMinor int64  `json:"book_value_minor,string"`
-		RentEarnedMinor int64 `json:"rent_earned_minor,string"`
-		OutletName string     `json:"outlet_name"`
+		BookValueMinor  int64  `json:"book_value_minor,string"`
+		RentEarnedMinor int64  `json:"rent_earned_minor,string"`
+		OutletName      string `json:"outlet_name"`
 	}
 	var nextBeforeID *int64
 	if int64(len(assets)) > limit {
@@ -112,18 +112,18 @@ func (h *Handler) listAssets(c *gin.Context) {
 	rows := make([]assetRow, 0, len(assets))
 	for _, asset := range assets {
 		rows = append(rows, assetRow{
-			assetJSON: newAssetJSON(asset),
-			BookValueMinor: asset.AcquisitionCostMinor - asset.AccumulatedDepreciationMinor,
+			assetJSON:       newAssetJSON(asset),
+			BookValueMinor:  asset.AcquisitionCostMinor - asset.AccumulatedDepreciationMinor,
 			RentEarnedMinor: factByAsset[asset.ID].RentMinor,
-			OutletName: factByAsset[asset.ID].OutletName,
+			OutletName:      factByAsset[asset.ID].OutletName,
 		})
 	}
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{
 		"assets": rows, "next_before_id": nextBeforeID,
 		"totals": gin.H{
 			"currency": workspace.BaseCurrency, "currency_exponent": CurrencyExponent(workspace.BaseCurrency),
-			"cost_minor": strconv.FormatInt(totals.CostMinor, 10),
-			"book_value_minor": strconv.FormatInt(totals.BookValueMinor, 10),
+			"cost_minor":           strconv.FormatInt(totals.CostMinor, 10),
+			"book_value_minor":     strconv.FormatInt(totals.BookValueMinor, 10),
 			"rent_this_year_minor": strconv.FormatInt(totals.RentThisYearMinor, 10),
 		},
 	}})
@@ -229,7 +229,6 @@ func (h *Handler) depreciateAllAssets(c *gin.Context) {
 		WorkspaceID: ws.WorkspaceID,
 		ThroughDate: pgtype.Date{Time: through, Valid: true},
 		BeforeID:    pgtype.Int8{Int64: before, Valid: before > 0},
-		Search:      optionalPgText(strings.TrimSpace(c.Query("search"))),
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "ASSET_READ_FAILED", "message": "Could not load assets for depreciation."}})
@@ -367,13 +366,13 @@ func requireAssetWrite(c *gin.Context) (WorkspaceContext, bool) {
 
 type assetJSON struct {
 	db.Asset
-	AcquisitionCostMinor          int64   `json:"acquisition_cost_minor,string"`
-	ResidualValueMinor            int64   `json:"residual_value_minor,string"`
-	AccumulatedDepreciationMinor   int64   `json:"accumulated_depreciation_minor,string"`
-	LatestManualValueMinor         *string `json:"latest_manual_value_minor"`
-	DisposalProceedsMinor          *string `json:"disposal_proceeds_minor"`
-	DisposalCostsMinor             *string `json:"disposal_costs_minor"`
-	RealizedGainLossMinor          *string `json:"realized_gain_loss_minor"`
+	AcquisitionCostMinor         int64   `json:"acquisition_cost_minor,string"`
+	ResidualValueMinor           int64   `json:"residual_value_minor,string"`
+	AccumulatedDepreciationMinor int64   `json:"accumulated_depreciation_minor,string"`
+	LatestManualValueMinor       *string `json:"latest_manual_value_minor"`
+	DisposalProceedsMinor        *string `json:"disposal_proceeds_minor"`
+	DisposalCostsMinor           *string `json:"disposal_costs_minor"`
+	RealizedGainLossMinor        *string `json:"realized_gain_loss_minor"`
 }
 
 func assetOptionalMinor(amount pgtype.Int8) *string {
@@ -388,10 +387,10 @@ func newAssetJSON(asset db.Asset) assetJSON {
 	return assetJSON{
 		Asset: asset, AcquisitionCostMinor: asset.AcquisitionCostMinor, ResidualValueMinor: asset.ResidualValueMinor,
 		AccumulatedDepreciationMinor: asset.AccumulatedDepreciationMinor,
-		LatestManualValueMinor: assetOptionalMinor(asset.LatestManualValueMinor),
-		DisposalProceedsMinor: assetOptionalMinor(asset.DisposalProceedsMinor),
-		DisposalCostsMinor: assetOptionalMinor(asset.DisposalCostsMinor),
-		RealizedGainLossMinor: assetOptionalMinor(asset.RealizedGainLossMinor),
+		LatestManualValueMinor:       assetOptionalMinor(asset.LatestManualValueMinor),
+		DisposalProceedsMinor:        assetOptionalMinor(asset.DisposalProceedsMinor),
+		DisposalCostsMinor:           assetOptionalMinor(asset.DisposalCostsMinor),
+		RealizedGainLossMinor:        assetOptionalMinor(asset.RealizedGainLossMinor),
 	}
 }
 
@@ -407,12 +406,12 @@ type assetValuationJSON struct {
 }
 
 type assetDetailJSON struct {
-	Asset                assetJSON           `json:"asset"`
-	Events               []assetEventJSON    `json:"events"`
+	Asset                assetJSON            `json:"asset"`
+	Events               []assetEventJSON     `json:"events"`
 	Valuations           []assetValuationJSON `json:"valuations"`
-	RentEarnedMinor      int64               `json:"rent_earned_minor,string"`
-	BookValueMinor       int64               `json:"book_value_minor,string"`
-	DepreciationDueMinor int64               `json:"depreciation_due_minor,string"`
+	RentEarnedMinor      int64                `json:"rent_earned_minor,string"`
+	BookValueMinor       int64                `json:"book_value_minor,string"`
+	DepreciationDueMinor int64                `json:"depreciation_due_minor,string"`
 }
 
 func newAssetDetailJSON(detail AssetDetail) assetDetailJSON {

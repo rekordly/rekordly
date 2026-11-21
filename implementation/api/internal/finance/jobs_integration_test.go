@@ -15,7 +15,7 @@ func TestJobs_DepositApplicationCostLinksAndProfit(t *testing.T) {
 	ctx := context.Background()
 
 	// Create cash/bank account and customer
-	acc, err := svc.CreateMoneyAccount(ctx, wsID, finance.CreateMoneyAccountInput{
+	acc, err := svc.CreateAccount(ctx, wsID, finance.CreateAccountInput{
 		Name:        "Main Bank",
 		AccountType: "bank",
 		Currency:    "NGN",
@@ -113,7 +113,7 @@ func TestJobs_DepositApplicationCostLinksAndProfit(t *testing.T) {
 	require.Equal(t, "partially_paid", invAfterApply.Invoice.Status)
 
 	// 6. Create an expense (money_out ₦30,000) and link it to the job.
-	expTx, err := svc.CreateMoneyTransaction(ctx, wsID, userID, finance.CreateMoneyTransactionInput{
+	expTx, err := svc.CreateTransaction(ctx, wsID, userID, finance.CreateTransactionInput{
 		Direction:      "money_out",
 		AmountMinor:    3000000,
 		Currency:       "NGN",
@@ -126,7 +126,7 @@ func TestJobs_DepositApplicationCostLinksAndProfit(t *testing.T) {
 
 	link, err := svc.LinkJobCost(ctx, wsID, userID, jobID, finance.LinkJobCostInput{
 		SourceType: "money_transaction",
-		SourceID:   expTx.ID,
+		SourceID:   expTx.Transaction.ID,
 	})
 	require.NoError(t, err)
 	require.Equal(t, int64(3000000), link.AmountMinor)
@@ -134,7 +134,7 @@ func TestJobs_DepositApplicationCostLinksAndProfit(t *testing.T) {
 	// 7. Linking the same expense twice fails.
 	_, err = svc.LinkJobCost(ctx, wsID, userID, jobID, finance.LinkJobCostInput{
 		SourceType: "money_transaction",
-		SourceID:   expTx.ID,
+		SourceID:   expTx.Transaction.ID,
 	})
 	require.ErrorIs(t, err, finance.ErrCostAlreadyLinked)
 

@@ -22,18 +22,18 @@ var (
 )
 
 type BudgetPlanInput struct {
-	Name            string              `json:"name"`
-	Period          string              `json:"period"`
-	StartDate       string              `json:"start_date"`
-	EndDate         string              `json:"end_date"`
-	Repeat          string              `json:"repeat"`
-	CarryOver       bool                `json:"carry_over"`
-	OutletID        *int64              `json:"outlet_id"`
-	Notes           string              `json:"notes"`
-	Status          string              `json:"status"`
-	ExpectedVersion int32               `json:"expected_version"`
+	Name            string                `json:"name"`
+	Period          string                `json:"period"`
+	StartDate       string                `json:"start_date"`
+	EndDate         string                `json:"end_date"`
+	Repeat          string                `json:"repeat"`
+	CarryOver       bool                  `json:"carry_over"`
+	OutletID        *int64                `json:"outlet_id"`
+	Notes           string                `json:"notes"`
+	Status          string                `json:"status"`
+	ExpectedVersion int32                 `json:"expected_version"`
 	Lines           []BudgetPlanLineInput `json:"lines"`
-	IdempotencyKey  string              `json:"idempotency_key"`
+	IdempotencyKey  string                `json:"idempotency_key"`
 }
 
 type BudgetPlanLineInput struct {
@@ -47,12 +47,12 @@ type BudgetPlanLineInput struct {
 
 type budgetPlanFields struct {
 	name, period, repeat, status string
-	start, end                  pgtype.Date
-	carryOver                   bool
-	outletID                    pgtype.Int8
-	notes                       pgtype.Text
-	limit                       int64
-	lines                       []db.CreateBudgetLineParams
+	start, end                   pgtype.Date
+	carryOver                    bool
+	outletID                     pgtype.Int8
+	notes                        pgtype.Text
+	limit                        int64
+	lines                        []db.CreateBudgetLineParams
 }
 
 func budgetRepeatValid(repeat string) bool {
@@ -458,9 +458,9 @@ func (s *Service) BudgetPlanFromLastPeriod(ctx context.Context, workspaceID, use
 		if row.AmountMinor <= 0 {
 			continue
 		}
-		validCategory := row.CategoryID.Valid
+		validCategory := row.CategoryID > 0
 		if validCategory {
-			err := validateBillCategory(ctx, s.queries, workspaceID, row.CategoryID.Int64)
+			err := validateBillCategory(ctx, s.queries, workspaceID, row.CategoryID)
 			if errors.Is(err, ErrForbiddenCategory) || errors.Is(err, errRecurringBillInput) {
 				validCategory = false
 			} else if err != nil {
@@ -472,7 +472,7 @@ func (s *Service) BudgetPlanFromLastPeriod(ctx context.Context, workspaceID, use
 			if err != nil {
 				return budgetPlanView{}, err
 			}
-			id := row.CategoryID.Int64
+			id := row.CategoryID
 			input.Lines = append(input.Lines, BudgetPlanLineInput{CategoryID: &id, LimitMinor: limit})
 		} else {
 			other, err = budgetAdd(other, row.AmountMinor)

@@ -43,9 +43,9 @@ type targetView struct {
 }
 
 type targetsPage struct {
-	Targets      []targetView                `json:"targets"`
-	Staff        []db.ListTargetStaffRow     `json:"staff"`
-	NextBeforeID *int64                      `json:"next_before_id"`
+	Targets      []targetView            `json:"targets"`
+	Staff        []db.ListTargetStaffRow `json:"staff"`
+	NextBeforeID *int64                  `json:"next_before_id"`
 }
 
 func targetWorkspace(ctx context.Context, q *db.Queries, workspaceID int64) (db.GetWorkspaceProfileRow, error) {
@@ -316,7 +316,7 @@ func (s *Service) ListBusinessTargets(ctx context.Context, workspaceID, before i
 	if err != nil {
 		return targetsPage{}, err
 	}
-	page.Staff, err = s.queries.ListTargetStaff(ctx, db.ListTargetStaffParams{WorkspaceID: workspaceID})
+	page.Staff, err = s.queries.ListTargetStaff(ctx, workspaceID)
 	return page, err
 }
 
