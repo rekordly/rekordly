@@ -3,9 +3,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowCounterClockwise, HandCoins, Plus } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 
+import { PermissionGuard, usePermission } from "@/components/auth/can";
+import { KpiCard } from "@/components/ui/cards";
+import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
+import { KpiRow } from "../finance/dashboard-parts";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -54,7 +59,8 @@ function statusTone(status: string): "success" | "warning" | "danger" | "neutral
 
 function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
   const [tab, setTab] = useState<"all" | "borrowed" | "lent">("all");
-  const [createOpen, setCreateOpen] = useState(false);
+  const router = useRouter();
+  const canWrite = usePermission("money.create");
   const [repayLoan, setRepayLoan] = useState<LoanDetail | null>(null);
   const [selectedLoan, setSelectedLoan] = useState<LoanDetail | null>(null);
   const [reversingEvent, setReversingEvent] = useState<{ loanId: number; event: LoanEvent } | null>(null);
@@ -72,20 +78,6 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
   });
   const today = new Date().toISOString().split("T")[0];
 
-  const createForm = useForm<LoanCreateValues>({
-    resolver: zodResolver(loanCreateSchema),
-    defaultValues: {
-      direction: "borrowed",
-      counterparty_name: "",
-      principal: "",
-      start_date: today,
-      due_date: "",
-      money_account_id: "",
-      is_opening_balance: false,
-      notes: "",
-    },
-  });
-
   const repayForm = useForm<LoanRepaymentValues>({
     resolver: zodResolver(loanRepaymentSchema),
     defaultValues: {
@@ -98,33 +90,6 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
       notes: "",
     },
   });
-
-  const createLoan = useFinanceAction(
-    workspaceId,
-    (values: LoanCreateValues, key: string) => {
-      const payload = {
-        counterparty_name: values.counterparty_name,
-        principal: values.principal,
-        currency,
-        start_date: values.start_date,
-        due_date: values.due_date || undefined,
-        money_account_id: values.is_opening_balance || !values.money_account_id ? undefined : Number(values.money_account_id),
-        is_opening_balance: values.is_opening_balance,
-        notes: values.notes || undefined,
-      };
-      return values.direction === "borrowed"
-        ? personalApi.openBorrowedLoan(workspaceId, payload, key)
-        : personalApi.lendMoney(workspaceId, payload, key);
-    },
-    {
-      success: "Loan recorded",
-      onDone: () => {
-        setCreateOpen(false);
-        createForm.reset();
-        loans.refetch();
-      },
-    },
-  );
 
   const recordRepayment = useFinanceAction(
     workspaceId,
@@ -177,7 +142,6 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
     );
   }
 
-  const isOpening = createForm.watch("is_opening_balance");
   const rows = loans.data ?? [];
 
   return (
@@ -185,10 +149,16 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
       <PageHeader
         title="Loans"
         description="Track money you borrowed or lent. Principal is never treated as income or expense."
-        actions={<AppButton startContent={<Plus weight="bold" />} label="Record loan" onPress={() => setCreateOpen(true)} />}
+        actions={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Record loan" onPress={() => router.push("/loans/new")} />}
       />
 
       <Segmented aria-label="Loan direction filter" options={TABS} value={tab} onChange={setTab} />
+
+      <KpiRow className="lg:grid-cols-2">
+        <KpiCard tone="accent" icon={HandCoins} label="Loans with a balance" loading={loans.isPending}
+          value={loans.data ? String(rows.filter(({ loan }) => BigInt(loan.outstanding_principal_minor) > BigInt(0)).length) : "—"} />
+        <KpiCard icon={HandCoins} label="Loans in view" loading={loans.isPending} value={loans.data ? String(rows.length) : "—"} />
+      </KpiRow>
 
       <DataView
         title="Loans"
@@ -276,36 +246,12 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
             icon={HandCoins}
             title="No loans recorded yet"
             description="Track money you borrowed or lent, split principal from interest, and prevent overpayment."
-            action={<AppButton startContent={<Plus weight="bold" />} label="Record loan" onPress={() => setCreateOpen(true)} />}
+            action={canWrite ? <AppButton startContent={<Plus weight="bold" />} label="Record loan" onPress={() => router.push("/loans/new")} /> : undefined}
           />
         }
       />
 
-      <FormDrawer
-        isOpen={createOpen}
-        onOpenChange={setCreateOpen}
-        title="Record loan"
-        description="Borrowed principal is a liability (not income). Lent principal is a receivable (not expense)."
-        submitLabel="Save loan"
-        isSubmitting={createLoan.isPending}
-        onSubmit={createForm.handleSubmit((v) => createLoan.mutate(v))}
-      >
-        <SelectField control={createForm.control} name="direction" label="Direction" options={DIRECTIONS} />
-        <TextInputField control={createForm.control} name="counterparty_name" label="Counterparty" placeholder="e.g. Chidi or Access Bank" />
-        <MoneyField control={createForm.control} name="principal" label="Principal amount" currency={currency} exponent={2} />
-        <div className="grid grid-cols-2 gap-3">
-          <TextInputField control={createForm.control} name="start_date" label="Start date" type="date" />
-          <TextInputField control={createForm.control} name="due_date" label="Due date (optional)" type="date" />
-        </div>
-        <label className="flex items-center gap-2 text-xs text-foreground">
-          <input type="checkbox" {...createForm.register("is_opening_balance")} />
-          Opening loan balance (already existed before Rekordly — no current cash movement)
-        </label>
-        {!isOpening ? (
-          <AccountField control={createForm.control} name="money_account_id" label="Receiving / paying account" workspaceId={workspaceId} />
-        ) : null}
-        <NotesField control={createForm.control} name="notes" label="Notes" />
-      </FormDrawer>
+
 
       <FormDrawer
         isOpen={Boolean(repayLoan)}
@@ -402,4 +348,85 @@ export function LoansPage() {
       {(info) => <LoansContent {...info} />}
     </WorkspaceGate>
   );
+}
+
+function LoanEditor({ workspaceId, currency }: WorkspaceInfo) {
+  const router = useRouter();
+  const today = new Date().toISOString().slice(0, 10);
+  const createForm = useForm<LoanCreateValues>({
+    resolver: zodResolver(loanCreateSchema),
+    defaultValues: {
+      direction: "borrowed",
+      counterparty_name: "",
+      principal: "",
+      start_date: today,
+      due_date: "",
+      money_account_id: "",
+      is_opening_balance: false,
+      notes: "",
+    },
+  });
+
+  const isOpening = useWatch({ control: createForm.control, name: "is_opening_balance" });
+  const [direction, principal] = useWatch({ control: createForm.control, name: ["direction", "principal"] });
+  const createLoan = useFinanceAction(
+    workspaceId,
+    (values: LoanCreateValues, key: string) => {
+      const payload = {
+        counterparty_name: values.counterparty_name,
+        principal: values.principal,
+        currency,
+        start_date: values.start_date,
+        due_date: values.due_date || undefined,
+        money_account_id: values.is_opening_balance || !values.money_account_id ? undefined : Number(values.money_account_id),
+        is_opening_balance: values.is_opening_balance,
+        notes: values.notes || undefined,
+      };
+      return values.direction === "borrowed"
+        ? personalApi.openBorrowedLoan(workspaceId, payload, key)
+        : personalApi.lendMoney(workspaceId, payload, key);
+    },
+    {
+      success: "Loan recorded",
+      keepKeyOnError: true,
+      onDone: () => router.push("/loans"),
+    },
+  );
+
+  return (
+    <RecordFormFlow title="Record loan" back={{ href: "/loans", label: "Loans" }}
+      aside={<SummaryPanel rows={[{ label: "Direction", value: direction === "borrowed" ? "Borrowed" : "Lent" }]}
+        total={{ label: "Principal", value: principal ? `${currency} ${principal}` : "—" }} />}
+      pending={createLoan.isPending} submitLabel="Save loan" onCancel={() => router.push("/loans")}
+      onSubmit={createForm.handleSubmit((values) => createLoan.mutate(values))}
+      steps={[
+        { label: "Loan details", validate: () => createForm.trigger(["direction", "counterparty_name", "principal"]), fields: <>
+        <SelectField control={createForm.control} name="direction" label="Direction" options={DIRECTIONS} />
+        <TextInputField control={createForm.control} name="counterparty_name" label="Counterparty" placeholder="e.g. Chidi or Access Bank" />
+        <MoneyField control={createForm.control} name="principal" label="Principal amount" currency={currency} exponent={2} />
+        </> },
+        { label: "Dates and account", fields: <>
+        <div className="grid grid-cols-2 gap-3">
+          <TextInputField control={createForm.control} name="start_date" label="Start date" type="date" />
+          <TextInputField control={createForm.control} name="due_date" label="Due date (optional)" type="date" />
+        </div>
+        <label className="flex items-center gap-2 text-xs text-foreground">
+          <input type="checkbox" {...createForm.register("is_opening_balance")} />
+          Opening loan balance (already existed before Rekordly — no current cash movement)
+        </label>
+        {!isOpening ? (
+          <AccountField control={createForm.control} name="money_account_id" label="Receiving / paying account" workspaceId={workspaceId} />
+        ) : null}
+        <NotesField control={createForm.control} name="notes" label="Notes" />
+        </> },
+      ]}
+    />
+  );
+}
+
+export function LoanNewPage() {
+  return <WorkspaceGate>{(workspace) => workspace.isBusiness
+    ? <Alert status="info" description="Switch to your Personal space to record a loan." />
+    : <PermissionGuard permission="money.create"><LoanEditor key={workspace.workspaceId} {...workspace} /></PermissionGuard>
+  }</WorkspaceGate>;
 }

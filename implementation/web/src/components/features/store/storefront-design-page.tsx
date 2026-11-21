@@ -260,7 +260,6 @@ function Content({ workspaceId, template }: { workspaceId: number; template?: Se
 
   return (
     <FormPage
-      pinActions
       title={"Customise " + STORE_THEMES[theme].name}
       back={{ href: "/store/templates", label: "Templates" }}
       actions={

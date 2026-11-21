@@ -94,12 +94,35 @@ export function ReceiptPrintStyles() {
   return (
     <style>{`
 @media print {
-  @page { size: 80mm auto; margin: 0; }
-  html, body { background: #fff !important; }
-  body * { visibility: hidden !important; }
-  .pos-print-area, .pos-print-area * { visibility: visible !important; }
-  .pos-print-area { position: absolute; left: 0; top: 0; width: 80mm; }
-  .pos-print-area .pos-receipt-paper { max-width: 80mm; width: 80mm; padding: 4mm 3mm; box-shadow: none; }
+  @page { margin: 0; }
+  html, body { margin: 0 !important; background: #fff !important; }
+  body:has(.pos-print-area) :not(.pos-print-area, .pos-print-area *, :has(.pos-print-area)) {
+    display: none !important;
+  }
+  body:has(.pos-print-area), body :has(.pos-print-area) {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .pos-print-area {
+    display: block !important;
+    width: 80mm !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .pos-print-area .pos-receipt-paper {
+    width: 100%;
+    max-width: none;
+    padding: 4mm 3mm;
+  }
 }
 `}</style>
   );
@@ -113,18 +136,18 @@ export function ReceiptScreen({ receipt, onNewSale }: { receipt: PosReceipt; onN
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-6 px-4 py-6 lg:flex-row lg:items-start lg:justify-center">
       <ReceiptPrintStyles />
-      <div className="flex w-full max-w-sm flex-col items-center gap-4 text-center lg:pt-8">
-        <span className="grid size-16 place-items-center rounded-full bg-primary-soft text-primary">
-          <CheckCircle size={36} weight="fill" aria-hidden="true" />
+      <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-center sm:p-5">
+        <span className="grid size-10 place-items-center rounded-full bg-primary-soft text-primary">
+          <CheckCircle size={24} weight="fill" aria-hidden="true" />
         </span>
         <div>
-          <p className="text-[22px] font-bold tracking-[-0.02em]">Sale complete</p>
+          <p className="text-[19px] font-bold tracking-[-0.02em]">Sale complete</p>
           <p className="text-[14px] text-muted">{money(receipt.total_minor)} · {receipt.receipt_number}</p>
         </div>
         {change > BigInt(0) ? (
-          <div className="w-full rounded-2xl bg-warning-soft px-4 py-3">
+          <div className="flex w-full items-center justify-between gap-2 rounded-xl bg-warning-soft px-3 py-2.5">
             <p className="text-[13px] text-muted">Change to give</p>
-            <p className="tabular text-[26px] font-bold">{money(receipt.change_due_minor)}</p>
+            <p className="tabular text-lg font-bold">{money(receipt.change_due_minor)}</p>
           </div>
         ) : null}
         <div className="grid w-full gap-2">

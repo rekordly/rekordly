@@ -4,20 +4,21 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@heroui/react";
 import { Armchair, HandCoins, Wallet } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Controller, useForm, useWatch, type Control } from "react-hook-form";
 import { z } from "zod";
 
+import { PermissionGuard } from "@/components/auth/can";
 import { AccountField, ContactField, useOutlets } from "@/components/pickers";
 import { AppButton } from "@/components/ui/app-button";
 import { AppSelect } from "@/components/ui/app-select";
-import { FormDrawer } from "@/components/ui/form-drawer";
-import { ChoiceCards, type Choice } from "@/components/ui/form-kit";
+import { ChoiceCards, FormGrid, FormSection, RecordFormFlow, SummaryPanel, type Choice } from "@/components/ui/form-kit";
 import { assetsApi, assetsKeys, assetTypes, uploadAssetReceipt } from "@/lib/assets";
 import { moneyKeys } from "@/lib/money";
 import { createIdempotencyKey } from "@/lib/utils";
 import { MoneyField, NotesField, SelectField, TextInputField } from "../finance/fields";
-import type { WorkspaceInfo } from "../finance/shared";
+import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 
 const paymentOptions: Choice<"paid_now" | "owed" | "already_owned">[] = [
   { key: "paid_now", label: "Paid now", icon: Wallet },
@@ -79,7 +80,9 @@ export function useAssetMutation<T>(
   });
 }
 
-export function AddAssetDrawer({ workspaceId, currency, isBusiness, onClose }: WorkspaceInfo & { onClose: () => void }) {
+function AssetEditor({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
+  const router = useRouter();
+  const onClose = () => router.push("/assets");
   const [receipt, setReceipt] = useState<{ id: string; original_file_name: string } | null>(null);
   const upload = useMutation({
     mutationFn: (file: File) => uploadAssetReceipt(workspaceId, file),
@@ -113,67 +116,80 @@ export function AddAssetDrawer({ workspaceId, currency, isBusiness, onClose }: W
     evidence_key: receipt?.id,
   }, key), "Asset added", onClose);
 
+  const [name, cost] = useWatch({ control: form.control, name: ["name", "cost"] });
+
   return (
-    <FormDrawer
-      isOpen
-      onOpenChange={(open) => { if (!open && !submit.isPending && !upload.isPending) onClose(); }}
-      title="Add asset"
-      size="lg"
-      submitLabel="Add asset"
-      isSubmitting={submit.isPending || upload.isPending}
-      onSubmit={form.handleSubmit((values) => { if (!upload.isPending) submit.mutate(values); })}
-    >
-      <div className="grid gap-4">
-        <TextInputField control={form.control} name="name" label="Asset name" placeholder="e.g. Generator" isRequired />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Controller control={form.control} name="asset_type" render={({ field, fieldState }) => (
-            <AssetTypeField value={field.value} error={fieldState.error?.message} onChange={(value) => {
-              field.onChange(value);
-              form.setValue("useful_life_months", assetTypes.find((item) => item.key === value)?.months ?? "");
-            }} />
+    <RecordFormFlow title="Add asset" back={{ href: "/assets", label: "Assets" }}
+      aside={<SummaryPanel rows={[{ label: "Asset", value: name || "—" }]}
+        total={{ label: "Cost", value: cost ? `${currency} ${cost}` : "—" }} />}
+      submitLabel="Add asset" pending={submit.isPending} blocked={upload.isPending} onCancel={onClose}
+      onSubmit={form.handleSubmit((values) => submit.mutate(values))}
+      steps={[
+        { label: "Asset details", validate: () => form.trigger(["name", "asset_type", "acquisition_date", "serial_number"]), fields: <>
+          <TextInputField control={form.control} name="name" label="Asset name" placeholder="e.g. Generator" isRequired />
+          <FormGrid>
+            <Controller control={form.control} name="asset_type" render={({ field, fieldState }) => (
+              <AssetTypeField value={field.value} error={fieldState.error?.message} onChange={(value) => {
+                field.onChange(value);
+                form.setValue("useful_life_months", assetTypes.find((item) => item.key === value)?.months ?? "");
+              }} />
+            )} />
+            <TextInputField control={form.control} name="acquisition_date" label="Acquisition date" type="date" isRequired />
+          </FormGrid>
+          {isBusiness && <AssetOutletField workspaceId={workspaceId} control={form.control} />}
+          <TextInputField control={form.control} name="serial_number" label="Serial number (optional)" />
+        </> },
+        { label: "Cost and payment", fields: <>
+          <MoneyField control={form.control} name="cost" currency={currency} label="Cost" isRequired />
+          <Controller control={form.control} name="paid_how" render={({ field }) => (
+            <ChoiceCards label="Paid how?" options={choices} value={field.value} onChange={field.onChange} />
           )} />
-          <TextInputField control={form.control} name="acquisition_date" label="Acquisition date" type="date" isRequired />
-        </div>
-        <MoneyField control={form.control} name="cost" currency={currency} label="Cost" isRequired />
-        <Controller control={form.control} name="paid_how" render={({ field }) => (
-          <ChoiceCards label="Paid how?" options={choices} value={field.value} onChange={field.onChange} />
-        )} />
-        {payment === "paid_now" && <AccountField control={form.control} name="money_account_id" workspaceId={workspaceId} currency={currency} label="Paid from" isRequired />}
-        {isBusiness && <ContactField control={form.control} name="supplier" workspaceId={workspaceId} kind="suppliers" label={payment === "owed" ? "Supplier" : "Supplier (optional)"} clearable={payment !== "owed"} />}
+          {payment === "paid_now" && <AccountField control={form.control} name="money_account_id" workspaceId={workspaceId} currency={currency} label="Paid from" isRequired />}
+          {isBusiness && <ContactField control={form.control} name="supplier" workspaceId={workspaceId} kind="suppliers" label={payment === "owed" ? "Supplier" : "Supplier (optional)"} clearable={payment !== "owed"} />}
+
         {type !== "land" && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TextInputField control={form.control} name="useful_life_months" label="Useful life (months)" description="How long you expect to use it" />
-            <MoneyField control={form.control} name="residual_value" currency={currency} label="Residual value (optional)" />
-          </div>
+          <FormSection title="Depreciation" collapsible defaultOpen>
+            <FormGrid>
+              <TextInputField control={form.control} name="useful_life_months" label="Useful life (months)" description="How long you expect to use it" />
+              <MoneyField control={form.control} name="residual_value" currency={currency} label="Residual value (optional)" />
+            </FormGrid>
+          </FormSection>
         )}
-        {isBusiness && <AssetOutletField workspaceId={workspaceId} control={form.control} />}
-        <TextInputField control={form.control} name="serial_number" label="Serial number (optional)" />
-        <NotesField control={form.control} name="notes" label="Notes (optional)" />
-        <div className="grid gap-2 text-sm">
-          <label className="font-medium" htmlFor="asset-receipt">Receipt (optional)</label>
-          <input
-            id="asset-receipt"
-            type="file"
-            accept=".pdf,.png,.jpg,.jpeg,.webp"
-            disabled={upload.isPending || submit.isPending}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (file) upload.mutate(file);
-            }}
-            className="block w-full min-w-0 text-sm text-muted file:mr-3 file:rounded-full file:border-0 file:bg-surface-secondary file:px-3 file:py-2 file:text-foreground"
-          />
-          {upload.isPending && <p className="text-muted" role="status">Uploading receipt…</p>}
-          {receipt && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="min-w-0 break-all">{receipt.original_file_name}</span>
-              <AppButton size="sm" variant="ghost" label="Remove" isDisabled={upload.isPending || submit.isPending} onPress={() => setReceipt(null)} />
-            </div>
-          )}
-        </div>
-      </div>
-    </FormDrawer>
+        <FormSection title="Notes and receipt">
+          <NotesField control={form.control} name="notes" label="Notes (optional)" />
+          <div className="grid gap-2 text-sm">
+            <label className="font-medium" htmlFor="asset-receipt">Receipt (optional)</label>
+            <input
+              id="asset-receipt"
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,.webp"
+              disabled={upload.isPending || submit.isPending}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) upload.mutate(file);
+              }}
+              className="block w-full min-w-0 text-sm text-muted file:mr-3 file:rounded-full file:border-0 file:bg-surface-secondary file:px-3 file:py-2 file:text-foreground"
+            />
+            {upload.isPending && <p className="text-muted" role="status">Uploading receipt…</p>}
+            {receipt && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 break-all">{receipt.original_file_name}</span>
+                <AppButton size="sm" variant="ghost" label="Remove" isDisabled={upload.isPending || submit.isPending} onPress={() => setReceipt(null)} />
+              </div>
+            )}
+          </div>
+        </FormSection>
+        </> },
+      ]}
+    />
   );
+}
+
+export function AssetFormPage() {
+  return <WorkspaceGate>{(workspace) => (
+    <PermissionGuard permission="money.create"><AssetEditor key={workspace.workspaceId} {...workspace} /></PermissionGuard>
+  )}</WorkspaceGate>;
 }
 
 function AssetTypeField({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {

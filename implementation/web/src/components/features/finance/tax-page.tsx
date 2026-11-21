@@ -231,10 +231,10 @@ function TaxContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
       {report.isError ? <Alert status="error" description="Unable to load the tax report for this workspace." /> : null}
 
       <KpiRow className="lg:grid-cols-4">
+        <KpiCard loading={report.isPending} tone="accent" icon={Scales} label="Net VAT" value={show(data?.net_vat.net_vat_payable_minor)} hint={netDescription} />
         <KpiCard loading={report.isPending} icon={ArrowDownLeft} label="Taxable sales" value={show(data?.output_vat.taxable_sales_minor)} hint={`${data?.output_vat.total_count ?? 0} records`} />
         <KpiCard loading={report.isPending} icon={Percent} label="Output VAT" value={show(data?.output_vat.output_vat_minor)} hint="Charged on sales" />
         <KpiCard loading={report.isPending} icon={ArrowUpRight} label="Input VAT" value={show(data?.input_vat.input_vat_minor)} hint={`${data?.input_vat.purchases_count ?? 0} purchases`} />
-        <KpiCard loading={report.isPending} tone="accent" icon={Scales} label="Net VAT" value={show(data?.net_vat.net_vat_payable_minor)} hint={netDescription} />
       </KpiRow>
 
       <Alert

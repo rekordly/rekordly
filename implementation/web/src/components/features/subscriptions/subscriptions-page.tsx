@@ -3,23 +3,24 @@
 import { CalendarDots, CheckCircle, Clock, Plus, Receipt } from "@phosphor-icons/react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { usePermission } from "@/components/auth/can";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
-import { SummaryRowsCard } from "@/components/ui/cards";
+import { KpiCard } from "@/components/ui/cards";
 import { ListItemRow } from "@/components/ui/list-rows";
 import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
 import { subscriptionsApi, subscriptionsKeys, type RecurringBill } from "@/lib/subscriptions";
+import { KpiRow } from "../finance/dashboard-parts";
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 import { BillDetailSheet } from "./bill-detail-sheet";
-import { BillForm } from "./bill-form";
 import { BillPaySheet } from "./bill-pay-sheet";
 
-type Panel = { kind: "add" } | { kind: "edit" | "pay" | "detail"; bill: RecurringBill };
+type Panel = { kind: "pay" | "detail"; bill: RecurringBill };
 type Group = "Overdue" | "Due soon" | "Upcoming" | "Paused and ended";
 
 function BillGroup({ title, bills, onDetail, onPay }: {
@@ -65,6 +66,7 @@ function BillGroup({ title, bills, onDetail, onPay }: {
 
 function SubscriptionsContent({ payMode, ...workspace }: WorkspaceInfo & { payMode: boolean }) {
   const { workspaceId } = workspace;
+  const router = useRouter();
   const canWrite = usePermission("money.create");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [cursors, setCursors] = useState([0]);
@@ -90,21 +92,17 @@ function SubscriptionsContent({ payMode, ...workspace }: WorkspaceInfo & { payMo
       <PageHeader
         title={payMode ? "Choose a bill to pay" : "Bills & subscriptions"}
         description={payMode ? undefined : "See what’s due and record recurring payments."}
-        back={payMode ? <Link className="text-sm text-primary hover:underline" href="/subscriptions">All bills & subscriptions</Link> : undefined}
-        actions={!payMode && canWrite ? <AppButton label="Add bill" startContent={<Plus />} onPress={() => setPanel({ kind: "add" })} /> : undefined}
+        back={payMode ? <Link className="text-sm text-primary hover:underline" href="/subscriptions">All bills & subscriptions</Link> : <Link className="text-sm text-primary hover:underline" href="/expenses">Expenses</Link>}
+        actions={!payMode && canWrite ? <AppButton label="Add bill" startContent={<Plus />} onPress={() => router.push("/subscriptions/new")} /> : undefined}
       />
       {bills.isError ? <Alert status="error" description={bills.error.message} /> : (
         <>
           {!payMode && (
-            <SummaryRowsCard
-              title="Bill summary"
-              loading={bills.isPending}
-              rows={[
-                { icon: Clock, label: "Due this month", value: formatMinorAmount(data?.due_this_month_minor ?? "0", currency, exponent) },
-                { icon: CheckCircle, label: "Paid this month", value: formatMinorAmount(data?.paid_this_month_minor ?? "0", currency, exponent) },
-                { icon: CalendarDots, label: "Next 3 months", value: formatMinorAmount(nextThree, currency, exponent) },
-              ]}
-            />
+            <KpiRow className="lg:grid-cols-3">
+              <KpiCard tone="accent" icon={Clock} label="Due this month" value={formatMinorAmount(data?.due_this_month_minor ?? "0", currency, exponent)} loading={bills.isPending} />
+              <KpiCard icon={CheckCircle} label="Paid this month" value={formatMinorAmount(data?.paid_this_month_minor ?? "0", currency, exponent)} loading={bills.isPending} />
+              <KpiCard icon={CalendarDots} label="Next 3 months" value={formatMinorAmount(nextThree, currency, exponent)} loading={bills.isPending} />
+            </KpiRow>
           )}
           {bills.isPending && payMode && <div className="h-40 animate-pulse rounded-2xl bg-surface" aria-label="Loading bills" />}
           {noBills && <EmptyState icon={Receipt} title={payMode ? "No bills due on this page" : "No bills yet"} description={!payMode ? "Add a recurring cost like rent or internet." : undefined} />}
@@ -128,11 +126,9 @@ function SubscriptionsContent({ payMode, ...workspace }: WorkspaceInfo & { payMo
       )}
       {panel?.kind === "detail" && (
         <BillDetailSheet key={panel.bill.id} workspaceId={workspaceId} id={panel.bill.id} name={panel.bill.name} canWrite={canWrite}
-          onClose={close} onPay={(bill) => setPanel({ kind: "pay", bill })} onEdit={(bill) => setPanel({ kind: "edit", bill })} />
+          onClose={close} onPay={(bill) => setPanel({ kind: "pay", bill })} onEdit={(bill) => router.push(`/subscriptions/${bill.id}/edit`)} />
       )}
       {canWrite && panel?.kind === "pay" && <BillPaySheet key={panel.bill.id} workspaceId={workspaceId} bill={panel.bill} onClose={close} />}
-      {canWrite && panel?.kind === "add" && <BillForm {...workspace} onClose={close} />}
-      {canWrite && panel?.kind === "edit" && <BillForm key={panel.bill.id} {...workspace} bill={panel.bill} onClose={close} />}
     </Page>
   );
 }

@@ -1,11 +1,13 @@
 "use client";
 
-import { CheckCircle, Plus, Receipt } from "@phosphor-icons/react";
+import { CheckCircle, HandCoins, Plus, Receipt } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { KpiCard } from "@/components/ui/cards";
+import { KpiRow } from "../finance/dashboard-parts";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppRowActions } from "@/components/ui/app-row-actions";
@@ -132,6 +134,13 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
         description="Track side jobs and freelance work. Nothing hits your balance until you mark a gig paid."
         actions={<AppButton startContent={<Plus weight="bold" />} label="New gig" onPress={() => setDrawerOpen(true)} />}
       />
+
+      <KpiRow className="lg:grid-cols-2">
+        <KpiCard tone="accent" icon={HandCoins} label="Gigs in view" loading={gigsQuery.isPending}
+          value={gigsQuery.data?.length.toString() ?? "—"} />
+        <KpiCard icon={CheckCircle} label="Paid gigs in this view" loading={gigsQuery.isPending}
+          value={gigsQuery.data?.filter((gig) => gig.status === "paid").length.toString() ?? "—"} />
+      </KpiRow>
 
       <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border/40 pb-3">
         {STATUS_TABS.map((tab) => (

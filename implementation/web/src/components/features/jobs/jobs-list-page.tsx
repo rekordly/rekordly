@@ -8,6 +8,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ContactPicker, type ContactValue } from "@/components/pickers";
+import { KpiCard } from "@/components/ui/cards";
+import { KpiRow } from "../finance/dashboard-parts";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppTextarea } from "@/components/ui/app-textarea";
@@ -86,6 +88,13 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
           />
         }
       />
+
+      <KpiRow className="lg:grid-cols-2">
+        <KpiCard tone="accent" icon={Briefcase} label="Jobs in view" loading={jobsQuery.isPending}
+          value={jobsQuery.data?.length.toString() ?? "—"} />
+        <KpiCard icon={Briefcase} label="In progress in this view" loading={jobsQuery.isPending}
+          value={jobsQuery.data?.filter((job) => job.status === "in_progress").length.toString() ?? "—"} />
+      </KpiRow>
 
       <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border/40 pb-3">
         {STATUS_TABS.map((tab) => (

@@ -150,7 +150,7 @@ const onboardingStateSchema = z.object({
   current_step: z.string().min(1),
   selected_roles: z.array(z.string()),
   space_choice: z.string().optional(),
-  preferences: z.record(z.string(), z.unknown()),
+  preferences: z.record(z.string(), z.unknown()).nullable().transform((value) => value ?? {}),
   completed: z.boolean(),
 });
 

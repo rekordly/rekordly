@@ -15,7 +15,7 @@ import { RecordCard } from "@/components/ui/record-card";
 import { assetsApi, assetsKeys, assetTypeLabel, type AssetFilter, type AssetRow } from "@/lib/assets";
 import { formatMinorAmount } from "@/lib/money";
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
-import { AddAssetDrawer } from "./asset-form";
+import { KpiRow } from "../finance/dashboard-parts";
 
 export function AssetStatus({ status }: { status: AssetRow["status"] }) {
   const labels = { active: "Active", disposed: "Disposed", draft: "Draft", archived: "Archived" };
@@ -28,11 +28,9 @@ const statusOptions: { key: AssetFilter; label: string }[] = [
   { key: "draft", label: "Drafts" },
 ];
 
-function AssetsContent({ initialAdd, ...workspace }: WorkspaceInfo & { initialAdd: boolean }) {
-  const { workspaceId, isBusiness } = workspace;
+function AssetsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
   const router = useRouter();
   const canWrite = usePermission("money.create");
-  const [add, setAdd] = useState(initialAdd);
   const [status, setStatus] = useState<AssetFilter>("active");
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search.trim());
@@ -58,16 +56,16 @@ function AssetsContent({ initialAdd, ...workspace }: WorkspaceInfo & { initialAd
     ] : []),
     { key: "status", label: "Status", render: (row) => <AssetStatus status={row.status} /> },
   ];
-  const addButton = canWrite ? <AppButton label="Add asset" startContent={<Plus />} onPress={() => setAdd(true)} /> : null;
+  const addButton = canWrite ? <AppButton label="Add asset" startContent={<Plus />} onPress={() => router.push("/assets/new")} /> : null;
 
   return (
     <Page>
       <PageHeader title="Assets" description="Track what you own, its value, and the rent it earns." actions={addButton} />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <KpiCard icon={Armchair} label="Total cost" value={totalMoney(totals?.cost_minor ?? "0")} loading={assets.isPending} />
+      <KpiRow className="lg:grid-cols-3">
+        <KpiCard tone="accent" icon={Armchair} label="Total cost" value={totalMoney(totals?.cost_minor ?? "0")} loading={assets.isPending} />
         <KpiCard icon={Coins} label="Book value" value={totalMoney(totals?.book_value_minor ?? "0")} loading={assets.isPending} />
         <KpiCard icon={HandCoins} label="Rent earned this year" value={totalMoney(totals?.rent_this_year_minor ?? "0")} loading={assets.isPending} />
-      </div>
+      </KpiRow>
       <DataView
         title="Assets"
         rows={assets.data?.assets ?? []}
@@ -110,14 +108,10 @@ function AssetsContent({ initialAdd, ...workspace }: WorkspaceInfo & { initialAd
         }}
         empty={<EmptyState icon={Armchair} title={search ? "No matching assets" : status === "active" ? "No assets yet" : `No ${status} assets`} description={!search && status === "active" ? "Add the first thing you own, like a generator or laptop." : undefined} />}
       />
-      {add && canWrite && <AddAssetDrawer {...workspace} onClose={() => {
-        setAdd(false);
-        if (initialAdd) router.replace("/assets");
-      }} />}
     </Page>
   );
 }
 
-export function AssetsPage({ initialAdd = false }: { initialAdd?: boolean }) {
-  return <WorkspaceGate>{(workspace) => <AssetsContent key={`${workspace.workspaceId}:${initialAdd}`} {...workspace} initialAdd={initialAdd} />}</WorkspaceGate>;
+export function AssetsPage() {
+  return <WorkspaceGate>{(workspace) => <AssetsContent key={workspace.workspaceId} {...workspace} />}</WorkspaceGate>;
 }

@@ -155,9 +155,9 @@ function PersonalReportsContent({ workspaceId, currency, isBusiness }: Workspace
           description={d ? `${formatDate(d.from_date)} to ${formatDate(d.to_date)} · ${d.currency}` : "Selected period"}
         />
         <KpiRow className="lg:grid-cols-3">
+          <KpiCard loading={loading} tone="accent" icon={ArrowsLeftRight} label="Net cash movement" value={show(d?.net_cash_movement_minor)} hint="Inflow minus outflow" />
           <KpiCard loading={loading} icon={ArrowDownLeft} label="Cash inflow" value={show(d?.cash_inflow_minor)} hint="All money that came in" />
           <KpiCard loading={loading} icon={ArrowUpRight} label="Cash outflow" value={show(d?.cash_outflow_minor)} hint="All money that went out" />
-          <KpiCard loading={loading} tone="accent" icon={ArrowsLeftRight} label="Net cash movement" value={show(d?.net_cash_movement_minor)} hint="Inflow minus outflow" />
           <KpiCard loading={loading} icon={ArrowDownLeft} label="Income" value={show(d?.income_minor)} hint="Excludes loans and transfers" />
           <KpiCard loading={loading} icon={ArrowUpRight} label="Expense" value={show(d?.expense_minor)} hint="Excludes loans and transfers" />
           <KpiCard loading={loading} icon={PiggyBank} label="Net income" value={show(d?.net_income_minor)} hint="Income minus expense" />

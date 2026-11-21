@@ -77,6 +77,15 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
         { label: "Home", href: "/dashboard", icon: House },
         { label: "Activity", href: "/transactions", icon: Receipt },
         {
+          label: "Expenses",
+          href: "/expenses",
+          icon: ArrowUpRight,
+          children: [
+            { label: "Overview", href: "/expenses", permission: PERMISSIONS.MONEY_VIEW },
+            { label: "Bills & subscriptions", href: "/subscriptions", permission: PERMISSIONS.MONEY_VIEW, module: "subscriptions" },
+          ],
+        },
+        {
           label: "Plan & track",
           href: "/budgets",
           icon: SquaresFour,
@@ -84,7 +93,6 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Budgets", href: "/budgets", module: "budgets" },
             { label: "Accounts", href: "/accounts" },
             { label: "Categories", href: "/categories" },
-            { label: "Bills & subscriptions", href: "/subscriptions", permission: PERMISSIONS.MONEY_VIEW, module: "subscriptions" },
           ],
         },
         { label: "Reports", href: "/reports", icon: ChartLineUp },
@@ -100,10 +108,11 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           ],
         },
         {
-          label: "Work & income",
-          href: "/salary",
+          label: "Income",
+          href: "/income",
           icon: UsersFour,
           children: [
+            { label: "Overview", href: "/income", permission: PERMISSIONS.MONEY_VIEW },
             { label: "Salary", href: "/salary", module: "salary" },
             { label: "Gigs", href: "/gigs", module: "gigs" },
           ],
@@ -122,12 +131,12 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           icon: Receipt,
           children: [
             { label: "Sales", href: "/sales", permission: PERMISSIONS.SALES_VIEW },
-            { label: "Point of sale", href: "/pos", permission: PERMISSIONS.SALES_CREATE, module: "pos" },
             { label: "Invoices", href: "/invoices" },
             { label: "Jobs", href: "/jobs", module: "jobs" },
             { label: "Payments", href: "/payments" },
           ],
         },
+        { label: "Point of sale", href: "/pos", icon: CashRegister, permission: PERMISSIONS.SALES_CREATE, module: "pos" },
         { label: "Customers", href: "/customers", icon: UsersThree },
         { label: "Assets", href: "/assets", icon: Armchair, permission: PERMISSIONS.MONEY_VIEW, module: "assets" },
         {
@@ -138,10 +147,20 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Purchases", href: "/purchases", permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
             { label: "Procurement", href: "/procurement", permission: PERMISSIONS.PURCHASES_VIEW, module: "procurement" },
             { label: "Purchase orders", href: "/purchase-orders", permission: PERMISSIONS.PURCHASES_VIEW, module: "procurement" },
-            { label: "Bills", href: "/bills", permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
+            { label: "Supplier bills", href: "/bills", permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
             { label: "Requests", href: "/purchase-requests", permission: PERMISSIONS.PURCHASES_VIEW, module: "procurement" },
           ],
         },
+        {
+          label: "Expenses",
+          href: "/expenses",
+          icon: ArrowUpRight,
+          children: [
+            { label: "Overview", href: "/expenses", permission: PERMISSIONS.MONEY_VIEW },
+            { label: "Bills & subscriptions", href: "/subscriptions", permission: PERMISSIONS.MONEY_VIEW, module: "subscriptions" },
+          ],
+        },
+        { label: "Income", href: "/income", icon: ArrowDownLeft, permission: PERMISSIONS.MONEY_VIEW },
         {
           label: "Money",
           href: "/transactions",
@@ -152,7 +171,6 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Wallets", href: "/wallets", module: "wallets" },
             { label: "Budgets", href: "/budgets", module: "budgets" },
             { label: "CSV imports", href: "/transactions/import", permission: PERMISSIONS.IMPORTS_CREATE },
-            { label: "Bills & subscriptions", href: "/subscriptions", permission: PERMISSIONS.MONEY_VIEW, module: "subscriptions" },
           ],
         },
         {
@@ -253,13 +271,13 @@ const BUSINESS_ADD_ACTIONS: AddAction[] = [
   { key: "sale", href: "/sales/new", label: "Sold something", description: "A sale paid now or later", icon: Receipt, permission: PERMISSIONS.SALES_VIEW },
   { key: "invoice", href: "/invoices/new", label: "Sent an invoice", description: "Bill a customer to pay later", icon: FileText },
   { key: "purchase", href: "/purchases/new", label: "Bought stock or supplies", description: "From a supplier, paid or owed", icon: ShoppingCart, permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
-  { key: "asset", href: "/assets?add=1", label: "Bought equipment", description: "Record something your business will keep using", icon: Armchair, permission: "money.create", module: "assets" },
+  { key: "asset", href: "/assets/new", label: "Bought equipment", description: "Record something your business will keep using", icon: Armchair, permission: "money.create", module: "assets" },
   { key: "money_out", direction: "money_out", label: "Paid an expense", description: "Fuel, rent, data, repairs and more", icon: ArrowUpRight },
   { key: "money_in", direction: "money_in", label: "Other money in", description: "Money that is not from a sale", icon: ArrowDownLeft },
   { key: "transfer", direction: "transfer", label: "Moved money", description: "Between your accounts", icon: ArrowsLeftRight },
   { key: "capture", href: "/capture", label: "Type it instead", description: "Describe it and we fill the form", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
   { key: "payroll", href: "/people/payroll/new", label: "Paid staff", description: "Run payroll with bonuses and deductions", icon: UsersFour, module: "payroll" },
-  { key: "contractor", href: "/people/contractors?new=1", label: "Paid a helper", description: "Pay a contractor or casual helper", icon: HandCoins, module: "contractors" },
+  { key: "contractor", href: "/people/contractors/new", label: "Paid a helper", description: "Pay a contractor or casual helper", icon: HandCoins, module: "contractors" },
   { key: "pay_bill", href: "/subscriptions?pay=1", label: "Paid a bill", description: "Record a recurring payment", icon: Receipt, permission: "money.create", module: "subscriptions" },
 ];
 

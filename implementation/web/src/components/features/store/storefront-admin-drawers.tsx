@@ -316,7 +316,7 @@ function MerchantOrderDetailInner({
                 <AppButton size="sm" variant="tertiary" label="Create & link customer" onPress={() => linkCustAct.mutate(undefined)} />
               </div>
             ) : (
-              <p className="text-success font-medium pt-1">Linked to Customer #{order.customer_id}</p>
+              <p className="text-success font-medium pt-1">Customer linked</p>
             )}
           </div>
 

@@ -2,7 +2,7 @@
 
 import { toast } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Armchair, ArrowLeft } from "@phosphor-icons/react";
+import { Armchair, ArrowLeft, Coins, HandCoins } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -13,6 +13,7 @@ import { usePermission } from "@/components/auth/can";
 import { AccountField, ContactField } from "@/components/pickers";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
+import { KpiCard } from "@/components/ui/cards";
 import { ChoiceCards } from "@/components/ui/form-kit";
 import { DetailList, EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { SideSheet } from "@/components/ui/side-sheet";
@@ -21,6 +22,7 @@ import { openPrivateEvidence } from "@/lib/evidence";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
 import { personalApi } from "@/lib/personal-finance";
+import { KpiRow } from "../finance/dashboard-parts";
 import { MoneyField, NotesField, TextInputField } from "../finance/fields";
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 import { assetToday, useAssetMutation } from "./asset-form";
@@ -165,14 +167,16 @@ function AssetDetailContent({ workspaceId, isBusiness, id }: WorkspaceInfo & { i
           </div>
         )}
       />
+      <KpiRow className="lg:grid-cols-3">
+        <KpiCard tone="accent" icon={Coins} label="Book value" value={money(book_value_minor)} />
+        <KpiCard icon={Armchair} label="Acquisition cost" value={money(asset.acquisition_cost_minor)} />
+        <KpiCard icon={HandCoins} label="Rent earned" value={money(rent_earned_minor)} />
+      </KpiRow>
       <div className="grid items-start gap-4 lg:grid-cols-[2fr_3fr]">
         <section className="rounded-2xl border border-border bg-surface p-5">
           <h2 className="mb-4 font-semibold">Asset details</h2>
           <DetailList items={[
             { label: "Acquired", value: formatDate(asset.acquisition_date), hidden: !asset.acquisition_date },
-            { label: "Cost", value: money(asset.acquisition_cost_minor) },
-            { label: "Book value", value: money(book_value_minor) },
-            { label: "Rent earned", value: money(rent_earned_minor) },
             { label: "Useful life", value: `${asset.useful_life_months} months`, hidden: !asset.useful_life_months },
             { label: "Residual value", value: money(asset.residual_value_minor), hidden: !asset.useful_life_months },
             { label: "Depreciation to post", value: money(depreciation_due_minor), hidden: !active || !asset.useful_life_months },
