@@ -17,7 +17,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           <MobileBar />
-          <main className="flex-1 px-4 pt-4 pb-10 sm:px-6 lg:px-8 lg:pt-6">{children}</main>
+          <main className="flex flex-1 flex-col px-4 pt-4 pb-10 sm:px-6 lg:px-8 lg:pt-6">{children}</main>
         </div>
       </div>
       <CommandMenu />
