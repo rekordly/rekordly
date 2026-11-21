@@ -499,6 +499,29 @@ type Category struct {
 	Color        pgtype.Text        `json:"color"`
 }
 
+type ChargePreset struct {
+	ID              int64              `json:"id"`
+	WorkspaceID     int64              `json:"workspace_id"`
+	PresetKey       pgtype.Text        `json:"preset_key"`
+	Name            string             `json:"name"`
+	Kind            string             `json:"kind"`
+	Direction       string             `json:"direction"`
+	FlatMinor       int64              `json:"flat_minor"`
+	PercentBps      int32              `json:"percent_bps"`
+	CapMinor        pgtype.Int8        `json:"cap_minor"`
+	Tiers           []byte             `json:"tiers"`
+	MinAmountMinor  int64              `json:"min_amount_minor"`
+	AddVat          bool               `json:"add_vat"`
+	AccountTypes    []string           `json:"account_types"`
+	MoneyAccountIds []int64            `json:"money_account_ids"`
+	ExemptPurposes  []string           `json:"exempt_purposes"`
+	CategoryKey     string             `json:"category_key"`
+	IsActive        bool               `json:"is_active"`
+	Position        int32              `json:"position"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
 type ChargebackReview struct {
 	ID                   int64              `json:"id"`
 	BillingTransactionID int64              `json:"billing_transaction_id"`
@@ -2210,6 +2233,23 @@ type PaymentAllocation struct {
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 }
 
+type PaymentCharge struct {
+	ID                 int64              `json:"id"`
+	WorkspaceID        int64              `json:"workspace_id"`
+	MoneyTransactionID pgtype.Int8        `json:"money_transaction_id"`
+	PaymentID          pgtype.Int8        `json:"payment_id"`
+	MoneyAccountID     int64              `json:"money_account_id"`
+	ChargePresetID     pgtype.Int8        `json:"charge_preset_id"`
+	Label              string             `json:"label"`
+	CategoryKey        string             `json:"category_key"`
+	AmountMinor        int64              `json:"amount_minor"`
+	VatMinor           int64              `json:"vat_minor"`
+	Currency           string             `json:"currency"`
+	CurrencyExponent   int32              `json:"currency_exponent"`
+	LedgerEntryID      pgtype.Int8        `json:"ledger_entry_id"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+}
+
 type PaymentLeg struct {
 	ID             int64              `json:"id"`
 	PaymentID      int64              `json:"payment_id"`
@@ -3907,15 +3947,22 @@ type SupportMessage struct {
 }
 
 type TaxCode struct {
-	ID             int64              `json:"id"`
-	WorkspaceID    int64              `json:"workspace_id"`
-	Code           string             `json:"code"`
-	Name           string             `json:"name"`
-	TaxType        string             `json:"tax_type"`
-	Classification string             `json:"classification"`
-	RateBps        int32              `json:"rate_bps"`
-	IsActive       bool               `json:"is_active"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	ID               int64              `json:"id"`
+	WorkspaceID      int64              `json:"workspace_id"`
+	Code             string             `json:"code"`
+	Name             string             `json:"name"`
+	TaxType          string             `json:"tax_type"`
+	Classification   string             `json:"classification"`
+	RateBps          int32              `json:"rate_bps"`
+	IsActive         bool               `json:"is_active"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	AmountType       string             `json:"amount_type"`
+	FixedMinor       int64              `json:"fixed_minor"`
+	AppliesTo        string             `json:"applies_to"`
+	PriceIncludesTax bool               `json:"price_includes_tax"`
+	IsDefault        bool               `json:"is_default"`
+	Position         int32              `json:"position"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
 type TaxPayment struct {

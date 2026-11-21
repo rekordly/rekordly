@@ -521,6 +521,15 @@ func (s *Service) ConfirmMoneyRecord(ctx context.Context, workspaceID, userID in
 	if err != nil {
 		return MoneyRecordConfirmation{}, err
 	}
+	// Charges kept on the form travel in the draft payload as {"charges": [...]}.
+	draftCharges, _ := chargesFromDraftPayload(draft.Payload)
+	charges, _, err := normalizePaymentCharges(draftCharges, int(normalized.CurrencyExponent))
+	if err != nil {
+		return MoneyRecordConfirmation{}, err
+	}
+	if _, err := postTransactionCharges(ctx, qtx, workspaceID, transaction, sourceAccount, charges); err != nil {
+		return MoneyRecordConfirmation{}, err
+	}
 	record, err := qtx.CreateMoneyRecord(ctx, db.CreateMoneyRecordParams{
 		WorkspaceID: workspaceID, DraftID: pgtype.Int8{Int64: draft.ID, Valid: true}, TransactionID: pgtype.Int8{Int64: transaction.ID, Valid: true},
 		Direction: normalized.Direction, ScopeType: normalized.ScopeType, Purpose: normalized.Purpose, EntryMethod: normalized.EntryMethod,

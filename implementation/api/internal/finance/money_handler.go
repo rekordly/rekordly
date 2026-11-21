@@ -73,6 +73,8 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	h.RegisterSalesReturnRoutes(protected)
 	// Point of sale: tills, counter catalogue, counter sales, receipts and sale returns.
 	h.RegisterPosRoutes(protected)
+	// Settings → Charges (presets that pre-fill payment charges) and Settings → Taxes.
+	h.RegisterChargesTaxesRoutes(protected)
 	h.RegisterReconciliationRoutes(protected)
 	h.RegisterWorkspaceOpsRoutes(protected)
 	h.RegisterBlueprintsCompletionRoutes(protected)

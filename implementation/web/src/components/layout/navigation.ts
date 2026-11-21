@@ -6,6 +6,7 @@ import {
   ArrowsLeftRight,
   ArrowUpRight,
   Bell,
+  CashRegister,
   ChartLineUp,
   CreditCard,
   FileText,
@@ -109,7 +110,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           icon: Receipt,
           children: [
             { label: "Sales", href: "/sales", permission: PERMISSIONS.SALES_VIEW },
-            { label: "Point of sale", href: "/pos", permission: PERMISSIONS.SALES_CREATE },
+            { label: "Point of sale", href: "/pos", permission: PERMISSIONS.SALES_CREATE, module: "pos" },
             { label: "Invoices", href: "/invoices" },
             { label: "Payments", href: "/payments" },
           ],
@@ -220,6 +221,7 @@ const PERSONAL_ADD_ACTIONS: AddAction[] = [
 ];
 
 const BUSINESS_ADD_ACTIONS: AddAction[] = [
+  { key: "pos", href: "/pos", label: "Sold at the counter", description: "Open the till and ring up a sale", icon: CashRegister, permission: PERMISSIONS.SALES_CREATE, module: "pos" },
   { key: "sale", href: "/sales/new", label: "Sold something", description: "A sale paid now or later", icon: Receipt, permission: PERMISSIONS.SALES_VIEW },
   { key: "invoice", href: "/invoices/new", label: "Sent an invoice", description: "Bill a customer to pay later", icon: FileText },
   { key: "purchase", href: "/purchases/new", label: "Bought stock or supplies", description: "From a supplier, paid or owed", icon: ShoppingCart, permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
