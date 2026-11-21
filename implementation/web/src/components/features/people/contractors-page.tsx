@@ -3,15 +3,18 @@
 import { HandCoins, Plus, Prohibit } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useRef, useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataView } from "@/components/ui/data-view";
-import { FormDrawer } from "@/components/ui/form-drawer";
+import { PermissionGuard, usePermission } from "@/components/auth/can";
+import { KpiCard } from "@/components/ui/cards";
+import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
+import { KpiRow } from "../finance/dashboard-parts";
 import { MoneyInput } from "@/components/ui/money-input";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
@@ -22,68 +25,16 @@ import { formatMinorAmount, moneyKeys } from "@/lib/money";
 import { peopleApi, peopleKeys, type ContractorPayout } from "@/lib/people";
 import { createIdempotencyKey } from "@/lib/utils";
 
-function ContractorsContent({ workspaceId, currency }: { workspaceId: number; currency: string }) {
-  const searchParams = useSearchParams();
+function ContractorsContent({ workspaceId }: { workspaceId: number }) {
+  const router = useRouter();
+  const canWrite = usePermission("money.create");
   const queryClient = useQueryClient();
-  const accounts = useAccountOptions(workspaceId);
 
-  const [drawerOpen, setDrawerOpen] = useState(searchParams.get("new") === "1");
   const [voiding, setVoiding] = useState<ContractorPayout | null>(null);
-
-  const [personName, setPersonName] = useState("");
-  const [workDesc, setWorkDesc] = useState("");
-  const [payoutDate, setPayoutDate] = useState(today());
-  const [gross, setGross] = useState("");
-  const [wht, setWht] = useState("");
-  const [accountId, setAccountId] = useState("");
-  const [jobId, setJobId] = useState("");
 
   const payoutsQuery = useQuery({
     queryKey: peopleKeys.contractors(workspaceId),
     queryFn: () => peopleApi.listContractorPayouts(workspaceId),
-  });
-
-  const jobsQuery = useQuery({
-    queryKey: jobsKeys.list(workspaceId),
-    queryFn: () => jobsApi.list(workspaceId, { limit: 50 }),
-    enabled: drawerOpen,
-  });
-
-  const createAction = useMutation({
-    mutationFn: () => {
-      const acc = Number(accountId || accounts.data?.[0]?.id || 0);
-      if (!acc) throw new Error("Choose an account");
-      if (!personName.trim() || !workDesc.trim() || !gross.trim()) {
-        throw new Error("Fill in person, work done, and amount");
-      }
-      return peopleApi.createContractorPayout(
-        workspaceId,
-        {
-          person_name: personName.trim(),
-          work_description: workDesc.trim(),
-          payout_date: payoutDate,
-          gross: gross.trim(),
-          wht: wht.trim() || "0",
-          currency,
-          money_account_id: acc,
-          job_id: jobId ? Number(jobId) : 0,
-        },
-        createIdempotencyKey(),
-      );
-    },
-    onSuccess: () => {
-      toast.success("Helper payout recorded");
-      setDrawerOpen(false);
-      setPersonName("");
-      setWorkDesc("");
-      setGross("");
-      setWht("");
-      setJobId("");
-      void queryClient.invalidateQueries({ queryKey: peopleKeys.contractors(workspaceId) });
-      void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
-      void queryClient.invalidateQueries({ queryKey: jobsKeys.all(workspaceId) });
-    },
-    onError: (err: Error) => toast.danger(err.message),
   });
 
   const voidAction = useMutation({
@@ -118,8 +69,15 @@ function ContractorsContent({ workspaceId, currency }: { workspaceId: number; cu
       <PageHeader
         title="Contractors & helpers"
         description="Pay casual helpers, artisans, or contractors, with optional WHT and job cost linking."
-        actions={<AppButton startContent={<Plus weight="bold" />} label="Pay a helper" onPress={() => setDrawerOpen(true)} />}
+        actions={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Pay a helper" onPress={() => router.push("/people/contractors/new")} />}
       />
+
+      <KpiRow className="lg:grid-cols-2">
+        <KpiCard tone="accent" icon={HandCoins} label="Posted payouts" loading={payoutsQuery.isPending}
+          value={payoutsQuery.data?.filter((row) => row.status === "paid").length.toString() ?? "—"} />
+        <KpiCard icon={HandCoins} label="Payouts on record" loading={payoutsQuery.isPending}
+          value={payoutsQuery.data?.length.toString() ?? "—"} />
+      </KpiRow>
 
       <DataView<ContractorPayout>
         title="Contractor payouts"
@@ -134,7 +92,7 @@ function ContractorsContent({ workspaceId, currency }: { workspaceId: number; cu
             icon={HandCoins}
             title="No helper payouts yet"
             description="Record one-off payments to artisans, delivery riders, or freelance helpers."
-            action={<AppButton startContent={<Plus weight="bold" />} label="Pay a helper" onPress={() => setDrawerOpen(true)} />}
+            action={canWrite ? <AppButton startContent={<Plus weight="bold" />} label="Pay a helper" onPress={() => router.push("/people/contractors/new")} /> : undefined}
           />
         }
         columns={[
@@ -173,21 +131,96 @@ function ContractorsContent({ workspaceId, currency }: { workspaceId: number; cu
         )}
       />
 
-      <FormDrawer
-        isOpen={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        title="Pay a helper"
-        description="Posts as Contractors and casual labour, and tracks any WHT you need to remit."
-        submitLabel="Record payout"
-        isSubmitting={createAction.isPending}
-        onSubmit={(e) => {
-          e.preventDefault();
-          createAction.mutate();
-        }}
-      >
-        <div className="space-y-4">
+
+
+      <ConfirmDialog
+        isOpen={voiding !== null}
+        onOpenChange={(open) => !open && setVoiding(null)}
+        title="Void this payout?"
+        description="A reversing entry will be posted and your account balance restored."
+        confirmLabel="Void payout"
+        isLoading={voidAction.isPending}
+        onConfirm={() => voiding && voidAction.mutate(voiding.id)}
+      />
+    </Page>
+  );
+}
+
+export function ContractorsPage() {
+  return (
+    <WorkspaceGate businessOnly>
+      {(workspace) => <ContractorsContent key={workspace.workspaceId} workspaceId={workspace.workspaceId} />}
+    </WorkspaceGate>
+  );
+}
+
+function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: string }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const requestKey = useRef(createIdempotencyKey());
+  const searchParams = useSearchParams();
+  const accounts = useAccountOptions(workspaceId);
+  const [personName, setPersonName] = useState("");
+  const [workDesc, setWorkDesc] = useState("");
+  const [payoutDate, setPayoutDate] = useState(today());
+  const [gross, setGross] = useState("");
+  const [wht, setWht] = useState("");
+  const [accountId, setAccountId] = useState("");
+  const [jobId, setJobId] = useState(searchParams.get("job_id")?.match(/^\d+$/)?.[0] ?? "");
+
+  const jobsQuery = useQuery({
+    queryKey: jobsKeys.list(workspaceId),
+    queryFn: () => jobsApi.list(workspaceId, { limit: 50 }),
+  });
+
+  const createAction = useMutation({
+    mutationFn: () => {
+      const acc = Number(accountId || accounts.data?.[0]?.id || 0);
+      if (!acc) throw new Error("Choose an account");
+      if (!personName.trim() || !workDesc.trim() || !gross.trim()) {
+        throw new Error("Fill in person, work done, and amount");
+      }
+      return peopleApi.createContractorPayout(
+        workspaceId,
+        {
+          person_name: personName.trim(),
+          work_description: workDesc.trim(),
+          payout_date: payoutDate,
+          gross: gross.trim(),
+          wht: wht.trim() || "0",
+          currency,
+          money_account_id: acc,
+          job_id: jobId ? Number(jobId) : 0,
+        },
+        requestKey.current,
+      );
+    },
+    onSuccess: () => {
+      toast.success("Helper payout recorded");
+      router.push("/people/contractors");
+      void queryClient.invalidateQueries({ queryKey: peopleKeys.contractors(workspaceId) });
+      void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
+      void queryClient.invalidateQueries({ queryKey: jobsKeys.all(workspaceId) });
+    },
+    onError: (err: Error) => toast.danger(err.message),
+  });
+
+  return (
+    <RecordFormFlow title="Pay a helper" back={{ href: "/people/contractors", label: "Contractors & helpers" }}
+      aside={<SummaryPanel rows={[{ label: "Payee", value: personName || "—" }]}
+        total={{ label: "Gross amount", value: gross ? `${currency} ${gross}` : "—" }} />}
+      pending={createAction.isPending} submitLabel="Record payout" onCancel={() => router.push("/people/contractors")}
+      onSubmit={() => createAction.mutate()}
+      steps={[
+        { label: "Payee and work", validate: () => {
+          if (personName.trim() && workDesc.trim()) return true;
+          toast.danger("Enter the payee and describe the work");
+          return false;
+        }, fields: <>
           <AppInput label="Who did you pay?" isRequired autoFocus placeholder="e.g. Musa Carpenter" value={personName} onChange={(e) => setPersonName(e.target.value)} />
           <AppInput label="What work did they do?" isRequired placeholder="e.g. Roof framing, shop painting" value={workDesc} onChange={(e) => setWorkDesc(e.target.value)} />
+        </> },
+        { label: "Payment details", fields: <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <MoneyInput label="Gross amount" isRequired currency={currency} value={gross} onValueChange={setGross} placeholder="0.00" />
             <MoneyInput label="WHT withheld (optional)" currency={currency} value={wht} onValueChange={setWht} placeholder="0.00" />
@@ -222,26 +255,14 @@ function ContractorsContent({ workspaceId, currency }: { workspaceId: number; cu
               ))}
             </select>
           </div>
-        </div>
-      </FormDrawer>
-
-      <ConfirmDialog
-        isOpen={voiding !== null}
-        onOpenChange={(open) => !open && setVoiding(null)}
-        title="Void this payout?"
-        description="A reversing entry will be posted and your account balance restored."
-        confirmLabel="Void payout"
-        isLoading={voidAction.isPending}
-        onConfirm={() => voiding && voidAction.mutate(voiding.id)}
-      />
-    </Page>
+        </> },
+      ]}
+    />
   );
 }
 
-export function ContractorsPage() {
-  return (
-    <WorkspaceGate businessOnly>
-      {(workspace) => <ContractorsContent key={workspace.workspaceId} workspaceId={workspace.workspaceId} currency={workspace.currency} />}
-    </WorkspaceGate>
-  );
+export function ContractorNewPage() {
+  return <WorkspaceGate businessOnly>{(workspace) => (
+    <PermissionGuard permission="money.create"><NewRecord key={workspace.workspaceId} {...workspace} /></PermissionGuard>
+  )}</WorkspaceGate>;
 }

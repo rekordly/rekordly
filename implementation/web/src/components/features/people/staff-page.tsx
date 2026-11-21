@@ -3,14 +3,18 @@
 import { Plus, UserMinus, UsersFour } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataView } from "@/components/ui/data-view";
-import { FormDrawer } from "@/components/ui/form-drawer";
+import { PermissionGuard, usePermission } from "@/components/auth/can";
+import { KpiCard } from "@/components/ui/cards";
+import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
+import { KpiRow } from "../finance/dashboard-parts";
 import { MoneyInput } from "@/components/ui/money-input";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
@@ -19,57 +23,15 @@ import { formatMinorAmount } from "@/lib/money";
 import { peopleApi, peopleKeys, type StaffMember } from "@/lib/people";
 import { createIdempotencyKey } from "@/lib/utils";
 
-function StaffContent({ workspaceId, currency }: { workspaceId: number; currency: string }) {
+function StaffContent({ workspaceId }: { workspaceId: number }) {
+  const router = useRouter();
+  const canWrite = usePermission("money.create");
   const queryClient = useQueryClient();
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [leaving, setLeaving] = useState<StaffMember | null>(null);
-
-  const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState("");
-  const [phone, setPhone] = useState("");
-  const [payType, setPayType] = useState<"monthly" | "weekly" | "daily">("monthly");
-  const [basePay, setBasePay] = useState("");
-  const [bankName, setBankName] = useState("");
-  const [bankAccountNumber, setBankAccountNumber] = useState("");
-  const [bankAccountName, setBankAccountName] = useState("");
-  const [startDate, setStartDate] = useState(today());
 
   const staffQuery = useQuery({
     queryKey: peopleKeys.staff(workspaceId),
     queryFn: () => peopleApi.listStaff(workspaceId),
-  });
-
-  const createAction = useMutation({
-    mutationFn: () =>
-      peopleApi.createStaff(
-        workspaceId,
-        {
-          full_name: fullName.trim(),
-          role: role.trim(),
-          phone: phone.trim() || undefined,
-          pay_type: payType,
-          base_pay: basePay.trim() || "0",
-          currency,
-          bank_name: bankName.trim() || undefined,
-          bank_account_number: bankAccountNumber.trim() || undefined,
-          bank_account_name: bankAccountName.trim() || undefined,
-          start_date: startDate || undefined,
-        },
-        createIdempotencyKey(),
-      ),
-    onSuccess: () => {
-      toast.success("Staff member added");
-      setDrawerOpen(false);
-      setFullName("");
-      setRole("");
-      setPhone("");
-      setBasePay("");
-      setBankName("");
-      setBankAccountNumber("");
-      setBankAccountName("");
-      void queryClient.invalidateQueries({ queryKey: peopleKeys.staff(workspaceId) });
-    },
-    onError: (err: Error) => toast.danger(err.message),
   });
 
   const leaveAction = useMutation({
@@ -103,8 +65,15 @@ function StaffContent({ workspaceId, currency }: { workspaceId: number; currency
       <PageHeader
         title="Staff"
         description="Your team, their base pay, and bank details for running payroll."
-        actions={<AppButton startContent={<Plus weight="bold" />} label="Add staff" onPress={() => setDrawerOpen(true)} />}
+        actions={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Add staff" onPress={() => router.push("/people/staff/new")} />}
       />
+
+      <KpiRow className="lg:grid-cols-2">
+        <KpiCard tone="accent" icon={UsersFour} label="Active staff" loading={staffQuery.isPending}
+          value={staffQuery.data?.filter((row) => row.status === "active").length.toString() ?? "—"} />
+        <KpiCard icon={UsersFour} label="Staff on record" loading={staffQuery.isPending}
+          value={staffQuery.data?.length.toString() ?? "—"} />
+      </KpiRow>
 
       <DataView<StaffMember>
         title="Staff"
@@ -119,7 +88,7 @@ function StaffContent({ workspaceId, currency }: { workspaceId: number; currency
             icon={UsersFour}
             title="No staff added yet"
             description="Add your staff once and Rekordly pre-fills every pay run for you."
-            action={<AppButton startContent={<Plus weight="bold" />} label="Add staff" onPress={() => setDrawerOpen(true)} />}
+            action={canWrite ? <AppButton startContent={<Plus weight="bold" />} label="Add staff" onPress={() => router.push("/people/staff/new")} /> : undefined}
           />
         }
         columns={[
@@ -157,25 +126,88 @@ function StaffContent({ workspaceId, currency }: { workspaceId: number; currency
         )}
       />
 
-      <FormDrawer
-        isOpen={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        title="Add staff member"
-        description="Save their base pay so monthly or weekly payroll takes seconds."
-        submitLabel="Add staff"
-        isSubmitting={createAction.isPending}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!fullName.trim()) return toast.danger("Enter the person's name");
-          createAction.mutate();
-        }}
-      >
-        <div className="space-y-4">
+
+
+      <ConfirmDialog
+        isOpen={leaving !== null}
+        onOpenChange={(open) => !open && setLeaving(null)}
+        title="Mark staff member as left?"
+        description={leaving ? `${leaving.full_name} will stay in past pay runs but won't appear in new ones.` : ""}
+        confirmLabel="Mark as left"
+        isLoading={leaveAction.isPending}
+        onConfirm={() => leaving && leaveAction.mutate(leaving.id)}
+      />
+    </Page>
+  );
+}
+
+export function StaffPage() {
+  return (
+    <WorkspaceGate businessOnly>
+      {(workspace) => <StaffContent key={workspace.workspaceId} workspaceId={workspace.workspaceId} />}
+    </WorkspaceGate>
+  );
+}
+
+function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: string }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const requestKey = useRef(createIdempotencyKey());
+  const [fullName, setFullName] = useState("");
+  const [role, setRole] = useState("");
+  const [phone, setPhone] = useState("");
+  const [payType, setPayType] = useState<"monthly" | "weekly" | "daily">("monthly");
+  const [basePay, setBasePay] = useState("");
+  const [bankName, setBankName] = useState("");
+  const [bankAccountNumber, setBankAccountNumber] = useState("");
+  const [bankAccountName, setBankAccountName] = useState("");
+  const [startDate, setStartDate] = useState(today());
+
+  const createAction = useMutation({
+    mutationFn: () =>
+      peopleApi.createStaff(
+        workspaceId,
+        {
+          full_name: fullName.trim(),
+          role: role.trim(),
+          phone: phone.trim() || undefined,
+          pay_type: payType,
+          base_pay: basePay.trim() || "0",
+          currency,
+          bank_name: bankName.trim() || undefined,
+          bank_account_number: bankAccountNumber.trim() || undefined,
+          bank_account_name: bankAccountName.trim() || undefined,
+          start_date: startDate || undefined,
+        },
+        requestKey.current,
+      ),
+    onSuccess: () => {
+      toast.success("Staff member added");
+      router.push("/people/staff");
+      void queryClient.invalidateQueries({ queryKey: peopleKeys.staff(workspaceId) });
+    },
+    onError: (err: Error) => toast.danger(err.message),
+  });
+
+  return (
+    <RecordFormFlow title="Add staff member" back={{ href: "/people/staff", label: "Staff" }}
+      aside={<SummaryPanel rows={[{ label: "Staff member", value: fullName || "—" }]}
+        total={{ label: "Base pay", value: basePay ? `${currency} ${basePay}` : "—" }} />}
+      pending={createAction.isPending} submitLabel="Add staff" onCancel={() => router.push("/people/staff")}
+      onSubmit={() => createAction.mutate()}
+      steps={[
+        { label: "Staff details", validate: () => {
+          if (fullName.trim()) return true;
+          toast.danger("Enter the person's name");
+          return false;
+        }, fields: <>
           <AppInput label="Full name" isRequired autoFocus placeholder="e.g. Ada Okafor" value={fullName} onChange={(e) => setFullName(e.target.value)} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <AppInput label="Role" placeholder="e.g. Sales assistant, Tailor" value={role} onChange={(e) => setRole(e.target.value)} />
             <AppInput label="Phone" type="tel" placeholder="Optional" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </div>
+        </> },
+        { label: "Pay and bank details", fields: <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label className="block text-[13px] font-medium text-foreground">Pay cycle</label>
@@ -200,26 +232,14 @@ function StaffContent({ workspaceId, currency }: { workspaceId: number; currency
               <AppInput label="Account name" placeholder="Name on account" value={bankAccountName} onChange={(e) => setBankAccountName(e.target.value)} />
             </div>
           </div>
-        </div>
-      </FormDrawer>
-
-      <ConfirmDialog
-        isOpen={leaving !== null}
-        onOpenChange={(open) => !open && setLeaving(null)}
-        title="Mark staff member as left?"
-        description={leaving ? `${leaving.full_name} will stay in past pay runs but won't appear in new ones.` : ""}
-        confirmLabel="Mark as left"
-        isLoading={leaveAction.isPending}
-        onConfirm={() => leaving && leaveAction.mutate(leaving.id)}
-      />
-    </Page>
+        </> },
+      ]}
+    />
   );
 }
 
-export function StaffPage() {
-  return (
-    <WorkspaceGate businessOnly>
-      {(workspace) => <StaffContent key={workspace.workspaceId} workspaceId={workspace.workspaceId} currency={workspace.currency} />}
-    </WorkspaceGate>
-  );
+export function StaffNewPage() {
+  return <WorkspaceGate businessOnly>{(workspace) => (
+    <PermissionGuard permission="money.create"><NewRecord key={workspace.workspaceId} {...workspace} /></PermissionGuard>
+  )}</WorkspaceGate>;
 }

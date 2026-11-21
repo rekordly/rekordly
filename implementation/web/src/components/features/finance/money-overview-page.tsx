@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, CalendarDots, Plus, Receipt } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, CalendarDots, Plus, Receipt } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth } from "date-fns";
 import Link from "next/link";
@@ -21,13 +21,13 @@ import type { MoneyTransaction } from "@/types/finance";
 import { KpiRow } from "./dashboard-parts";
 import { useCategoryOptions, WorkspaceGate, type WorkspaceInfo } from "./shared";
 
-function ExpensesOverview({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
+function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceInfo & { income: boolean }) {
   const router = useRouter();
   const canWrite = usePermission("money.create");
-  const canViewSupplierBills = usePermission("purchases.view");
   const { isOn } = useWorkspaceModules(workspaceId);
-  const showSubscriptions = isOn("subscriptions");
-  const showSupplierBills = isBusiness && canViewSupplierBills && isOn("purchases");
+  const showSubscriptions = !income && isOn("subscriptions");
+  const heading = income ? "Income" : "Expenses";
+  const direction = income ? "money_in" : "money_out";
   const fromDate = format(startOfMonth(new Date()), "yyyy-MM-dd");
   const summary = useQuery({
     queryKey: [...moneyKeys.workspace(workspaceId), "summary", fromDate],
@@ -39,22 +39,22 @@ function ExpensesOverview({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
     enabled: showSubscriptions,
   });
   const recent = useQuery({
-    queryKey: [...moneyKeys.workspace(workspaceId), "recent-expenses"],
-    queryFn: () => listRecords<MoneyTransaction>(workspaceId, "transactions", { direction: "money_out", status: "posted", limit: 8 }),
+    queryKey: [...moneyKeys.workspace(workspaceId), "recent-money", direction],
+    queryFn: () => listRecords<MoneyTransaction>(workspaceId, "transactions", { direction, status: "posted", limit: 8 }),
   });
-  const categories = useCategoryOptions(workspaceId, "money_out");
+  const categories = useCategoryOptions(workspaceId, direction);
   const bills = subscriptions.data;
 
   return (
     <Page>
       <PageHeader
-        title="Expenses"
-        description="Review recent spending, supplier bills, and recurring payments."
-        actions={canWrite ? <AppButton label="Record expense" startContent={<Plus />} onPress={() => router.push("/expenses/new")} /> : undefined}
+        title={heading}
+        description={income ? "Review money received and record other income." : "Review recent spending and recurring payments."}
+        actions={canWrite ? <AppButton label={income ? "Record income" : "Record expense"} startContent={<Plus />} onPress={() => router.push(income ? "/income/new" : "/expenses/new")} /> : undefined}
       />
       <KpiRow className="lg:grid-cols-3">
-        <KpiCard tone="accent" icon={ArrowUpRight} label="Expenses this month"
-          value={summary.data ? formatMinorAmount(summary.data.expense_minor, summary.data.currency, summary.data.currency_exponent) : "—"}
+        <KpiCard tone="accent" icon={income ? ArrowDownLeft : ArrowUpRight} label={`${heading} this month`}
+          value={summary.data ? formatMinorAmount(income ? summary.data.income_minor : summary.data.expense_minor, summary.data.currency, summary.data.currency_exponent) : "—"}
           loading={summary.isPending} />
         {showSubscriptions && <KpiCard icon={CalendarDots} label="Recurring bills due this month"
           value={bills ? formatMinorAmount(bills.due_this_month_minor, bills.currency, bills.currency_exponent) : "—"}
@@ -66,34 +66,39 @@ function ExpensesOverview({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
 
       <CardFrame>
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-          <h2 className="text-base font-semibold">Recent expenses</h2>
+          <h2 className="text-base font-semibold">{income ? "Recent income" : "Recent expenses"}</h2>
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-primary">
             {showSubscriptions && <Link className="hover:underline" href="/subscriptions">Bills & subscriptions</Link>}
-            {showSupplierBills && <Link className="hover:underline" href="/bills">Supplier bills</Link>}
+            {income && !isBusiness && isOn("salary") && <Link className="hover:underline" href="/salary">Salary</Link>}
+            {income && !isBusiness && isOn("gigs") && <Link className="hover:underline" href="/gigs">Gigs</Link>}
           </div>
         </div>
         {recent.isError ? <Alert status="error" description={recent.error.message} /> : recent.isPending ? (
-          <div className="mt-4 h-32 animate-pulse rounded-xl bg-default" aria-label="Loading recent expenses" />
+          <div className="mt-4 h-32 animate-pulse rounded-xl bg-default" aria-label="Loading recent records" />
         ) : recent.data.length ? (
           <ul className="mt-3 divide-y divide-separator">
             {recent.data.map((record) => {
               const category = categories.find(({ key }) => key === String(record.category_id))?.label;
               return <ListItemRow key={record.id} tile={<Receipt size={18} />}
-                title={record.counterparty_name || category || "Expense"}
+                title={record.counterparty_name || category || (income ? "Income" : "Expense")}
                 description={[record.counterparty_name ? category : undefined, formatDate(record.effective_date)].filter(Boolean).join(" · ")}
                 trailing={<span className="max-w-[45%] text-right text-sm font-semibold tabular [overflow-wrap:anywhere]">
                   {formatMinorAmount(record.amount_minor, record.currency, record.currency_exponent)}
                 </span>} />;
             })}
           </ul>
-        ) : <EmptyState icon={Receipt} title="No recent expenses" />}
+        ) : <EmptyState icon={Receipt} title={income ? "No recent income" : "No recent expenses"} />}
       </CardFrame>
     </Page>
   );
 }
 
-export function ExpensesPage() {
+function MoneyOverviewPage({ income }: { income: boolean }) {
   return <WorkspaceGate>{(workspace) => (
-    <PermissionGuard permission="money.view"><ExpensesOverview key={workspace.workspaceId} {...workspace} /></PermissionGuard>
+    <PermissionGuard permission="money.view"><MoneyOverview key={workspace.workspaceId} {...workspace} income={income} /></PermissionGuard>
   )}</WorkspaceGate>;
 }
+
+export function ExpensesPage() { return <MoneyOverviewPage income={false} />; }
+
+export function IncomePage() { return <MoneyOverviewPage income />; }

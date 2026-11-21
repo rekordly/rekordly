@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { ExpensesPage } from "@/components/features/finance/expenses-page";
+import { ExpensesPage } from "@/components/features/finance/money-overview-page";
 
 export const metadata: Metadata = { title: "Expenses — Rekordly" };
 

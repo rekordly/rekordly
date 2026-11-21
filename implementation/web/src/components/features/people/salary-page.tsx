@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { KpiCard } from "@/components/ui/cards";
+import { KpiRow } from "../finance/dashboard-parts";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { DataView } from "@/components/ui/data-view";
@@ -80,6 +82,11 @@ function SalaryContent({ workspaceId, currency }: { workspaceId: number; currenc
     onError: (err: Error) => toast.danger(err.message),
   });
 
+  const latestSlip = slipsQuery.data?.reduce<SalarySlip | undefined>(
+    (latest, slip) => !latest || slip.pay_date > latest.pay_date ? slip : latest,
+    undefined,
+  );
+
   return (
     <Page>
       <PageHeader
@@ -87,6 +94,14 @@ function SalaryContent({ workspaceId, currency }: { workspaceId: number; currenc
         description="Log your salary slips. Only the net amount you received is added to your bank balance."
         actions={<AppButton startContent={<Plus weight="bold" />} label="Got my salary" onPress={() => setDrawerOpen(true)} />}
       />
+
+      <KpiRow className="lg:grid-cols-2">
+        <KpiCard tone="accent" icon={HandCoins} label="Latest take-home pay" loading={slipsQuery.isPending}
+          value={latestSlip ? formatMinorAmount(latestSlip.net_minor, latestSlip.currency, latestSlip.currency_exponent) : "—"}
+          hint={latestSlip ? formatDate(latestSlip.pay_date) : undefined} />
+        <KpiCard icon={HandCoins} label="Slips on record" loading={slipsQuery.isPending}
+          value={slipsQuery.data?.length.toString() ?? "—"} />
+      </KpiRow>
 
       <DataView<SalarySlip>
         title="Salary slips"

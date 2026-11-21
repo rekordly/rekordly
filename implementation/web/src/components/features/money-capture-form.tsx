@@ -15,7 +15,7 @@ import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { DashboardCard } from "@/components/ui/dashboard-card";
 import { chargesForSubmit, PaymentChargesField, type FormCharge } from "@/components/features/payment-charges-field";
-import { FormPage, FormSection } from "@/components/ui/form-kit";
+import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/page";
 import { moneyApi, moneyKeys } from "@/lib/money";
@@ -39,14 +39,14 @@ export function MoneyCaptureForm({
   onCreated,
   onCancel,
   bare = false,
-  expensePage = false,
+  recordPage = false,
   initialDirection = "money_out",
 }: {
   onCreated?: () => void;
   onCancel?: () => void;
   /** Render without its own card, for use inside a drawer. */
   bare?: boolean;
-  expensePage?: boolean;
+  recordPage?: boolean;
   initialDirection?: CaptureDirection;
 }) {
   const { workspaceId } = useActiveWorkspace();
@@ -63,7 +63,7 @@ export function MoneyCaptureForm({
 
   // Keyed by workspace: switching spaces resets the form, so accounts picked in
   // one workspace can never be submitted against another.
-  return <CaptureForm key={workspaceId} workspaceId={workspaceId} onCreated={onCreated} onCancel={onCancel} bare={bare} expensePage={expensePage} initialDirection={expensePage ? "money_out" : initialDirection} />;
+  return <CaptureForm key={workspaceId} workspaceId={workspaceId} onCreated={onCreated} onCancel={onCancel} bare={bare} recordPage={recordPage} initialDirection={initialDirection} />;
 }
 
 function CaptureForm({
@@ -71,17 +71,21 @@ function CaptureForm({
   onCreated,
   onCancel,
   bare,
-  expensePage,
+  recordPage,
   initialDirection,
 }: {
   workspaceId: number;
   onCreated?: () => void;
   onCancel?: () => void;
   bare: boolean;
-  expensePage: boolean;
+  recordPage: boolean;
   initialDirection: CaptureDirection;
 }) {
   const router = useRouter();
+  const overview = initialDirection === "money_in"
+    ? { href: "/income", label: "Income" }
+    : { href: "/expenses", label: "Expenses" };
+  const recordTitle = initialDirection === "money_in" ? "Record income" : "Record expense";
   const formId = useId();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +155,7 @@ function CaptureForm({
       toast.success("Record saved");
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
       onCreated?.();
-      if (expensePage) router.push("/expenses");
+      if (recordPage) router.push(overview.href);
       else if (!bare) router.push("/transactions");
     },
     onError: (mutationError: Error) => setError(mutationError.message),
@@ -172,14 +176,14 @@ function CaptureForm({
 
   const actions = <>
     <AppButton variant="ghost" label="Cancel" isDisabled={mutation.isPending}
-      onPress={onCancel ?? (() => expensePage ? router.push("/expenses") : router.back())} />
+      onPress={onCancel ?? (() => recordPage ? router.push(overview.href) : router.back())} />
     <AppButton type="submit" form={formId} size="lg" label="Confirm and save" isLoading={mutation.isPending}
       endContent={direction === "transfer" ? <ArrowsLeftRight /> : <ArrowRight />} />
   </>;
   const errorAlert = error ? <Alert status="error" description={error} onDismiss={() => setError(null)} /> : null;
 
-  const fields = <>
-    {!expensePage && <Controller
+  const paymentFields = <>
+    {!recordPage && <Controller
       control={form.control}
       name="direction"
       render={({ field }) => (
@@ -284,6 +288,9 @@ function CaptureForm({
       />
     ) : null}
 
+  </>;
+
+  const recordDetails = <>
     <div className="grid gap-4 sm:grid-cols-2">
       <Controller
         control={form.control}
@@ -311,13 +318,20 @@ function CaptureForm({
 
   </>;
 
-  if (expensePage) {
+  if (recordPage) {
     return (
-      <FormPage title="Record expense" back={{ href: "/expenses", label: "Expenses" }} actions={actions}>
-        <form id={formId} noValidate onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
-          <FormSection title="Expense details">{errorAlert}{fields}</FormSection>
-        </form>
-      </FormPage>
+      <RecordFormFlow title={recordTitle} back={overview} pending={mutation.isPending}
+        aside={<SummaryPanel rows={[{ label: "Account", value: selectedAccount?.name ?? "—" }]}
+          total={{ label: "Amount", value: amount ? `${currency} ${amount}` : "—" }} />}
+        onCancel={() => router.push(overview.href)} submitLabel="Confirm and save"
+        onSubmit={form.handleSubmit((values) => mutation.mutate(values), () => {
+          setError("Review the amount, date and account before saving.");
+        })}
+        steps={[
+          { label: "Amount and account", validate: () => form.trigger(["amount", "effective_date", "money_account_id"]), fields: paymentFields },
+          { label: "Record details", fields: <>{errorAlert}{recordDetails}</> },
+        ]}
+      />
     );
   }
 
@@ -327,7 +341,8 @@ function CaptureForm({
       {errorAlert}
       <form id={formId} noValidate className={bare ? "grid gap-5" : "mt-6 grid gap-5"}
         onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
-        {fields}
+        {paymentFields}
+        {recordDetails}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">{actions}</div>
       </form>
     </Wrapper>

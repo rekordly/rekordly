@@ -4,6 +4,8 @@ import { Plus, UsersFour } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
+import { KpiCard } from "@/components/ui/cards";
+import { KpiRow } from "../finance/dashboard-parts";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
@@ -35,6 +37,13 @@ function PayrollListContent({ workspaceId }: { workspaceId: number }) {
           </div>
         }
       />
+
+      <KpiRow className="lg:grid-cols-2">
+        <KpiCard tone="accent" icon={UsersFour} label="Draft pay runs" loading={runsQuery.isPending}
+          value={runsQuery.data?.filter((run) => run.status === "draft").length.toString() ?? "—"} />
+        <KpiCard icon={UsersFour} label="Paid runs on record" loading={runsQuery.isPending}
+          value={runsQuery.data?.filter((run) => run.status === "paid").length.toString() ?? "—"} />
+      </KpiRow>
 
       <DataView<PayRun>
         title="Pay runs"
