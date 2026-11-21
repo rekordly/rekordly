@@ -19,6 +19,7 @@ export type ModuleKey =
   | "accounting"
   | "ai_capture"
   | "automation"
+  | "jobs"
   | "loans"
   | "investments"
   | "assets";
@@ -47,6 +48,7 @@ export const MODULE_TEXT: Record<ModuleKey, { label: string; description: string
   accounting: { label: "Accounting", description: "Ledger, chart of accounts, accounting reports and period close." },
   ai_capture: { label: "Type what happened", description: "Describe a sale or expense in words and Rekordly fills the form." },
   automation: { label: "Automation", description: "Scheduled jobs and automatic rules." },
+  jobs: { label: "Jobs", description: "Track client jobs from quote and deposit through costs, invoices and profit." },
   loans: { label: "Loans", description: "Money you borrowed or lent, with repayments." },
   investments: { label: "Investments", description: "Savings and investments, and what they earn." },
   assets: { label: "Assets", description: "Car, land, gadgets and what they are worth." },

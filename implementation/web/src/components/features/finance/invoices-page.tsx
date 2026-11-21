@@ -40,6 +40,7 @@ import { RecordCard } from "@/components/ui/record-card";
 import { toast } from "@heroui/react";
 import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount } from "@/lib/money";
+import { jobsApi } from "@/lib/jobs";
 import {
   estimateSchema,
   invoiceSchema,
@@ -808,6 +809,24 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
                 label: "Edit draft",
                 icon: <PencilSimple size={16} aria-hidden="true" />,
                 onClick: () => router.push(`/quotes/${row.id}/edit`),
+              },
+            ]
+          : []),
+        ...(row.status === "accepted" && !row.job_id
+          ? [
+              {
+                key: "start_job",
+                label: "Start job",
+                icon: <Plus size={16} aria-hidden="true" />,
+                onClick: async () => {
+                  try {
+                    const detail = await jobsApi.startFromEstimate(workspaceId, row.id, `start-job-${row.id}-${Date.now()}`);
+                    toast.success(`Started ${detail.job.job_number}`);
+                    router.push(`/jobs/${detail.job.id}`);
+                  } catch (err: unknown) {
+                    toast.danger(err instanceof Error ? err.message : "Could not start job");
+                  }
+                },
               },
             ]
           : []),

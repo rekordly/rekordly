@@ -70,6 +70,7 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	h.RegisterInvoicesWalletsRoutes(protected)
 	h.RegisterEstimateRoutes(protected)
 	h.RegisterDocumentTemplateRoutes(protected)
+	h.RegisterJobRoutes(protected)
 	h.RegisterInvoiceShareRoutes(protected)
 	h.RegisterSalesReturnRoutes(protected)
 	h.RegisterReconciliationRoutes(protected)

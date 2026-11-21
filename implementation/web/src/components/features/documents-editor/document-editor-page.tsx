@@ -3,7 +3,7 @@
 import { CaretDown, CaretRight, FileText, FloppyDisk, Plus } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { ContactPicker, type ContactValue } from "@/components/pickers";
@@ -66,6 +66,8 @@ function DocumentEditorContent({
   documentId?: number;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const jobIdParam = Number(searchParams.get("job_id") ?? "0") || 0;
   const queryClient = useQueryClient();
   const { active } = useActiveWorkspace();
   const isEdit = Boolean(documentId);
@@ -266,6 +268,7 @@ function DocumentEditorContent({
         deposit_value: depositMode === "none" ? "" : depositValue.trim(),
         notes: notes.trim(),
         terms: terms.trim(),
+        ...(jobIdParam > 0 ? { job_id: jobIdParam } : {}),
       };
 
       if (kind === "estimate") {
@@ -355,7 +358,7 @@ function DocumentEditorContent({
             ? "Invoice saved and finalized"
             : "Invoice draft saved",
       );
-      router.push("/invoices");
+      router.push(jobIdParam > 0 ? `/jobs/${jobIdParam}` : "/invoices");
     },
     onError: (err: Error) => toast.danger(err.message),
   });

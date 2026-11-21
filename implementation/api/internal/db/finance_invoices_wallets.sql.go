@@ -19,7 +19,7 @@ INSERT INTO invoices (
     status, notes, terms, idempotency_key, created_by_user_id
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
-) RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value
+) RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type CreateInvoiceParams struct {
@@ -96,6 +96,7 @@ func (q *Queries) CreateInvoice(ctx context.Context, arg CreateInvoiceParams) (I
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -231,7 +232,7 @@ SET status = 'finalized',
     finalized_at = now(),
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status = 'draft'
-RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value
+RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type FinalizeInvoiceParams struct {
@@ -275,6 +276,7 @@ func (q *Queries) FinalizeInvoice(ctx context.Context, arg FinalizeInvoiceParams
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -307,7 +309,7 @@ func (q *Queries) GetCustomerWallet(ctx context.Context, arg GetCustomerWalletPa
 }
 
 const getInvoiceByID = `-- name: GetInvoiceByID :one
-SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value FROM invoices
+SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id FROM invoices
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -352,12 +354,13 @@ func (q *Queries) GetInvoiceByID(ctx context.Context, arg GetInvoiceByIDParams) 
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
 
 const getInvoiceByIDForUpdate = `-- name: GetInvoiceByIDForUpdate :one
-SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value FROM invoices
+SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id FROM invoices
 WHERE id = $1 AND workspace_id = $2
 FOR UPDATE
 `
@@ -403,12 +406,13 @@ func (q *Queries) GetInvoiceByIDForUpdate(ctx context.Context, arg GetInvoiceByI
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
 
 const getInvoiceByIdempotency = `-- name: GetInvoiceByIdempotency :one
-SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value FROM invoices
+SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id FROM invoices
 WHERE workspace_id = $1 AND idempotency_key = $2 AND status <> 'voided'
 `
 
@@ -453,12 +457,13 @@ func (q *Queries) GetInvoiceByIdempotency(ctx context.Context, arg GetInvoiceByI
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
 
 const getInvoiceByNumber = `-- name: GetInvoiceByNumber :one
-SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value FROM invoices
+SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id FROM invoices
 WHERE workspace_id = $1 AND lower(invoice_number) = lower($2)
 `
 
@@ -503,6 +508,7 @@ func (q *Queries) GetInvoiceByNumber(ctx context.Context, arg GetInvoiceByNumber
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -592,7 +598,7 @@ func (q *Queries) ListInvoiceItemsByInvoiceID(ctx context.Context, arg ListInvoi
 }
 
 const listInvoices = `-- name: ListInvoices :many
-SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value FROM invoices
+SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id FROM invoices
 WHERE workspace_id = $1
   AND ($3::date IS NULL OR issue_date >= $3)
   AND ($4::date IS NULL OR issue_date <= $4)
@@ -666,6 +672,7 @@ func (q *Queries) ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]I
 			&i.CustomerView,
 			&i.DepositType,
 			&i.DepositValue,
+			&i.JobID,
 		); err != nil {
 			return nil, err
 		}
@@ -738,7 +745,7 @@ SET discount_minor = $3,
     total_amount_minor = $5,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value
+RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type SetInvoiceChargesParams struct {
@@ -791,6 +798,7 @@ func (q *Queries) SetInvoiceCharges(ctx context.Context, arg SetInvoiceChargesPa
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -886,7 +894,7 @@ SET customer_id = $3,
     terms = $11,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status = 'draft'
-RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value
+RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type UpdateDraftInvoiceParams struct {
@@ -951,6 +959,7 @@ func (q *Queries) UpdateDraftInvoice(ctx context.Context, arg UpdateDraftInvoice
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -965,7 +974,7 @@ SET paid_amount_minor = paid_amount_minor + $3,
     END,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value
+RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type UpdateInvoicePaidAmountParams struct {
@@ -1010,6 +1019,7 @@ func (q *Queries) UpdateInvoicePaidAmount(ctx context.Context, arg UpdateInvoice
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -1021,7 +1031,7 @@ SET status = 'voided',
     void_reason = $3,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status <> 'voided'
-RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value
+RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type VoidInvoiceParams struct {
@@ -1066,6 +1076,7 @@ func (q *Queries) VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (Invoi
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -1078,7 +1089,7 @@ SET use_sections = $3,
     deposit_value = $6,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value
+RETURNING id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type SetInvoiceSectionOptionsParams struct {
@@ -1133,6 +1144,7 @@ func (q *Queries) SetInvoiceSectionOptions(ctx context.Context, arg SetInvoiceSe
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }

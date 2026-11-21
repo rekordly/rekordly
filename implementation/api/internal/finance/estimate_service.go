@@ -54,6 +54,7 @@ type CreateEstimateInput struct {
 	CustomerView      string              `json:"customer_view"`
 	DepositType       string              `json:"deposit_type"`
 	DepositValue      string              `json:"deposit_value"`
+	JobID             int64               `json:"job_id"`
 	Items             []EstimateItemInput `json:"items" binding:"required"`
 	Notes             string              `json:"notes"`
 	Terms             string              `json:"terms"`
@@ -354,6 +355,17 @@ func (s *Service) CreateEstimate(ctx context.Context, workspaceID, userID int64,
 			return EstimateDetail{}, fmt.Errorf("failed to set estimate section options: %w", optErr)
 		}
 		est = optEst
+	}
+	if in.JobID > 0 {
+		jobEst, jErr := qtx.SetEstimateJobID(ctx, db.SetEstimateJobIDParams{
+			ID:          est.ID,
+			WorkspaceID: workspaceID,
+			JobID:       pgtype.Int8{Int64: in.JobID, Valid: true},
+		})
+		if jErr != nil {
+			return EstimateDetail{}, fmt.Errorf("failed to set estimate job_id: %w", jErr)
+		}
+		est = jobEst
 	}
 
 	var insertedItems []db.EstimateItem
@@ -889,6 +901,7 @@ func (s *Service) ConvertEstimateToInvoice(ctx context.Context, workspaceID, use
 		CustomerView:     est.CustomerView,
 		DepositType:      est.DepositType.String,
 		DepositValue:     est.DepositValue.String,
+		JobID:            est.JobID.Int64,
 		Items:            invoiceItems,
 		Notes:            est.Notes.String,
 		Terms:            est.Terms.String,

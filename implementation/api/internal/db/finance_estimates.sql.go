@@ -20,7 +20,7 @@ INSERT INTO estimates (
     status, notes, terms, idempotency_key, created_by_user_id
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
-) RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value
+) RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type CreateEstimateParams struct {
@@ -89,6 +89,7 @@ func (q *Queries) CreateEstimate(ctx context.Context, arg CreateEstimateParams) 
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -156,7 +157,7 @@ func (q *Queries) DeleteEstimateItems(ctx context.Context, arg DeleteEstimateIte
 }
 
 const getEstimateByID = `-- name: GetEstimateByID :one
-SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value FROM estimates
+SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id FROM estimates
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -195,12 +196,13 @@ func (q *Queries) GetEstimateByID(ctx context.Context, arg GetEstimateByIDParams
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
 
 const getEstimateByIDForUpdate = `-- name: GetEstimateByIDForUpdate :one
-SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value FROM estimates
+SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id FROM estimates
 WHERE id = $1 AND workspace_id = $2
 FOR UPDATE
 `
@@ -240,12 +242,13 @@ func (q *Queries) GetEstimateByIDForUpdate(ctx context.Context, arg GetEstimateB
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
 
 const getEstimateByIdempotency = `-- name: GetEstimateByIdempotency :one
-SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value FROM estimates
+SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id FROM estimates
 WHERE workspace_id = $1 AND idempotency_key = $2
 `
 
@@ -284,12 +287,13 @@ func (q *Queries) GetEstimateByIdempotency(ctx context.Context, arg GetEstimateB
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
 
 const getEstimateByNumber = `-- name: GetEstimateByNumber :one
-SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value FROM estimates
+SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id FROM estimates
 WHERE workspace_id = $1 AND lower(estimate_number) = lower($2)
 `
 
@@ -328,6 +332,7 @@ func (q *Queries) GetEstimateByNumber(ctx context.Context, arg GetEstimateByNumb
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -379,7 +384,7 @@ func (q *Queries) ListEstimateItems(ctx context.Context, arg ListEstimateItemsPa
 }
 
 const listEstimates = `-- name: ListEstimates :many
-SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value FROM estimates
+SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id FROM estimates
 WHERE workspace_id = $1
   AND ($3::date IS NULL OR issue_date >= $3)
   AND ($4::date IS NULL OR issue_date <= $4)
@@ -447,6 +452,7 @@ func (q *Queries) ListEstimates(ctx context.Context, arg ListEstimatesParams) ([
 			&i.CustomerView,
 			&i.DepositType,
 			&i.DepositValue,
+			&i.JobID,
 		); err != nil {
 			return nil, err
 		}
@@ -464,7 +470,7 @@ SET status = 'converted',
     converted_invoice_id = $3,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value
+RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type MarkEstimateConvertedParams struct {
@@ -503,6 +509,7 @@ func (q *Queries) MarkEstimateConverted(ctx context.Context, arg MarkEstimateCon
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -514,7 +521,7 @@ SET discount_minor = $3,
     total_amount_minor = $5,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value
+RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type SetEstimateChargesParams struct {
@@ -561,6 +568,7 @@ func (q *Queries) SetEstimateCharges(ctx context.Context, arg SetEstimateCharges
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -620,7 +628,7 @@ SET customer_id = $3,
     terms = $11,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status = 'draft'
-RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value
+RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type UpdateDraftEstimateParams struct {
@@ -679,6 +687,7 @@ func (q *Queries) UpdateDraftEstimate(ctx context.Context, arg UpdateDraftEstima
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -688,7 +697,7 @@ UPDATE estimates
 SET status = $3,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value
+RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type UpdateEstimateStatusParams struct {
@@ -727,6 +736,7 @@ func (q *Queries) UpdateEstimateStatus(ctx context.Context, arg UpdateEstimateSt
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }
@@ -739,7 +749,7 @@ SET use_sections = $3,
     deposit_value = $6,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value
+RETURNING id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id
 `
 
 type SetEstimateSectionOptionsParams struct {
@@ -788,6 +798,7 @@ func (q *Queries) SetEstimateSectionOptions(ctx context.Context, arg SetEstimate
 		&i.CustomerView,
 		&i.DepositType,
 		&i.DepositValue,
+		&i.JobID,
 	)
 	return i, err
 }

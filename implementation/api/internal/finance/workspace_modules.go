@@ -39,6 +39,7 @@ var moduleCatalog = []moduleDef{
 	{Key: "accounting", Kind: "business"},
 	{Key: "ai_capture", Kind: "business"},
 	{Key: "automation", Kind: "business"},
+	{Key: "jobs", Kind: "business"},
 
 	{Key: "budgets", Kind: "personal"},
 	{Key: "loans", Kind: "personal"},
@@ -53,9 +54,9 @@ var moduleCatalog = []moduleDef{
 var businessTypeModules = map[string][]string{
 	"retail":        {"pos", "stock", "purchases", "budgets", "ai_capture"},
 	"online_seller": {"store", "pos", "stock", "purchases", "ai_capture"},
-	"service":       {"purchases", "budgets", "ai_capture"},
-	"maker":         {"stock", "purchases", "budgets", "ai_capture"},
-	"rental":        {"purchases", "budgets", "ai_capture"},
+	"service":       {"purchases", "budgets", "ai_capture", "jobs"},
+	"maker":         {"stock", "purchases", "budgets", "ai_capture", "jobs"},
+	"rental":        {"purchases", "budgets", "ai_capture", "jobs"},
 	"wholesale":     {"stock", "purchases", "procurement", "wallets", "accounting", "ai_capture"},
 }
 

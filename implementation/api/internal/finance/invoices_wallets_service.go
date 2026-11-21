@@ -60,6 +60,7 @@ type CreateInvoiceInput struct {
 	CustomerView            string             `json:"customer_view"`
 	DepositType             string             `json:"deposit_type"`
 	DepositValue            string             `json:"deposit_value"`
+	JobID                   int64              `json:"job_id"`
 	Items                   []InvoiceItemInput `json:"items" binding:"required"`
 	Notes                   string             `json:"notes"`
 	Terms                   string             `json:"terms"`
@@ -373,6 +374,17 @@ func (s *Service) CreateInvoice(ctx context.Context, workspaceID, userID int64, 
 			return InvoiceDetail{}, fmt.Errorf("set invoice section options: %w", optErr)
 		}
 		invRecord = optInv
+	}
+	if in.JobID > 0 {
+		jobInv, jErr := qtx.SetInvoiceJobID(ctx, db.SetInvoiceJobIDParams{
+			ID:          invRecord.ID,
+			WorkspaceID: workspaceID,
+			JobID:       pgtype.Int8{Int64: in.JobID, Valid: true},
+		})
+		if jErr != nil {
+			return InvoiceDetail{}, fmt.Errorf("set invoice job_id: %w", jErr)
+		}
+		invRecord = jobInv
 	}
 
 	var savedItems []db.InvoiceItem
