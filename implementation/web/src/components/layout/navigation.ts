@@ -82,6 +82,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Budgets", href: "/budgets", module: "budgets" },
             { label: "Accounts", href: "/accounts" },
             { label: "Categories", href: "/categories" },
+            { label: "Bills & subscriptions", href: "/subscriptions", permission: PERMISSIONS.MONEY_VIEW, module: "subscriptions" },
           ],
         },
         { label: "Reports", href: "/reports", icon: ChartLineUp },
@@ -138,6 +139,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Wallets", href: "/wallets", module: "wallets" },
             { label: "Budgets", href: "/budgets", module: "budgets" },
             { label: "CSV imports", href: "/transactions/import", permission: PERMISSIONS.IMPORTS_CREATE },
+            { label: "Bills & subscriptions", href: "/subscriptions", permission: PERMISSIONS.MONEY_VIEW, module: "subscriptions" },
           ],
         },
         {
@@ -218,6 +220,7 @@ const PERSONAL_ADD_ACTIONS: AddAction[] = [
   { key: "money_out", direction: "money_out", label: "Money out", description: "Spending, bills and support", icon: ArrowUpRight },
   { key: "transfer", direction: "transfer", label: "Moved money", description: "Between your own accounts", icon: ArrowsLeftRight },
   { key: "capture", href: "/capture", label: "Type it instead", description: "Describe it and we fill the form", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
+  { key: "pay_bill", href: "/subscriptions?pay=1", label: "Paid a bill", description: "Record a recurring payment", icon: Receipt, permission: "money.create", module: "subscriptions" },
 ];
 
 const BUSINESS_ADD_ACTIONS: AddAction[] = [
@@ -229,6 +232,7 @@ const BUSINESS_ADD_ACTIONS: AddAction[] = [
   { key: "money_in", direction: "money_in", label: "Other money in", description: "Money that is not from a sale", icon: ArrowDownLeft },
   { key: "transfer", direction: "transfer", label: "Moved money", description: "Between your accounts", icon: ArrowsLeftRight },
   { key: "capture", href: "/capture", label: "Type it instead", description: "Describe it and we fill the form", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
+  { key: "pay_bill", href: "/subscriptions?pay=1", label: "Paid a bill", description: "Record a recurring payment", icon: Receipt, permission: "money.create", module: "subscriptions" },
 ];
 
 /**

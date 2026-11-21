@@ -468,3 +468,10 @@
 - Added paid, supplier-owed, and opening acquisitions. Linked unpaid acquisitions to approved supplier bills so existing payment routes can settle the payable.
 - Added depreciation, rental income, disposal, and write-off postings. Wrote integration coverage for ledger balancing, retries, depreciation limits, gain and loss, and workspace isolation.
 - Runtime verification is pending under planning document 45. Validate the migration, regenerate sqlc, and run the written tests when the environment is available.
+
+## Bills and subscriptions
+
+- Added recurring bill schedules, due-date groups, three monthly forecasts, and repeat-safe owner reminders.
+- Paid occurrences use the existing categorized money-out posting within the same transaction. Skips advance the schedule without posting money.
+- Added the desktop and mobile list, add and edit drawer, payment sheet, history, and pause, resume and end controls.
+- Wrote tests for payment posting, repeat requests, month ends, skips, notification deduplication, and workspace isolation. Runtime verification is pending under planning document 45.

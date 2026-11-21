@@ -117,7 +117,7 @@ export function useRecords<T extends { id: number }>(resource: RecordResource, w
 export function useFinanceAction<TVariables>(
   workspaceId: number,
   run: (variables: TVariables, idempotencyKey: string) => Promise<unknown>,
-  options: { success: string; onDone?: (data: unknown) => void },
+  options: { success: string; onDone?: (data: unknown) => void; keepKeyOnError?: boolean },
 ) {
   const queryClient = useQueryClient();
   const idempotencyKey = useRef(createIdempotencyKey());
@@ -130,7 +130,7 @@ export function useFinanceAction<TVariables>(
       options.onDone?.(data);
     },
     onError: (error: Error) => {
-      idempotencyKey.current = createIdempotencyKey();
+      if (!options.keepKeyOnError) idempotencyKey.current = createIdempotencyKey();
       toast.danger(error.message);
     },
   });

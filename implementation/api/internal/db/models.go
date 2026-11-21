@@ -2775,6 +2775,53 @@ type ReconciliationRun struct {
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 }
 
+type RecurringBill struct {
+	ID                    int64              `json:"id"`
+	WorkspaceID           int64              `json:"workspace_id"`
+	Name                  string             `json:"name"`
+	PayeeName             pgtype.Text        `json:"payee_name"`
+	PartyID               pgtype.Int8        `json:"party_id"`
+	CategoryID            int64              `json:"category_id"`
+	AmountMinor           int64              `json:"amount_minor"`
+	Currency              string             `json:"currency"`
+	CurrencyExponent      int32              `json:"currency_exponent"`
+	AmountVaries          bool               `json:"amount_varies"`
+	Frequency             string             `json:"frequency"`
+	IntervalDays          pgtype.Int4        `json:"interval_days"`
+	AnchorDay             int32              `json:"anchor_day"`
+	NextDueDate           pgtype.Date        `json:"next_due_date"`
+	RemindDaysBefore      int32              `json:"remind_days_before"`
+	DefaultMoneyAccountID pgtype.Int8        `json:"default_money_account_id"`
+	AutoMark              bool               `json:"auto_mark"`
+	Status                string             `json:"status"`
+	EndDate               pgtype.Date        `json:"end_date"`
+	Notes                 pgtype.Text        `json:"notes"`
+	IdempotencyKey        pgtype.Text        `json:"idempotency_key"`
+	Version               int32              `json:"version"`
+	CreatedByUserID       pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+}
+
+type RecurringBillPayment struct {
+	ID                 int64              `json:"id"`
+	WorkspaceID        int64              `json:"workspace_id"`
+	RecurringBillID    int64              `json:"recurring_bill_id"`
+	DueDate            pgtype.Date        `json:"due_date"`
+	PaidDate           pgtype.Date        `json:"paid_date"`
+	AmountMinor        int64              `json:"amount_minor"`
+	Currency           string             `json:"currency"`
+	CurrencyExponent   int32              `json:"currency_exponent"`
+	MoneyAccountID     pgtype.Int8        `json:"money_account_id"`
+	MoneyTransactionID pgtype.Int8        `json:"money_transaction_id"`
+	LedgerEntryID      pgtype.Int8        `json:"ledger_entry_id"`
+	Status             string             `json:"status"`
+	IdempotencyKey     pgtype.Text        `json:"idempotency_key"`
+	CreatedByUserID    pgtype.Int8        `json:"created_by_user_id"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+}
+
+
 type Refund struct {
 	ID                   int64              `json:"id"`
 	BillingTransactionID int64              `json:"billing_transaction_id"`
