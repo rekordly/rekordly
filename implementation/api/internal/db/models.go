@@ -3995,6 +3995,14 @@ type WorkspaceAiQuota struct {
 	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
 }
 
+type WorkspaceModule struct {
+	WorkspaceID     int64              `json:"workspace_id"`
+	ModuleKey       string             `json:"module_key"`
+	Enabled         bool               `json:"enabled"`
+	UpdatedByUserID pgtype.Int8        `json:"updated_by_user_id"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
 type WorkspaceSettingsVersion struct {
 	WorkspaceID             int64              `json:"workspace_id"`
 	PersonalSettingsJson    []byte             `json:"personal_settings_json"`

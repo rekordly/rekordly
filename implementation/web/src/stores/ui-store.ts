@@ -10,8 +10,8 @@ interface UIState {
   /** The page and action search (Ctrl/Cmd K). Opened from the sidebar or the phone bar. */
   isCommandMenuOpen: boolean;
   setCommandMenuOpen: (open: boolean) => void;
-  /** The shared quick-record drawer lives in the app shell, not in a route. */
-  moneyRecordDirection: MoneyRecordDirection | null;
+  /** The shared quick-record drawer lives in the app shell, not in a route. "pick" shows "What happened?" first. */
+  moneyRecordDirection: MoneyRecordDirection | "pick" | null;
   /** How desktop lists are shown. Phones always get cards. */
   recordView: RecordView;
   setRecordView: (view: RecordView) => void;
@@ -20,7 +20,8 @@ interface UIState {
   toggleSidebar: () => void;
   toggleMobileDrawer: () => void;
   setMobileDrawerOpen: (open: boolean) => void;
-  openMoneyRecord: (direction?: MoneyRecordDirection) => void;
+  /** With no direction, the drawer opens on "What happened?". */
+  openMoneyRecord: (direction?: MoneyRecordDirection | "pick") => void;
   closeMoneyRecord: () => void;
 }
 
@@ -40,7 +41,7 @@ export const useUIStore = create<UIState>()(
       toggleSidebar: () => set((state) => ({ isSidebarCollapsed: !state.isSidebarCollapsed })),
       toggleMobileDrawer: () => set((state) => ({ isMobileDrawerOpen: !state.isMobileDrawerOpen })),
       setMobileDrawerOpen: (open) => set({ isMobileDrawerOpen: open }),
-      openMoneyRecord: (direction = "money_out") => set({ moneyRecordDirection: direction }),
+      openMoneyRecord: (direction = "pick") => set({ moneyRecordDirection: direction }),
       closeMoneyRecord: () => set({ moneyRecordDirection: null }),
     }),
     {

@@ -249,7 +249,7 @@ function SidebarContent({ collapsed, onNavigate, onClose }: { collapsed: boolean
           {collapsed ? (
             <button
               type="button"
-              onClick={() => openMoneyRecord("money_in")}
+              onClick={() => openMoneyRecord()}
               aria-label="Record what happened"
               className={`${RAIL_BUTTON} bg-primary text-white hover:bg-primary-hover`}
             >
@@ -258,11 +258,11 @@ function SidebarContent({ collapsed, onNavigate, onClose }: { collapsed: boolean
           ) : (
             <div className="rounded-xl bg-primary p-3 text-white">
               <p className="text-[13px] font-semibold">Record what happened</p>
-              <p className="mt-0.5 text-[11.5px] leading-snug text-white/80">Income, expense or transfer in seconds.</p>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-white/80">A sale, a purchase, an expense or any money in or out.</p>
               <button
                 type="button"
                 onClick={() => {
-                  openMoneyRecord("money_in");
+                  openMoneyRecord();
                   onNavigate?.();
                 }}
                 className="mt-2.5 inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-white text-[12.5px] font-semibold text-primary transition-opacity hover:opacity-90"

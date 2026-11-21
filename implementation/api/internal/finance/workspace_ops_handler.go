@@ -12,6 +12,8 @@ import (
 func (h *Handler) RegisterWorkspaceOpsRoutes(protected *gin.RouterGroup) {
 	protected.GET("/settings/workspace", h.getWorkspaceSettings)
 	protected.PATCH("/settings/workspace", h.updateWorkspaceSettings)
+	protected.GET("/settings/modules", h.getWorkspaceModules)
+	protected.PUT("/settings/modules/:key", h.setWorkspaceModule)
 	protected.GET("/settings/team", h.getWorkspaceTeam)
 	protected.PATCH("/settings/team/roles/:roleId/permissions", h.updateRolePermissions)
 

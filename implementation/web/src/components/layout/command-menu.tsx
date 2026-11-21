@@ -48,10 +48,11 @@ export function CommandMenu() {
         icon: link.icon,
       })),
       ...addActions.map((action) => ({
-        key: `add-${action.direction}`,
+        key: `add-${action.key}`,
         label: action.label,
         description: action.description,
         direction: action.direction,
+        href: action.href,
         icon: action.icon,
       })),
     ],

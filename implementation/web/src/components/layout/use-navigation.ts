@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 
+import { useWorkspaceModules } from "@/lib/workspace-modules";
 import {
   hasWorkspacePermission,
   useActiveWorkspace,
@@ -9,16 +10,24 @@ import {
 
 import { accountLinksFor, addActionsFor, navigationFor } from "./navigation";
 
-/** Navigation and add actions for the workspace in view, filtered by its permissions. */
+/** Navigation and add actions for the workspace in view, filtered by its permissions and switched-on features. */
 export function useNavigation() {
   const scope = useActiveWorkspace();
+  const workspaceId = scope.mode === "all" ? null : scope.active?.id ?? null;
+  const { query, isOn } = useWorkspaceModules(workspaceId);
+  const modules = query.data;
   return useMemo(
-    () => ({
-      scope,
-      groups: navigationFor(scope.mode, (permission) => hasWorkspacePermission(scope, permission)),
-      addActions: addActionsFor(scope.mode),
-      accountLinks: accountLinksFor((permission) => hasWorkspacePermission(scope, permission)),
-    }),
-    [scope],
+    () => {
+      const can = (permission: string) => hasWorkspacePermission(scope, permission);
+      return {
+        scope,
+        groups: navigationFor(scope.mode, can, isOn),
+        addActions: addActionsFor(scope.mode, can, isOn),
+        accountLinks: accountLinksFor(can),
+      };
+    },
+    // isOn changes with the loaded modules.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scope, modules],
   );
 }

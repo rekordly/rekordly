@@ -39,3 +39,35 @@
 - [ ] **POS for in-person selling**: a fast checkout screen (Store → Orders → "Open POS") that sells from the same catalogue and stock as the online store: search or scan a product, pick the variant, take payment (cash, transfer, card), print or share a receipt, and record it as a Sale with `source = pos`.
 - [ ] Works on a phone or tablet, tolerates going offline (queues sales and syncs later), and is per outlet (stock comes from the chosen outlet).
 - [ ] Shift open/close with a cash count, and a daily POS summary in Reports.
+
+### POS branch: fix before merging (`claude/pos-and-returns-3d41c1`, reviewed 21 Nov 2026)
+The till, counter sales, receipts and returns from the sale page are built but not merged. The Go code has never been compiled, the sqlc files were hand-written, and nothing has been tried in a browser.
+
+- [ ] **Cash must go to the till's cash account.**
+  - **Problem:** a split payment can send its cash part to any account, and so can a refund marked "cash". The till still counts that money as drawer cash, so at closing it expects too much and books a false shortage.
+  - **Fix:**
+    - API, `preparePosPayments` in `pos_service.go`: reject, or force onto the till's account, any cash payment whose account isn't `session.CashAccountID`.
+    - API, `payReturnRefund` in `sale_returns_service.go`: give a cash refund linked to a till the same rule.
+    - Web, `pos-checkout-sheet.tsx`: lock the account picker to the till's cash account for cash rows in split mode.
+- [ ] **Store credit on an unpaid or part-paid sale.**
+  - **Problem:** in `createReturnForSale`, a customer-credit return doesn't reduce what the customer still owes on the sale. They keep the debt and also get credit.
+  - **Fix:**
+    - Allow credit only up to `paid − refunded`.
+    - Take any amount above that off the sale's unpaid balance, posted as revenue down and money owed by the customer down.
+    - Show both parts in `sale-return-sheet.tsx`.
+- [ ] **A double-tap can create the same return twice.**
+  - **Problem:** `createReturnForSale` checks the repeat-request key before `LockSaleForReturn`, and `sales_returns.idempotency_key` isn't unique. Two identical requests for a partial return both create a return and both pay the refund.
+  - **Fix:**
+    - Check the key again inside the transaction, after the lock.
+    - Add a unique partial index on `(workspace_id, idempotency_key)` in the migration.
+- [ ] **Till permissions.**
+  - **Problem:** anyone allowed to make sales can close another cashier's till (`ClosePosSession`), and `pos_session_id` on a refund isn't checked to belong to that cashier or the sale's outlet.
+  - **Fix:**
+    - Only the cashier who opened the till, or a manager, can close it.
+    - Check that the till on a refund belongs to that cashier or the sale's outlet.
+- [ ] **Verify the branch:** on a machine with Go, sqlc 1.31.1 and Postgres:
+  - Regenerate the sqlc files and compare them with the hand-written `finance_pos.sql.go` and `models.go`.
+  - Run `go build ./...` and `go test ./internal/finance -run Pos`.
+  - Try `/pos` and the sale page's Return button in a browser.
+- [ ] When merging, add `module: "pos"` to the branch's POS link in `web/src/components/layout/navigation.ts`, and add a "Sold at the counter" tile (`href: "/pos"`, `module: "pos"`) to `BUSINESS_ADD_ACTIONS`, so POS follows Settings → Features. Its migration is `000078`; the features migration is `000079`.
+- [ ] Merge into the main branch after the fixes and checks pass.

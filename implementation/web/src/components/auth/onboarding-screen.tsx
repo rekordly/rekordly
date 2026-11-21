@@ -12,6 +12,8 @@ import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { DashboardCard } from "@/components/ui/dashboard-card";
+import { ChoiceCards } from "@/components/ui/form-kit";
+import { BUSINESS_TYPES } from "@/lib/workspace-modules";
 
 const roleOptions: { value: OnboardingRole; label: string; description: string }[] = [
   { value: "personal", label: "Personal finance", description: "Track income, spending, and everyday money." },
@@ -44,6 +46,8 @@ export function OnboardingScreen() {
   const [error, setError] = useState<string | null>(null);
   const [personalName, setPersonalName] = useState("Personal finance");
   const [businessName, setBusinessName] = useState("");
+  // Decides which features the business starts with; they can be changed later in Settings → Features.
+  const [businessType, setBusinessType] = useState<string>("");
 
   const isUseCase = pathname.endsWith("/use-case");
   const wantsPersonal = spaceChoice === "personal" || spaceChoice === "all";
@@ -58,7 +62,7 @@ export function OnboardingScreen() {
     mutationFn: () => onboardingApi.createInitialWorkspaces({
       space_choice: spaceChoice,
       personal: wantsPersonal ? { name: personalName.trim(), base_currency: "NGN", timezone: "Africa/Lagos" } : undefined,
-      business: wantsBusiness ? { name: businessName.trim(), base_currency: "NGN", timezone: "Africa/Lagos", business_type: "small_business", country: "NG" } : undefined,
+      business: wantsBusiness ? { name: businessName.trim(), base_currency: "NGN", timezone: "Africa/Lagos", business_type: businessType || "general_business", country: "NG" } : undefined,
     }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: sessionQueryKey });
@@ -98,7 +102,17 @@ export function OnboardingScreen() {
         {wantsPersonal ? <AppInput label="Personal space" value={personalName} onChange={(event) => setPersonalName(event.target.value)} placeholder="Personal finance" startContent={<UserCircle />} /> : null}
         {wantsBusiness ? <AppInput label="Business name" value={businessName} onChange={(event) => setBusinessName(event.target.value)} placeholder="Your business name" startContent={<Storefront />} isRequired /> : null}
       </DashboardCard>
-      <div className="mt-8 flex items-center justify-between"><AppButton variant="ghost" onPress={() => router.back()}>Back</AppButton><AppButton size="lg" endContent={<ArrowRight />} isDisabled={(wantsPersonal && personalName.trim().length < 2) || (wantsBusiness && businessName.trim().length < 2) || workspaceMutation.isPending} onPress={() => workspaceMutation.mutate()}>Create spaces</AppButton></div>
+      {wantsBusiness ? (
+        <div className="mt-6">
+          <ChoiceCards
+            label="What kind of business is it? We switch on the features it needs. You can change them later."
+            options={BUSINESS_TYPES.map((type) => ({ key: type.key, label: type.label, description: type.description }))}
+            value={businessType}
+            onChange={setBusinessType}
+          />
+        </div>
+      ) : null}
+      <div className="mt-8 flex items-center justify-between"><AppButton variant="ghost" onPress={() => router.back()}>Back</AppButton><AppButton size="lg" endContent={<ArrowRight />} isDisabled={(wantsPersonal && personalName.trim().length < 2) || (wantsBusiness && (businessName.trim().length < 2 || !businessType)) || workspaceMutation.isPending} onPress={() => workspaceMutation.mutate()}>Create spaces</AppButton></div>
     </div>
   );
 }

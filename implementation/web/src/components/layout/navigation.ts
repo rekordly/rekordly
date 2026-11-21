@@ -8,6 +8,7 @@ import {
   Bell,
   ChartLineUp,
   CreditCard,
+  FileText,
   FolderSimple,
   GearSix,
   HandCoins,
@@ -24,6 +25,7 @@ import {
 } from "@phosphor-icons/react";
 
 import { PERMISSIONS } from "@/lib/permissions-catalog";
+import type { ModuleKey } from "@/lib/workspace-modules";
 import type { ShellMode } from "@/stores/workspace-store";
 import type { Permission } from "@/types/auth";
 
@@ -31,6 +33,8 @@ export interface NavLink {
   label: string;
   href: string;
   permission?: Permission;
+  /** Shown only when this feature is on for the workspace. */
+  module?: ModuleKey;
 }
 
 export interface NavItem {
@@ -39,6 +43,8 @@ export interface NavItem {
   /** Leaf items link here. Parents use their first visible child. */
   href: string;
   permission?: Permission;
+  /** Shown only when this feature is on for the workspace. */
+  module?: ModuleKey;
   /** Pages grouped under this item; the sidebar shows them when it is expanded. */
   children?: NavLink[];
 }
@@ -48,11 +54,16 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+/** A tile in "What happened?": opens the money form in a direction, or the page for that kind of record. */
 export interface AddAction {
-  direction: "money_in" | "money_out" | "transfer";
+  key: string;
   label: string;
   description: string;
   icon: PhosphorIcon;
+  direction?: "money_in" | "money_out" | "transfer";
+  href?: string;
+  permission?: Permission;
+  module?: ModuleKey;
 }
 
 const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
@@ -67,7 +78,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           href: "/budgets",
           icon: SquaresFour,
           children: [
-            { label: "Budgets", href: "/budgets" },
+            { label: "Budgets", href: "/budgets", module: "budgets" },
             { label: "Accounts", href: "/accounts" },
             { label: "Categories", href: "/categories" },
           ],
@@ -78,9 +89,9 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           href: "/loans",
           icon: HandCoins,
           children: [
-            { label: "Loans", href: "/loans" },
-            { label: "Investments", href: "/investments" },
-            { label: "Assets", href: "/assets" },
+            { label: "Loans", href: "/loans", module: "loans" },
+            { label: "Investments", href: "/investments", module: "investments" },
+            { label: "Assets", href: "/assets", module: "assets" },
             { label: "Owner transfer", href: "/owner-transfers" },
           ],
         },
@@ -108,11 +119,11 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           href: "/purchases",
           icon: ShoppingCart,
           children: [
-            { label: "Purchases", href: "/purchases", permission: PERMISSIONS.PURCHASES_VIEW },
-            { label: "Procurement", href: "/procurement", permission: PERMISSIONS.PURCHASES_VIEW },
-            { label: "Purchase orders", href: "/purchase-orders", permission: PERMISSIONS.PURCHASES_VIEW },
-            { label: "Bills", href: "/bills", permission: PERMISSIONS.PURCHASES_VIEW },
-            { label: "Requests", href: "/purchase-requests", permission: PERMISSIONS.PURCHASES_VIEW },
+            { label: "Purchases", href: "/purchases", permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
+            { label: "Procurement", href: "/procurement", permission: PERMISSIONS.PURCHASES_VIEW, module: "procurement" },
+            { label: "Purchase orders", href: "/purchase-orders", permission: PERMISSIONS.PURCHASES_VIEW, module: "procurement" },
+            { label: "Bills", href: "/bills", permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
+            { label: "Requests", href: "/purchase-requests", permission: PERMISSIONS.PURCHASES_VIEW, module: "procurement" },
           ],
         },
         {
@@ -122,8 +133,8 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           children: [
             { label: "Records", href: "/transactions", permission: PERMISSIONS.MONEY_VIEW },
             { label: "Accounts", href: "/accounts" },
-            { label: "Wallets", href: "/wallets" },
-            { label: "Budgets", href: "/budgets" },
+            { label: "Wallets", href: "/wallets", module: "wallets" },
+            { label: "Budgets", href: "/budgets", module: "budgets" },
             { label: "CSV imports", href: "/transactions/import", permission: PERMISSIONS.IMPORTS_CREATE },
           ],
         },
@@ -133,7 +144,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           icon: Package,
           children: [
             { label: "Products", href: "/products" },
-            { label: "Inventory", href: "/inventory", permission: PERMISSIONS.INVENTORY_VIEW_QUANTITY },
+            { label: "Inventory", href: "/inventory", permission: PERMISSIONS.INVENTORY_VIEW_QUANTITY, module: "stock" },
           ],
         },
         {
@@ -141,6 +152,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           href: "/store",
           icon: StorefrontIcon,
           permission: PERMISSIONS.STOREFRONT_VIEW,
+          module: "store",
           children: [
             { label: "Overview", href: "/store" },
             { label: "Orders", href: "/store/orders" },
@@ -155,20 +167,20 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           icon: ChartLineUp,
           children: [
             { label: "Overview", href: "/reports", permission: PERMISSIONS.REPORTS_VIEW_BASIC },
-            { label: "Accounting reports", href: "/reports/accounting", permission: PERMISSIONS.REPORTS_VIEW_ACCOUNTING },
+            { label: "Accounting reports", href: "/reports/accounting", permission: PERMISSIONS.REPORTS_VIEW_ACCOUNTING, module: "accounting" },
             { label: "Tax readiness", href: "/reports/tax", permission: PERMISSIONS.REPORTS_VIEW_BASIC },
-            { label: "Ledger & chart", href: "/ledger", permission: PERMISSIONS.LEDGER_VIEW },
-            { label: "Periods & close", href: "/periods", permission: PERMISSIONS.RECONCILIATION_VIEW },
+            { label: "Ledger & chart", href: "/ledger", permission: PERMISSIONS.LEDGER_VIEW, module: "accounting" },
+            { label: "Periods & close", href: "/periods", permission: PERMISSIONS.RECONCILIATION_VIEW, module: "accounting" },
           ],
         },
-        { label: "Type what happened", href: "/capture", icon: Sparkle, permission: PERMISSIONS.AI_USE },
+        { label: "Type what happened", href: "/capture", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
         {
           label: "Files & automation",
           href: "/documents",
           icon: FolderSimple,
           children: [
             { label: "Documents & files", href: "/documents", permission: PERMISSIONS.DOCUMENTS_VIEW_ARTIFACTS },
-            { label: "Automation & jobs", href: "/automation", permission: PERMISSIONS.AUTOMATION_MANAGE },
+            { label: "Automation & jobs", href: "/automation", permission: PERMISSIONS.AUTOMATION_MANAGE, module: "automation" },
           ],
         },
       ],
@@ -200,27 +212,40 @@ export function accountLinksFor(can: (permission: Permission) => boolean) {
 }
 
 const PERSONAL_ADD_ACTIONS: AddAction[] = [
-  { direction: "money_in", label: "Income", description: "Money you received", icon: ArrowDownLeft },
-  { direction: "money_out", label: "Expense", description: "Money you spent", icon: ArrowUpRight },
-  { direction: "transfer", label: "Transfer", description: "Between your accounts", icon: ArrowsLeftRight },
+  { key: "money_in", direction: "money_in", label: "Money in", description: "Salary, gig pay, gifts or any income", icon: ArrowDownLeft },
+  { key: "money_out", direction: "money_out", label: "Money out", description: "Spending, bills and support", icon: ArrowUpRight },
+  { key: "transfer", direction: "transfer", label: "Moved money", description: "Between your own accounts", icon: ArrowsLeftRight },
+  { key: "capture", href: "/capture", label: "Type it instead", description: "Describe it and we fill the form", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
 ];
 
 const BUSINESS_ADD_ACTIONS: AddAction[] = [
-  { direction: "money_in", label: "Income", description: "Money you received", icon: ArrowDownLeft },
-  { direction: "money_out", label: "Expense", description: "Money you spent", icon: ArrowUpRight },
-  { direction: "transfer", label: "Transfer", description: "Move money between accounts", icon: ArrowsLeftRight },
+  { key: "sale", href: "/sales/new", label: "Sold something", description: "A sale paid now or later", icon: Receipt, permission: PERMISSIONS.SALES_VIEW },
+  { key: "invoice", href: "/invoices/new", label: "Sent an invoice", description: "Bill a customer to pay later", icon: FileText },
+  { key: "purchase", href: "/purchases/new", label: "Bought stock or supplies", description: "From a supplier, paid or owed", icon: ShoppingCart, permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
+  { key: "money_out", direction: "money_out", label: "Paid an expense", description: "Fuel, rent, data, repairs and more", icon: ArrowUpRight },
+  { key: "money_in", direction: "money_in", label: "Other money in", description: "Money that is not from a sale", icon: ArrowDownLeft },
+  { key: "transfer", direction: "transfer", label: "Moved money", description: "Between your accounts", icon: ArrowsLeftRight },
+  { key: "capture", href: "/capture", label: "Type it instead", description: "Describe it and we fill the form", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
 ];
 
-/** Drops what the member cannot open; a parent left with no children disappears, and links to its first child. */
-export function navigationFor(mode: ShellMode, can: (permission: Permission) => boolean): NavGroup[] {
-  const allowed = (permission?: Permission) => !permission || can(permission);
+/**
+ * Drops what the member cannot open and features the workspace has switched off;
+ * a parent left with no children disappears, and links to its first child.
+ */
+export function navigationFor(
+  mode: ShellMode,
+  can: (permission: Permission) => boolean,
+  isOn: (module: ModuleKey) => boolean = () => true,
+): NavGroup[] {
+  const allowed = (link: { permission?: Permission; module?: ModuleKey }) =>
+    (!link.permission || can(link.permission)) && (!link.module || isOn(link.module));
   return NAVIGATION[mode]
     .map((group) => ({
       ...group,
       items: group.items.flatMap<NavItem>((item) => {
-        if (!allowed(item.permission)) return [];
+        if (!allowed(item)) return [];
         if (!item.children) return [item];
-        const children = item.children.filter((child) => allowed(child.permission));
+        const children = item.children.filter((child) => allowed(child));
         if (children.length === 0) return [];
         return [{ ...item, href: children[0].href, children }];
       }),
@@ -228,8 +253,14 @@ export function navigationFor(mode: ShellMode, can: (permission: Permission) => 
     .filter((group) => group.items.length > 0);
 }
 
-export function addActionsFor(mode: ShellMode): AddAction[] {
-  return mode === "business" ? BUSINESS_ADD_ACTIONS : PERSONAL_ADD_ACTIONS;
+/** The "What happened?" tiles the member can use, for the features that are on. */
+export function addActionsFor(
+  mode: ShellMode,
+  can: (permission: Permission) => boolean = () => true,
+  isOn: (module: ModuleKey) => boolean = () => true,
+): AddAction[] {
+  const actions = mode === "business" ? BUSINESS_ADD_ACTIONS : PERSONAL_ADD_ACTIONS;
+  return actions.filter((action) => (!action.permission || can(action.permission)) && (!action.module || isOn(action.module)));
 }
 
 export function modeLabel(mode: ShellMode): string {

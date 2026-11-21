@@ -1,0 +1,99 @@
+// Features (modules) a workspace switches on or off. The API decides which are
+// on (business type defaults plus the owner's choices); this file only holds
+// the words shown for them and the business types offered.
+
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+
+import { apiClient, workspaceHeaders } from "./api";
+
+export type ModuleKey =
+  | "pos"
+  | "store"
+  | "stock"
+  | "purchases"
+  | "procurement"
+  | "budgets"
+  | "wallets"
+  | "accounting"
+  | "ai_capture"
+  | "automation"
+  | "loans"
+  | "investments"
+  | "assets";
+
+export interface WorkspaceModule {
+  key: ModuleKey;
+  enabled: boolean;
+  default: boolean;
+  custom: boolean;
+}
+
+export interface WorkspaceModules {
+  kind: "business" | "personal";
+  business_type: string;
+  modules: WorkspaceModule[];
+}
+
+export const MODULE_TEXT: Record<ModuleKey, { label: string; description: string }> = {
+  pos: { label: "Point of sale", description: "Sell at the counter with a till, cash count and receipts." },
+  store: { label: "Online store", description: "Your store website, online orders, delivery and pickup." },
+  stock: { label: "Products & stock", description: "Track stock per outlet, variants, counts and moves." },
+  purchases: { label: "Purchases & bills", description: "Record what you buy from suppliers and what you owe them." },
+  procurement: { label: "Procurement", description: "Purchase requests, approvals and purchase orders for a team." },
+  budgets: { label: "Budgets", description: "Plan spending and see what is left." },
+  wallets: { label: "Wallets", description: "Customer and staff wallets." },
+  accounting: { label: "Accounting", description: "Ledger, chart of accounts, accounting reports and period close." },
+  ai_capture: { label: "Type what happened", description: "Describe a sale or expense in words and Rekordly fills the form." },
+  automation: { label: "Automation", description: "Scheduled jobs and automatic rules." },
+  loans: { label: "Loans", description: "Money you borrowed or lent, with repayments." },
+  investments: { label: "Investments", description: "Savings and investments, and what they earn." },
+  assets: { label: "Assets", description: "Car, land, gadgets and what they are worth." },
+};
+
+/** Business types offered at onboarding and in Settings. Each starts a different set of features. */
+export const BUSINESS_TYPES = [
+  { key: "retail", label: "Shop or retail", description: "You sell from a shop, stall or kiosk." },
+  { key: "online_seller", label: "Online seller", description: "You sell online, on social media or with delivery." },
+  { key: "service", label: "Service or artisan", description: "Tailor, electrician, mechanic, designer, consultant." },
+  { key: "maker", label: "Maker", description: "You make what you sell: food, soap, shoes, clothing." },
+  { key: "rental", label: "Rental or hire", description: "You rent out equipment, cars, halls or space." },
+  { key: "wholesale", label: "Wholesale or distribution", description: "You buy in bulk and supply other businesses." },
+  { key: "general_business", label: "Something else", description: "Start with every feature on." },
+] as const;
+
+export function businessTypeLabel(key: string | null | undefined): string {
+  const match = BUSINESS_TYPES.find((type) => type.key === key);
+  if (match) return match.label;
+  return key?.trim() ? key : "Not set";
+}
+
+export const workspaceModulesKey = (workspaceId: number) => ["workspace-modules", workspaceId] as const;
+
+export const workspaceModulesApi = {
+  get: (workspaceId: number) =>
+    apiClient.get<WorkspaceModules>("/api/v1/settings/modules", { headers: workspaceHeaders(workspaceId) }),
+  set: (workspaceId: number, key: ModuleKey, enabled: boolean) =>
+    apiClient.put<unknown, WorkspaceModules>(`/api/v1/settings/modules/${key}`, { enabled }, { headers: workspaceHeaders(workspaceId) }),
+};
+
+/**
+ * Which features are on for a workspace. While loading, or if the request
+ * fails, every feature counts as on, so nobody loses a page they can open.
+ */
+export function useWorkspaceModules(workspaceId: number | null) {
+  const query = useQuery({
+    queryKey: workspaceModulesKey(workspaceId ?? 0),
+    queryFn: () => workspaceModulesApi.get(workspaceId!),
+    enabled: workspaceId !== null,
+    staleTime: 5 * 60_000,
+  });
+  const enabled = new Set<ModuleKey>();
+  for (const feature of query.data?.modules ?? []) if (feature.enabled) enabled.add(feature.key);
+  const ready = Boolean(query.data);
+  return {
+    query,
+    isOn: (key: ModuleKey) => !ready || enabled.has(key),
+  };
+}

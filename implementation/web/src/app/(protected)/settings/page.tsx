@@ -14,7 +14,7 @@ import {
   WhatsappLogo,
 } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { AccountSecurityPrivacyPanel, SupportWorkspacePanel } from "@/components/features/bp16-settings-panels";
@@ -23,11 +23,16 @@ import { AppButton } from "@/components/ui/app-button";
 import { FormDrawer } from "@/components/ui/form-drawer";
 import { Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
 import { WorkspaceGate, type WorkspaceInfo } from "@/components/features/finance/shared";
+import { WorkspaceFeaturesPanel } from "@/components/features/settings/workspace-features-panel";
+import { AppSelect } from "@/components/ui/app-select";
+import { BUSINESS_TYPES, businessTypeLabel, workspaceModulesKey } from "@/lib/workspace-modules";
+import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-store";
 import { apiClient } from "@/lib/api";
 import { financeApi } from "@/lib/money";
 
 const SETTINGS_TABS = [
   { key: "profile", label: "Workspace Profile" },
+  { key: "features", label: "Features" },
   { key: "team", label: "Team & Permissions" },
   { key: "sessions", label: "Active Sessions" },
   { key: "account", label: "Account, Privacy & Deletion" },
@@ -62,8 +67,11 @@ interface SessionRow {
   current?: boolean;
 }
 
-function SettingsContent({ workspaceId }: WorkspaceInfo) {
-  const [tab, setTab] = useState<"profile" | "team" | "sessions" | "account" | "support">("profile");
+function SettingsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
+  const [tab, setTab] = useState<"profile" | "features" | "team" | "sessions" | "account" | "support">("profile");
+  const queryClient = useQueryClient();
+  const scope = useActiveWorkspace();
+  const canManageSettings = hasWorkspacePermission(scope, "settings.manage");
 
   const profileQuery = useQuery({
     queryKey: ["settings-profile", workspaceId],
@@ -131,6 +139,8 @@ function SettingsContent({ workspaceId }: WorkspaceInfo) {
       });
       toast.success("Workspace profile saved");
       profileQuery.refetch();
+      // A new business type changes which features start on.
+      void queryClient.invalidateQueries({ queryKey: workspaceModulesKey(workspaceId) });
     } catch (err: unknown) {
       toast.danger(err instanceof Error ? err.message : "Failed to save workspace settings");
     } finally {
@@ -220,6 +230,11 @@ function SettingsContent({ workspaceId }: WorkspaceInfo) {
 
       <Segmented aria-label="Settings sections" options={SETTINGS_TABS} value={tab} onChange={setTab} />
 
+      {tab === "features" && (
+        <div className="max-w-2xl">
+          <WorkspaceFeaturesPanel workspaceId={workspaceId} canManage={canManageSettings} />
+        </div>
+      )}
       {tab === "account" && <AccountSecurityPrivacyPanel />}
       {tab === "support" && <SupportWorkspacePanel />}
 
@@ -241,16 +256,20 @@ function SettingsContent({ workspaceId }: WorkspaceInfo) {
                 className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground"
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Business Type</label>
-              <input
-                type="text"
-                placeholder="e.g. Retail, Agency, Services"
-                value={businessType}
-                onChange={(e) => setBusinessType(e.target.value)}
-                className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground"
+            {isBusiness ? (
+              <AppSelect
+                label="Business type"
+                description="Decides which features start on. Change them any time in Features."
+                options={[
+                  ...BUSINESS_TYPES.map((type) => ({ key: type.key, label: type.label })),
+                  ...(businessType && !BUSINESS_TYPES.some((type) => type.key === businessType)
+                    ? [{ key: businessType, label: businessTypeLabel(businessType) }]
+                    : []),
+                ]}
+                selectedKey={businessType || undefined}
+                onSelectionChange={(key) => setBusinessType(key)}
               />
-            </div>
+            ) : null}
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">Country</label>
               <input
