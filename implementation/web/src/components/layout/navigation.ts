@@ -17,6 +17,7 @@ import {
   Receipt,
   ShoppingCart,
   Sparkle,
+  UsersFour,
   UsersThree,
   SquaresFour,
   Storefront as StorefrontIcon,
@@ -93,6 +94,15 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Investments", href: "/investments", module: "investments" },
             { label: "Assets", href: "/assets", module: "assets" },
             { label: "Owner transfer", href: "/owner-transfers" },
+          ],
+        },
+        {
+          label: "Work & income",
+          href: "/salary",
+          icon: UsersFour,
+          children: [
+            { label: "Salary", href: "/salary", module: "salary" },
+            { label: "Gigs", href: "/gigs", module: "gigs" },
           ],
         },
       ],
@@ -184,6 +194,16 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Automation & jobs", href: "/automation", permission: PERMISSIONS.AUTOMATION_MANAGE, module: "automation" },
           ],
         },
+        {
+          label: "People",
+          href: "/people/payroll",
+          icon: UsersFour,
+          children: [
+            { label: "Payroll", href: "/people/payroll", module: "payroll" },
+            { label: "Staff", href: "/people/staff", module: "payroll" },
+            { label: "Contractors", href: "/people/contractors", module: "contractors" },
+          ],
+        },
       ],
     },
   ],
@@ -217,6 +237,8 @@ const PERSONAL_ADD_ACTIONS: AddAction[] = [
   { key: "money_out", direction: "money_out", label: "Money out", description: "Spending, bills and support", icon: ArrowUpRight },
   { key: "transfer", direction: "transfer", label: "Moved money", description: "Between your own accounts", icon: ArrowsLeftRight },
   { key: "capture", href: "/capture", label: "Type it instead", description: "Describe it and we fill the form", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
+  { key: "salary", href: "/salary?new=1", label: "Got my salary", description: "Record net pay and slip deductions", icon: HandCoins, module: "salary" },
+  { key: "gig", href: "/gigs?new=1", label: "Got paid for a gig", description: "Log freelance work and platform fees", icon: Receipt, module: "gigs" },
 ];
 
 const BUSINESS_ADD_ACTIONS: AddAction[] = [
@@ -227,6 +249,8 @@ const BUSINESS_ADD_ACTIONS: AddAction[] = [
   { key: "money_in", direction: "money_in", label: "Other money in", description: "Money that is not from a sale", icon: ArrowDownLeft },
   { key: "transfer", direction: "transfer", label: "Moved money", description: "Between your accounts", icon: ArrowsLeftRight },
   { key: "capture", href: "/capture", label: "Type it instead", description: "Describe it and we fill the form", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
+  { key: "payroll", href: "/people/payroll/new", label: "Paid staff", description: "Run payroll with bonuses and deductions", icon: UsersFour, module: "payroll" },
+  { key: "contractor", href: "/people/contractors?new=1", label: "Paid a helper", description: "Pay a contractor or casual helper", icon: HandCoins, module: "contractors" },
 ];
 
 /**

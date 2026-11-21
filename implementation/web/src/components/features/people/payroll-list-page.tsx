@@ -1,0 +1,111 @@
+"use client";
+
+import { Plus, UsersFour } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+
+import { AppButton } from "@/components/ui/app-button";
+import { DataView } from "@/components/ui/data-view";
+import { EmptyState, Page, PageHeader } from "@/components/ui/page";
+import { RecordCard } from "@/components/ui/record-card";
+import { StatusBadge, WorkspaceGate } from "@/components/features/finance/shared";
+import { formatDate } from "@/lib/format";
+import { formatMinorAmount } from "@/lib/money";
+import { peopleApi, peopleKeys, type PayRun } from "@/lib/people";
+
+function PayrollListContent({ workspaceId }: { workspaceId: number }) {
+  const runsQuery = useQuery({
+    queryKey: peopleKeys.payRuns(workspaceId),
+    queryFn: () => peopleApi.listPayRuns(workspaceId),
+  });
+
+  return (
+    <Page>
+      <PageHeader
+        title="Payroll"
+        description="Run monthly or weekly payroll, track PAYE, pension and NHF, and keep your books balanced."
+        actions={
+          <div className="flex items-center gap-2">
+            <Link href="/people/staff">
+              <AppButton variant="secondary" label="Manage staff" />
+            </Link>
+            <Link href="/people/payroll/new">
+              <AppButton startContent={<Plus weight="bold" />} label="New pay run" />
+            </Link>
+          </div>
+        }
+      />
+
+      <DataView<PayRun>
+        title="Pay runs"
+        rows={runsQuery.data ?? []}
+        rowKey={(row) => row.id}
+        isLoading={runsQuery.isPending}
+        isError={runsQuery.isError}
+        searchPlaceholder="Search pay date or status"
+        getSearchText={(row) => `${row.pay_date} ${row.status}`}
+        empty={
+          <EmptyState
+            icon={UsersFour}
+            title="No pay runs yet"
+            description="Create a pay run to pay your staff and record statutory deductions."
+            action={
+              <Link href="/people/payroll/new">
+                <AppButton startContent={<Plus weight="bold" />} label="New pay run" />
+              </Link>
+            }
+          />
+        }
+        columns={[
+          {
+            key: "period",
+            label: "Period",
+            render: (row) => (
+              <Link href={`/people/payroll/${row.id}`} className="font-semibold text-foreground hover:text-primary hover:underline">
+                {formatDate(row.period_start)} – {formatDate(row.period_end)}
+              </Link>
+            ),
+          },
+          { key: "pay_date", label: "Pay date", render: (row) => formatDate(row.pay_date) },
+          { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
+          {
+            key: "gross",
+            label: "Gross",
+            align: "right",
+            render: (row) => <span className="tabular">{formatMinorAmount(row.gross_total_minor, row.currency, row.currency_exponent || 2)}</span>,
+          },
+          {
+            key: "net",
+            label: "Net paid",
+            align: "right",
+            render: (row) => <span className="tabular font-semibold">{formatMinorAmount(row.net_total_minor, row.currency, row.currency_exponent || 2)}</span>,
+          },
+        ]}
+        renderCard={(row) => (
+          <Link href={`/people/payroll/${row.id}`} className="block">
+            <RecordCard
+              icon={<UsersFour size={18} aria-hidden="true" />}
+              iconClassName="bg-primary-soft text-primary"
+              reference={formatDate(row.pay_date)}
+              title={`${formatDate(row.period_start)} – ${formatDate(row.period_end)}`}
+              amount={formatMinorAmount(row.net_total_minor, row.currency, row.currency_exponent || 2)}
+              status={<StatusBadge status={row.status} />}
+              meta={[
+                { label: "Gross", value: formatMinorAmount(row.gross_total_minor, row.currency, row.currency_exponent || 2) },
+                { label: "Deductions", value: formatMinorAmount(row.deductions_total_minor, row.currency, row.currency_exponent || 2) },
+              ]}
+            />
+          </Link>
+        )}
+      />
+    </Page>
+  );
+}
+
+export function PayrollListPage() {
+  return (
+    <WorkspaceGate businessOnly>
+      {(workspace) => <PayrollListContent key={workspace.workspaceId} workspaceId={workspace.workspaceId} />}
+    </WorkspaceGate>
+  );
+}
