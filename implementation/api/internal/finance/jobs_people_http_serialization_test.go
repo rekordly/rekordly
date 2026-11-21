@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rekordly/rekordly-api/internal/db"
 	"github.com/rekordly/rekordly-api/internal/finance"
 	"github.com/stretchr/testify/require"
 )
@@ -148,8 +149,13 @@ func TestJobsHTTP_MoneyFieldsSerializeAsStringsBeyondJSSafeInteger(t *testing.T)
 	assertJSONString(t, dep, "amount_minor", unsafeJSMinor)
 	assertJSONString(t, dep, "applied_minor", "0")
 
-	// 3. Create an invoice attached to this job
-	_, err = svc.CreateInvoice(ctx, wsID, userID, finance.CreateInvoiceInput{
+	// 3. Create an invoice attached to this job with:
+	// - one item having a private cost_minor above JS MAX_SAFE_INTEGER
+	// - one item having nil cost_minor (must serialize as JSON null)
+	// - a tax line (populated tax_lines[])
+	// - a direct payment (populated payments[] with legs, allocations, and ledger_lines)
+	itemCost := int64(9007199254740993)
+	createdInv, err := svc.CreateInvoice(ctx, wsID, userID, finance.CreateInvoiceInput{
 		CustomerID: cust.ID,
 		IssueDate:  "2026-11-16",
 		DueDate:    "2026-11-30",
@@ -157,8 +163,39 @@ func TestJobsHTTP_MoneyFieldsSerializeAsStringsBeyondJSSafeInteger(t *testing.T)
 		Status:     "finalized",
 		JobID:      jobID,
 		Items: []finance.InvoiceItemInput{
-			{Section: finance.DocumentSectionWorkmanship, Description: "Engineering", Quantity: 1, UnitPriceMinor: 9007199254740993},
+			{
+				Section:        finance.DocumentSectionWorkmanship,
+				Description:    "Engineering",
+				Quantity:       1,
+				UnitPriceMinor: 9007199254740993,
+				CostMinor:      &itemCost,
+			},
+			{
+				Section:        finance.DocumentSectionWorkmanship,
+				Description:    "Site inspection",
+				Quantity:       1,
+				UnitPriceMinor: 100000,
+			},
 		},
+		TaxLines: []finance.TaxLineInput{
+			{Name: "VAT", RateBps: 750},
+		},
+	})
+	require.NoError(t, err)
+
+	_, err = svc.CreatePayment(ctx, wsID, userID, finance.CreatePaymentInput{
+		Direction:        "incoming",
+		PaymentDate:      "2026-11-17",
+		TotalAmountMinor: 50000,
+		Currency:         "NGN",
+		CounterpartyID:   &cust.ID,
+		CounterpartyName: cust.Name,
+		LinkedRecordType: "invoice",
+		LinkedRecordID:   &createdInv.Invoice.ID,
+		PaymentLegs: []finance.PaymentLegInput{
+			{MoneyAccountID: acc.ID, AmountMinor: 50000},
+		},
+		IdempotencyKey: "jobs-http-inv-pmt-1",
 	})
 	require.NoError(t, err)
 
@@ -195,11 +232,11 @@ func TestJobsHTTP_MoneyFieldsSerializeAsStringsBeyondJSSafeInteger(t *testing.T)
 	assertJSONString(t, detail, "deposits_received_minor", unsafeJSMinor)
 	assertJSONString(t, detail, "deposits_applied_minor", "0")
 	assertJSONString(t, detail, "deposits_left_minor", unsafeJSMinor)
-	assertJSONString(t, detail, "invoiced_total_minor", unsafeJSMinor)
-	assertJSONString(t, detail, "invoiced_income_minor", unsafeJSMinor)
-	assertJSONString(t, detail, "invoiced_paid_minor", "0")
+	assertJSONString(t, detail, "invoiced_total_minor", fmt.Sprintf("%d", createdInv.Invoice.TotalAmountMinor))
+	assertJSONString(t, detail, "invoiced_income_minor", fmt.Sprintf("%d", createdInv.Invoice.SubtotalMinor))
+	assertJSONString(t, detail, "invoiced_paid_minor", "50000")
 	assertJSONString(t, detail, "costs_total_minor", "125000")
-	assertJSONString(t, detail, "profit_minor", "9007199254615993")
+	assertJSONString(t, detail, "profit_minor", fmt.Sprintf("%d", createdInv.Invoice.SubtotalMinor-125000))
 
 	deposits := detail["deposits"].([]any)
 	require.Len(t, deposits, 1)
@@ -213,10 +250,10 @@ func TestJobsHTTP_MoneyFieldsSerializeAsStringsBeyondJSSafeInteger(t *testing.T)
 	inv0 := invoices[0].(map[string]any)
 	assertJSONNumber(t, inv0, "id")
 	assertJSONNumber(t, inv0, "currency_exponent")
-	assertJSONString(t, inv0, "subtotal_minor", unsafeJSMinor)
-	assertJSONString(t, inv0, "tax_amount_minor", "0")
-	assertJSONString(t, inv0, "total_amount_minor", unsafeJSMinor)
-	assertJSONString(t, inv0, "paid_amount_minor", "0")
+	assertJSONString(t, inv0, "subtotal_minor", fmt.Sprintf("%d", createdInv.Invoice.SubtotalMinor))
+	assertJSONString(t, inv0, "tax_amount_minor", fmt.Sprintf("%d", createdInv.Invoice.TaxAmountMinor))
+	assertJSONString(t, inv0, "total_amount_minor", fmt.Sprintf("%d", createdInv.Invoice.TotalAmountMinor))
+	assertJSONString(t, inv0, "paid_amount_minor", "50000")
 	assertJSONString(t, inv0, "discount_minor", "0")
 	assertJSONString(t, inv0, "delivery_fee_minor", "0")
 
@@ -226,27 +263,87 @@ func TestJobsHTTP_MoneyFieldsSerializeAsStringsBeyondJSSafeInteger(t *testing.T)
 	assertJSONNumber(t, cost0, "id")
 	assertJSONString(t, cost0, "amount_minor", "125000")
 
-	// 6. POST /api/v1/invoices/:id/apply-job-deposit — verify invoice & item money fields are JSON strings
+	// 6. POST /api/v1/invoices/:id/apply-job-deposit — verify invoice, items (including nullable cost_minor),
+	// tax_lines, and nested payments (payment, payment_legs, allocations, ledger_lines) serialize money as JSON strings.
 	depID, err := dep0["id"].(json.Number).Int64()
 	require.NoError(t, err)
 	invID, err := inv0["id"].(json.Number).Int64()
 	require.NoError(t, err)
 	w = doJSONRequest(t, r, http.MethodPost, fmt.Sprintf("/api/v1/invoices/%d/apply-job-deposit", invID), map[string]any{
 		"job_deposit_id": depID,
-		"amount":         "100.00",
+		"amount":         unsafeJSMajor,
 		"applied_date":   "2026-11-18",
 	})
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	applyInvDetail := decodeJSONStrict(t, w.Body.Bytes())["data"].(map[string]any)["invoice"].(map[string]any)
+
 	appliedInv := applyInvDetail["invoice"].(map[string]any)
-	assertJSONString(t, appliedInv, "subtotal_minor", unsafeJSMinor)
-	assertJSONString(t, appliedInv, "total_amount_minor", unsafeJSMinor)
-	assertJSONString(t, appliedInv, "paid_amount_minor", "10000")
+	assertJSONNumber(t, appliedInv, "id")
+	assertJSONNumber(t, appliedInv, "currency_exponent")
+	assertJSONString(t, appliedInv, "subtotal_minor", fmt.Sprintf("%d", createdInv.Invoice.SubtotalMinor))
+	assertJSONString(t, appliedInv, "tax_amount_minor", fmt.Sprintf("%d", createdInv.Invoice.TaxAmountMinor))
+	assertJSONString(t, appliedInv, "total_amount_minor", fmt.Sprintf("%d", createdInv.Invoice.TotalAmountMinor))
+	assertJSONString(t, appliedInv, "paid_amount_minor", "9007199254790993")
+	assertJSONString(t, appliedInv, "discount_minor", "0")
+	assertJSONString(t, appliedInv, "delivery_fee_minor", "0")
+
 	appliedItems := applyInvDetail["items"].([]any)
-	require.Len(t, appliedItems, 1)
-	assertJSONString(t, appliedItems[0].(map[string]any), "unit_price_minor", unsafeJSMinor)
-	assertJSONString(t, appliedItems[0].(map[string]any), "amount_minor", unsafeJSMinor)
-	assertJSONString(t, appliedItems[0].(map[string]any), "discount_minor", "0")
+	require.Len(t, appliedItems, 2)
+	item0 := appliedItems[0].(map[string]any)
+	assertJSONNumber(t, item0, "id")
+	assertJSONString(t, item0, "unit_price_minor", unsafeJSMinor)
+	assertJSONString(t, item0, "amount_minor", unsafeJSMinor)
+	assertJSONString(t, item0, "discount_minor", "0")
+	assertJSONString(t, item0, "cost_minor", unsafeJSMinor)
+
+	item1 := appliedItems[1].(map[string]any)
+	assertJSONNumber(t, item1, "id")
+	assertJSONString(t, item1, "unit_price_minor", "100000")
+	assertJSONString(t, item1, "amount_minor", "100000")
+	assertJSONString(t, item1, "discount_minor", "0")
+	rawCost1, hasCost1 := item1["cost_minor"]
+	require.True(t, hasCost1, "cost_minor key must be present")
+	require.Nil(t, rawCost1, "unset cost_minor must serialize as JSON null")
+
+	taxLines := applyInvDetail["tax_lines"].([]any)
+	require.Len(t, taxLines, 1)
+	tl0 := taxLines[0].(map[string]any)
+	assertJSONNumber(t, tl0, "id")
+	assertJSONNumber(t, tl0, "rate_bps")
+	assertJSONString(t, tl0, "amount_minor", fmt.Sprintf("%d", createdInv.Invoice.TaxAmountMinor))
+
+	payments := applyInvDetail["payments"].([]any)
+	require.Len(t, payments, 1)
+	pmtDetail := payments[0].(map[string]any)
+	pmtObj := pmtDetail["payment"].(map[string]any)
+	assertJSONNumber(t, pmtObj, "id")
+	assertJSONNumber(t, pmtObj, "currency_exponent")
+	assertJSONString(t, pmtObj, "total_amount_minor", "50000")
+
+	legs := pmtDetail["payment_legs"].([]any)
+	require.Len(t, legs, 1)
+	leg0 := legs[0].(map[string]any)
+	assertJSONNumber(t, leg0, "id")
+	assertJSONNumber(t, leg0, "money_account_id")
+	assertJSONString(t, leg0, "amount_minor", "50000")
+
+	if rawAllocs, ok := pmtDetail["allocations"]; ok && rawAllocs != nil {
+		allocs := rawAllocs.([]any)
+		for _, a := range allocs {
+			aMap := a.(map[string]any)
+			assertJSONNumber(t, aMap, "id")
+			assertJSONString(t, aMap, "amount_minor")
+		}
+	}
+	if rawLines, ok := pmtDetail["ledger_lines"]; ok && rawLines != nil {
+		llines := rawLines.([]any)
+		for _, ll := range llines {
+			llMap := ll.(map[string]any)
+			assertJSONNumber(t, llMap, "id")
+			assertJSONString(t, llMap, "debit_minor")
+			assertJSONString(t, llMap, "credit_minor")
+		}
+	}
 
 	requireLedgerBalanced(t, pool, wsID)
 }
@@ -528,4 +625,49 @@ func TestBudgetsAndTaxReadinessHTTP_MoneyFieldsSerializeAsStringsBeyondJSSafeInt
 
 	netVAT := report["net_vat"].(map[string]any)
 	assertJSONString(t, netVAT, "net_vat_payable_minor", "0")
+}
+
+func TestJobPaymentDetailView_NestedAllocationsAndLedgerLinesSerializeAsStrings(t *testing.T) {
+	const big int64 = 9007199254740993
+	view := finance.JobPaymentDetailView{
+		Payment: finance.JobPaymentView{
+			Payment:          db.Payment{ID: 11, WorkspaceID: 7, Currency: "NGN", CurrencyExponent: 2, TotalAmountMinor: big},
+			TotalAmountMinor: big,
+		},
+		Legs: []finance.JobPaymentLegView{
+			{PaymentLeg: db.PaymentLeg{ID: 12, PaymentID: 11, MoneyAccountID: 3, AmountMinor: big}, AmountMinor: big},
+		},
+		Allocations: []finance.JobPaymentAllocationView{
+			{PaymentAllocation: db.PaymentAllocation{ID: 13, PaymentID: 11, DocumentType: "invoice", DocumentID: 9, AmountMinor: big}, AmountMinor: big},
+		},
+		Lines: []finance.JobLedgerLineView{
+			{LedgerLine: db.LedgerLine{ID: 14, LedgerEntryID: 20, AccountClass: "asset", DebitMinor: big, CreditMinor: 0}, DebitMinor: big, CreditMinor: 0},
+			{LedgerLine: db.LedgerLine{ID: 15, LedgerEntryID: 20, AccountClass: "asset", DebitMinor: 0, CreditMinor: big}, DebitMinor: 0, CreditMinor: big},
+		},
+	}
+	raw, err := json.Marshal(view)
+	require.NoError(t, err)
+	decoded := decodeJSONStrict(t, raw)
+
+	pmt := decoded["payment"].(map[string]any)
+	assertJSONNumber(t, pmt, "id")
+	assertJSONString(t, pmt, "total_amount_minor", unsafeJSMinor)
+
+	legs := decoded["payment_legs"].([]any)
+	require.Len(t, legs, 1)
+	assertJSONNumber(t, legs[0].(map[string]any), "id")
+	assertJSONString(t, legs[0].(map[string]any), "amount_minor", unsafeJSMinor)
+
+	allocs := decoded["allocations"].([]any)
+	require.Len(t, allocs, 1)
+	assertJSONNumber(t, allocs[0].(map[string]any), "id")
+	assertJSONString(t, allocs[0].(map[string]any), "amount_minor", unsafeJSMinor)
+
+	llines := decoded["ledger_lines"].([]any)
+	require.Len(t, llines, 2)
+	assertJSONNumber(t, llines[0].(map[string]any), "id")
+	assertJSONString(t, llines[0].(map[string]any), "debit_minor", unsafeJSMinor)
+	assertJSONString(t, llines[0].(map[string]any), "credit_minor", "0")
+	assertJSONString(t, llines[1].(map[string]any), "debit_minor", "0")
+	assertJSONString(t, llines[1].(map[string]any), "credit_minor", unsafeJSMinor)
 }

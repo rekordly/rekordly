@@ -142,34 +142,129 @@ func toJobInvoiceView(inv db.Invoice) JobInvoiceView {
 
 type JobInvoiceItemView struct {
 	db.InvoiceItem
-	UnitPriceMinor int64 `json:"unit_price_minor,string"`
-	AmountMinor    int64 `json:"amount_minor,string"`
-	DiscountMinor  int64 `json:"discount_minor,string"`
+	UnitPriceMinor int64   `json:"unit_price_minor,string"`
+	AmountMinor    int64   `json:"amount_minor,string"`
+	DiscountMinor  int64   `json:"discount_minor,string"`
+	CostMinor      *string `json:"cost_minor"`
+}
+
+type JobInvoiceTaxLineView struct {
+	db.InvoiceTaxLine
+	AmountMinor int64 `json:"amount_minor,string"`
+}
+
+type JobPaymentView struct {
+	db.Payment
+	TotalAmountMinor int64 `json:"total_amount_minor,string"`
+}
+
+type JobPaymentLegView struct {
+	db.PaymentLeg
+	AmountMinor int64 `json:"amount_minor,string"`
+}
+
+type JobPaymentAllocationView struct {
+	db.PaymentAllocation
+	AmountMinor int64 `json:"amount_minor,string"`
+}
+
+type JobLedgerLineView struct {
+	db.LedgerLine
+	DebitMinor  int64 `json:"debit_minor,string"`
+	CreditMinor int64 `json:"credit_minor,string"`
+}
+
+type JobPaymentDetailView struct {
+	Payment     JobPaymentView             `json:"payment"`
+	Legs        []JobPaymentLegView        `json:"payment_legs"`
+	Allocations []JobPaymentAllocationView `json:"allocations,omitempty"`
+	Ledger      *db.LedgerEntry            `json:"ledger_entry,omitempty"`
+	Lines       []JobLedgerLineView        `json:"ledger_lines,omitempty"`
 }
 
 type JobInvoiceDetailView struct {
 	Invoice  JobInvoiceView           `json:"invoice"`
 	Items    []JobInvoiceItemView     `json:"items"`
-	TaxLines []db.InvoiceTaxLine      `json:"tax_lines,omitempty"`
-	Payments []PaymentDetail          `json:"payments,omitempty"`
+	TaxLines []JobInvoiceTaxLineView  `json:"tax_lines,omitempty"`
+	Payments []JobPaymentDetailView   `json:"payments,omitempty"`
 	Summary  DocumentFinancialSummary `json:"summary"`
 }
 
 func toJobInvoiceDetailView(d InvoiceDetail) JobInvoiceDetailView {
 	items := make([]JobInvoiceItemView, 0, len(d.Items))
 	for _, it := range d.Items {
+		var costMinor *string
+		if it.CostMinor.Valid {
+			s := strconv.FormatInt(it.CostMinor.Int64, 10)
+			costMinor = &s
+		}
 		items = append(items, JobInvoiceItemView{
 			InvoiceItem:    it,
 			UnitPriceMinor: it.UnitPriceMinor,
 			AmountMinor:    it.AmountMinor,
 			DiscountMinor:  it.DiscountMinor,
+			CostMinor:      costMinor,
 		})
+	}
+	var taxLines []JobInvoiceTaxLineView
+	if len(d.TaxLines) > 0 {
+		taxLines = make([]JobInvoiceTaxLineView, 0, len(d.TaxLines))
+		for _, tl := range d.TaxLines {
+			taxLines = append(taxLines, JobInvoiceTaxLineView{
+				InvoiceTaxLine: tl,
+				AmountMinor:    tl.AmountMinor,
+			})
+		}
+	}
+	var payments []JobPaymentDetailView
+	if len(d.Payments) > 0 {
+		payments = make([]JobPaymentDetailView, 0, len(d.Payments))
+		for _, p := range d.Payments {
+			legs := make([]JobPaymentLegView, 0, len(p.Legs))
+			for _, leg := range p.Legs {
+				legs = append(legs, JobPaymentLegView{
+					PaymentLeg:  leg,
+					AmountMinor: leg.AmountMinor,
+				})
+			}
+			var allocs []JobPaymentAllocationView
+			if len(p.Allocations) > 0 {
+				allocs = make([]JobPaymentAllocationView, 0, len(p.Allocations))
+				for _, al := range p.Allocations {
+					allocs = append(allocs, JobPaymentAllocationView{
+						PaymentAllocation: al,
+						AmountMinor:       al.AmountMinor,
+					})
+				}
+			}
+			var lines []JobLedgerLineView
+			if len(p.Lines) > 0 {
+				lines = make([]JobLedgerLineView, 0, len(p.Lines))
+				for _, ll := range p.Lines {
+					lines = append(lines, JobLedgerLineView{
+						LedgerLine:  ll,
+						DebitMinor:  ll.DebitMinor,
+						CreditMinor: ll.CreditMinor,
+					})
+				}
+			}
+			payments = append(payments, JobPaymentDetailView{
+				Payment: JobPaymentView{
+					Payment:          p.Payment,
+					TotalAmountMinor: p.Payment.TotalAmountMinor,
+				},
+				Legs:        legs,
+				Allocations: allocs,
+				Ledger:      p.Ledger,
+				Lines:       lines,
+			})
+		}
 	}
 	return JobInvoiceDetailView{
 		Invoice:  toJobInvoiceView(d.Invoice),
 		Items:    items,
-		TaxLines: d.TaxLines,
-		Payments: d.Payments,
+		TaxLines: taxLines,
+		Payments: payments,
 		Summary:  d.Summary,
 	}
 }
