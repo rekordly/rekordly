@@ -1112,9 +1112,32 @@ func (s *Service) GetTransaction(ctx context.Context, workspaceID, transactionID
 		return TransactionDetail{}, err
 	}
 
+	var ledgerEntry *db.LedgerEntry
+	var ledgerLines []db.LedgerLine
+	entry, err := s.queries.GetLedgerEntryBySource(ctx, db.GetLedgerEntryBySourceParams{
+		WorkspaceID: workspaceID,
+		SourceType:  "money_transaction",
+		SourceID:    txn.ID,
+	})
+	if err == nil {
+		ledgerEntry = &entry
+		lines, err := s.queries.GetLedgerLinesByEntryID(ctx, db.GetLedgerLinesByEntryIDParams{
+			LedgerEntryID: entry.ID,
+			WorkspaceID:   workspaceID,
+		})
+		if err != nil {
+			return TransactionDetail{}, err
+		}
+		ledgerLines = lines
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return TransactionDetail{}, err
+	}
+
 	return TransactionDetail{
 		Transaction: txn,
 		Attachments: attachments,
+		LedgerEntry: ledgerEntry,
+		LedgerLines: ledgerLines,
 		Charges:     charges,
 	}, nil
 }

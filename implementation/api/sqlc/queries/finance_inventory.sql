@@ -1,6 +1,11 @@
 -- name: GetOrCreateDefaultInventoryLocation :one
-INSERT INTO inventory_locations (workspace_id, name, location_type)
-VALUES ($1, 'Main outlet', 'outlet')
+INSERT INTO inventory_locations (workspace_id, name, location_type, is_default)
+VALUES (
+    $1,
+    'Main outlet',
+    'outlet',
+    NOT EXISTS (SELECT 1 FROM inventory_locations WHERE workspace_id = $1 AND is_default = true)
+)
 ON CONFLICT (workspace_id, name) DO UPDATE SET updated_at = now()
 RETURNING *;
 

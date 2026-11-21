@@ -263,8 +263,13 @@ func (q *Queries) GetInventoryOpeningByIdempotency(ctx context.Context, arg GetI
 }
 
 const getOrCreateDefaultInventoryLocation = `-- name: GetOrCreateDefaultInventoryLocation :one
-INSERT INTO inventory_locations (workspace_id, name, location_type)
-VALUES ($1, 'Main outlet', 'outlet')
+INSERT INTO inventory_locations (workspace_id, name, location_type, is_default)
+VALUES (
+    $1,
+    'Main outlet',
+    'outlet',
+    NOT EXISTS (SELECT 1 FROM inventory_locations WHERE workspace_id = $1 AND is_default = true)
+)
 ON CONFLICT (workspace_id, name) DO UPDATE SET updated_at = now()
 RETURNING id, workspace_id, name, location_type, is_active, created_at, updated_at, code, address, phone, is_default, is_pickup_point, pickup_note
 `

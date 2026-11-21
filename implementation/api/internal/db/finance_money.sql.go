@@ -528,6 +528,46 @@ func (q *Queries) GetLedgerEntryByID(ctx context.Context, arg GetLedgerEntryByID
 	return i, err
 }
 
+const getLedgerEntryBySource = `-- name: GetLedgerEntryBySource :one
+SELECT id, workspace_id, source_type, source_id, entry_date, currency, currency_exponent, description, is_reversed, reversed_by_entry_id, created_at, template_key, template_version, status, reversal_of_entry_id, accounting_period_id, outlet_id, posted_by_user_id, idempotency_key FROM ledger_entries
+WHERE workspace_id = $1 AND source_type = $2 AND source_id = $3
+ORDER BY id ASC
+LIMIT 1
+`
+
+type GetLedgerEntryBySourceParams struct {
+	WorkspaceID int64  `json:"workspace_id"`
+	SourceType  string `json:"source_type"`
+	SourceID    int64  `json:"source_id"`
+}
+
+func (q *Queries) GetLedgerEntryBySource(ctx context.Context, arg GetLedgerEntryBySourceParams) (LedgerEntry, error) {
+	row := q.db.QueryRow(ctx, getLedgerEntryBySource, arg.WorkspaceID, arg.SourceType, arg.SourceID)
+	var i LedgerEntry
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.SourceType,
+		&i.SourceID,
+		&i.EntryDate,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.Description,
+		&i.IsReversed,
+		&i.ReversedByEntryID,
+		&i.CreatedAt,
+		&i.TemplateKey,
+		&i.TemplateVersion,
+		&i.Status,
+		&i.ReversalOfEntryID,
+		&i.AccountingPeriodID,
+		&i.OutletID,
+		&i.PostedByUserID,
+		&i.IdempotencyKey,
+	)
+	return i, err
+}
+
 const getLedgerLinesByEntryID = `-- name: GetLedgerLinesByEntryID :many
 SELECT id, ledger_entry_id, workspace_id, account_id, account_class, debit_minor, credit_minor, description, chart_account_id, party_id, outlet_id, tax_code_id, dimension_tags FROM ledger_lines
 WHERE ledger_entry_id = $1 AND workspace_id = $2

@@ -124,6 +124,12 @@ INSERT INTO ledger_lines (
 SELECT * FROM ledger_entries
 WHERE id = $1 AND workspace_id = $2;
 
+-- name: GetLedgerEntryBySource :one
+SELECT * FROM ledger_entries
+WHERE workspace_id = $1 AND source_type = $2 AND source_id = $3
+ORDER BY id ASC
+LIMIT 1;
+
 -- name: GetLedgerLinesByEntryID :many
 SELECT * FROM ledger_lines
 WHERE ledger_entry_id = $1 AND workspace_id = $2
