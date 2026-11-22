@@ -208,6 +208,62 @@ func (q *Queries) CreateWalletTransaction(ctx context.Context, arg CreateWalletT
 	return i, err
 }
 
+const customerWalletTotals = `-- name: CustomerWalletTotals :many
+SELECT w.currency, w.currency_exponent,
+       COALESCE(SUM(w.balance_minor), 0)::bigint AS held_minor,
+       COUNT(*) FILTER (WHERE w.balance_minor > 0)::bigint AS customers_with_balance,
+       COALESCE((
+           SELECT SUM(t.amount_minor) FROM wallet_transactions t
+           WHERE t.workspace_id = w.workspace_id AND t.transaction_type = 'deposit'
+             AND t.created_at >= date_trunc('month', now())
+       ), 0)::bigint AS deposits_this_month_minor,
+       COALESCE((
+           SELECT SUM(t.amount_minor) FROM wallet_transactions t
+           WHERE t.workspace_id = w.workspace_id AND t.transaction_type = 'invoice_payment'
+             AND t.created_at >= date_trunc('month', now())
+       ), 0)::bigint AS used_this_month_minor
+FROM customer_wallets w
+WHERE w.workspace_id = $1
+GROUP BY w.workspace_id, w.currency, w.currency_exponent
+ORDER BY w.currency
+`
+
+type CustomerWalletTotalsRow struct {
+	Currency               string `json:"currency"`
+	CurrencyExponent       int32  `json:"currency_exponent"`
+	HeldMinor              int64  `json:"held_minor"`
+	CustomersWithBalance   int64  `json:"customers_with_balance"`
+	DepositsThisMonthMinor int64  `json:"deposits_this_month_minor"`
+	UsedThisMonthMinor     int64  `json:"used_this_month_minor"`
+}
+
+func (q *Queries) CustomerWalletTotals(ctx context.Context, workspaceID int64) ([]CustomerWalletTotalsRow, error) {
+	rows, err := q.db.Query(ctx, customerWalletTotals, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CustomerWalletTotalsRow{}
+	for rows.Next() {
+		var i CustomerWalletTotalsRow
+		if err := rows.Scan(
+			&i.Currency,
+			&i.CurrencyExponent,
+			&i.HeldMinor,
+			&i.CustomersWithBalance,
+			&i.DepositsThisMonthMinor,
+			&i.UsedThisMonthMinor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteInvoiceItemsByInvoiceID = `-- name: DeleteInvoiceItemsByInvoiceID :execrows
 DELETE FROM invoice_items
 WHERE invoice_id = $1 AND workspace_id = $2
@@ -549,6 +605,67 @@ func (q *Queries) GetOrCreateCustomerWallet(ctx context.Context, arg GetOrCreate
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listCustomerWallets = `-- name: ListCustomerWallets :many
+SELECT w.customer_id, cp.name AS customer_name, cp.phone AS customer_phone,
+       w.currency, w.currency_exponent, w.balance_minor, w.updated_at
+FROM customer_wallets w
+JOIN counterparties cp ON cp.id = w.customer_id AND cp.workspace_id = w.workspace_id
+WHERE w.workspace_id = $1
+  AND ($4::text IS NULL OR cp.name ILIKE '%' || $4::text || '%')
+ORDER BY w.balance_minor DESC, w.id DESC
+LIMIT $2 OFFSET $3
+`
+
+type ListCustomerWalletsParams struct {
+	WorkspaceID int64       `json:"workspace_id"`
+	Limit       int32       `json:"limit"`
+	Offset      int32       `json:"offset"`
+	Search      pgtype.Text `json:"search"`
+}
+
+type ListCustomerWalletsRow struct {
+	CustomerID       int64              `json:"customer_id"`
+	CustomerName     string             `json:"customer_name"`
+	CustomerPhone    pgtype.Text        `json:"customer_phone"`
+	Currency         string             `json:"currency"`
+	CurrencyExponent int32              `json:"currency_exponent"`
+	BalanceMinor     int64              `json:"balance_minor"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) ListCustomerWallets(ctx context.Context, arg ListCustomerWalletsParams) ([]ListCustomerWalletsRow, error) {
+	rows, err := q.db.Query(ctx, listCustomerWallets,
+		arg.WorkspaceID,
+		arg.Limit,
+		arg.Offset,
+		arg.Search,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCustomerWalletsRow{}
+	for rows.Next() {
+		var i ListCustomerWalletsRow
+		if err := rows.Scan(
+			&i.CustomerID,
+			&i.CustomerName,
+			&i.CustomerPhone,
+			&i.Currency,
+			&i.CurrencyExponent,
+			&i.BalanceMinor,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listInvoiceItemsByInvoiceID = `-- name: ListInvoiceItemsByInvoiceID :many

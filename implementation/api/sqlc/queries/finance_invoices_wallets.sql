@@ -166,3 +166,32 @@ SET section = $3,
     position = $5
 WHERE id = $1 AND workspace_id = $2
 RETURNING *;
+
+-- name: ListCustomerWallets :many
+SELECT w.customer_id, cp.name AS customer_name, cp.phone AS customer_phone,
+       w.currency, w.currency_exponent, w.balance_minor, w.updated_at
+FROM customer_wallets w
+JOIN counterparties cp ON cp.id = w.customer_id AND cp.workspace_id = w.workspace_id
+WHERE w.workspace_id = $1
+  AND (sqlc.narg('search')::text IS NULL OR cp.name ILIKE '%' || sqlc.narg('search')::text || '%')
+ORDER BY w.balance_minor DESC, w.id DESC
+LIMIT $2 OFFSET $3;
+
+-- name: CustomerWalletTotals :many
+SELECT w.currency, w.currency_exponent,
+       COALESCE(SUM(w.balance_minor), 0)::bigint AS held_minor,
+       COUNT(*) FILTER (WHERE w.balance_minor > 0)::bigint AS customers_with_balance,
+       COALESCE((
+           SELECT SUM(t.amount_minor) FROM wallet_transactions t
+           WHERE t.workspace_id = w.workspace_id AND t.transaction_type = 'deposit'
+             AND t.created_at >= date_trunc('month', now())
+       ), 0)::bigint AS deposits_this_month_minor,
+       COALESCE((
+           SELECT SUM(t.amount_minor) FROM wallet_transactions t
+           WHERE t.workspace_id = w.workspace_id AND t.transaction_type = 'invoice_payment'
+             AND t.created_at >= date_trunc('month', now())
+       ), 0)::bigint AS used_this_month_minor
+FROM customer_wallets w
+WHERE w.workspace_id = $1
+GROUP BY w.workspace_id, w.currency, w.currency_exponent
+ORDER BY w.currency;

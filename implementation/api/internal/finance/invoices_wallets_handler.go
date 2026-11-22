@@ -23,6 +23,7 @@ func (h *Handler) RegisterInvoicesWalletsRoutes(protected *gin.RouterGroup) {
 	protected.GET("/customers/:id/wallet", h.getCustomerWallet)
 	protected.POST("/customers/:id/wallet/deposits", h.depositToCustomerWallet)
 	protected.GET("/customers/:id/wallet/ledger", h.listWalletLedger)
+	protected.GET("/customer-wallets", h.listCustomerWallets)
 }
 
 // @Summary Create an invoice

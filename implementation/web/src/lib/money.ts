@@ -64,6 +64,7 @@ import type {
   CustomerCredit,
   CustomerCreditTransaction,
   CustomerWallet,
+  CustomerWalletList,
   FinanceSummary,
   MixedMoneyConfirmation,
   MixedMoneyReimbursementResult,
@@ -738,6 +739,11 @@ export const financeApi = {
     );
     return result.ledger ?? [];
   },
+  listCustomerWallets: (workspaceId: number, params: { search?: string; offset?: number } = {}) =>
+    scopedGet<CustomerWalletList>(workspaceId, "/api/v1/customer-wallets", {
+      search: params.search || undefined,
+      offset: params.offset || undefined,
+    }),
   depositToWallet: (workspaceId: number, customerId: number, body: unknown, key: string) =>
     scopedPost(workspaceId, `/api/v1/customers/${customerId}/wallet/deposits`, body, key),
 
