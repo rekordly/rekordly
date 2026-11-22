@@ -1,6 +1,6 @@
 "use client";
 
-import { Briefcase, Plus } from "@phosphor-icons/react";
+import { Briefcase, CheckCircle, Plus, WarningCircle } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -94,6 +94,11 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
           value={jobsQuery.data?.length.toString() ?? "—"} />
         <KpiCard icon={Briefcase} label="In progress in this view" loading={jobsQuery.isPending}
           value={jobsQuery.data?.filter((job) => job.status === "in_progress").length.toString() ?? "—"} />
+        <KpiCard icon={CheckCircle} label="Completed in this view" loading={jobsQuery.isPending}
+          value={jobsQuery.data?.filter((job) => job.status === "completed").length.toString() ?? "—"} />
+        <KpiCard icon={WarningCircle} label="Past due date" loading={jobsQuery.isPending}
+          value={String((jobsQuery.data ?? []).filter((job) => (job.status === "open" || job.status === "in_progress") && job.due_date && job.due_date < today()).length)}
+          hint="Open jobs past their due date" />
       </KpiRow>
 
       <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border/40 pb-3">

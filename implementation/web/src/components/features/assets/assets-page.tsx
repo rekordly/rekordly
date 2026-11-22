@@ -1,6 +1,6 @@
 "use client";
 
-import { Armchair, Coins, HandCoins, Plus } from "@phosphor-icons/react";
+import { Armchair, ChartLineDown, Coins, HandCoins, Plus } from "@phosphor-icons/react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -65,6 +65,7 @@ function AssetsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
         <KpiCard tone="accent" icon={Armchair} label="Total cost" value={totalMoney(totals?.cost_minor ?? "0")} loading={assets.isPending} />
         <KpiCard icon={Coins} label="Book value" value={totalMoney(totals?.book_value_minor ?? "0")} loading={assets.isPending} />
         <KpiCard icon={HandCoins} label="Rent earned this year" value={totalMoney(totals?.rent_this_year_minor ?? "0")} loading={assets.isPending} />
+        <KpiCard icon={ChartLineDown} label="Value used up" value={totals ? totalMoney((BigInt(totals.cost_minor) - BigInt(totals.book_value_minor)).toString()) : "—"} loading={assets.isPending} hint="Cost minus book value" />
       </KpiRow>
       <DataView
         title="Assets"

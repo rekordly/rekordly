@@ -58,6 +58,7 @@ export function PersonalHome({ workspace, fromDate, toDate }: { workspace: Autho
           <StatCard tag="Income" title={show(d?.income_minor)} tone="success" isLoading={loading} />
           <StatCard tag="Expense" title={show(d?.expense_minor)} tone="warning" isLoading={loading} />
           <StatCard tag="Net income" title={show(d?.net_income_minor)} isLoading={loading} />
+          <StatCard tag="Records to review" title={String(d?.needs_review_count ?? 0)} isLoading={loading} />
         </div>
       </div>
 

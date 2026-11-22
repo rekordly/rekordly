@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowCounterClockwise, HandCoins, Plus } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowDownLeft, ArrowUpRight, HandCoins, Plus } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -10,7 +10,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { PermissionGuard, usePermission } from "@/components/auth/can";
 import { KpiCard } from "@/components/ui/cards";
 import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
-import { KpiRow } from "../finance/dashboard-parts";
+import { KpiRow, sumMinor } from "../finance/dashboard-parts";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -143,6 +143,7 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
   }
 
   const rows = loans.data ?? [];
+  const loanMoney = (minor: string) => formatMinorAmount(minor, rows[0]?.loan.currency ?? "NGN", rows[0]?.loan.currency_exponent ?? 2);
 
   return (
     <Page>
@@ -158,6 +159,10 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         <KpiCard tone="accent" icon={HandCoins} label="Loans with a balance" loading={loans.isPending}
           value={loans.data ? String(rows.filter(({ loan }) => BigInt(loan.outstanding_principal_minor) > BigInt(0)).length) : "—"} />
         <KpiCard icon={HandCoins} label="Loans in view" loading={loans.isPending} value={loans.data ? String(rows.length) : "—"} />
+        <KpiCard icon={ArrowUpRight} label="You owe" loading={loans.isPending} hint="Borrowed, still to repay"
+          value={loanMoney(sumMinor(rows.filter(({ loan }) => loan.direction === "borrowed").map(({ loan }) => loan.outstanding_principal_minor)))} />
+        <KpiCard icon={ArrowDownLeft} label="Owed to you" loading={loans.isPending} hint="Lent, still to collect"
+          value={loanMoney(sumMinor(rows.filter(({ loan }) => loan.direction === "lent").map(({ loan }) => loan.outstanding_principal_minor)))} />
       </KpiRow>
 
       <DataView

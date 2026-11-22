@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, UserMinus, UsersFour } from "@phosphor-icons/react";
+import { Bank, HandCoins, Plus, UserMinus, UsersFour } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -15,7 +15,7 @@ import { DataView } from "@/components/ui/data-view";
 import { PermissionGuard, usePermission } from "@/components/auth/can";
 import { KpiCard } from "@/components/ui/cards";
 import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
-import { KpiRow } from "../finance/dashboard-parts";
+import { KpiRow, sumMinor } from "../finance/dashboard-parts";
 import { MoneyInput } from "@/components/ui/money-input";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
@@ -61,6 +61,8 @@ function StaffContent({ workspaceId }: { workspaceId: number }) {
     />
   );
 
+  const activeStaff = (staffQuery.data ?? []).filter((row) => row.status === "active");
+
   return (
     <Page>
       <PageHeader
@@ -74,6 +76,12 @@ function StaffContent({ workspaceId }: { workspaceId: number }) {
           value={staffQuery.data?.filter((row) => row.status === "active").length.toString() ?? "—"} />
         <KpiCard icon={UsersFour} label="Staff on record" loading={staffQuery.isPending}
           value={staffQuery.data?.length.toString() ?? "—"} />
+        <KpiCard icon={HandCoins} label="Monthly base pay" loading={staffQuery.isPending}
+          value={formatMinorAmount(sumMinor(activeStaff.filter((row) => row.pay_type === "monthly").map((row) => row.base_pay_minor)), activeStaff[0]?.currency ?? "NGN", activeStaff[0]?.currency_exponent || 2)}
+          hint="Active monthly staff" />
+        <KpiCard icon={Bank} label="Missing bank details" loading={staffQuery.isPending}
+          value={String(activeStaff.filter((row) => !row.bank_account_number_masked).length)}
+          hint="Add them before payday" />
       </KpiRow>
 
       <DataView<StaffMember>

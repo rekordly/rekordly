@@ -1,6 +1,6 @@
 "use client";
 
-import { HandCoins, Plus } from "@phosphor-icons/react";
+import { Bank, Coins, HandCoins, Plus } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 
 import { PermissionGuard } from "@/components/auth/can";
 import { KpiCard } from "@/components/ui/cards";
-import { KpiRow } from "../finance/dashboard-parts";
+import { KpiRow, sumMinor } from "../finance/dashboard-parts";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
@@ -37,6 +37,10 @@ function SalaryContent({ workspaceId }: { workspaceId: number; currency: string 
     undefined,
   );
 
+  const year = String(new Date().getFullYear());
+  const thisYear = (slipsQuery.data ?? []).filter((slip) => slip.pay_date.startsWith(year));
+  const slipMoney = (minor: string) => formatMinorAmount(minor, thisYear[0]?.currency ?? "NGN", thisYear[0]?.currency_exponent || 2);
+
   return (
     <Page>
       <PageHeader
@@ -51,6 +55,10 @@ function SalaryContent({ workspaceId }: { workspaceId: number; currency: string 
           hint={latestSlip ? formatDate(latestSlip.pay_date) : undefined} />
         <KpiCard icon={HandCoins} label="Slips on record" loading={slipsQuery.isPending}
           value={slipsQuery.data?.length.toString() ?? "—"} />
+        <KpiCard icon={Coins} label="Take-home this year" loading={slipsQuery.isPending}
+          value={slipMoney(sumMinor(thisYear.map((slip) => slip.net_minor)))} hint={`${thisYear.length} slip${thisYear.length === 1 ? "" : "s"} in ${year}`} />
+        <KpiCard icon={Bank} label="Tax paid this year" loading={slipsQuery.isPending}
+          value={slipMoney(sumMinor(thisYear.map((slip) => slip.tax_minor)))} hint="PAYE on your slips" />
       </KpiRow>
 
       <DataView<SalarySlip>

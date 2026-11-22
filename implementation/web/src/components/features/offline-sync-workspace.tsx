@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  ArrowsClockwise,
-  CheckCircle,
-  CloudArrowUp,
-  CloudSlash,
-  DownloadSimple,
-  Trash,
-  WarningCircle,
-  type Icon,
-} from "@phosphor-icons/react";
+import { ArrowsClockwise, CheckCircle, CloudArrowUp, CloudSlash, DeviceMobile, DownloadSimple, Trash, WarningCircle, type Icon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -360,6 +351,7 @@ export function OfflineSyncWorkspace() {
         <SyncMetric label="Awaiting sync" value={active} icon={CloudArrowUp} tone="warning" />
         <SyncMetric label="Needs review" value={review} icon={WarningCircle} tone={review ? "danger" : "neutral"} />
         <SyncMetric label="Confirmed by server" value={synced} icon={CheckCircle} tone="success" />
+        <SyncMetric label="Saved on this device" value={items.length + commands.length} icon={DeviceMobile} tone="neutral" />
       </div>
 
       {commands.length > 0 ? (

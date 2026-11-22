@@ -2,7 +2,7 @@
 
 import { toast } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Armchair, ArrowLeft, Coins, HandCoins } from "@phosphor-icons/react";
+import { Armchair, ArrowLeft, ChartLineDown, Coins, HandCoins } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -171,6 +171,7 @@ function AssetDetailContent({ workspaceId, isBusiness, id }: WorkspaceInfo & { i
         <KpiCard tone="accent" icon={Coins} label="Book value" value={money(book_value_minor)} />
         <KpiCard icon={Armchair} label="Acquisition cost" value={money(asset.acquisition_cost_minor)} />
         <KpiCard icon={HandCoins} label="Rent earned" value={money(rent_earned_minor)} />
+        <KpiCard icon={ChartLineDown} label="Depreciation to post" value={asset.useful_life_months ? money(depreciation_due_minor) : "—"} hint={asset.useful_life_months ? "Due up to today" : "No useful life set"} />
       </KpiRow>
       <div className="grid items-start gap-4 lg:grid-cols-[2fr_3fr]">
         <section className="rounded-2xl border border-border bg-surface p-5">

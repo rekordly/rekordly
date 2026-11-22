@@ -1,11 +1,11 @@
 "use client";
 
-import { Plus, UsersFour } from "@phosphor-icons/react";
+import { Bank, HandCoins, Plus, UsersFour } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
 import { KpiCard } from "@/components/ui/cards";
-import { KpiRow } from "../finance/dashboard-parts";
+import { KpiRow, sumMinor } from "../finance/dashboard-parts";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
@@ -20,6 +20,10 @@ function PayrollListContent({ workspaceId }: { workspaceId: number }) {
     queryKey: peopleKeys.payRuns(workspaceId),
     queryFn: () => peopleApi.listPayRuns(workspaceId),
   });
+
+  const paidRuns = (runsQuery.data ?? []).filter((run) => run.status === "paid");
+  const latest = paidRuns.reduce<PayRun | undefined>((best, run) => (!best || run.pay_date > best.pay_date ? run : best), undefined);
+  const runMoney = (minor: string) => formatMinorAmount(minor, latest?.currency ?? paidRuns[0]?.currency ?? "NGN", latest?.currency_exponent ?? 2);
 
   return (
     <Page>
@@ -43,6 +47,10 @@ function PayrollListContent({ workspaceId }: { workspaceId: number }) {
           value={runsQuery.data?.filter((run) => run.status === "draft").length.toString() ?? "—"} />
         <KpiCard icon={UsersFour} label="Paid runs on record" loading={runsQuery.isPending}
           value={runsQuery.data?.filter((run) => run.status === "paid").length.toString() ?? "—"} />
+        <KpiCard icon={HandCoins} label="Last net pay" loading={runsQuery.isPending}
+          value={latest ? runMoney(String(latest.net_total_minor)) : "—"} hint={latest ? `Paid ${formatDate(latest.pay_date)}` : "No paid runs yet"} />
+        <KpiCard icon={Bank} label="Deductions withheld" loading={runsQuery.isPending}
+          value={runMoney(sumMinor(paidRuns.map((run) => run.deductions_total_minor)))} hint="PAYE, pension and NHF on paid runs" />
       </KpiRow>
 
       <DataView<PayRun>

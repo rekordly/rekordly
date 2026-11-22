@@ -1,13 +1,13 @@
 "use client";
 
-import { CheckCircle, HandCoins, Plus, Receipt } from "@phosphor-icons/react";
+import { CheckCircle, Clock, HandCoins, Plus, Receipt } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { KpiCard } from "@/components/ui/cards";
-import { KpiRow } from "../finance/dashboard-parts";
+import { KpiRow, sumMinor } from "../finance/dashboard-parts";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
@@ -141,6 +141,12 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
           value={gigsQuery.data?.length.toString() ?? "—"} />
         <KpiCard icon={CheckCircle} label="Paid gigs in this view" loading={gigsQuery.isPending}
           value={gigsQuery.data?.filter((gig) => gig.status === "paid").length.toString() ?? "—"} />
+        <KpiCard icon={Clock} label="Waiting to be paid" loading={gigsQuery.isPending}
+          value={formatMinorAmount(sumMinor((gigsQuery.data ?? []).filter((gig) => gig.status === "promised" || gig.status === "invoiced").map((gig) => gig.amount_minor)), currency, gigsQuery.data?.[0]?.currency_exponent || 2)}
+          hint="Promised or invoiced" />
+        <KpiCard icon={Receipt} label="Platform fees" loading={gigsQuery.isPending}
+          value={formatMinorAmount(sumMinor((gigsQuery.data ?? []).filter((gig) => gig.status === "paid").map((gig) => gig.platform_fee_minor)), currency, gigsQuery.data?.[0]?.currency_exponent || 2)}
+          hint="On paid gigs in this view" />
       </KpiRow>
 
       <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border/40 pb-3">

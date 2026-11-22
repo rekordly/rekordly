@@ -1,6 +1,6 @@
 "use client";
 
-import { HandCoins, Plus, Prohibit } from "@phosphor-icons/react";
+import { Bank, Coins, HandCoins, Plus, Prohibit } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,7 +15,7 @@ import { DataView } from "@/components/ui/data-view";
 import { PermissionGuard, usePermission } from "@/components/auth/can";
 import { KpiCard } from "@/components/ui/cards";
 import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
-import { KpiRow } from "../finance/dashboard-parts";
+import { KpiRow, sumMinor } from "../finance/dashboard-parts";
 import { MoneyInput } from "@/components/ui/money-input";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
@@ -65,6 +65,9 @@ function ContractorsContent({ workspaceId }: { workspaceId: number }) {
     />
   );
 
+  const paidPayouts = (payoutsQuery.data ?? []).filter((row) => row.status === "paid");
+  const payoutMoney = (minor: string) => formatMinorAmount(minor, paidPayouts[0]?.currency ?? "NGN", paidPayouts[0]?.currency_exponent || 2);
+
   return (
     <Page>
       <PageHeader
@@ -78,6 +81,10 @@ function ContractorsContent({ workspaceId }: { workspaceId: number }) {
           value={payoutsQuery.data?.filter((row) => row.status === "paid").length.toString() ?? "—"} />
         <KpiCard icon={HandCoins} label="Payouts on record" loading={payoutsQuery.isPending}
           value={payoutsQuery.data?.length.toString() ?? "—"} />
+        <KpiCard icon={Coins} label="Paid out" loading={payoutsQuery.isPending}
+          value={payoutMoney(sumMinor(paidPayouts.map((row) => row.net_minor)))} hint="Net, after WHT" />
+        <KpiCard icon={Bank} label="WHT withheld" loading={payoutsQuery.isPending}
+          value={payoutMoney(sumMinor(paidPayouts.map((row) => row.wht_minor)))} hint="To remit to tax office" />
       </KpiRow>
 
       <DataView<ContractorPayout>
