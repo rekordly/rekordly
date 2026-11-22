@@ -135,7 +135,7 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
         actions={<AppButton startContent={<Plus weight="bold" />} label="New gig" onPress={() => setDrawerOpen(true)} />}
       />
 
-      <KpiRow className="lg:grid-cols-2">
+      <KpiRow>
         <KpiCard tone="accent" icon={HandCoins} label="Gigs in view" loading={gigsQuery.isPending}
           value={gigsQuery.data?.length.toString() ?? "—"} />
         <KpiCard icon={CheckCircle} label="Paid gigs in this view" loading={gigsQuery.isPending}

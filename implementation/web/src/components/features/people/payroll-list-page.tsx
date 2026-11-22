@@ -38,7 +38,7 @@ function PayrollListContent({ workspaceId }: { workspaceId: number }) {
         }
       />
 
-      <KpiRow className="lg:grid-cols-2">
+      <KpiRow>
         <KpiCard tone="accent" icon={UsersFour} label="Draft pay runs" loading={runsQuery.isPending}
           value={runsQuery.data?.filter((run) => run.status === "draft").length.toString() ?? "—"} />
         <KpiCard icon={UsersFour} label="Paid runs on record" loading={runsQuery.isPending}

@@ -68,7 +68,7 @@ function StaffContent({ workspaceId }: { workspaceId: number }) {
         actions={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Add staff" onPress={() => router.push("/people/staff/new")} />}
       />
 
-      <KpiRow className="lg:grid-cols-2">
+      <KpiRow>
         <KpiCard tone="accent" icon={UsersFour} label="Active staff" loading={staffQuery.isPending}
           value={staffQuery.data?.filter((row) => row.status === "active").length.toString() ?? "—"} />
         <KpiCard icon={UsersFour} label="Staff on record" loading={staffQuery.isPending}

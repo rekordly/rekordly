@@ -167,7 +167,7 @@ function AssetDetailContent({ workspaceId, isBusiness, id }: WorkspaceInfo & { i
           </div>
         )}
       />
-      <KpiRow className="lg:grid-cols-3">
+      <KpiRow>
         <KpiCard tone="accent" icon={Coins} label="Book value" value={money(book_value_minor)} />
         <KpiCard icon={Armchair} label="Acquisition cost" value={money(asset.acquisition_cost_minor)} />
         <KpiCard icon={HandCoins} label="Rent earned" value={money(rent_earned_minor)} />

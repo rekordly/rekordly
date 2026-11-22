@@ -52,7 +52,7 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
         description={income ? "Review money received and record other income." : "Review recent spending and recurring payments."}
         actions={canWrite ? <AppButton label={income ? "Record income" : "Record expense"} startContent={<Plus />} onPress={() => router.push(income ? "/income/new" : "/expenses/new")} /> : undefined}
       />
-      <KpiRow className="lg:grid-cols-3">
+      <KpiRow>
         <KpiCard tone="accent" icon={income ? ArrowDownLeft : ArrowUpRight} label={`${heading} this month`}
           value={summary.data ? formatMinorAmount(income ? summary.data.income_minor : summary.data.expense_minor, summary.data.currency, summary.data.currency_exponent) : "—"}
           loading={summary.isPending} />

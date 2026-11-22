@@ -6,7 +6,7 @@ import { ArrowDownLeft, ArrowRight, ArrowsLeftRight, ArrowUpRight, Bank, ChartLi
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import Link from "next/link";
-import { Children, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { AppSelect } from "@/components/ui/app-select";
 import { CardCornerLink, CardFrame, CardHeader, CardSkeleton, ChartStatCard, SplitBarCard, type CardTone } from "@/components/ui/cards";
@@ -73,18 +73,10 @@ export function sumMinor(values: (string | number)[]): string {
 }
 
 /* -------------------------------------------------------------------------- */
-/* KPI row: a 2×2 grid, or a sideways-scrolling strip on phones                 */
+/* KPI row: four columns on large screens, a sideways strip on phones          */
 /* -------------------------------------------------------------------------- */
 
-export function KpiRow({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <div
-      className={`-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 ${className}`}
-    >
-      {Children.map(children, (child) => (child ? <div className="w-[72%] shrink-0 snap-start sm:w-auto [&>*]:h-full">{child}</div> : null))}
-    </div>
-  );
-}
+export { KpiRow } from "@/components/ui/cards";
 
 /* -------------------------------------------------------------------------- */
 /* Cash by account                                                             */

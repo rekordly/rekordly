@@ -92,7 +92,7 @@ function OverviewDashboard({ overview, period, setPeriod, link, copied, copyLink
       { key: "settings", label: "Advanced store settings", icon: <Storefront size={16} />, href: "/store/settings" },
     ]} /></>} />
 
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <KpiCard icon={Coins} tone="accent" label="Online sales" value={money(overview.sales_minor)} hint={`${overview.paid_orders.toLocaleString()} sales · ${period.replace("d", " days")}`} />
       <KpiCard icon={Users} label="Visitors" value={String(overview.visitors)} hint={`${overview.page_views} page views`} />
       <KpiCard icon={TrendUp} label="Conversion rate" value={`${overview.conversion_rate}%`} hint="Paid sales per visitor" />

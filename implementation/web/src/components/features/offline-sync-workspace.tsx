@@ -356,7 +356,7 @@ export function OfflineSyncWorkspace() {
         </DashboardCard>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <SyncMetric label="Awaiting sync" value={active} icon={CloudArrowUp} tone="warning" />
         <SyncMetric label="Needs review" value={review} icon={WarningCircle} tone={review ? "danger" : "neutral"} />
         <SyncMetric label="Confirmed by server" value={synced} icon={CheckCircle} tone="success" />

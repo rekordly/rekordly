@@ -270,7 +270,7 @@ function ProductDetailContent({ workspaceId, productId }: WorkspaceInfo & { prod
 
       {isArchived ? <Alert status="warning" description="This product is archived. It is hidden from new sales and invoices until you restore it." /> : null}
 
-      <KpiRow className="xl:grid-cols-4">
+      <KpiRow>
         <KpiCard tone="accent" icon={Tag} label="Selling price" value={sellingPriceValue} hint={sellingPriceHint} />
         <KpiCard icon={Coins} label="Profit per sale" value={costMinor > BigInt(0) ? formatMinorAmount(profit.toString(), product.currency, product.currency_exponent) : "—"} hint={margin !== null ? `${margin.toFixed(1)}% margin` : "Add a cost price to see this"} />
         <KpiCard

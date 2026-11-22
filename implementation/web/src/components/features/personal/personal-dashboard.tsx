@@ -110,7 +110,7 @@ export function PersonalDashboard({
           emptyText="No spending recorded in the last 7 days"
         />
 
-        <KpiRow className="md:col-span-2 xl:col-span-5">
+        <KpiRow layout="bento" className="md:col-span-2 xl:col-span-5">
           <KpiCard
             loading={loading}
             tone="accent"

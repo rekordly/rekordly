@@ -55,7 +55,7 @@ export function PageStats({ kind, workspaceId, currency }: { kind: PageStatsKind
   if (kind === "sales") {
     const collected = Math.round(ratio(d?.sales_paid_minor, d?.sales_minor) * 100);
     return (
-      <KpiRow className="lg:grid-cols-4">
+      <KpiRow>
         <KpiCard loading={loading} tone="accent" icon={Receipt} label="Sales this month" value={show(d?.sales_minor)} hint={plural(d?.sales_count, "sale")} />
         <KpiCard loading={loading} icon={CheckCircle} label="Collected" value={show(d?.sales_paid_minor)} hint={Number(d?.sales_minor ?? 0) > 0 ? `${collected}% of this month's sales` : "Nothing sold yet this month"} />
         <KpiCard loading={loading} icon={HandCoins} label="Unpaid sales" value={show(open?.sales_unpaid_minor)} hint={plural(open?.sales_unpaid_count, "sale")} />
@@ -67,7 +67,7 @@ export function PageStats({ kind, workspaceId, currency }: { kind: PageStatsKind
   if (kind === "purchases") {
     const paid = Math.round(ratio(d?.purchases_paid_minor, d?.purchases_minor) * 100);
     return (
-      <KpiRow className="lg:grid-cols-4">
+      <KpiRow>
         <KpiCard loading={loading} tone="accent" icon={ShoppingCart} label="Bought this month" value={show(d?.purchases_minor)} hint={plural(d?.purchases_count, "purchase")} />
         <KpiCard loading={loading} icon={CheckCircle} label="Paid" value={show(d?.purchases_paid_minor)} hint={Number(d?.purchases_minor ?? 0) > 0 ? `${paid}% of this month's purchases` : "Nothing bought yet this month"} />
         <KpiCard loading={loading} icon={HandCoins} label="You owe suppliers" value={show(open?.purchases_unpaid_minor)} hint={plural(open?.purchases_unpaid_count, "unpaid purchase")} />
@@ -79,7 +79,7 @@ export function PageStats({ kind, workspaceId, currency }: { kind: PageStatsKind
   if (kind === "invoices") {
     const overdue = (open?.invoices_overdue_count ?? 0) > 0;
     return (
-      <KpiRow className="lg:grid-cols-4">
+      <KpiRow>
         <KpiCard loading={loading} tone="accent" icon={FileText} label="Unpaid invoices" value={show(open?.invoices_unpaid_minor)} hint={plural(open?.invoices_unpaid_count, "invoice")} />
         <KpiCard
           loading={loading}
@@ -103,7 +103,7 @@ export function PageStats({ kind, workspaceId, currency }: { kind: PageStatsKind
 
   if (kind === "payments") {
     return (
-      <KpiRow className="lg:grid-cols-4">
+      <KpiRow>
         <KpiCard loading={loading} tone="accent" icon={ArrowDownLeft} label="Money in this month" value={show(d?.income_minor)} delta={delta(d?.income_minor, d?.previous?.income_minor)} />
         <KpiCard loading={loading} icon={ArrowUpRight} label="Money out this month" value={show(d?.expense_minor)} delta={delta(d?.expense_minor, d?.previous?.expense_minor, "down")} />
         <KpiCard
@@ -122,7 +122,7 @@ export function PageStats({ kind, workspaceId, currency }: { kind: PageStatsKind
     const active = (accounts.data ?? []).filter((account) => account.is_active);
     const largest = [...active].sort((a, b) => Number(b.current_balance_minor) - Number(a.current_balance_minor))[0];
     return (
-      <KpiRow className="lg:grid-cols-4">
+      <KpiRow>
         <KpiCard loading={loading} tone="accent" icon={Wallet} label="Cash balance" value={show(d?.cash_balance_minor)} hint="Across active accounts" />
         <KpiCard loading={accounts.isPending} icon={Bank} label="Active accounts" value={String(active.length)} hint="Bank, POS, wallet and cash" />
         <KpiCard
@@ -139,7 +139,7 @@ export function PageStats({ kind, workspaceId, currency }: { kind: PageStatsKind
 
   // records
   return (
-    <KpiRow className="lg:grid-cols-4">
+    <KpiRow>
       <KpiCard loading={loading} tone="accent" icon={Wallet} label="Cash balance" value={show(d?.cash_balance_minor)} hint="Across active accounts" />
       <KpiCard loading={loading} icon={ArrowDownLeft} label="Income this month" value={show(d?.income_minor)} delta={delta(d?.income_minor, d?.previous?.income_minor)} />
       <KpiCard loading={loading} icon={ArrowUpRight} label="Expenses this month" value={show(d?.expense_minor)} delta={delta(d?.expense_minor, d?.previous?.expense_minor, "down")} />

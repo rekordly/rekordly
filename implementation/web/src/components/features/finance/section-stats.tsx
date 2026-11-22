@@ -55,7 +55,7 @@ function useMoney(workspaceId: number, currency: string) {
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-const Row = ({ children }: { children: React.ReactNode }) => <KpiRow className="lg:grid-cols-4">{children}</KpiRow>;
+const Row = ({ children }: { children: React.ReactNode }) => <KpiRow>{children}</KpiRow>;
 
 /* Customers and suppliers ------------------------------------------------- */
 

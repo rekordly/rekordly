@@ -67,7 +67,7 @@ export function DocumentShell({
           {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
       </div>
-      {kpis ? <KpiRow className="lg:grid-cols-4">{Children.toArray(isValidElement(kpis) && kpis.type === Fragment ? (kpis as ReactElement<{ children: ReactNode }>).props.children : kpis)}</KpiRow> : null}
+      {kpis ? <KpiRow>{Children.toArray(isValidElement(kpis) && kpis.type === Fragment ? (kpis as ReactElement<{ children: ReactNode }>).props.children : kpis)}</KpiRow> : null}
       {banner}
       <div className="grid items-start gap-5 lg:grid-cols-12">
         <DocumentColumn sticky={stickyColumns} className="lg:col-span-8">{children}</DocumentColumn>

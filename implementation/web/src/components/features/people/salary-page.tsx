@@ -95,7 +95,7 @@ function SalaryContent({ workspaceId, currency }: { workspaceId: number; currenc
         actions={<AppButton startContent={<Plus weight="bold" />} label="Got my salary" onPress={() => setDrawerOpen(true)} />}
       />
 
-      <KpiRow className="lg:grid-cols-2">
+      <KpiRow>
         <KpiCard tone="accent" icon={HandCoins} label="Latest take-home pay" loading={slipsQuery.isPending}
           value={latestSlip ? formatMinorAmount(latestSlip.net_minor, latestSlip.currency, latestSlip.currency_exponent) : "—"}
           hint={latestSlip ? formatDate(latestSlip.pay_date) : undefined} />

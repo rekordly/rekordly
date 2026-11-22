@@ -72,7 +72,7 @@ function ContractorsContent({ workspaceId }: { workspaceId: number }) {
         actions={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Pay a helper" onPress={() => router.push("/people/contractors/new")} />}
       />
 
-      <KpiRow className="lg:grid-cols-2">
+      <KpiRow>
         <KpiCard tone="accent" icon={HandCoins} label="Posted payouts" loading={payoutsQuery.isPending}
           value={payoutsQuery.data?.filter((row) => row.status === "paid").length.toString() ?? "—"} />
         <KpiCard icon={HandCoins} label="Payouts on record" loading={payoutsQuery.isPending}

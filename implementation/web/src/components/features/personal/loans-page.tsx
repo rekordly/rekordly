@@ -154,7 +154,7 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
 
       <Segmented aria-label="Loan direction filter" options={TABS} value={tab} onChange={setTab} />
 
-      <KpiRow className="lg:grid-cols-2">
+      <KpiRow>
         <KpiCard tone="accent" icon={HandCoins} label="Loans with a balance" loading={loans.isPending}
           value={loans.data ? String(rows.filter(({ loan }) => BigInt(loan.outstanding_principal_minor) > BigInt(0)).length) : "—"} />
         <KpiCard icon={HandCoins} label="Loans in view" loading={loans.isPending} value={loans.data ? String(rows.length) : "—"} />

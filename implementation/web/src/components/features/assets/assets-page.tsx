@@ -61,7 +61,7 @@ function AssetsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
   return (
     <Page>
       <PageHeader title="Assets" description="Track what you own, its value, and the rent it earns." actions={addButton} />
-      <KpiRow className="lg:grid-cols-3">
+      <KpiRow>
         <KpiCard tone="accent" icon={Armchair} label="Total cost" value={totalMoney(totals?.cost_minor ?? "0")} loading={assets.isPending} />
         <KpiCard icon={Coins} label="Book value" value={totalMoney(totals?.book_value_minor ?? "0")} loading={assets.isPending} />
         <KpiCard icon={HandCoins} label="Rent earned this year" value={totalMoney(totals?.rent_this_year_minor ?? "0")} loading={assets.isPending} />

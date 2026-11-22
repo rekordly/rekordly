@@ -884,7 +884,7 @@ export function ApprovalPolicyDrawer({
 export function ProcurementReportsPanel({ report, currency }: { report?: ProcurementReport; currency: string }) {
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           ["Open purchase orders", report ? `${report.open_purchase_order_count} · ${formatMinorAmount(report.open_purchase_order_minor, currency, 2)}` : "Loading…"],
           ["Ordered / received", report ? `${formatMinorAmount(report.ordered_minor, currency, 2)} · ${formatMinorAmount(report.received_minor, currency, 2)}` : "Loading…"],

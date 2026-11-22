@@ -89,7 +89,7 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
         }
       />
 
-      <KpiRow className="lg:grid-cols-2">
+      <KpiRow>
         <KpiCard tone="accent" icon={Briefcase} label="Jobs in view" loading={jobsQuery.isPending}
           value={jobsQuery.data?.length.toString() ?? "—"} />
         <KpiCard icon={Briefcase} label="In progress in this view" loading={jobsQuery.isPending}
