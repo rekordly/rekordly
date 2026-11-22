@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
+import { AppSelect } from "@/components/ui/app-select";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataView } from "@/components/ui/data-view";
@@ -221,40 +222,24 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
           <AppInput label="What work did they do?" isRequired placeholder="e.g. Roof framing, shop painting" value={workDesc} onChange={(e) => setWorkDesc(e.target.value)} />
         </> },
         { label: "Payment details", fields: <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <MoneyInput label="Gross amount" isRequired currency={currency} value={gross} onValueChange={setGross} placeholder="0.00" />
             <MoneyInput label="WHT withheld (optional)" currency={currency} value={wht} onValueChange={setWht} placeholder="0.00" />
           </div>
           <AppInput label="Date paid" type="date" isRequired value={payoutDate} onChange={(e) => setPayoutDate(e.target.value)} />
-          <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-foreground">Paid from account</label>
-            <select
-              value={accountId || String(accounts.data?.[0]?.id ?? "")}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-            >
-              {(accounts.data ?? []).map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} ({acc.currency})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-foreground">Link to a job (optional)</label>
-            <select
-              value={jobId}
-              onChange={(e) => setJobId(e.target.value)}
-              className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-            >
-              <option value="">Not linked to a job</option>
-              {(jobsQuery.data ?? []).map((j) => (
-                <option key={j.id} value={j.id}>
-                  {j.job_number} · {j.title}
-                </option>
-              ))}
-            </select>
-          </div>
+          <AppSelect
+            label="Paid from account"
+            isRequired
+            options={accounts.options}
+            selectedKey={accountId || accounts.options[0]?.key}
+            onSelectionChange={setAccountId}
+          />
+          <AppSelect
+            label="Link to a job (optional)"
+            options={[{ key: "none", label: "Not linked to a job" }, ...(jobsQuery.data ?? []).map((j) => ({ key: String(j.id), label: `${j.job_number} · ${j.title}` }))]}
+            selectedKey={jobId || "none"}
+            onSelectionChange={(key) => setJobId(key === "none" ? "" : key)}
+          />
         </> },
       ]}
     />

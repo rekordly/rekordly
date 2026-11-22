@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
+import { AppSelect } from "@/components/ui/app-select";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataView } from "@/components/ui/data-view";
@@ -202,32 +203,30 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
           return false;
         }, fields: <>
           <AppInput label="Full name" isRequired autoFocus placeholder="e.g. Ada Okafor" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <AppInput label="Role" placeholder="e.g. Sales assistant, Tailor" value={role} onChange={(e) => setRole(e.target.value)} />
             <AppInput label="Phone" type="tel" placeholder="Optional" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </div>
         </> },
         { label: "Pay and bank details", fields: <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-medium text-foreground">Pay cycle</label>
-              <select
-                value={payType}
-                onChange={(e) => setPayType(e.target.value as "monthly" | "weekly" | "daily")}
-                className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-              >
-                <option value="monthly">Monthly</option>
-                <option value="weekly">Weekly</option>
-                <option value="daily">Daily</option>
-              </select>
-            </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <AppSelect
+              label="Pay cycle"
+              options={[
+                { key: "monthly", label: "Monthly" },
+                { key: "weekly", label: "Weekly" },
+                { key: "daily", label: "Daily" },
+              ]}
+              selectedKey={payType}
+              onSelectionChange={(key) => setPayType(key as "monthly" | "weekly" | "daily")}
+            />
             <MoneyInput label="Base pay" currency={currency} value={basePay} onValueChange={setBasePay} placeholder="0.00" />
           </div>
           <AppInput label="Start date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           <div className="space-y-3 border-t border-border/50 pt-3">
             <p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Bank details (optional)</p>
             <AppInput label="Bank name" placeholder="e.g. GTBank, OPay" value={bankName} onChange={(e) => setBankName(e.target.value)} />
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <AppInput label="Account number" placeholder="10 digits" value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} />
               <AppInput label="Account name" placeholder="Name on account" value={bankAccountName} onChange={(e) => setBankAccountName(e.target.value)} />
             </div>

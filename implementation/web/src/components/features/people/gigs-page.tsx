@@ -10,6 +10,7 @@ import { KpiCard } from "@/components/ui/cards";
 import { KpiRow } from "../finance/dashboard-parts";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
+import { AppSelect } from "@/components/ui/app-select";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
@@ -220,22 +221,20 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
         <div className="space-y-4">
           <AppInput label="What is the gig?" isRequired autoFocus placeholder="e.g. Logo design, Event MC" value={title} onChange={(e) => setTitle(e.target.value)} />
           <AppInput label="Client" placeholder="e.g. Upwork, Chidi Ventures" value={clientName} onChange={(e) => setClientName(e.target.value)} />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <MoneyInput label="Agreed amount" isRequired currency={currency} value={amount} onValueChange={setAmount} placeholder="0.00" />
             <MoneyInput label="Platform fee (optional)" currency={currency} value={platformFee} onValueChange={setPlatformFee} placeholder="0.00" />
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-medium text-foreground">Status</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as "promised" | "invoiced")}
-                className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-              >
-                <option value="promised">Promised</option>
-                <option value="invoiced">Invoiced</option>
-              </select>
-            </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <AppSelect
+              label="Status"
+              options={[
+                { key: "promised", label: "Promised" },
+                { key: "invoiced", label: "Invoiced" },
+              ]}
+              selectedKey={status}
+              onSelectionChange={(key) => setStatus(key as "promised" | "invoiced")}
+            />
             <AppInput label="Expected date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </div>
         </div>
@@ -255,20 +254,13 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
       >
         <div className="space-y-4">
           <AppInput label="Date paid" type="date" isRequired value={paidDate} onChange={(e) => setPaidDate(e.target.value)} />
-          <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-foreground">Paid into account</label>
-            <select
-              value={paidAccountId || String(accounts.data?.[0]?.id ?? "")}
-              onChange={(e) => setPaidAccountId(e.target.value)}
-              className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-            >
-              {(accounts.data ?? []).map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} ({acc.currency})
-                </option>
-              ))}
-            </select>
-          </div>
+          <AppSelect
+            label="Paid into account"
+            isRequired
+            options={accounts.options}
+            selectedKey={paidAccountId || accounts.options[0]?.key}
+            onSelectionChange={setPaidAccountId}
+          />
           <MoneyInput
             label="Platform fee deducted (optional)"
             description="e.g. Upwork or Fiverr fee. Logged separately as Platform fees."

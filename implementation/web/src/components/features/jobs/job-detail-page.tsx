@@ -28,6 +28,13 @@ const JOB_STATUS_OPTIONS: Array<{ key: JobStatus; label: string }> = [
   { key: "cancelled", label: "Cancelled" },
 ];
 
+const COST_SOURCE_OPTIONS = [
+  { key: "money_transaction", label: "Expense (money out)" },
+  { key: "purchase", label: "Purchase" },
+  { key: "contractor_payout", label: "Helper / contractor payout" },
+  { key: "supplier_bill", label: "Supplier bill" },
+];
+
 const SOURCE_LABELS: Record<string, string> = {
   purchase: "Purchase",
   money_transaction: "Expense",
@@ -387,20 +394,13 @@ function JobDetailContent({
         <div className="space-y-4">
           <MoneyInput label="Deposit amount" isRequired currency={currency} value={depAmount} onValueChange={setDepAmount} placeholder="0.00" />
           <AppInput label="Date received" type="date" isRequired value={depDate} onChange={(e) => setDepDate(e.target.value)} />
-          <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-foreground">Paid into account</label>
-            <select
-              value={depAccountId || String(accounts.data?.[0]?.id ?? "")}
-              onChange={(e) => setDepAccountId(e.target.value)}
-              className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-            >
-              {(accounts.data ?? []).map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} ({acc.currency})
-                </option>
-              ))}
-            </select>
-          </div>
+          <AppSelect
+            label="Paid into account"
+            isRequired
+            options={accounts.options}
+            selectedKey={depAccountId || accounts.options[0]?.key}
+            onSelectionChange={setDepAccountId}
+          />
           <AppInput label="Note (optional)" placeholder="e.g. 50% mobilisation deposit" value={depNotes} onChange={(e) => setDepNotes(e.target.value)} />
         </div>
       </SideSheet>
@@ -419,23 +419,16 @@ function JobDetailContent({
         }
       >
         <div className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-foreground">Deposit</label>
-            <select
-              value={applyDepositId}
-              onChange={(e) => setApplyDepositId(e.target.value)}
-              className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-            >
-              {availableDeposits.map((d) => {
-                const left = BigInt(String(d.amount_minor)) - BigInt(String(d.applied_minor));
-                return (
-                  <option key={d.id} value={d.id}>
-                    {formatDate(d.deposit_date)} · {fmt(left.toString())} left
-                  </option>
-                );
-              })}
-            </select>
-          </div>
+          <AppSelect
+            label="Deposit"
+            isRequired
+            options={availableDeposits.map((d) => ({
+              key: String(d.id),
+              label: `${formatDate(d.deposit_date)} · ${fmt((BigInt(String(d.amount_minor)) - BigInt(String(d.applied_minor))).toString())} left`,
+            }))}
+            selectedKey={applyDepositId || undefined}
+            onSelectionChange={setApplyDepositId}
+          />
           <MoneyInput label="Amount to apply" isRequired currency={currency} value={applyAmount} onValueChange={setApplyAmount} placeholder="0.00" />
         </div>
       </SideSheet>
@@ -454,39 +447,28 @@ function JobDetailContent({
         }
       >
         <div className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-foreground">Cost type</label>
-            <select
-              value={costSourceType}
-              onChange={(e) => {
-                setCostSourceType(e.target.value as typeof costSourceType);
-                setCostSourceId("");
-              }}
-              className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-            >
-              <option value="money_transaction">Expense (money out)</option>
-              <option value="purchase">Purchase</option>
-              <option value="contractor_payout">Helper / contractor payout</option>
-              <option value="supplier_bill">Supplier bill</option>
-            </select>
-          </div>
+          <AppSelect
+            label="Cost type"
+            options={COST_SOURCE_OPTIONS}
+            selectedKey={costSourceType}
+            onSelectionChange={(key) => {
+              setCostSourceType(key as typeof costSourceType);
+              setCostSourceId("");
+            }}
+          />
 
           {costSourceType === "money_transaction" && (recentExpenses.data ?? []).length > 0 ? (
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-medium text-foreground">Pick an expense</label>
-              <select
-                value={costSourceId}
-                onChange={(e) => setCostSourceId(e.target.value)}
-                className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-              >
-                <option value="">Choose an expense…</option>
-                {(recentExpenses.data ?? []).map((tx) => (
-                  <option key={tx.id} value={tx.id}>
-                    #{tx.id} · {tx.purpose || tx.counterparty_name || "Expense"} · {formatMinorAmount(tx.amount_minor, tx.currency, tx.currency_exponent || 2)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <AppSelect
+              label="Pick an expense"
+              placeholder="Choose an expense"
+              options={(recentExpenses.data ?? []).map((tx) => ({
+                key: String(tx.id),
+                label: `${tx.purpose || tx.counterparty_name || "Expense"} · ${formatMinorAmount(tx.amount_minor, tx.currency, tx.currency_exponent || 2)}`,
+                description: `#${tx.id}`,
+              }))}
+              selectedKey={costSourceId || undefined}
+              onSelectionChange={setCostSourceId}
+            />
           ) : (
             <AppInput
               label="Record ID"

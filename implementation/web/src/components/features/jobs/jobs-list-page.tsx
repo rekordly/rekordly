@@ -191,7 +191,7 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
             value={customer}
             onChange={setCustomer}
           />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <AppInput label="Start date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
             <AppInput label="Due date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </div>

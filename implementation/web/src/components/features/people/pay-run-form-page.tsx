@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
+import { AppSelect } from "@/components/ui/app-select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FormPage, FormSection, SummaryPanel } from "@/components/ui/form-kit";
 import { ListItemRow } from "@/components/ui/list-rows";
@@ -255,26 +256,19 @@ function PayRunFormContent({
         }
       >
         <FormSection step={1} title="Pay period & account">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <AppInput label="Period start" type="date" isDisabled={!isDraft} value={periodStart} onChange={(e) => setPeriodStart(e.target.value)} />
             <AppInput label="Period end" type="date" isDisabled={!isDraft} value={periodEnd} onChange={(e) => setPeriodEnd(e.target.value)} />
             <AppInput label="Pay date" type="date" isDisabled={!isDraft} value={payDate} onChange={(e) => setPayDate(e.target.value)} />
           </div>
-          <div className="mt-3 space-y-1.5">
-            <label className="block text-[13px] font-medium text-foreground">Pay from account</label>
-            <select
-              disabled={!isDraft}
-              value={moneyAccountId || String(accounts.data?.[0]?.id ?? "")}
-              onChange={(e) => setMoneyAccountId(e.target.value)}
-              className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-            >
-              {(accounts.data ?? []).map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} ({acc.currency})
-                </option>
-              ))}
-            </select>
-          </div>
+          <AppSelect
+            label="Pay from account"
+            isRequired
+            isDisabled={!isDraft}
+            options={accounts.options}
+            selectedKey={moneyAccountId || accounts.options[0]?.key}
+            onSelectionChange={setMoneyAccountId}
+          />
         </FormSection>
 
         <FormSection step={2} title="Staff lines" description="Tap a person to adjust bonus or deductions.">

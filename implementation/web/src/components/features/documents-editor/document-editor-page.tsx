@@ -508,7 +508,7 @@ function DocumentEditorContent({
 
         {/* 2. Dates */}
         <FormSection step={2} title="Dates" description={kind === "estimate" ? "When was this quote issued and when does it expire?" : "When is this invoice issued and due?"}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <AppInput label="Issue date" type="date" isRequired value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
             <AppInput
               label={kind === "estimate" ? "Valid until" : "Due date"}
