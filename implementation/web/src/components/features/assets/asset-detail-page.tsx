@@ -27,7 +27,7 @@ import { MoneyField, NotesField, TextInputField } from "../finance/fields";
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 import { assetToday, useAssetMutation } from "./asset-form";
 
-export type AssetAction = "rent" | "depreciate" | "dispose" | "valuation" | "acquire";
+type AssetAction = "rent" | "depreciate" | "dispose" | "valuation" | "acquire";
 const titles: Record<AssetAction, string> = {
   rent: "Record rent",
   depreciate: "Depreciate",
@@ -48,7 +48,7 @@ const eventLabels: Record<string, string> = {
   reversal: "Posting reversed", valuation_change: "Valuation recorded",
 };
 
-export function AssetActionSheet({ workspaceId, asset, action, onClose }: {
+function AssetActionSheet({ workspaceId, asset, action, onClose }: {
   workspaceId: number; asset: Asset; action: AssetAction; onClose: () => void;
 }) {
   const wantsMoney = action !== "depreciate";

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, CalendarDots, HandCoins, Plus, Receipt } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, CalendarDots, Plus, Receipt } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth } from "date-fns";
 import Link from "next/link";
@@ -12,7 +12,6 @@ import { AppButton } from "@/components/ui/app-button";
 import { CardFrame, KpiCard } from "@/components/ui/cards";
 import { ListItemRow } from "@/components/ui/list-rows";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
-import { assetsApi, assetsKeys } from "@/lib/assets";
 import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount, listRecords, moneyKeys } from "@/lib/money";
 import { subscriptionsApi, subscriptionsKeys } from "@/lib/subscriptions";
@@ -27,7 +26,6 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
   const canWrite = usePermission("money.create");
   const { isOn } = useWorkspaceModules(workspaceId);
   const showSubscriptions = !income && isOn("subscriptions");
-  const showRent = income && isOn("assets");
   const heading = income ? "Income" : "Expenses";
   const direction = income ? "money_in" : "money_out";
   const fromDate = format(startOfMonth(new Date()), "yyyy-MM-dd");
@@ -40,11 +38,6 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
     queryFn: () => subscriptionsApi.list(workspaceId, 0),
     enabled: showSubscriptions,
   });
-  const assets = useQuery({
-    queryKey: assetsKeys.list(workspaceId, "active", 0, ""),
-    queryFn: () => assetsApi.list(workspaceId, "active", 0, ""),
-    enabled: showRent,
-  });
   const recent = useQuery({
     queryKey: [...moneyKeys.workspace(workspaceId), "recent-money", direction],
     queryFn: () => listRecords<MoneyTransaction>(workspaceId, "transactions", { direction, status: "posted", limit: 8 }),
@@ -56,7 +49,7 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
     <Page>
       <PageHeader
         title={heading}
-        description={income ? (isBusiness ? "Money that isn't from a sale, like rent, commission or grants." : "Salary, gigs, rent and any other money you receive.") : "Recent spending and recurring payments."}
+        description={income ? (isBusiness ? "Money that isn't from a sale, like commission, grants or refunds." : "Salary, gigs and any other money you receive.") : "Recent spending and recurring payments."}
         actions={canWrite ? <AppButton label={income ? "Record income" : "Record expense"} startContent={<Plus />} onPress={() => router.push(income ? "/income/new" : "/expenses/new")} /> : undefined}
       />
       <KpiRow>
@@ -69,9 +62,6 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
         {showSubscriptions && <KpiCard icon={Receipt} label="Recurring bills paid this month"
           value={bills ? formatMinorAmount(bills.paid_this_month_minor, bills.currency, bills.currency_exponent) : "—"}
           loading={subscriptions.isPending} />}
-        {showRent && <KpiCard icon={HandCoins} label="Rent earned this year" href="/income/rent"
-          value={assets.data ? formatMinorAmount(assets.data.totals.rent_this_year_minor, assets.data.totals.currency, assets.data.totals.currency_exponent) : "—"}
-          loading={assets.isPending} />}
       </KpiRow>
 
       <CardFrame>
@@ -81,7 +71,6 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
             {showSubscriptions && <Link className="hover:underline" href="/subscriptions">Bills & subscriptions</Link>}
             {income && !isBusiness && isOn("salary") && <Link className="hover:underline" href="/salary">Salary</Link>}
             {income && !isBusiness && isOn("gigs") && <Link className="hover:underline" href="/gigs">Gigs</Link>}
-            {showRent && <Link className="hover:underline" href="/income/rent">Rental income</Link>}
           </div>
         </div>
         {recent.isError ? <Alert status="error" description={recent.error.message} /> : recent.isPending ? (
