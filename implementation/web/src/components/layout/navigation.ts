@@ -86,6 +86,17 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           ],
         },
         {
+          label: "Income",
+          href: "/income",
+          icon: ArrowDownLeft,
+          children: [
+            { label: "Overview", href: "/income", permission: PERMISSIONS.MONEY_VIEW },
+            { label: "Salary", href: "/salary", module: "salary" },
+            { label: "Gigs", href: "/gigs", module: "gigs" },
+            { label: "Rental income", href: "/income/rent", permission: PERMISSIONS.MONEY_VIEW, module: "assets" },
+          ],
+        },
+        {
           label: "Plan & track",
           href: "/budgets",
           icon: SquaresFour,
@@ -105,16 +116,6 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Investments", href: "/investments", module: "investments" },
             { label: "Assets", href: "/assets", module: "assets" },
             { label: "Owner transfer", href: "/owner-transfers" },
-          ],
-        },
-        {
-          label: "Income",
-          href: "/income",
-          icon: UsersFour,
-          children: [
-            { label: "Overview", href: "/income", permission: PERMISSIONS.MONEY_VIEW },
-            { label: "Salary", href: "/salary", module: "salary" },
-            { label: "Gigs", href: "/gigs", module: "gigs" },
           ],
         },
       ],
@@ -160,7 +161,15 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Bills & subscriptions", href: "/subscriptions", permission: PERMISSIONS.MONEY_VIEW, module: "subscriptions" },
           ],
         },
-        { label: "Income", href: "/income", icon: ArrowDownLeft, permission: PERMISSIONS.MONEY_VIEW },
+        {
+          label: "Income",
+          href: "/income",
+          icon: ArrowDownLeft,
+          children: [
+            { label: "Overview", href: "/income", permission: PERMISSIONS.MONEY_VIEW },
+            { label: "Rental income", href: "/income/rent", permission: PERMISSIONS.MONEY_VIEW, module: "assets" },
+          ],
+        },
         {
           label: "Money",
           href: "/transactions",
@@ -264,6 +273,7 @@ const PERSONAL_ADD_ACTIONS: AddAction[] = [
   { key: "salary", href: "/salary?new=1", label: "Got my salary", description: "Record net pay and slip deductions", icon: HandCoins, module: "salary" },
   { key: "gig", href: "/gigs?new=1", label: "Got paid for a gig", description: "Log freelance work and platform fees", icon: Receipt, module: "gigs" },
   { key: "pay_bill", href: "/subscriptions?pay=1", label: "Paid a bill", description: "Record a recurring payment", icon: Receipt, permission: "money.create", module: "subscriptions" },
+  { key: "rent", href: "/income/rent", label: "Got rent", description: "Rent from equipment, a shop or property", icon: Armchair, permission: "money.create", module: "assets" },
 ];
 
 const BUSINESS_ADD_ACTIONS: AddAction[] = [
@@ -279,6 +289,7 @@ const BUSINESS_ADD_ACTIONS: AddAction[] = [
   { key: "payroll", href: "/people/payroll/new", label: "Paid staff", description: "Run payroll with bonuses and deductions", icon: UsersFour, module: "payroll" },
   { key: "contractor", href: "/people/contractors/new", label: "Paid a helper", description: "Pay a contractor or casual helper", icon: HandCoins, module: "contractors" },
   { key: "pay_bill", href: "/subscriptions?pay=1", label: "Paid a bill", description: "Record a recurring payment", icon: Receipt, permission: "money.create", module: "subscriptions" },
+  { key: "rent", href: "/income/rent", label: "Got rent", description: "Rent from equipment, a shop or property", icon: Armchair, permission: "money.create", module: "assets" },
 ];
 
 /**

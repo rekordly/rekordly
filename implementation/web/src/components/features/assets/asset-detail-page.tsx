@@ -27,15 +27,15 @@ import { MoneyField, NotesField, TextInputField } from "../finance/fields";
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 import { assetToday, useAssetMutation } from "./asset-form";
 
-type Action = "rent" | "depreciate" | "dispose" | "valuation" | "acquire";
-const titles: Record<Action, string> = {
+export type AssetAction = "rent" | "depreciate" | "dispose" | "valuation" | "acquire";
+const titles: Record<AssetAction, string> = {
   rent: "Record rent",
   depreciate: "Depreciate",
   dispose: "Sell or write off",
   valuation: "Record valuation",
   acquire: "Record acquisition",
 };
-const success: Record<Action, string> = {
+const success: Record<AssetAction, string> = {
   rent: "Rent recorded",
   depreciate: "Depreciation run completed",
   dispose: "Asset disposed",
@@ -48,8 +48,8 @@ const eventLabels: Record<string, string> = {
   reversal: "Posting reversed", valuation_change: "Valuation recorded",
 };
 
-function AssetActionSheet({ workspaceId, asset, action, onClose }: {
-  workspaceId: number; asset: Asset; action: Action; onClose: () => void;
+export function AssetActionSheet({ workspaceId, asset, action, onClose }: {
+  workspaceId: number; asset: Asset; action: AssetAction; onClose: () => void;
 }) {
   const wantsMoney = action !== "depreciate";
   const schema = z.object({
@@ -130,7 +130,7 @@ function AssetActionSheet({ workspaceId, asset, action, onClose }: {
 }
 
 function AssetDetailContent({ workspaceId, isBusiness, id }: WorkspaceInfo & { id: number }) {
-  const [action, setAction] = useState<Action | null>(null);
+  const [action, setAction] = useState<AssetAction | null>(null);
   const canWrite = usePermission("money.create");
   const detail = useQuery({
     queryKey: assetsKeys.detail(workspaceId, id),
