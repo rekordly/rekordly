@@ -1,130 +1,189 @@
 "use client";
 
-import { ChartBar, Plus } from "@phosphor-icons/react";
+// Budgets: spending limits per plan. A table on large screens, compact cards on
+// phones; tap a plan to see each line's limit, spending and what's left.
+
+import { ChartBar, CheckCircle, Coins, Plus, Wallet, WarningCircle } from "@phosphor-icons/react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { usePermission } from "@/components/auth/can";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
-import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
+import { KpiCard, KpiRow } from "@/components/ui/cards";
+import { DataView } from "@/components/ui/data-view";
+import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
+import { SideSheet } from "@/components/ui/side-sheet";
 import { budgetKeys, budgetPlansApi, type BudgetPlan } from "@/lib/budgets";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
+
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 import { BudgetProgressBar } from "./budget-progress-bar";
-import { TargetsPanel } from "./targets-panel";
 
-const tabs = [{ key: "budgets", label: "Budgets" }, { key: "targets", label: "Targets" }] as const;
-type Tab = (typeof tabs)[number]["key"];
-const tabOptions = [...tabs];
 const repeatText: Record<BudgetPlan["repeat"], string> = {
   none: "", weekly: "Repeats weekly", monthly: "Repeats monthly", quarterly: "Repeats quarterly", yearly: "Repeats yearly",
 };
+const statusLabel: Record<BudgetPlan["status"], string> = { draft: "Draft", active: "Active", completed: "Completed", archived: "Archived" };
+const statusTone = (status: BudgetPlan["status"]) => (status === "active" ? "success" : status === "draft" ? "warning" : "neutral") as "success" | "warning" | "neutral";
 
-function PlanCard({ plan, canWrite }: { plan: BudgetPlan; canWrite: boolean }) {
-  const money = (amount: string) => formatMinorAmount(amount, plan.currency, plan.currency_exponent);
-  const planLeft = BigInt(plan.left_minor);
+const big = (value: string) => (/^-?\d+$/.test(value) ? BigInt(value) : BigInt(0));
+const planMoney = (plan: BudgetPlan, minor: string | bigint) => formatMinorAmount(String(minor), plan.currency, plan.currency_exponent);
+/** Spent as a percent of the limit, from minor units (no floats on money). */
+const usedPercent = (spent: string, limit: string) => {
+  const cap = big(limit);
+  return cap > BigInt(0) ? Number((big(spent) * BigInt(10000)) / cap) / 100 : 0;
+};
+
+function LeftAmount({ plan, left }: { plan: BudgetPlan; left: string }) {
+  const value = big(left);
+  return value < BigInt(0)
+    ? <StatusPill tone="danger">{planMoney(plan, -value)} over</StatusPill>
+    : <span className="tabular font-semibold">{planMoney(plan, value)} left</span>;
+}
+
+function PlanCard({ plan, onOpen }: { plan: BudgetPlan; onOpen: () => void }) {
+  const over = big(plan.left_minor) < BigInt(0);
   return (
-    <article className="min-w-0 rounded-2xl border border-border bg-surface p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-separator pb-4">
+    <button type="button" onClick={onOpen} className="w-full cursor-pointer rounded-2xl border border-border bg-surface p-4 text-left transition-colors hover:bg-surface-secondary">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="break-words text-lg font-semibold">{plan.name}</h2>
-            {plan.status !== "active" && <StatusPill>{plan.status === "draft" ? "Draft" : "Completed"}</StatusPill>}
-          </div>
-          <p className="mt-1 text-sm text-muted">
-            {formatDate(plan.start_date)} – {formatDate(plan.end_date)}
-            {plan.repeat !== "none" && ` · ${repeatText[plan.repeat]}`}
-          </p>
+          <p className="truncate font-semibold">{plan.name}</p>
+          <p className="mt-0.5 text-[12px] text-muted">{formatDate(plan.start_date)} – {formatDate(plan.end_date)}</p>
         </div>
-        {canWrite && (plan.status === "draft" || plan.status === "active") && (
-          <Link className="rounded-full bg-surface-secondary px-4 py-2 text-sm font-medium hover:underline" href={`/budgets/${plan.id}/edit`}>
-            {plan.status === "draft" ? "Review draft" : "Edit plan"}
-          </Link>
-        )}
+        <StatusPill tone={statusTone(plan.status)}>{statusLabel[plan.status]}</StatusPill>
       </div>
-      <ul className="divide-y divide-separator">
-        {plan.lines.map((line, index) => {
-          const left = BigInt(line.left_minor);
-          const over = left < BigInt(0);
-          return (
-            <li key={line.id || `legacy-${index}`} className="grid min-w-0 items-center gap-2 py-3 sm:grid-cols-[minmax(8rem,1fr)_minmax(5rem,1fr)_minmax(10rem,1fr)] sm:gap-4">
-              <div className="min-w-0">
-                <p className="break-words font-medium">{line.name}</p>
-                <p className="text-sm text-muted">{money(line.limit_minor)} limit</p>
-              </div>
-              <BudgetProgressBar label={line.name} percent={line.usage_basis_points / 100} over={over} />
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm sm:justify-end">
-                <span className="text-muted">{money(line.spent_minor)} spent</span>
-                {over ? <StatusPill tone="danger">{money((-left).toString())} over</StatusPill> : <span className="font-semibold">{money(line.left_minor)} left</span>}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-separator pt-4 text-sm">
-        <span className="font-semibold">Total · {money(plan.limit_minor)}</span>
-        <span className="text-muted">{money(plan.spent_minor)} spent</span>
-        <span className={planLeft < BigInt(0) ? "font-semibold text-danger" : "font-semibold"}>
-          {money((planLeft < BigInt(0) ? -planLeft : planLeft).toString())} {planLeft < BigInt(0) ? "over" : "left"}
-        </span>
+      <div className="mt-3">
+        <BudgetProgressBar label={plan.name} percent={usedPercent(plan.spent_minor, plan.limit_minor)} over={over} />
       </div>
-    </article>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+        <span className="text-muted">{planMoney(plan, plan.spent_minor)} of {planMoney(plan, plan.limit_minor)}</span>
+        <LeftAmount plan={plan} left={plan.left_minor} />
+      </div>
+    </button>
   );
 }
 
-function Plans({ workspaceId, canWrite }: { workspaceId: number; canWrite: boolean }) {
+function PlanSheet({ plan, canWrite, onClose }: { plan: BudgetPlan; canWrite: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const editable = canWrite && (plan.status === "draft" || plan.status === "active");
+  return (
+    <SideSheet
+      isOpen
+      onClose={onClose}
+      title={plan.name}
+      description={`${formatDate(plan.start_date)} – ${formatDate(plan.end_date)}${plan.repeat !== "none" ? ` · ${repeatText[plan.repeat]}` : ""}`}
+      footer={
+        <div className="flex justify-end gap-2">
+          <AppButton variant="ghost" label="Close" onPress={onClose} />
+          {editable && <AppButton label={plan.status === "draft" ? "Review draft" : "Edit plan"} onPress={() => router.push(`/budgets/${plan.id}/edit`)} />}
+        </div>
+      }
+    >
+      <ul className="divide-y divide-separator">
+        {plan.lines.map((line, index) => (
+          <li key={line.id || `line-${index}`} className="space-y-2 py-3">
+            <div className="flex items-start justify-between gap-3">
+              <p className="min-w-0 break-words font-medium">{line.name}</p>
+              <LeftAmount plan={plan} left={line.left_minor} />
+            </div>
+            <BudgetProgressBar label={line.name} percent={line.usage_basis_points / 100} over={big(line.left_minor) < BigInt(0)} />
+            <p className="text-[12px] text-muted">{planMoney(plan, line.spent_minor)} spent of {planMoney(plan, line.limit_minor)}</p>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 flex items-center justify-between border-t border-border pt-4 text-[14px]">
+        <span className="font-semibold">Total {planMoney(plan, plan.limit_minor)}</span>
+        <LeftAmount plan={plan} left={plan.left_minor} />
+      </div>
+    </SideSheet>
+  );
+}
+
+function BudgetsContent({ workspaceId, currency }: WorkspaceInfo) {
+  const router = useRouter();
+  const canWrite = usePermission("money.create");
   const [cursors, setCursors] = useState([0]);
+  const [openPlan, setOpenPlan] = useState<BudgetPlan | null>(null);
   const before = cursors.at(-1) ?? 0;
   const plans = useQuery({
     queryKey: budgetKeys.list(workspaceId, before),
     queryFn: () => budgetPlansApi.list(workspaceId, before),
     placeholderData: keepPreviousData,
   });
+  const rows = plans.data?.plans ?? [];
   const next = plans.data?.next_before_id;
 
+  // Totals over active plans in the workspace currency on this page.
+  const active = rows.filter((plan) => plan.status === "active" && plan.currency === currency);
+  const sum = (pick: (plan: BudgetPlan) => string) => active.reduce((total, plan) => total + big(pick(plan)), BigInt(0));
+  const limit = sum((plan) => plan.limit_minor);
+  const spent = sum((plan) => plan.spent_minor);
+  const exponent = active[0]?.currency_exponent ?? 2;
+  const overLines = active.flatMap((plan) => plan.lines).filter((line) => big(line.left_minor) < BigInt(0)).length;
+  const show = (minor: bigint) => formatMinorAmount(String(minor), currency, exponent);
+  const left = limit - spent;
+
   return (
-    <section className="grid gap-4">
-      {plans.isPending && <div className="h-44 animate-pulse rounded-2xl bg-surface" aria-label="Loading budgets" />}
-      {plans.isError && <Alert status="error" description={plans.error.message} />}
-      {plans.data?.plans.length === 0 && <EmptyState icon={ChartBar} title="No budget plans yet" description="Set spending limits for the things you pay for most." />}
-      <div className={`grid gap-4 ${plans.isPlaceholderData ? "opacity-60" : ""}`}>
-        {plans.data?.plans.map((plan) => <PlanCard key={plan.id} plan={plan} canWrite={canWrite} />)}
-      </div>
+    <Page>
+      <PageHeader
+        title="Budgets"
+        description="Spending limits for the things you pay for most."
+        actions={canWrite ? <AppButton startContent={<Plus weight="bold" />} label="Add plan" onPress={() => router.push("/budgets/new")} /> : undefined}
+      />
+
+      <KpiRow>
+        <KpiCard tone="accent" icon={Coins} label="Budgeted" value={show(limit)} loading={plans.isPending} hint={`${active.length} active plan${active.length === 1 ? "" : "s"}`} />
+        <KpiCard icon={Wallet} label="Spent" value={show(spent)} loading={plans.isPending} hint={limit > BigInt(0) ? `${Math.round(usedPercent(String(spent), String(limit)))}% of budget` : undefined} />
+        <KpiCard icon={CheckCircle} label={left < BigInt(0) ? "Over budget" : "Left to spend"} value={show(left < BigInt(0) ? -left : left)} loading={plans.isPending} />
+        <KpiCard icon={WarningCircle} label="Lines over limit" value={String(overLines)} loading={plans.isPending} hint={overLines ? "Review these first" : "All within limits"} />
+      </KpiRow>
+
+      {plans.isError ? <Alert status="error" description={plans.error.message} /> : null}
+
+      <DataView<BudgetPlan>
+        title="Budget plans"
+        rows={rows}
+        rowKey={(plan) => plan.id}
+        isLoading={plans.isPending}
+        selectable={false}
+        searchPlaceholder="Search plans"
+        getSearchText={(plan) => `${plan.name} ${plan.lines.map((line) => line.name).join(" ")}`}
+        onRowClick={setOpenPlan}
+        columns={[
+          { key: "name", label: "Plan", render: (plan) => <span className="font-medium">{plan.name}</span> },
+          { key: "period", label: "Period", render: (plan) => <span className="text-muted">{formatDate(plan.start_date)} – {formatDate(plan.end_date)}</span> },
+          { key: "progress", label: "Used", render: (plan) => <div className="min-w-32"><BudgetProgressBar label={plan.name} percent={usedPercent(plan.spent_minor, plan.limit_minor)} over={big(plan.left_minor) < BigInt(0)} /></div> },
+          { key: "limit", label: "Limit", align: "right", render: (plan) => <span className="tabular">{planMoney(plan, plan.limit_minor)}</span> },
+          { key: "spent", label: "Spent", align: "right", render: (plan) => <span className="tabular">{planMoney(plan, plan.spent_minor)}</span> },
+          { key: "left", label: "Left", align: "right", render: (plan) => <LeftAmount plan={plan} left={plan.left_minor} /> },
+          { key: "status", label: "Status", render: (plan) => <StatusPill tone={statusTone(plan.status)}>{statusLabel[plan.status]}</StatusPill> },
+        ]}
+        renderCard={(plan) => <PlanCard plan={plan} onOpen={() => setOpenPlan(plan)} />}
+        empty={
+          <EmptyState
+            icon={ChartBar}
+            title="No budget plans yet"
+            description="Set spending limits for the things you pay for most."
+            action={canWrite ? <Link className="text-sm font-medium text-primary hover:underline" href="/budgets/new">Add your first plan</Link> : undefined}
+          />
+        }
+      />
+
       {(next || cursors.length > 1) && (
         <div className="flex justify-end gap-2">
           <AppButton label="Previous" variant="ghost" isDisabled={cursors.length === 1 || plans.isPlaceholderData} onPress={() => setCursors(cursors.slice(0, -1))} />
           <AppButton label="Next" variant="secondary" isDisabled={!next || plans.isPlaceholderData} onPress={() => { if (next) setCursors([...cursors, next]); }} />
         </div>
       )}
-    </section>
-  );
-}
 
-function BudgetsContent({ workspaceId, currency, isBusiness, initialTab }: WorkspaceInfo & { initialTab: Tab }) {
-  const [tab, setTab] = useState<Tab>(isBusiness ? initialTab : "budgets");
-  const canWrite = usePermission("money.create");
-  return (
-    <Page>
-      <PageHeader
-        title={isBusiness ? "Budgets & targets" : "Budgets"}
-        actions={tab === "budgets" && canWrite ? (
-          <Link className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground" href="/budgets/new">
-            <Plus size={16} aria-hidden="true" /> Add plan
-          </Link>
-        ) : undefined}
-      />
-      {isBusiness && <Segmented aria-label="Budget view" options={tabOptions} value={tab} onChange={setTab} />}
-      {tab === "budgets" ? <Plans workspaceId={workspaceId} canWrite={canWrite} /> :
-        <TargetsPanel workspaceId={workspaceId} currency={currency} canWrite={canWrite} />}
+      {openPlan ? <PlanSheet plan={openPlan} canWrite={canWrite} onClose={() => setOpenPlan(null)} /> : null}
     </Page>
   );
 }
 
-export function BudgetsPage({ initialTab }: { initialTab: Tab }) {
-  return <WorkspaceGate>{(workspace) => (
-    <BudgetsContent key={`${workspace.workspaceId}:${initialTab}`} {...workspace} initialTab={initialTab} />
-  )}</WorkspaceGate>;
+export function BudgetsPage() {
+  return <WorkspaceGate>{(workspace) => <BudgetsContent key={workspace.workspaceId} {...workspace} />}</WorkspaceGate>;
 }

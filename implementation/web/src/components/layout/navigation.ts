@@ -170,6 +170,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Accounts", href: "/accounts" },
             { label: "Wallets", href: "/wallets", module: "wallets" },
             { label: "Budgets", href: "/budgets", module: "budgets" },
+            { label: "Targets", href: "/targets", module: "budgets" },
             { label: "CSV imports", href: "/transactions/import", permission: PERMISSIONS.IMPORTS_CREATE },
           ],
         },
