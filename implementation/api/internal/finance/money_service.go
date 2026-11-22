@@ -321,6 +321,9 @@ type CreateCategoryInput struct {
 	Direction    string `json:"direction" binding:"required"` // money_in, money_out, both
 	Scope        string `json:"scope"`                        // personal, business, both
 	AccountClass string `json:"account_class"`                // income, expense, asset, liability, equity
+	// ParentID files the new category as a sub-category. It takes the parent's
+	// direction, scope and accounting class.
+	ParentID *int64 `json:"parent_id"`
 }
 
 func (s *Service) CreateCategory(ctx context.Context, workspaceID int64, in CreateCategoryInput) (db.Category, error) {
@@ -349,6 +352,10 @@ func (s *Service) CreateCategory(ctx context.Context, workspaceID int64, in Crea
 		}
 	}
 
+	if in.ParentID != nil && *in.ParentID > 0 {
+		return s.createSubCategory(ctx, workspaceID, name, *in.ParentID)
+	}
+
 	return s.queries.CreateCategory(ctx, db.CreateCategoryParams{
 		WorkspaceID:  workspaceID,
 		Name:         name,
@@ -357,6 +364,43 @@ func (s *Service) CreateCategory(ctx context.Context, workspaceID int64, in Crea
 		AccountClass: accClass,
 		IsSystem:     false,
 		IsActive:     true,
+	})
+}
+
+// createSubCategory adds a user-typed sub-category under a main category. Typing a
+// name that already exists under the same parent returns that sub-category.
+func (s *Service) createSubCategory(ctx context.Context, workspaceID int64, name string, parentID int64) (db.Category, error) {
+	parent, err := s.queries.GetCategoryByID(ctx, db.GetCategoryByIDParams{ID: parentID, WorkspaceID: workspaceID})
+	if isNoRows(err) {
+		return db.Category{}, ErrForbiddenCategory
+	}
+	if err != nil {
+		return db.Category{}, err
+	}
+	if parent.ParentID.Valid {
+		return db.Category{}, errors.New("choose a main category for this sub-category")
+	}
+	if found, err := s.queries.GetCategoryByNameAndDirection(ctx, db.GetCategoryByNameAndDirectionParams{
+		WorkspaceID: workspaceID,
+		Lower:       strings.ToLower(name),
+		Direction:   parent.Direction,
+	}); err == nil {
+		if found.ParentID.Valid && found.ParentID.Int64 == parent.ID {
+			return found, nil
+		}
+		return db.Category{}, fmt.Errorf("%q is already a category. Pick it from the list instead", found.Name)
+	} else if !isNoRows(err) {
+		return db.Category{}, err
+	}
+	return s.queries.CreateChildCategory(ctx, db.CreateChildCategoryParams{
+		WorkspaceID:  workspaceID,
+		Name:         name,
+		Direction:    parent.Direction,
+		Scope:        parent.Scope,
+		AccountClass: parent.AccountClass,
+		IsSystem:     false,
+		DisplayOrder: 1000,
+		ParentID:     pgtype.Int8{Int64: parent.ID, Valid: true},
 	})
 }
 
@@ -381,44 +425,7 @@ func (s *Service) SeedDefaultCategories(ctx context.Context, workspaceID int64, 
 	if spaceKind != "personal" && spaceKind != "business" {
 		return errors.New("default categories require a personal or business workspace")
 	}
-	defaults := []struct {
-		Name         string
-		Direction    string
-		Scope        string
-		AccountClass string
-	}{
-		{"Sales Revenue", "money_in", "business", "income"},
-		{"Service Revenue", "money_in", "business", "income"},
-		{"Salary / Wage", "money_in", "personal", "income"},
-		{"Other Income", "money_in", "both", "income"},
-		{"Food & Groceries", "money_out", "both", "expense"},
-		{"Transport & Logistics", "money_out", "both", "expense"},
-		{"Rent & Facilities", "money_out", "both", "expense"},
-		{"Utilities & Internet", "money_out", "both", "expense"},
-		{"Marketing & Advertising", "money_out", "business", "expense"},
-		{"Office Supplies", "money_out", "business", "expense"},
-		{"Health & Medical", "money_out", "personal", "expense"},
-		{"General Expense", "money_out", "both", "expense"},
-	}
-
-	for _, d := range defaults {
-		if d.Scope != "both" && d.Scope != spaceKind {
-			continue
-		}
-		_, err := s.queries.CreateCategory(ctx, db.CreateCategoryParams{
-			WorkspaceID:  workspaceID,
-			Name:         d.Name,
-			Direction:    d.Direction,
-			Scope:        d.Scope,
-			AccountClass: d.AccountClass,
-			IsSystem:     true,
-			IsActive:     true,
-		})
-		if err != nil && !strings.Contains(err.Error(), "duplicate key") && !strings.Contains(err.Error(), "unique") {
-			return err
-		}
-	}
-	return nil
+	return s.ensureDefaultCategories(ctx, workspaceID, spaceKind)
 }
 
 // ---------------- Money Transactions ----------------

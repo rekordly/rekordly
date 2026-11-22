@@ -153,3 +153,21 @@ INSERT INTO attachments_metadata (
 SELECT * FROM attachments_metadata
 WHERE transaction_id = $1 AND workspace_id = $2
 ORDER BY id ASC;
+
+-- name: CreateChildCategory :one
+INSERT INTO categories (
+    workspace_id, name, direction, scope, account_class, is_system, is_active, parent_id, display_order
+) VALUES (
+    $1, $2, $3, $4, $5, $6, true, sqlc.narg('parent_id'), $7
+) RETURNING *;
+
+-- name: ListCategoryNamesForSeed :many
+SELECT id, name, direction, parent_id, is_system FROM categories
+WHERE workspace_id = $1
+ORDER BY id
+LIMIT 2000;
+
+-- name: SetCategoryParent :exec
+UPDATE categories
+SET parent_id = $3, updated_at = now()
+WHERE id = $1 AND workspace_id = $2 AND parent_id IS NULL;

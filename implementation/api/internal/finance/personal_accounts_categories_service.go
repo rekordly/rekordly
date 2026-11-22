@@ -310,34 +310,9 @@ func (s *Service) ArchivePersonalCategory(ctx context.Context, workspaceID, cate
 
 // SeedDefaultPersonalCategories ensures standard Personal categories exist without duplicating existing ones.
 func (s *Service) SeedDefaultPersonalCategories(ctx context.Context, workspaceID int64) ([]db.Category, error) {
-	defaults := []CreateCategoryInput{
-		{Name: "Salary & Earned Income", Direction: "money_in", Scope: "personal", AccountClass: "income"},
-		{Name: "Gifts & Support Received", Direction: "money_in", Scope: "personal", AccountClass: "income"},
-		{Name: "Food & Groceries", Direction: "money_out", Scope: "personal", AccountClass: "expense"},
-		{Name: "Transport & Fuel", Direction: "money_out", Scope: "personal", AccountClass: "expense"},
-		{Name: "Housing & Rent", Direction: "money_out", Scope: "personal", AccountClass: "expense"},
-		{Name: "Utilities & Data", Direction: "money_out", Scope: "personal", AccountClass: "expense"},
-		{Name: "Health", Direction: "money_out", Scope: "personal", AccountClass: "expense"},
-		{Name: "Education", Direction: "money_out", Scope: "personal", AccountClass: "expense"},
-		{Name: "Family & Support Given", Direction: "money_out", Scope: "personal", AccountClass: "expense"},
-		{Name: "Entertainment", Direction: "money_out", Scope: "personal", AccountClass: "expense"},
-		{Name: "Clothing & Personal Care", Direction: "money_out", Scope: "personal", AccountClass: "expense"},
-		{Name: "Fees & Charges", Direction: "money_out", Scope: "personal", AccountClass: "expense"},
+	if err := s.ensureDefaultCategories(ctx, workspaceID, "personal"); err != nil {
+		return nil, err
 	}
-
-	for _, d := range defaults {
-		_, err := s.queries.GetCategoryByNameAndDirection(ctx, db.GetCategoryByNameAndDirectionParams{
-			WorkspaceID: workspaceID,
-			Lower:       strings.ToLower(d.Name),
-			Direction:   d.Direction,
-		})
-		if isNoRows(err) {
-			if _, createErr := s.CreateCategory(ctx, workspaceID, d); createErr != nil {
-				return nil, createErr
-			}
-		}
-	}
-
 	return s.ListCategories(ctx, workspaceID, "", "personal")
 }
 

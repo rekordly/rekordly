@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryName, categoryTreeRows } from "@/components/features/finance/category-fields";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Archive, ArrowCounterClockwise, ArrowsClockwise, CheckCircle, Eye, FileCsv, Plus, Scales, Tag, Vault } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
@@ -426,19 +427,19 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
           key="categories"
           title="Categories"
           searchPlaceholder="Search categories"
-          getSearchText={(row) => row.name}
-          rows={categories.data ?? []}
+          getSearchText={(row) => `${row.name} ${categories.data?.find((item) => item.id === row.parent_id)?.name ?? ""}`}
+          rows={categoryTreeRows(categories.data ?? [])}
           rowKey={(row) => row.id}
           isLoading={categories.isPending}
           isError={categories.isError}
           empty={<EmptyState icon={Tag} title="No categories yet" description="Add groups like Rent or Supplies to see where money goes." />}
           columns={[
-            { key: "name", label: "Name", render: (row) => <span className="font-medium text-foreground">{row.name}</span> },
+            { key: "name", label: "Name", render: (row) => <CategoryName category={row} all={categories.data ?? []} /> },
             { key: "use", label: "Used for", render: (row) => typeLabel(row.direction) },
             { key: "scope", label: "Space", render: (row) => capitalise(row.scope) },
           ]}
           renderCard={(row) => (
-            <RecordCard icon={<Tag size={18} aria-hidden="true" />} reference={capitalise(row.scope)} title={row.name} amount={typeLabel(row.direction)} />
+            <RecordCard icon={<Tag size={18} aria-hidden="true" />} reference={capitalise(row.scope)} title={<CategoryName category={row} all={categories.data ?? []} />} amount={typeLabel(row.direction)} />
           )}
         />
       ) : (

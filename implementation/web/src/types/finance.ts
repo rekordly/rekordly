@@ -18,6 +18,9 @@ export interface MoneyCategory {
   scope: string;
   account_class: string;
   is_active: boolean;
+  /** Set on sub-categories: the main category they sit under. */
+  parent_id?: number | null;
+  display_order?: number;
 }
 
 /** A business catalogue item with its default sellable variant. */

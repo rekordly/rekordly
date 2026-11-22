@@ -12,6 +12,7 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
+import { CategoryFields } from "@/components/features/finance/category-fields";
 import { DashboardCard } from "@/components/ui/dashboard-card";
 import { MoneyInput } from "@/components/ui/money-input";
 import { DetailList, Segmented, StatusPill } from "@/components/ui/page";
@@ -159,11 +160,6 @@ function MoneyRecordWorkflowForm({ workspaceId, workspaceKind, initialDraftId }:
   const purpose = useWatch({ control: form.control, name: "purpose" });
   const accountId = useWatch({ control: form.control, name: "money_account_id" });
   const accounts = useQuery({ queryKey: moneyKeys.accounts(workspaceId), queryFn: () => moneyApi.listAccounts({ workspaceId }) });
-  const categories = useQuery({
-    queryKey: moneyKeys.categories(workspaceId, direction),
-    queryFn: () => moneyApi.listCategories({ workspaceId, direction }),
-    enabled: direction !== "transfer",
-  });
   const linkedDocuments = useQuery<LinkedDocument[]>({
     queryKey: [...moneyKeys.workspace(workspaceId), "linkable-documents", linkType],
     queryFn: async () => {
@@ -368,13 +364,12 @@ function MoneyRecordWorkflowForm({ workspaceId, workspaceKind, initialDraftId }:
             {direction === "transfer" ? <Controller control={form.control} name="destination_account_id" render={({ field, fieldState }) => <AppSelect label="To account" isRequired placeholder="Choose destination" options={accountOptions.filter((item) => item.key !== accountId)} selectedKey={field.value || undefined} onSelectionChange={field.onChange} error={fieldState.error?.message} />} /> : <Controller control={form.control} name="purpose" render={({ field, fieldState }) => <AppSelect label="What is this for?" isRequired placeholder="Choose what this money represents" options={purposeOptions} selectedKey={field.value || undefined} onSelectionChange={(value) => { field.onChange(value); form.setValue("category_id", ""); }} error={fieldState.error?.message} />} />}
           </div>
           {direction !== "transfer" ? <>
+            {categoryRequired ? <div className="grid gap-4 sm:grid-cols-2">
+              <Controller control={form.control} name="category_id" render={({ field, fieldState }) => <CategoryFields key={direction} workspaceId={workspaceId} direction={direction} value={field.value} onChange={field.onChange} isRequired error={fieldState.error?.message} />} />
+            </div> : null}
             <div className="grid gap-4 sm:grid-cols-2">
-              {categoryRequired ? <Controller control={form.control} name="category_id" render={({ field, fieldState }) => <AppSelect label="Category" isRequired placeholder="Choose category" options={(categories.data ?? []).map((category) => ({ key: String(category.id), label: category.name }))} selectedKey={field.value || undefined} onSelectionChange={field.onChange} error={fieldState.error?.message} />} /> : <div className="hidden sm:block" />}
               <Controller control={form.control} name="counterparty_name" render={({ field, fieldState }) => <AppInput label="Customer, supplier or other party" isRequired={counterpartyRequired} placeholder={counterpartyRequired ? "Required for this purpose" : "Optional external party"} value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} errorMessage={fieldState.error?.message} />} />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
               <Controller control={form.control} name="reference" render={({ field }) => <AppInput label="Reference" placeholder="Optional receipt or bank reference" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />} />
-              <div className="hidden sm:block" />
             </div>
           </> : <Controller control={form.control} name="reference" render={({ field }) => <AppInput label="Reference" placeholder="Optional receipt or bank reference" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />} />}
           <Controller control={form.control} name="notes" render={({ field }) => <AppTextarea label="Description" placeholder="What happened?" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />} />
