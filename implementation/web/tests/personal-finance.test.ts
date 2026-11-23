@@ -32,7 +32,7 @@ describe("Blueprint 10 Personal Finance Frontend", () => {
       "src/app/(protected)/loans/page.tsx",
       "src/app/(protected)/investments/page.tsx",
       "src/app/(protected)/assets/page.tsx",
-      "src/app/(protected)/categories/page.tsx",
+      "src/app/(protected)/tags/page.tsx",
       "src/app/(protected)/owner-transfers/page.tsx",
     ];
     for (const rel of routes) {
@@ -232,7 +232,7 @@ describe("Blueprint 10 Personal Finance Frontend", () => {
       "src/components/features/personal/loans-page.tsx",
       "src/components/features/personal/investments-page.tsx",
       "src/components/features/assets/assets-page.tsx",
-      "src/components/features/personal/categories-page.tsx",
+      "src/components/features/personal/tags-page.tsx",
       "src/components/features/personal/owner-transfers-page.tsx",
       "src/components/features/personal/personal-activity.tsx",
     ];

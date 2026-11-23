@@ -1,8 +1,7 @@
 "use client";
 
-import { CategoryName, categoryTreeRows } from "@/components/features/finance/category-fields";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Archive, ArrowCounterClockwise, ArrowsClockwise, CheckCircle, Eye, FileCsv, Plus, Scales, Tag, Vault } from "@phosphor-icons/react";
+import { Archive, ArrowCounterClockwise, ArrowsClockwise, CheckCircle, Eye, FileCsv, Plus, Scales, Vault } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -18,9 +17,9 @@ import { RecordCard } from "@/components/ui/record-card";
 import { capitalise } from "@/lib/format";
 import { financeApi, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
 import { personalApi } from "@/lib/personal-finance";
-import { accountSchema, categorySchema, type AccountValues, type CategoryValues } from "@/lib/schemas/finance.schemas";
+import { accountSchema, type AccountValues } from "@/lib/schemas/finance.schemas";
 import { openingBalanceSchema, type OpeningBalanceValues } from "@/lib/schemas/personal-finance.schemas";
-import type { BankLine, BankReconDetail, BankReconciliation, MoneyAccount, MoneyCategory } from "@/types/finance";
+import type { BankLine, BankReconDetail, BankReconciliation, MoneyAccount } from "@/types/finance";
 
 import { MoneyField, NotesField, SelectField, TextInputField } from "./fields";
 import { money, useFinanceAction, WorkspaceGate, type WorkspaceInfo } from "./shared";
@@ -28,7 +27,6 @@ import { PageStats } from "./page-stats";
 
 const TABS = [
   { key: "accounts", label: "Accounts" },
-  { key: "categories", label: "Categories" },
   { key: "reconciliation", label: "Bank & Cash Reconciliation" },
 ] as const;
 
@@ -42,22 +40,15 @@ const ACCOUNT_TYPES = [
   { key: "other", label: "Other" },
 ];
 
-const CATEGORY_USES = [
-  { key: "money_out", label: "Money out" },
-  { key: "money_in", label: "Money in" },
-  { key: "both", label: "Both" },
-];
-
 function typeLabel(type: string) {
   return capitalise(type.replace(/_/g, " "));
 }
 
 function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
-  const [tab, setTab] = useState<"accounts" | "categories" | "reconciliation">("accounts");
-  const [drawer, setDrawer] = useState<"account" | "category" | "recon" | null>(null);
+  const [tab, setTab] = useState<"accounts" | "reconciliation">("accounts");
+  const [drawer, setDrawer] = useState<"account" | "recon" | null>(null);
   const [openingAccount, setOpeningAccount] = useState<MoneyAccount | null>(null);
   const accounts = useQuery({ queryKey: moneyKeys.accounts(workspaceId), queryFn: () => moneyApi.listAccounts({ workspaceId }) });
-  const categories = useQuery({ queryKey: moneyKeys.categories(workspaceId, "all"), queryFn: () => moneyApi.listCategories({ workspaceId }) });
   const reconciliations = useQuery({
     queryKey: ["reconciliations", workspaceId],
     queryFn: () => financeApi.listReconciliations(workspaceId),
@@ -77,10 +68,6 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
     resolver: zodResolver(accountSchema),
     defaultValues: { name: "", account_type: "bank", opening_balance: "" },
   });
-  const categoryForm = useForm<CategoryValues>({
-    resolver: zodResolver(categorySchema),
-    defaultValues: { name: "", direction: "money_out" },
-  });
   const openingForm = useForm<OpeningBalanceValues>({
     resolver: zodResolver(openingBalanceSchema),
     defaultValues: { amount: "", as_of_date: new Date().toISOString().split("T")[0], note: "" },
@@ -90,7 +77,6 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
     setDrawer(null);
     setOpeningAccount(null);
     accountForm.reset();
-    categoryForm.reset();
     openingForm.reset();
     setReconNotes("");
   };
@@ -106,17 +92,6 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
       }),
     { success: "Account added", onDone: closeDrawer },
   );
-  const createCategory = useFinanceAction(
-    workspaceId,
-    (values: CategoryValues) =>
-      financeApi.createCategory(workspaceId, {
-        ...values,
-        scope: isBusiness ? "business" : "personal",
-        account_class: values.direction === "money_in" ? "income" : "expense",
-      }),
-    { success: "Category added", onDone: closeDrawer },
-  );
-
   const recordOpeningBalance = useFinanceAction(
     workspaceId,
     (values: OpeningBalanceValues, key: string) =>
@@ -315,12 +290,10 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
     <Page>
       <PageHeader
         title="Accounts"
-        description="Where your money lives, how you group it, and how you reconcile statements."
+        description="Manage your money accounts and reconcile statements."
         actions={
           tab === "accounts" ? (
             <AppButton startContent={<Plus weight="bold" />} label="Add account" onPress={() => setDrawer("account")} />
-          ) : tab === "categories" ? (
-            <AppButton startContent={<Plus weight="bold" />} label="Add category" onPress={() => setDrawer("category")} />
           ) : (
             <AppButton startContent={<Plus weight="bold" />} label="Start reconciliation" onPress={() => setDrawer("recon")} />
           )
@@ -420,26 +393,6 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
                 ) : undefined
               }
             />
-          )}
-        />
-      ) : tab === "categories" ? (
-        <DataView<MoneyCategory>
-          key="categories"
-          title="Categories"
-          searchPlaceholder="Search categories"
-          getSearchText={(row) => `${row.name} ${categories.data?.find((item) => item.id === row.parent_id)?.name ?? ""}`}
-          rows={categoryTreeRows(categories.data ?? [])}
-          rowKey={(row) => row.id}
-          isLoading={categories.isPending}
-          isError={categories.isError}
-          empty={<EmptyState icon={Tag} title="No categories yet" description="Add groups like Rent or Supplies to see where money goes." />}
-          columns={[
-            { key: "name", label: "Name", render: (row) => <CategoryName category={row} all={categories.data ?? []} /> },
-            { key: "use", label: "Used for", render: (row) => typeLabel(row.direction) },
-            { key: "scope", label: "Space", render: (row) => capitalise(row.scope) },
-          ]}
-          renderCard={(row) => (
-            <RecordCard icon={<Tag size={18} aria-hidden="true" />} reference={capitalise(row.scope)} title={<CategoryName category={row} all={categories.data ?? []} />} amount={typeLabel(row.direction)} />
           )}
         />
       ) : (
@@ -573,19 +526,6 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         />
         <TextInputField control={openingForm.control} name="as_of_date" label="As-of date" type="date" />
         <NotesField control={openingForm.control} name="note" label="Note (optional)" />
-      </FormDrawer>
-
-      {/* ADD CATEGORY DRAWER */}
-      <FormDrawer
-        isOpen={drawer === "category"}
-        onOpenChange={(open) => !open && closeDrawer()}
-        title="Add category"
-        submitLabel="Add category"
-        isSubmitting={createCategory.isPending}
-        onSubmit={categoryForm.handleSubmit((values) => createCategory.mutate(values))}
-      >
-        <TextInputField control={categoryForm.control} name="name" label="Category name" placeholder="Supplies" isRequired />
-        <SelectField control={categoryForm.control} name="direction" label="Used for" options={CATEGORY_USES} isRequired />
       </FormDrawer>
 
       {/* START RECONCILIATION DRAWER */}

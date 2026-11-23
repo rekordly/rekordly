@@ -125,27 +125,3 @@ export function CategoryFields({
     </>
   );
 }
-
-/** Main categories in order, each followed by its sub-categories, for category tables. */
-export function categoryTreeRows<T extends MoneyCategory>(categories: T[]): T[] {
-  const mains = categories.filter((category) => !category.parent_id).sort(byOrder);
-  const ids = new Set(mains.map((main) => main.id));
-  const rows: T[] = [];
-  for (const main of mains) {
-    rows.push(main, ...categories.filter((category) => category.parent_id === main.id).sort(byOrder));
-  }
-  // Sub-categories whose main is hidden or archived still appear.
-  return [...rows, ...categories.filter((category) => category.parent_id && !ids.has(category.parent_id))];
-}
-
-/** The category name, indented with its main category's name when it's a sub-category. */
-export function CategoryName({ category, all }: { category: MoneyCategory; all: MoneyCategory[] }) {
-  if (!category.parent_id) return <span className="font-medium text-foreground">{category.name}</span>;
-  const parent = all.find((item) => item.id === category.parent_id);
-  return (
-    <span className="block pl-5">
-      <span className="text-foreground">{category.name}</span>
-      {parent ? <span className="block text-xs text-muted">{parent.name}</span> : null}
-    </span>
-  );
-}

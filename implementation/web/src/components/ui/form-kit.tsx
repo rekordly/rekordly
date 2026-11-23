@@ -86,7 +86,13 @@ export function RecordFormFlow({
   title: string;
   back: { href: string; label: string };
   aside?: ReactNode;
-  steps: { label: string; fields: ReactNode; validate?: () => boolean | Promise<boolean> }[];
+  steps: ({
+    label: string;
+    validate?: () => boolean | Promise<boolean>;
+  } & (
+    | { fields: ReactNode; sections?: never }
+    | { fields?: never; sections: { title: string; fields: ReactNode }[] }
+  ))[];
   pending: boolean;
   blocked?: boolean;
   submitLabel: string;
@@ -108,13 +114,15 @@ export function RecordFormFlow({
       </>
     }>
       <StepNav steps={steps} current={step} onStep={(next) => { if (!busy) setStep(next); }} />
-      <form id={formId} noValidate onSubmit={async (event) => {
+      <form id={formId} noValidate className="grid gap-5" onSubmit={async (event) => {
         event.preventDefault();
         if (busy) return;
         if (last) await onSubmit(event);
         else if (!current.validate || await current.validate()) setStep(step + 1);
       }}>
-        <FormSection title={current.label}>{current.fields}</FormSection>
+        {current.sections
+          ? current.sections.map(({ title, fields }) => <FormSection key={title} title={title}>{fields}</FormSection>)
+          : <FormSection title={current.label}>{current.fields}</FormSection>}
       </form>
     </FormPage>
   );

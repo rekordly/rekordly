@@ -102,7 +102,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           children: [
             { label: "Budgets", href: "/budgets", module: "budgets" },
             { label: "Accounts", href: "/accounts" },
-            { label: "Categories", href: "/categories" },
+            { label: "Tags", href: "/tags" },
           ],
         },
         { label: "Reports", href: "/reports", icon: ChartLineUp },

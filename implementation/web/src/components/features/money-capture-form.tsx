@@ -185,6 +185,26 @@ function CaptureForm({
   </>;
   const errorAlert = error ? <Alert status="error" description={error} onDismiss={() => setError(null)} /> : null;
 
+  const categoryFields = direction !== "transfer" ? (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Controller
+        control={form.control}
+        name="category_id"
+        render={({ field, fieldState }) => (
+          <CategoryFields
+            key={direction}
+            workspaceId={workspaceId}
+            direction={direction}
+            value={field.value}
+            onChange={field.onChange}
+            error={fieldState.error?.message}
+            entryText={categoryEntry} onEntryTextChange={setCategoryEntry}
+          />
+        )}
+      />
+    </div>
+  ) : null;
+
   const paymentFields = <>
     {!recordPage && <Controller
       control={form.control}
@@ -266,25 +286,7 @@ function CaptureForm({
       ) : null}
     </div>
 
-    {direction !== "transfer" ? (
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Controller
-          control={form.control}
-          name="category_id"
-          render={({ field, fieldState }) => (
-            <CategoryFields
-              key={direction}
-              workspaceId={workspaceId}
-              direction={direction}
-              value={field.value}
-              onChange={field.onChange}
-              error={fieldState.error?.message}
-              entryText={categoryEntry} onEntryTextChange={setCategoryEntry}
-            />
-          )}
-        />
-      </div>
-    ) : null}
+    {!recordPage && categoryFields}
 
     {selectedAccount ? (
       <PaymentChargesField
@@ -337,7 +339,16 @@ function CaptureForm({
           setError("Review the amount, date and account before saving.");
         })}
         steps={[
-          { label: "Amount and account", validate: () => form.trigger(["amount", "effective_date", "money_account_id"]), fields: paymentFields },
+          {
+            label: direction === "transfer" ? "Amount and account" : "Category and amount",
+            validate: () => form.trigger(["amount", "effective_date", "money_account_id"]),
+            sections: direction === "transfer"
+              ? [{ title: "Amount and account", fields: paymentFields }]
+              : [
+                  { title: "Category and item", fields: categoryFields },
+                  { title: "Amount and account", fields: paymentFields },
+                ],
+          },
           { label: "Record details", fields: <>{errorAlert}{recordDetails}</> },
         ]}
       />
