@@ -344,6 +344,7 @@ export function PickerDrawer({
   selectedId,
   onSelect,
   searchPlaceholder = "Search",
+  onSearchChange,
   emptyText = "Nothing here yet.",
   createLabel,
   renderCreate,
@@ -365,6 +366,7 @@ export function PickerDrawer({
   renderReadOnlyItem?: (item: PickerItem) => ReactNode;
   footer?: ReactNode;
   searchPlaceholder?: string;
+  onSearchChange?: (value: string) => void;
   emptyText?: string;
   /** Label for the inline create action, e.g. "New customer". */
   createLabel?: string;
@@ -386,14 +388,15 @@ export function PickerDrawer({
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return items;
+    if (!term || onSearchChange) return items;
     return items.filter((item) => `${item.label} ${item.description ?? ""}`.toLowerCase().includes(term));
-  }, [items, search]);
+  }, [items, search, onSearchChange]);
 
   const close = (open: boolean) => {
     onOpenChange(open);
     if (!open) {
       setSearch("");
+      onSearchChange?.("");
       setCreating(false);
     }
   };
@@ -440,7 +443,10 @@ export function PickerDrawer({
                       autoFocus={wide}
                       type="search"
                       value={search}
-                      onChange={(event) => setSearch(event.target.value)}
+                      onChange={(event) => {
+                        setSearch(event.target.value);
+                        onSearchChange?.(event.target.value);
+                      }}
                       placeholder={searchPlaceholder}
                       aria-label={searchPlaceholder}
                       className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-field-placeholder"

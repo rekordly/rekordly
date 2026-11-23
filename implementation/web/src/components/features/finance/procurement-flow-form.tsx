@@ -8,10 +8,8 @@ import {
   Clock,
   Fire,
   Flag,
-  HandCoins,
   Package,
   Plus,
-  Receipt,
   Truck,
   X,
 } from "@phosphor-icons/react";
@@ -24,6 +22,7 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
+import { PaymentStatusField, type PaymentStatus } from "@/components/ui/payment-status-field";
 import { ChoiceCards, FormGrid, FormPage, FormSection, PickerDrawer, StepNav, SummaryPanel, type PickerItem } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
 import {
@@ -45,7 +44,7 @@ import { today, useContacts, useFinanceAction, WorkspaceGate, type WorkspaceInfo
 
 export type ProcurementFlowMode = "purchase" | "receipt" | "order" | "request" | "bill";
 
-type PaymentStatus = "paid" | "part" | "unpaid" | "receipt_only";
+
 type CostTreatment = "divide" | "operational";
 type PriorityLevel = "low" | "normal" | "high" | "urgent";
 
@@ -367,7 +366,8 @@ const MODE_CONFIG: Record<
     back: { href: "/purchases", label: "Purchases" },
     steps: [
       { label: "Supplier & items" },
-      { label: "Costs & payment" },
+      { label: "Costs" },
+      { label: "Payment" },
     ],
     submitLabel: "Save purchase",
   },
@@ -377,7 +377,8 @@ const MODE_CONFIG: Record<
     back: { href: "/procurement", label: "Stock receipts" },
     steps: [
       { label: "Goods & supplier" },
-      { label: "Costs & payment" },
+      { label: "Costs" },
+      { label: "Payment" },
     ],
     submitLabel: "Save receipt",
   },
@@ -407,7 +408,8 @@ const MODE_CONFIG: Record<
     back: { href: "/bills", label: "Supplier bills" },
     steps: [
       { label: "Supplier & bill items" },
-      { label: "Costs & payment" },
+      { label: "Costs" },
+      { label: "Payment" },
     ],
     submitLabel: "Save supplier bill",
   },
@@ -418,7 +420,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
     title: "Record expense",
     description: "Record what you bought and how much you paid.",
     back: { href: "/expenses", label: "Expenses" },
-    steps: [{ label: "Expense details" }, { label: "Payment" }],
+    steps: [{ label: "Expense details" }, { label: "Costs" }, { label: "Payment" }],
     submitLabel: "Save expense",
   } : MODE_CONFIG[mode];
   const router = useRouter();
@@ -610,7 +612,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
         next.date = "Choose a date";
       }
     }
-    if (which === 2) {
+    if (which === config.steps.length) {
       if (expense && (paymentStatus === "paid" || paymentStatus === "part") && !paymentDate) next.paymentDate = "Choose the payment date";
       if (mode === "request" && !reason.trim()) {
         next.reason = "Tell us why this is needed";
@@ -906,7 +908,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
   );
 
   const submit = () => {
-    for (const s of [1, 2]) {
+    for (const s of [1, config.steps.length]) {
       const found = validateStep(s);
       if (Object.keys(found).length) {
         setErrors(found);
@@ -974,8 +976,8 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
               Cancel
             </Link>
           )}
-          {step < 2 ? (
-            <AppButton endContent={<ArrowRight size={16} />} label="Next" onPress={() => goTo(2)} className="min-w-28" />
+          {step < config.steps.length ? (
+            <AppButton endContent={<ArrowRight size={16} />} label="Next" onPress={() => goTo(step + 1)} className="min-w-28" />
           ) : (
             <AppButton label={config.submitLabel} isLoading={saveAction.isPending} onPress={submit} className="min-w-36" />
           )}
@@ -1230,35 +1232,16 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
             </FormSection>
           ) : null}
 
-          {mode === "purchase" || mode === "receipt" || mode === "bill" ? (
+        </div>
+      ) : null}
+
+      {step === 3 ? (
             <FormSection title="Payment" description="How and when you paid.">
-              <ChoiceCards<PaymentStatus>
-                label="Payment status"
-                value={paymentStatus}
-                onChange={(val) => {
-                  setPaymentStatus(val);
+              <PaymentStatusField value={paymentStatus} allowReceiptOnly={mode === "receipt"}
+                onChange={(value) => {
+                  setPaymentStatus(value);
                   setErrors({ ...errors, account: undefined, paid: undefined, party: undefined });
                 }}
-                options={[
-                  { key: "paid", label: "Paid in full", description: "Settled today", icon: CheckCircle },
-                  { key: "part", label: "Part paid", description: "Some now, the rest later", icon: HandCoins },
-                  {
-                    key: "unpaid",
-                    label: mode === "receipt" ? "Pay later" : "Not paid yet",
-                    description: "Owe in full",
-                    icon: Clock,
-                  },
-                  ...(mode === "receipt"
-                    ? [
-                        {
-                          key: "receipt_only" as const,
-                          label: "Receipt only",
-                          description: "Bill later",
-                          icon: Receipt,
-                        },
-                      ]
-                    : []),
-                ]}
               />
 
               {errors.party ? <p className="animate-fade-up text-[12px] font-medium text-danger">{errors.party}</p> : null}
@@ -1314,8 +1297,6 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
                 />
               </FormGrid>}
             </FormSection>
-          ) : null}
-        </div>
       ) : null}
     </FormPage>
   );
