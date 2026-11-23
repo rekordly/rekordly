@@ -9,6 +9,8 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 
+import { DataView } from "@/components/ui/data-view";
+import { RecordCard } from "@/components/ui/record-card";
 import { AppInput } from "@/components/ui/app-input";
 import { AppRowActions, type ActionMenuItem } from "@/components/ui/app-row-actions";
 import { AppSelect } from "@/components/ui/app-select";
@@ -297,80 +299,27 @@ export function ProductStockPanel({ workspaceId, detail }: { workspaceId: number
           <AppRowActions ariaLabel="Stock actions" size="md" items={stockActions} />
         </div>
 
-        {/* Table from tablet up */}
-        <div className="hidden border-t border-separator md:block">
-          <table className="w-full text-[14px]">
-            <thead>
-              <tr className="bg-surface-secondary/60 text-left text-[12px] text-muted">
-                <th className="px-5 py-2.5 font-medium">Outlet</th>
-                <th className="px-5 py-2.5 text-right font-medium">In stock</th>
-                <th className="px-5 py-2.5 text-right font-medium">Value at cost</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-separator">
-              {outletRows.map(({ outlet, qty, value }) => {
-                const perVariant = hasVariants ? variantStock.filter((line) => line.location_id === outlet.id && Number(line.quantity_on_hand) > 0) : [];
-                return (
-                  <tr key={outlet.id} className="transition-colors hover:bg-surface-secondary/40">
-                    <td className="px-5 py-3">
-                      <span className="flex items-center gap-2">
-                        <span className="font-medium">{outlet.name}</span>
-                        {outlet.is_default ? mainBadge : null}
-                      </span>
-                      {perVariant.length > 0 ? (
-                        <span className="mt-1 flex flex-wrap gap-1.5 text-[12px] text-muted">
-                          {perVariant.map((line) => {
-                            const variantName = activeVariants.find((v) => v.id === line.variant_id)?.name;
-                            return variantName ? (
-                              <span key={line.variant_id} className="rounded-full bg-surface-secondary px-2 py-0.5 tabular">
-                                {variantName}: {stockNumber(line.quantity_on_hand)}
-                              </span>
-                            ) : null;
-                          })}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className={`px-5 py-3 text-right font-semibold tabular ${qty <= 0 ? "text-muted" : ""}`}>
-                      {stockNumber(String(qty))} {unit}
-                    </td>
-                    <td className="px-5 py-3 text-right tabular text-muted">{money(value)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-            {outletRows.length > 1 ? (
-              <tfoot>
-                <tr className="border-t border-separator bg-surface-secondary/40">
-                  <td className="px-5 py-3 text-[13px] font-semibold">Total</td>
-                  <td className="px-5 py-3 text-right font-bold tabular">
-                    {stockNumber(String(totalQty))} {unit}
-                  </td>
-                  <td className="px-5 py-3 text-right font-semibold tabular">{money(totalValue)}</td>
-                </tr>
-              </tfoot>
-            ) : null}
-          </table>
-        </div>
-
-        {/* Cards on phones */}
-        <ul className="divide-y divide-separator border-t border-separator md:hidden">
-          {outletRows.map(({ outlet, qty, value }) => (
-            <li key={outlet.id} className="flex items-center justify-between gap-3 px-5 py-3">
-              <span className="min-w-0">
-                <span className="flex items-center gap-2 text-[14px] font-medium">
-                  <span className="truncate">{outlet.name}</span>
-                  {outlet.is_default ? mainBadge : null}
-                </span>
-                <span className="block text-[12px] text-muted tabular">{money(value)}</span>
-              </span>
-              <span className={`shrink-0 text-[14px] font-semibold tabular ${qty <= 0 ? "text-muted" : ""}`}>
-                {stockNumber(String(qty))} {unit}
-              </span>
-            </li>
-          ))}
-        </ul>
-
-        {outletRows.length === 0 ? <p className="border-t border-separator px-5 py-6 text-[13px] text-muted">Your main outlet is created the first time you add stock.</p> : null}
+        <DataView title="Stock by outlet" responsiveTable rows={outletRows} rowKey={({ outlet }) => outlet.id}
+          getSearchText={({ outlet }) => outlet.name} searchPlaceholder="Search outlets"
+          empty={<p className="p-4 text-sm text-muted">Your main outlet is created the first time you add stock.</p>}
+          columns={[
+            { key: "outlet", label: "Outlet", render: ({ outlet }) => {
+              const variants = hasVariants ? variantStock.filter((line) => line.location_id === outlet.id && Number(line.quantity_on_hand) > 0) : [];
+              return <div>
+                <span className="font-medium">{outlet.name}</span> {outlet.is_default && mainBadge}
+                {variants.map((line) => {
+                  const name = activeVariants.find((variant) => variant.id === line.variant_id)?.name;
+                  return name ? <div key={line.variant_id} className="text-xs text-muted">{name}: {stockNumber(line.quantity_on_hand)}</div> : null;
+                })}
+              </div>;
+            } },
+            { key: "qty", label: "In stock", align: "right", render: ({ qty }) => `${stockNumber(String(qty))} ${unit}` },
+            { key: "value", label: "Value at cost", align: "right", render: ({ value }) => money(value) },
+          ]}
+          renderCard={({ outlet, qty, value }) => <RecordCard icon={<Warehouse />} title={outlet.name}
+            status={outlet.is_default ? mainBadge : undefined} amount={money(value)}
+            meta={[{ label: "In stock", value: `${stockNumber(String(qty))} ${unit}` }]} />}
+        />
       </section>
 
       <div className="lg:col-span-4">

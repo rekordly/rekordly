@@ -9,6 +9,8 @@ import { TypeBadge, WorkspaceGate } from "@/components/features/finance/shared";
 import { AppButton } from "@/components/ui/app-button";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { CashFlowCard, CardCornerLink, CardFrame, CardHeader, KpiCard, SummaryRowsCard, type CashFlowPoint } from "@/components/ui/cards";
+import { DataView } from "@/components/ui/data-view";
+import { RecordCard } from "@/components/ui/record-card";
 import { AppSelect } from "@/components/ui/app-select";
 import { Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
@@ -121,7 +123,17 @@ function OverviewDashboard({ overview, period, setPeriod, link, copied, copyLink
     <div className="grid items-start gap-4 xl:grid-cols-12">
       <CardFrame className="xl:col-span-6">
         <CardHeader title="Top products" action={<CardCornerLink href="/store/products" label="Manage products" />} />
-        {overview.top_products.length ? <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[420px] text-left text-[12px]"><thead><tr className="border-b border-separator text-muted"><th className="pb-2 pr-3 font-medium">Product</th><th className="pb-2 px-2 text-right font-medium">Views</th><th className="pb-2 pl-2 text-right font-medium">Sales</th></tr></thead><tbody>{overview.top_products.slice(0, 6).map((product) => <tr key={product.product_id} className="border-b border-separator last:border-0"><td className="max-w-[220px] py-2.5 pr-3"><span className="block truncate font-medium">{product.name}</span><span className="mt-1 inline-block"><TypeBadge type={product.kind} /></span></td><td className="px-2 py-2.5 text-right tabular">{product.product_views.toLocaleString()}</td><td className="py-2.5 pl-2 text-right"><span className="block whitespace-nowrap font-semibold tabular">{money(product.sales_minor)}</span><span className="text-muted">{product.orders.toLocaleString()} sales</span></td></tr>)}</tbody></table></div> : <p className="mt-4 text-[13px] text-muted">Product activity will appear here.</p>}
+        <DataView title="Top products" responsiveTable rows={overview.top_products} rowKey={(row) => row.product_id}
+          searchPlaceholder="Search top products" getSearchText={(row) => row.name}
+          empty={<p className="p-4 text-sm text-muted">No product activity found.</p>}
+          columns={[
+            { key: "product", label: "Product", render: (row) => <div><p>{row.name}</p><TypeBadge type={row.kind} /></div> },
+            { key: "views", label: "Views", align: "right", render: (row) => row.product_views.toLocaleString() },
+            { key: "sales", label: "Sales", align: "right", render: (row) => <div><p>{money(row.sales_minor)}</p><p className="text-xs text-muted">{row.orders.toLocaleString()} sales</p></div> },
+          ]}
+          renderCard={(row) => <RecordCard icon={<Package />} title={row.name} amount={money(row.sales_minor)}
+            meta={[{ label: "Views", value: row.product_views.toLocaleString() }, { label: "Sales", value: row.orders.toLocaleString() }]} />}
+        />
       </CardFrame>
       <SummaryRowsCard className="xl:col-span-3" title="Traffic sources" subtitle="Where shoppers found your store" leading={<Globe size={19} />} rows={overview.referrers.length ? overview.referrers.slice(0, 5).map((referrer) => ({ icon: Globe, label: referrer.referrer_class.replaceAll("_", " "), value: `${referrer.visits.toLocaleString()} visits` })) : [{ icon: Globe, label: "Sources", value: "Activity will appear here" }]} />
       <CardFrame tone="brand" className="justify-between xl:col-span-3 xl:min-h-[230px]">

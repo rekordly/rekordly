@@ -147,6 +147,8 @@ export const moneyApi = {
     );
     return result.categories;
   },
+  getTransaction: (workspaceId: number, id: number) =>
+    scopedGet<{ transaction: MoneyTransaction }>(workspaceId, `/api/v1/transactions/${id}`),
   async listTransactions({
     workspaceId,
     direction,

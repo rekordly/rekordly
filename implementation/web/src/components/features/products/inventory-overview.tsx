@@ -271,7 +271,6 @@ function InventoryContent({ workspaceId, currency }: WorkspaceInfo) {
       {tab === "stock" ? (
         <DataView<StockRow>
           title="Stock levels"
-          selectable={false}
           rows={rows}
           rowKey={(row) => row.product.id}
           isLoading={overview.isPending}
@@ -344,7 +343,6 @@ function InventoryContent({ workspaceId, currency }: WorkspaceInfo) {
       ) : (
         <DataView<OutletRow>
           title="Outlets"
-          selectable={false}
           rows={outletRows}
           rowKey={(row) => row.outlet.id}
           isLoading={overview.isPending}

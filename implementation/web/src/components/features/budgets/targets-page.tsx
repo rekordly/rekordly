@@ -85,7 +85,6 @@ function TargetsContent({ workspaceId, currency }: WorkspaceInfo) {
         rows={rows}
         rowKey={(target) => target.id}
         isLoading={targets.isPending}
-        selectable={false}
         searchPlaceholder="Search targets"
         getSearchText={(target) => `${target.name} ${metricLabel(target)}`}
         columns={[

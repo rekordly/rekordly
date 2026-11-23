@@ -83,7 +83,7 @@ export function useRecords<T extends { id: number }>(resource: RecordResource, w
   });
 
   // A new search or page size starts again at page one.
-  const listIdentity = `${submittedSearch}|${pageSize}`;
+  const listIdentity = JSON.stringify([submittedSearch, pageSize, filters]);
   const [position, setPosition] = useState({ listIdentity, index: 0 });
   const pageIndex = position.listIdentity === listIdentity ? position.index : 0;
   const pages = query.data?.pages ?? [];

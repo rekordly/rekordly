@@ -72,7 +72,6 @@ function AssetsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
         rows={assets.data?.assets ?? []}
         rowKey={(row) => row.id}
         columns={columns}
-        selectable={false}
         isLoading={assets.isPending}
         isError={assets.isError}
         searchPlaceholder="Search assets"

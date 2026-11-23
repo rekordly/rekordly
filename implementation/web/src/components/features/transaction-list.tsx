@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowDownLeft, ArrowsLeftRight, ArrowUpRight, Plus, Receipt, Trash } from "@phosphor-icons/react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
@@ -88,7 +89,9 @@ function TransactionsContent({ workspaceId, currency }: WorkspaceInfo) {
                   <span className={`grid size-8 shrink-0 place-items-center rounded-xl ${DIRECTION_STYLE[row.direction].box}`}>
                     <Icon size={16} aria-hidden="true" />
                   </span>
-                  <span className="font-medium text-foreground">{row.purpose || "Record"}</span>
+                  {row.direction === "transfer"
+                    ? <span className="font-medium text-foreground">{row.purpose || "Record"}</span>
+                    : <Link href={`/${row.direction === "money_in" ? "income" : "expenses"}/${row.id}`} className="font-medium text-foreground hover:underline">{row.purpose || "Record"}</Link>}
                 </span>
               );
             },

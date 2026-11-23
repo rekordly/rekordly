@@ -26,6 +26,7 @@ import {
   WhatsappLogo,
   XCircle,
 } from "@phosphor-icons/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
@@ -954,7 +955,7 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
               label: "Invoice",
               render: (row) => (
                 <div className="flex items-center gap-2">
-                  <span className="font-medium text-foreground">{row.invoice_number}</span>
+                  <Link href={`/invoices/${row.id}`} className="font-medium text-foreground hover:underline">{row.invoice_number}</Link>
                   {row.document_kind === "proforma" && <StatusPill tone="warning">Proforma</StatusPill>}
                 </div>
               ),
@@ -978,6 +979,7 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
                 { label: "Paid", value: money(row.paid_amount_minor, row) },
                 { label: "Due", value: formatDate(row.due_date) },
               ]}
+              onView={() => router.push(`/invoices/${row.id}`)}
               actions={invoiceRowActions(row)}
             />
           )}

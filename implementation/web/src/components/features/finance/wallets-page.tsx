@@ -55,7 +55,6 @@ function WalletsContent({ workspaceId, currency }: WorkspaceInfo) {
         rowKey={(row) => `${row.customer_id}-${row.currency}`}
         isLoading={wallets.isPending}
         isError={wallets.isError}
-        selectable={false}
         searchPlaceholder="Search customers"
         columns={[
           { key: "customer", label: "Customer", render: (row) => <Link className="font-medium hover:underline" href={`/customers/${row.customer_id}`}>{row.customer_name}</Link> },

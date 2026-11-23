@@ -1,11 +1,13 @@
 "use client";
 
-import { Printer, X } from "@phosphor-icons/react";
+import { Printer, Receipt, X } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
+import { DataView } from "@/components/ui/data-view";
+import { RecordCard } from "@/components/ui/record-card";
 import { AppInput } from "@/components/ui/app-input";
 import { CardFrame, CardHeader } from "@/components/ui/cards";
 import { capitalise, formatDate } from "@/lib/format";
@@ -67,7 +69,24 @@ export function CustomerStatement({ workspaceId, customerId, currency, onClose }
       ) : rows.length === 0 ? (
         <p className="mt-6 text-center text-[13px] text-muted">Nothing in this period.</p>
       ) : (
-        <div className="mt-4 overflow-x-auto">
+        <>
+        <div className="mt-4 print:hidden">
+          <DataView title="Statement entries" responsiveTable rows={rows} rowKey={(row) => row.key}
+            searchPlaceholder="Search statement entries" getSearchText={(row) => `${row.entry} ${row.status} ${row.date ?? ""}`}
+            empty={<p className="p-4 text-sm text-muted">No matching entries.</p>}
+            columns={[
+              { key: "date", label: "Date", render: (row) => row.date ? formatDate(row.date) : "—" },
+              { key: "entry", label: "Entry", render: (row) => row.entry },
+              { key: "status", label: "Status", render: (row) => row.status },
+              { key: "amount", label: "Amount", align: "right", render: (row) => row.amount },
+              { key: "paid", label: "Paid", align: "right", render: (row) => row.paid },
+            ]}
+            renderCard={(row) => <RecordCard icon={<Receipt />} title={row.entry} amount={row.amount}
+              reference={row.date ? formatDate(row.date) : undefined}
+              meta={[{ label: "Status", value: row.status }, { label: "Paid", value: row.paid }]} />}
+          />
+        </div>
+        <div className="mt-4 hidden print:block">
           <table className="w-full min-w-[560px] text-left text-[13px]">
             <thead className="border-b border-border text-[12px] text-muted">
               <tr>
@@ -91,6 +110,7 @@ export function CustomerStatement({ workspaceId, customerId, currency, onClose }
             </tbody>
           </table>
         </div>
+        </>
       )}
     </CardFrame>
   );

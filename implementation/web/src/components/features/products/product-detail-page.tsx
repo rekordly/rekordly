@@ -23,6 +23,7 @@ import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { KpiCard } from "@/components/ui/cards";
 import { DataView } from "@/components/ui/data-view";
+import { RecordCard } from "@/components/ui/record-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState, Page, Segmented, StatusPill, type StatusTone } from "@/components/ui/page";
 import { RichText } from "@/components/ui/rich-text-editor";
@@ -113,7 +114,6 @@ function VariantsPanel({ detail }: { detail: ProductDetail }) {
           rows={variants}
           rowKey={(variant) => variant.id}
           embedded
-          selectable={false}
           columns={[
             {
               key: "name",
@@ -361,49 +361,28 @@ function ProductDetailContent({ workspaceId, productId }: WorkspaceInfo & { prod
           const historyList = history.data ?? [];
           const pricesList = historyList.filter((item) => item.kind === "price");
           const eventsList = historyList.filter((item) => item.kind === "event");
+          const changePrice = (old: string | null | undefined, value: string | null | undefined, row: (typeof pricesList)[number]) => {
+            const show = (amount?: string | null) => amount ? formatMinorAmount(amount, row.currency, row.currency_exponent ?? 0) : "—";
+            return <>{old && old !== value ? <span className="mr-2 text-muted line-through">{show(old)}</span> : null}{show(value)}</>;
+          };
           return (
             <div className="space-y-4">
               <div className="grid gap-4 lg:grid-cols-2">
                 <Panel title="Price history">
-                  {history.isPending ? (
-                    <div className="h-24 animate-pulse rounded-xl bg-default" />
-                  ) : pricesList.length === 0 ? (
-                    <p className="text-[13px] text-muted">No price changes yet.</p>
-                  ) : (
-                    <div className="scroll-thin overflow-x-auto">
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th>Date</th>
-                            <th className="text-right">Selling price</th>
-                            <th className="text-right">Cost price</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {pricesList.map((change) => {
-                            const money = (minor?: string | null) => (minor ? formatMinorAmount(minor, change.currency, change.currency_exponent ?? 0) : "—");
-                            return (
-                              <tr key={change.id}>
-                                <td>{formatDate(change.created_at)}</td>
-                                <td className="text-right tabular">
-                                  {change.old_selling_price_minor && change.old_selling_price_minor !== change.new_selling_price_minor ? (
-                                    <span className="mr-2 text-muted line-through">{money(change.old_selling_price_minor)}</span>
-                                  ) : null}
-                                  <span className="font-semibold">{money(change.new_selling_price_minor)}</span>
-                                </td>
-                                <td className="text-right tabular">
-                                  {change.old_cost_price_minor && change.old_cost_price_minor !== change.new_cost_price_minor ? (
-                                    <span className="mr-2 text-muted line-through">{money(change.old_cost_price_minor)}</span>
-                                  ) : null}
-                                  {money(change.new_cost_price_minor)}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                  <DataView title="Price history" responsiveTable rows={pricesList} rowKey={(row) => row.id}
+                    isLoading={history.isPending} isError={history.isError} searchPlaceholder="Search price history"
+                    getSearchText={(row) => `${formatDate(row.created_at)} ${row.new_selling_price_minor} ${row.new_cost_price_minor}`}
+                    empty={<p className="p-4 text-sm text-muted">No price changes found.</p>}
+                    columns={[
+                      { key: "date", label: "Date", render: (row) => formatDate(row.created_at) },
+                      { key: "selling", label: "Selling price", align: "right", render: (row) => changePrice(row.old_selling_price_minor, row.new_selling_price_minor, row) },
+                      { key: "cost", label: "Cost price", align: "right", render: (row) => changePrice(row.old_cost_price_minor, row.new_cost_price_minor, row) },
+                    ]}
+                    renderCard={(row) => <RecordCard icon={<ClockCounterClockwise />} title={formatDate(row.created_at)} amount={changePrice(row.old_selling_price_minor, row.new_selling_price_minor, row)}
+                      meta={[
+                        { label: "Cost price", value: changePrice(row.old_cost_price_minor, row.new_cost_price_minor, row) },
+                      ]} />}
+                  />
                 </Panel>
 
                 <Panel title="Product changes">

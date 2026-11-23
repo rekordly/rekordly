@@ -332,13 +332,19 @@ export function PickerDrawer({
   editOnSelect = false,
   startInForm,
   formTitle,
+  description,
+  renderReadOnlyItem,
+  footer,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   items: PickerItem[];
   selectedId?: string;
-  onSelect: (item: PickerItem) => void;
+  onSelect?: (item: PickerItem) => void;
+  description?: string;
+  renderReadOnlyItem?: (item: PickerItem) => ReactNode;
+  footer?: ReactNode;
   searchPlaceholder?: string;
   emptyText?: string;
   /** Label for the inline create action, e.g. "New customer". */
@@ -374,7 +380,7 @@ export function PickerDrawer({
   };
 
   const choose = (item: PickerItem) => {
-    onSelect(item);
+    onSelect?.(item);
     close(false);
   };
   const pick = (item: PickerItem) => (editOnSelect && renderCreate ? setForm({ item }) : choose(item));
@@ -401,6 +407,7 @@ export function PickerDrawer({
               </button>
             </div>
 
+            {description && !creating ? <p className="px-5 pt-1 text-sm text-muted">{description}</p> : null}
             {creating && renderCreate ? (
               <div className="animate-fade-up min-h-0 flex-1 overflow-y-auto px-5 py-5">
                 {renderCreate({ initialName: search.trim(), item: form?.item, done: choose, cancel: () => setCreating(false) })}
@@ -433,6 +440,7 @@ export function PickerDrawer({
                   ) : null}
                   {!isLoading
                     ? visible.map((item, index) => {
+                        if (renderReadOnlyItem) return <li key={item.id}>{renderReadOnlyItem(item)}</li>;
                         const active = item.id === selectedId;
                         return (
                           <li key={item.id} className="animate-fade-up" style={{ animationDelay: `${Math.min(index, 8) * 20}ms` }}>
@@ -460,6 +468,7 @@ export function PickerDrawer({
                 </ul>
               </>
             )}
+            {footer && !creating ? <div className="shrink-0 border-t border-border p-4">{footer}</div> : null}
           </Drawer.Dialog>
         </Drawer.Content>
       </Drawer.Backdrop>

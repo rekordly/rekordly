@@ -15,7 +15,7 @@ import { AppButton } from "@/components/ui/app-button";
 import { KpiCard, KpiRow } from "@/components/ui/cards";
 import { DataView } from "@/components/ui/data-view";
 import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
-import { SideSheet } from "@/components/ui/side-sheet";
+import { PickerDrawer } from "@/components/ui/form-kit";
 import { budgetKeys, budgetPlansApi, type BudgetPlan } from "@/lib/budgets";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
@@ -69,36 +69,42 @@ function PlanCard({ plan, onOpen }: { plan: BudgetPlan; onOpen: () => void }) {
 function PlanSheet({ plan, canWrite, onClose }: { plan: BudgetPlan; canWrite: boolean; onClose: () => void }) {
   const router = useRouter();
   const editable = canWrite && (plan.status === "draft" || plan.status === "active");
+  const items = plan.lines.map((line, index) => ({
+    id: String(index),
+    label: line.name,
+    description: `${planMoney(plan, line.spent_minor)} spent of ${planMoney(plan, line.limit_minor)}`,
+  }));
   return (
-    <SideSheet
-      isOpen
-      onClose={onClose}
+    <PickerDrawer
+      isOpen onOpenChange={(open) => { if (!open) onClose(); }}
       title={plan.name}
       description={`${formatDate(plan.start_date)} – ${formatDate(plan.end_date)}${plan.repeat !== "none" ? ` · ${repeatText[plan.repeat]}` : ""}`}
-      footer={
-        <div className="flex justify-end gap-2">
-          <AppButton variant="ghost" label="Close" onPress={onClose} />
-          {editable && <AppButton label={plan.status === "draft" ? "Review draft" : "Edit plan"} onPress={() => router.push(`/budgets/${plan.id}/edit`)} />}
-        </div>
-      }
-    >
-      <ul className="divide-y divide-separator">
-        {plan.lines.map((line, index) => (
-          <li key={line.id || `line-${index}`} className="space-y-2 py-3">
-            <div className="flex items-start justify-between gap-3">
-              <p className="min-w-0 break-words font-medium">{line.name}</p>
-              <LeftAmount plan={plan} left={line.left_minor} />
+      searchPlaceholder="Search budget lines" emptyText="No budget lines yet."
+      items={items}
+      renderReadOnlyItem={(item) => {
+        const line = plan.lines[Number(item.id)];
+        return <div className="space-y-2 rounded-xl px-2 py-2.5">
+          <div className="flex items-center gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-secondary text-sm font-bold">
+              {item.label.trim().split(/\s+/).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("")}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-sm font-semibold">{item.label}</p>
+              <p className="text-xs text-muted">{item.description}</p>
             </div>
-            <BudgetProgressBar label={line.name} percent={line.usage_basis_points / 100} over={big(line.left_minor) < BigInt(0)} />
-            <p className="text-[12px] text-muted">{planMoney(plan, line.spent_minor)} spent of {planMoney(plan, line.limit_minor)}</p>
-          </li>
-        ))}
-      </ul>
-      <div className="mt-2 flex items-center justify-between border-t border-border pt-4 text-[14px]">
-        <span className="font-semibold">Total {planMoney(plan, plan.limit_minor)}</span>
-        <LeftAmount plan={plan} left={plan.left_minor} />
-      </div>
-    </SideSheet>
+            <LeftAmount plan={plan} left={line.left_minor} />
+          </div>
+          <BudgetProgressBar label={line.name} percent={line.usage_basis_points / 100} over={big(line.left_minor) < BigInt(0)} />
+        </div>;
+      }}
+      footer={<div className="space-y-3">
+        <div className="flex flex-wrap justify-between gap-2 text-sm font-semibold">
+          <span>Total {planMoney(plan, plan.limit_minor)}</span>
+          <LeftAmount plan={plan} left={plan.left_minor} />
+        </div>
+        {editable && <AppButton label={plan.status === "draft" ? "Review draft" : "Edit plan"} onPress={() => router.push(`/budgets/${plan.id}/edit`)} />}
+      </div>}
+    />
   );
 }
 
@@ -148,7 +154,6 @@ function BudgetsContent({ workspaceId, currency }: WorkspaceInfo) {
         rows={rows}
         rowKey={(plan) => plan.id}
         isLoading={plans.isPending}
-        selectable={false}
         searchPlaceholder="Search plans"
         getSearchText={(plan) => `${plan.name} ${plan.lines.map((line) => line.name).join(" ")}`}
         onRowClick={setOpenPlan}

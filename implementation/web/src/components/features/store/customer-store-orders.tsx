@@ -3,7 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { ShoppingBag } from "@phosphor-icons/react";
-import { CardFrame, CardHeader } from "@/components/ui/cards";
+import { DataView } from "@/components/ui/data-view";
+import { EmptyState } from "@/components/ui/page";
+import { RecordCard } from "@/components/ui/record-card";
 import { AppButton } from "@/components/ui/app-button";
 import { useFinanceAction } from "@/components/features/finance/shared";
 import { financeApi, moneyKeys, formatMinorAmount } from "@/lib/money";
@@ -22,7 +24,27 @@ export function CustomerStoreOrders({ workspaceId, customer }: { workspaceId: nu
   const email = customer.email?.trim().toLowerCase();
   const phone = phoneKey(customer.phone);
   const orders = (query.data ?? []).filter((order) => order.customer_id === customer.id || (!order.customer_id && ((email && order.customer_email?.trim().toLowerCase() === email) || (phone && phoneKey(order.customer_phone) === phone))));
-  return <CardFrame><CardHeader title="Recent store orders" icon={ShoppingBag} />
-    {query.isPending ? <p className="mt-4 text-sm text-muted">Loading orders…</p> : query.isError ? <p role="alert" className="mt-4 text-sm text-danger">Could not load orders.</p> : orders.length ? <ul className="mt-4 divide-y divide-border">{orders.map((order) => <li key={order.id} className="flex flex-wrap items-center justify-between gap-4 py-4"><div className="min-w-0"><Link href={`/store/orders/${order.id}`} className="text-sm font-semibold hover:text-primary">{order.order_reference}</Link><p className="mt-1 text-xs text-muted">{order.customer_name} · {formatMinorAmount(order.total_minor, order.currency, order.currency_exponent)}</p>{!order.customer_id ? <p className="mt-1 text-xs text-muted">{[order.customer_email, order.customer_phone].filter(Boolean).join(" · ")}</p> : null}</div>{!order.customer_id && canLink ? <AppButton size="sm" variant="secondary" label="Link order" isLoading={link.isPending && link.variables === order.id} isDisabled={link.isPending} onPress={() => link.mutate(order.id)} /> : <span className="text-xs text-muted">{order.customer_id ? "Linked" : "Review contact details"}</span>}</li>)}</ul> : <p className="mt-4 text-sm text-muted">No recent orders match this customer.</p>}
-  </CardFrame>;
+  type Order = (typeof orders)[number];
+  const name = (order: Order) => <Link href={`/store/orders/${order.id}`} className="font-semibold hover:underline">{order.order_reference}</Link>;
+  const amount = (order: Order) => formatMinorAmount(order.total_minor, order.currency, order.currency_exponent);
+  const action = (order: Order) => !order.customer_id && canLink
+    ? <AppButton size="sm" variant="secondary" label="Link order" isLoading={link.isPending && link.variables === order.id}
+      isDisabled={link.isPending} onPress={() => link.mutate(order.id)} />
+    : <span className="text-xs text-muted">{order.customer_id ? "Linked" : "Review contact details"}</span>;
+
+  return <DataView title="Recent store orders" heading="Recent store orders" responsiveTable
+    rows={orders} rowKey={(row) => row.id} isLoading={query.isPending} isError={query.isError}
+    searchPlaceholder="Search store orders" getSearchText={(row) => `${row.order_reference} ${row.customer_name} ${row.customer_email ?? ""} ${row.customer_phone ?? ""}`}
+    empty={<EmptyState icon={ShoppingBag} title="No recent orders match this customer" />}
+    columns={[
+      { key: "order", label: "Order", render: name },
+      { key: "contact", label: "Contact", render: (row) => <div>
+        <p>{row.customer_name}</p>
+        {!row.customer_id && <p className="text-xs text-muted">{[row.customer_email, row.customer_phone].filter(Boolean).join(" · ")}</p>}
+      </div> },
+      { key: "total", label: "Total", align: "right", render: amount },
+      { key: "link", label: "Customer link", render: action },
+    ]}
+    renderCard={(row) => <RecordCard icon={<ShoppingBag />} title={name(row)} amount={amount(row)}
+      reference={row.customer_name} actions={action(row)} />} />;
 }

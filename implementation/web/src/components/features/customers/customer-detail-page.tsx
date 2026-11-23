@@ -29,9 +29,10 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { AppTextarea } from "@/components/ui/app-textarea";
-import { CardCornerLink, CardFrame, CardHeader, KpiCard, KpiRow } from "@/components/ui/cards";
+import { CardFrame, CardHeader, KpiCard, KpiRow } from "@/components/ui/cards";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { ListItemRow } from "@/components/ui/list-rows";
+import { DataView } from "@/components/ui/data-view";
+import { RecordCard } from "@/components/ui/record-card";
 import { MoneyInput } from "@/components/ui/money-input";
 import { DetailList, EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { minorToMajorInput } from "@/lib/documents-editor";
@@ -43,7 +44,6 @@ import { CustomerDepositDrawer } from "./customer-deposit-drawer";
 import { CustomerShareDrawer } from "./customer-share-drawer";
 import { CustomerStatement } from "./customer-statement";
 
-const RECENT = 6;
 
 const toBig = (value: string | number | null | undefined) => {
   const raw = String(value ?? "0").trim();
@@ -216,78 +216,25 @@ function CustomerDetailContent({ workspaceId, currency: workspaceCurrency, custo
             {customer.notes ? <p className="mt-4 border-t border-border pt-4 text-[13px] text-muted [overflow-wrap:anywhere]">{customer.notes}</p> : null}
           </CardFrame>
 
-          <CardFrame>
-            <CardHeader icon={Wallet} title="Wallet" action={
-              <AppButton size="sm" variant="ghost" startContent={<Plus size={14} />} label="Deposit" onPress={() => setDepositOpen(true)} />
-            } />
-            <p className="mt-3 tabular text-[24px] font-bold tracking-[-0.02em]">{money(wallet?.balance_minor, walletExponent, wallet?.currency || currency)}</p>
-            <p className="text-[12px] text-muted">Money they paid ahead. Use it on their invoices.</p>
-            {ledger.isPending ? (
-              <div className="mt-4 h-20 animate-pulse rounded-xl bg-surface-secondary" />
-            ) : (ledger.data ?? []).length ? (
-              <ul className="mt-3 divide-y divide-separator">
-                {(ledger.data ?? []).slice(0, 4).map((entry) => (
-                  <ListItemRow
-                    key={entry.id}
-                    tile={<Wallet size={16} />}
-                    title={capitalise(entry.transaction_type.replace(/_/g, " "))}
-                    description={formatDate(entry.created_at)}
-                    trailing={<span className="tabular text-sm font-semibold">{money(entry.amount_minor, walletExponent)}</span>}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-4 text-[13px] text-muted">No wallet activity yet.</p>
-            )}
-          </CardFrame>
         </div>
 
         <div className="min-w-0 space-y-4 lg:col-span-8">
-          <CardFrame>
-            <CardHeader icon={FileText} title={`Invoices · ${invoices.length}`} action={invoices.length > RECENT ? <CardCornerLink href="/invoices" label="All invoices" /> : undefined} />
-            {invoices.length ? (
-              <ul className="mt-3 divide-y divide-separator">
-                {invoices.slice(0, RECENT).map((invoice) => (
-                  <ListItemRow
-                    key={invoice.id}
-                    tile={<FileText size={16} />}
-                    title={invoice.invoice_number}
-                    description={<span className="inline-flex items-center gap-2">{formatDate(invoice.issue_date)} <StatusBadge status={invoice.status} /></span>}
-                    onPress={() => router.push(`/invoices/${invoice.id}`)}
-                    trailing={
-                      <span className="text-right">
-                        <span className="block tabular text-sm font-semibold">{money(invoice.total_amount_minor, invoice.currency_exponent || 2, invoice.currency || currency)}</span>
-                        <span className="block tabular text-[12px] text-muted">Paid {money(invoice.paid_amount_minor, invoice.currency_exponent || 2, invoice.currency || currency)}</span>
-                      </span>
-                    }
-                  />
-                ))}
-              </ul>
-            ) : (
-              <EmptyState icon={FileText} title="No invoices yet" description="Invoices you send this customer will show here." />
-            )}
-          </CardFrame>
-
-          <CardFrame>
-            <CardHeader icon={Receipt} title={`Sales · ${sales.length}`} action={sales.length > RECENT ? <CardCornerLink href="/sales" label="All sales" /> : undefined} />
-            {sales.length ? (
-              <ul className="mt-3 divide-y divide-separator">
-                {sales.slice(0, RECENT).map((sale) => (
-                  <ListItemRow
-                    key={sale.id}
-                    tile={<Receipt size={16} />}
-                    title={sale.reference || `Sale #${sale.id}`}
-                    description={<span className="inline-flex items-center gap-2">{formatDate(sale.sale_date)} <StatusBadge status={sale.status} /></span>}
-                    onPress={() => router.push(`/sales/${sale.id}`)}
-                    trailing={<span className="tabular text-sm font-semibold">{money(sale.total_amount_minor, sale.currency_exponent || 2, sale.currency || currency)}</span>}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <EmptyState icon={Receipt} title="No sales yet" description="Sales recorded for this customer will show here." />
-            )}
-          </CardFrame>
-
+          <CustomerRecords title="Invoices" icon={FileText} rows={invoices.map((invoice) => ({
+            id: invoice.id, name: invoice.invoice_number, date: formatDate(invoice.issue_date),
+            status: invoice.status, href: `/invoices/${invoice.id}`,
+            amount: money(invoice.total_amount_minor, invoice.currency_exponent, invoice.currency || currency),
+          }))} />
+          <CustomerRecords title="Sales" icon={Receipt} rows={sales.map((sale) => ({
+            id: sale.id, name: sale.reference || `Sale #${sale.id}`, date: formatDate(sale.sale_date),
+            status: sale.status, href: `/sales/${sale.id}`,
+            amount: money(sale.total_amount_minor, sale.currency_exponent, sale.currency || currency),
+          }))} />
+          <CustomerRecords title="Wallet activity" icon={Wallet} loading={ledger.isPending} error={ledger.isError}
+            action={<AppButton size="sm" variant="ghost" startContent={<Plus size={14} />} label="Deposit" onPress={() => setDepositOpen(true)} />}
+            rows={(ledger.data ?? []).map((entry) => ({
+              id: entry.id, name: capitalise(entry.transaction_type.replace(/_/g, " ")),
+              date: formatDate(entry.created_at), amount: money(entry.amount_minor, walletExponent, wallet?.currency || currency),
+            }))} />
           <CustomerStoreOrders workspaceId={workspaceId} customer={customer} />
         </div>
       </div>
@@ -305,4 +252,39 @@ export function CustomerDetailPage({ customerId }: { customerId: number }) {
       {(workspace) => <CustomerDetailContent key={`${workspace.workspaceId}:${customerId}`} {...workspace} customerId={customerId} />}
     </WorkspaceGate>
   );
+}
+
+
+interface CustomerRecordRow {
+  id: number;
+  name: string;
+  date: string;
+  amount: string;
+  status?: string;
+  href?: string;
+}
+
+function CustomerRecords({ title, icon: Icon, rows, loading, error, action }: {
+  title: string;
+  icon: typeof Wallet;
+  rows: CustomerRecordRow[];
+  loading?: boolean;
+  error?: boolean;
+  action?: React.ReactNode;
+}) {
+  const name = (row: CustomerRecordRow) => row.href
+    ? <Link className="font-semibold hover:underline" href={row.href}>{row.name}</Link>
+    : row.name;
+  return <DataView title={title} heading={title} responsiveTable rows={rows} rowKey={(row) => row.id}
+    isLoading={loading} isError={error} toolbarActions={action} searchPlaceholder={`Search ${title.toLowerCase()}`}
+    getSearchText={(row) => `${row.name} ${row.date} ${row.status ?? ""}`}
+    empty={<EmptyState icon={Icon} title={`No ${title.toLowerCase()} yet`} />}
+    columns={[
+      { key: "name", label: "Record", render: name },
+      { key: "date", label: "Date", render: (row) => row.date },
+      ...(rows.some((row) => row.status) ? [{ key: "status", label: "Status", render: (row: CustomerRecordRow) => <StatusBadge status={row.status ?? ""} /> }] : []),
+      { key: "amount", label: "Amount", align: "right", render: (row) => row.amount },
+    ]}
+    renderCard={(row) => <RecordCard icon={<Icon />} title={name(row)} reference={row.date} amount={row.amount}
+      status={row.status ? <StatusBadge status={row.status} /> : undefined} />} />;
 }

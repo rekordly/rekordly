@@ -4,25 +4,28 @@ import { ArrowDownLeft, ArrowUpRight, CalendarDots, ChartPieSlice, Plus, Receipt
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth } from "date-fns";
 import Link from "next/link";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { PermissionGuard, usePermission } from "@/components/auth/can";
-import { Alert } from "@/components/ui/alert";
+import { DataView } from "@/components/ui/data-view";
+import { RecordCard } from "@/components/ui/record-card";
+import { AppSelect } from "@/components/ui/app-select";
 import { AppButton } from "@/components/ui/app-button";
-import { CardFrame, KpiCard } from "@/components/ui/cards";
-import { ListItemRow } from "@/components/ui/list-rows";
+import { KpiCard } from "@/components/ui/cards";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { formatDate } from "@/lib/format";
-import { financeApi, formatMinorAmount, listRecords, moneyKeys } from "@/lib/money";
+import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
 import { subscriptionsApi, subscriptionsKeys } from "@/lib/subscriptions";
 import { useWorkspaceModules } from "@/lib/workspace-modules";
 import type { MoneyTransaction } from "@/types/finance";
 
 import { KpiRow, sumMinor } from "./dashboard-parts";
-import { useCategoryOptions, WorkspaceGate, type WorkspaceInfo } from "./shared";
+import { StatusBadge, useCategoryOptions, useRecords, WorkspaceGate, type WorkspaceInfo } from "./shared";
 
 function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceInfo & { income: boolean }) {
   const router = useRouter();
+  const [status, setStatus] = useState("all");
   const canWrite = usePermission("money.create");
   const { isOn } = useWorkspaceModules(workspaceId);
   const showSubscriptions = !income && isOn("subscriptions");
@@ -38,16 +41,19 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
     queryFn: () => subscriptionsApi.list(workspaceId, 0),
     enabled: showSubscriptions,
   });
-  const recent = useQuery({
-    queryKey: [...moneyKeys.workspace(workspaceId), "recent-money", direction],
-    queryFn: () => listRecords<MoneyTransaction>(workspaceId, "transactions", { direction, status: "posted", limit: 8 }),
-  });
+  const records = useRecords<MoneyTransaction>("transactions", workspaceId, { direction, status: status === "all" ? undefined : status });
   const categories = useCategoryOptions(workspaceId, direction);
   const bills = subscriptions.data;
   const sum = summary.data;
   const show = (minor?: string) => (sum ? formatMinorAmount(minor ?? "0", sum.currency, sum.currency_exponent) : "—");
   const topCategory = sum?.spending_by_category?.[0];
   const lastWeek = sumMinor((sum?.last_7_days ?? []).map((day) => (income ? day.income_minor : day.expense_minor)));
+
+  const base = income ? "/income" : "/expenses";
+  const path = (record: MoneyTransaction) => `${base}/${record.id}`;
+  const categoryName = (record: MoneyTransaction) => categories.find(({ key }) => key === String(record.category_id))?.label;
+  const title = (record: MoneyTransaction) => record.counterparty_name || (record.purpose !== "other" ? record.purpose : "") || categoryName(record) || (income ? "Income" : "Expense");
+  const amount = (record: MoneyTransaction) => formatMinorAmount(record.amount_minor, record.currency, record.currency_exponent);
 
   return (
     <Page>
@@ -71,31 +77,35 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
           : <KpiCard icon={Receipt} label="Last 7 days" value={show(lastWeek)} loading={summary.isPending} />}
       </KpiRow>
 
-      <CardFrame>
-        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-          <h2 className="text-base font-semibold">{income ? "Recent income" : "Recent expenses"}</h2>
-          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium text-primary">
-            {showSubscriptions && <Link className="hover:underline" href="/subscriptions">Bills & subscriptions</Link>}
-            {income && !isBusiness && isOn("salary") && <Link className="hover:underline" href="/salary">Salary</Link>}
-            {income && !isBusiness && isOn("gigs") && <Link className="hover:underline" href="/gigs">Gigs</Link>}
-          </div>
-        </div>
-        {recent.isError ? <Alert status="error" description={recent.error.message} /> : recent.isPending ? (
-          <div className="mt-4 h-32 animate-pulse rounded-xl bg-default" aria-label="Loading recent records" />
-        ) : recent.data.length ? (
-          <ul className="mt-3 divide-y divide-separator">
-            {recent.data.map((record) => {
-              const category = categories.find(({ key }) => key === String(record.category_id))?.label;
-              return <ListItemRow key={record.id} tile={<Receipt size={18} />}
-                title={record.counterparty_name || category || (income ? "Income" : "Expense")}
-                description={[record.counterparty_name ? category : undefined, formatDate(record.effective_date)].filter(Boolean).join(" · ")}
-                trailing={<span className="max-w-[45%] text-right text-sm font-semibold tabular [overflow-wrap:anywhere]">
-                  {formatMinorAmount(record.amount_minor, record.currency, record.currency_exponent)}
-                </span>} />;
-            })}
-          </ul>
-        ) : <EmptyState icon={Receipt} title={income ? "No recent income" : "No recent expenses"} />}
-      </CardFrame>
+      <DataView
+        title={heading} heading={heading} responsiveTable
+        rows={records.rows} rowKey={(row) => row.id} server={records.controls}
+        isLoading={records.isPending} isError={records.isError}
+        searchPlaceholder={income ? "Search income" : "Search expenses"}
+        onRowClick={(row) => router.push(path(row))}
+        filters={<AppSelect aria-label="Filter by status" size="sm" selectedKey={status}
+          onSelectionChange={(value) => setStatus(value || "all")} options={[
+            { key: "all", label: "All statuses" }, { key: "posted", label: "Posted" },
+            { key: "draft", label: "Draft" }, { key: "voided", label: "Voided" },
+            { key: "reversed", label: "Reversed" },
+          ]} />}
+        toolbarActions={<div className="flex flex-wrap gap-3 text-sm font-medium text-primary">
+          {showSubscriptions && <Link href="/subscriptions">Bills & subscriptions</Link>}
+          {income && !isBusiness && isOn("salary") && <Link href="/salary">Salary</Link>}
+          {income && !isBusiness && isOn("gigs") && <Link href="/gigs">Gigs</Link>}
+        </div>}
+        empty={<EmptyState icon={Receipt} title={income ? "No income records found" : "No expense records found"} />}
+        columns={[
+          { key: "record", label: "Record", render: (row) => <Link href={path(row)} className="font-semibold hover:underline">{title(row)}</Link> },
+          { key: "category", label: "Category", render: (row) => categoryName(row) ?? "—" },
+          { key: "date", label: "Date", render: (row) => formatDate(row.effective_date) },
+          { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
+          { key: "amount", label: "Amount", align: "right", render: amount },
+        ]}
+        renderCard={(row) => <RecordCard icon={<Receipt />} title={<Link href={path(row)}>{title(row)}</Link>}
+          amount={amount(row)} reference={formatDate(row.effective_date)} status={<StatusBadge status={row.status} />}
+          onView={() => router.push(path(row))} />}
+      />
     </Page>
   );
 }
