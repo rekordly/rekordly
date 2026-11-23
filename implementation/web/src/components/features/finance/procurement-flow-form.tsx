@@ -362,7 +362,7 @@ const MODE_CONFIG: Record<
   }
 > = {
   purchase: {
-    title: "Record a purchase",
+    title: "Record a stock purchase",
     description: "Record what you bought and paid.",
     back: { href: "/purchases", label: "Purchases" },
     steps: [
@@ -413,19 +413,26 @@ const MODE_CONFIG: Record<
   },
 };
 
-function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & { mode: ProcurementFlowMode }) {
-  const config = MODE_CONFIG[mode];
+function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: WorkspaceInfo & { mode: ProcurementFlowMode; expense?: boolean }) {
+  const config = expense ? {
+    title: "Record expense",
+    description: "Record what you bought and how much you paid.",
+    back: { href: "/expenses", label: "Expenses" },
+    steps: [{ label: "Expense details" }, { label: "Payment" }],
+    submitLabel: "Save expense",
+  } : MODE_CONFIG[mode];
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const sourceRequestId = Number(searchParams.get("requestId") || "0");
-  const sourcePoId = Number(searchParams.get("poId") || "0");
-  const sourceReceiptId = Number(searchParams.get("receiptId") || "0");
-  const sourceBillId = Number(searchParams.get("billId") || "0");
+  const sourceRequestId = expense ? 0 : Number(searchParams.get("requestId") || "0");
+  const sourcePoId = expense ? 0 : Number(searchParams.get("poId") || "0");
+  const sourceReceiptId = expense ? 0 : Number(searchParams.get("receiptId") || "0");
+  const sourceBillId = expense ? 0 : Number(searchParams.get("billId") || "0");
 
   const [step, setStep] = useState(1);
   const [party, setParty] = useState<ContactValue | null>(null);
   const [date, setDate] = useState(today());
+  const [paymentDate, setPaymentDate] = useState(today());
   const [dueDate, setDueDate] = useState("");
   const [expectedDate, setExpectedDate] = useState("");
   const [neededBy, setNeededBy] = useState("");
@@ -604,6 +611,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
       }
     }
     if (which === 2) {
+      if (expense && (paymentStatus === "paid" || paymentStatus === "part") && !paymentDate) next.paymentDate = "Choose the payment date";
       if (mode === "request" && !reason.trim()) {
         next.reason = "Tell us why this is needed";
       }
@@ -771,8 +779,10 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
         const paymentInput = shouldPay
           ? {
               account_id: Number(accountId),
-              amount: paymentStatus === "paid" ? "" : paidAmount.replace(/,/g, ""),
-              payment_date: date,
+              amount: paymentStatus === "paid"
+                ? (sourceReceiptId > 0 ? "" : minorToMajor(totalMinor, EXPONENT))
+                : paidAmount.replace(/,/g, ""),
+              payment_date: expense ? paymentDate : date,
               reference: reference.trim() || undefined,
             }
           : undefined;
@@ -789,20 +799,22 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
                 due_date: dueDate || undefined,
                 currency,
                 description: combinedNotes || "Supplier bill",
-                approve: shouldPay,
+                approve: expense || shouldPay,
                 payment: paymentInput,
               }
             : {
                 supplier_id: supplierId!,
                 outlet_id: chosenOutletId,
-                supplier_invoice_number: reference.trim() || `BILL-${submittedAt.slice(-6)}`,
+                supplier_invoice_number: reference.trim() || (expense ? `EXP-${key}` : `BILL-${submittedAt.slice(-6)}`),
                 bill_date: date,
                 due_date: dueDate || undefined,
                 amount: minorToMajor(totalMinor, EXPONENT),
                 currency,
                 bill_type: "direct_expense",
-                description: combinedNotes || items.map((i) => i.description).join(", ") || "Supplier bill",
-                approve: shouldPay,
+                description: expense
+                  ? [items.map((item) => item.description).join(", "), notes.trim()].filter(Boolean).join(" · ") || "Expense"
+                  : combinedNotes || items.map((i) => i.description).join(", ") || "Supplier bill",
+                approve: expense || shouldPay,
                 payment: paymentInput,
                 lines:
                   items.length > 0
@@ -820,7 +832,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
               },
           key,
         );
-        return { redirect: `/bills/${billRes.bill.id}` };
+        return { redirect: expense ? "/expenses?view=bills" : `/bills/${billRes.bill.id}` };
       }
 
       // Default: mode === "purchase"
@@ -875,6 +887,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
       return { redirect: `/purchases/${createdPurchase.purchase.id}` };
     },
     {
+      keepKeyOnError: expense,
       success:
         mode === "request"
           ? "Purchase request saved"
@@ -883,7 +896,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
             : mode === "receipt"
               ? "Goods receipt recorded"
               : mode === "bill"
-                ? "Supplier bill saved"
+                ? expense ? "Expense saved" : "Supplier bill saved"
                 : "Purchase recorded",
       onDone: (res) => {
         const target = (res as { redirect?: string })?.redirect ?? config.back.href;
@@ -1000,7 +1013,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
                   />
                 ) : (
                   <AppInput
-                    label={mode === "receipt" ? "Date received" : mode === "bill" ? "Bill date" : "Purchase date"}
+                    label={mode === "receipt" ? "Date received" : mode === "bill" ? expense ? "Expense date" : "Bill date" : "Purchase date"}
                     type="date"
                     isRequired
                     value={date}
@@ -1035,7 +1048,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
               </FormGrid>
             ) : null}
 
-            {mode === "receipt" || mode === "bill" ? (
+            {(mode === "receipt" || mode === "bill") && !expense ? (
               <FormGrid>
                 <AppInput
                   label={mode === "bill" ? "Supplier invoice number" : "Receipt / Invoice reference"}
@@ -1055,6 +1068,15 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
             ) : null}
           </FormSection>
 
+          {expense && (
+            <FormSection title="Record details">
+              <FormGrid>
+                <AppInput label="Receipt or invoice number" value={reference} onChange={(event) => setReference(event.target.value)} />
+                <AppInput label="Notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
+              </FormGrid>
+            </FormSection>
+          )}
+
           <FormSection
             title={
               mode === "request"
@@ -1065,7 +1087,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
                     ? "Goods received"
                     : "Items bought"
             }
-            description="Pick products or add custom items."
+            description={expense ? "Add the items or services you paid for or owe." : "Pick products or add custom items."}
           >
             <LineItemsField
               workspaceId={workspaceId}
@@ -1244,6 +1266,8 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
               {paymentStatus === "paid" || paymentStatus === "part" ? (
                 <div className="animate-fade-up">
                   <FormGrid>
+                    {expense && <AppInput label="Payment date" type="date" isRequired value={paymentDate}
+                      onChange={(event) => setPaymentDate(event.target.value)} errorMessage={errors.paymentDate} />}
                     <AccountPicker
                       workspaceId={workspaceId}
                       label="Paid from"
@@ -1275,7 +1299,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
                 </div>
               ) : null}
 
-              <FormGrid>
+              {!expense && <FormGrid>
                 <AppInput
                   label="Reference"
                   placeholder="Receipt or invoice number"
@@ -1288,7 +1312,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                 />
-              </FormGrid>
+              </FormGrid>}
             </FormSection>
           ) : null}
         </div>
@@ -1297,6 +1321,6 @@ function ProcurementFlowInner({ workspaceId, currency, mode }: WorkspaceInfo & {
   );
 }
 
-export function ProcurementFlowForm({ mode }: { mode: ProcurementFlowMode }) {
-  return <WorkspaceGate businessOnly>{(workspace) => <ProcurementFlowInner {...workspace} mode={mode} />}</WorkspaceGate>;
+export function ProcurementFlowForm({ mode, expense }: { mode: ProcurementFlowMode; expense?: boolean }) {
+  return <WorkspaceGate businessOnly>{(workspace) => <ProcurementFlowInner {...workspace} mode={mode} expense={expense} />}</WorkspaceGate>;
 }

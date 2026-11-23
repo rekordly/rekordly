@@ -140,6 +140,7 @@ type SupplierBillView struct {
 	SupplierName          string                    `json:"supplier_name,omitempty"`
 	OutletID              *int64                    `json:"outlet_id,omitempty"`
 	SupplierInvoiceNumber string                    `json:"supplier_invoice_number"`
+	Description           *string                   `json:"description,omitempty"`
 	BillDate              string                    `json:"bill_date"`
 	Status                string                    `json:"status"`
 	Version               int32                     `json:"version"`
@@ -205,6 +206,7 @@ func billView(b db.SupplierBill) SupplierBillView {
 		SupplierID:            b.SupplierID,
 		OutletID:              nullableInt8(b.OutletID),
 		SupplierInvoiceNumber: b.SupplierInvoiceNumber,
+		Description:           nullableText(b.Description),
 		BillDate:              billDate,
 		GoodsReceiptLinked:    linked,
 		BillType:              b.BillType,
@@ -872,6 +874,10 @@ func (s *Service) createDirectExpenseBillTx(ctx context.Context, q *db.Queries, 
 		if pmtErr != nil {
 			return db.SupplierBill{}, nil, pmtErr
 		}
+		b, pmtErr = q.GetSupplierBill(ctx, db.GetSupplierBillParams{WorkspaceID: ws, ID: b.ID})
+		if pmtErr != nil {
+			return db.SupplierBill{}, nil, pmtErr
+		}
 		pmtDetail = &pmt
 	}
 
@@ -1492,7 +1498,7 @@ func (s *Service) ApplySupplierCreditToBill(ctx context.Context, ws, user, billI
 	return view, nil
 }
 
-func (s *Service) ListSupplierBills(ctx context.Context, ws int64, limit int32, before int64) ([]SupplierBillView, *int64, error) {
+func (s *Service) ListSupplierBills(ctx context.Context, ws int64, limit int32, before int64, search string) ([]SupplierBillView, *int64, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
@@ -1500,7 +1506,7 @@ func (s *Service) ListSupplierBills(ctx context.Context, ws int64, limit int32, 
 	if before > 0 {
 		cursor = pgtype.Int8{Int64: before, Valid: true}
 	}
-	rows, e := s.queries.ListSupplierBills(ctx, db.ListSupplierBillsParams{WorkspaceID: ws, Limit: limit + 1, BeforeID: cursor})
+	rows, e := s.queries.ListSupplierBills(ctx, db.ListSupplierBillsParams{WorkspaceID: ws, Limit: limit + 1, BeforeID: cursor, Search: strings.TrimSpace(search)})
 	if e != nil {
 		return nil, nil, e
 	}

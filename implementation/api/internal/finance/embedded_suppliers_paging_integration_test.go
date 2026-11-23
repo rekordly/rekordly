@@ -135,7 +135,7 @@ func TestEmbeddedSuppliersInDetailsAndLists(t *testing.T) {
 	require.Equal(t, "Aliko Supplies", billDetail.Supplier.Name)
 	require.Equal(t, "Aliko Supplies", billDetail.SupplierName)
 
-	billList, _, err := service.ListSupplierBills(ctx, workspaceID, 10, 0)
+	billList, _, err := service.ListSupplierBills(ctx, workspaceID, 10, 0, "")
 	require.NoError(t, err)
 	require.NotEmpty(t, billList)
 	require.Equal(t, "Aliko Supplies", billList[0].SupplierName)

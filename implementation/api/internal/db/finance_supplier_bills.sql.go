@@ -640,17 +640,32 @@ func (q *Queries) ListSupplierBillPayments(ctx context.Context, arg ListSupplier
 }
 
 const listSupplierBills = `-- name: ListSupplierBills :many
-SELECT id, workspace_id, goods_receipt_id, supplier_id, supplier_invoice_number, bill_date, due_date, currency, currency_exponent, total_minor, outstanding_minor, status, version, idempotency_key, created_by_user_id, approved_by_user_id, approved_at, created_at, updated_at, bill_type, expense_account_class, description, outlet_id, tax_amount_minor, discount_minor, variance_minor, credited_minor, match_status, dispute_reason, reversed_at, reversal_reason FROM supplier_bills WHERE workspace_id=$1 AND ($3::bigint IS NULL OR id<$3) ORDER BY id DESC LIMIT $2
+SELECT b.id, b.workspace_id, b.goods_receipt_id, b.supplier_id, b.supplier_invoice_number, b.bill_date, b.due_date, b.currency, b.currency_exponent, b.total_minor, b.outstanding_minor, b.status, b.version, b.idempotency_key, b.created_by_user_id, b.approved_by_user_id, b.approved_at, b.created_at, b.updated_at, b.bill_type, b.expense_account_class, b.description, b.outlet_id, b.tax_amount_minor, b.discount_minor, b.variance_minor, b.credited_minor, b.match_status, b.dispute_reason, b.reversed_at, b.reversal_reason FROM supplier_bills b
+WHERE b.workspace_id=$1
+  AND ($3::bigint IS NULL OR b.id<$3)
+  AND ($4::text = ''
+    OR strpos(lower(b.supplier_invoice_number), lower($4)) > 0
+    OR strpos(lower(COALESCE(b.description, '')), lower($4)) > 0
+    OR EXISTS (SELECT 1 FROM counterparties c
+      WHERE c.workspace_id=b.workspace_id AND c.id=b.supplier_id
+        AND strpos(lower(c.name), lower($4)) > 0))
+ORDER BY b.id DESC LIMIT $2
 `
 
 type ListSupplierBillsParams struct {
 	WorkspaceID int64       `json:"workspace_id"`
 	Limit       int32       `json:"limit"`
 	BeforeID    pgtype.Int8 `json:"before_id"`
+	Search      string      `json:"search"`
 }
 
 func (q *Queries) ListSupplierBills(ctx context.Context, arg ListSupplierBillsParams) ([]SupplierBill, error) {
-	rows, err := q.db.Query(ctx, listSupplierBills, arg.WorkspaceID, arg.Limit, arg.BeforeID)
+	rows, err := q.db.Query(ctx, listSupplierBills,
+		arg.WorkspaceID,
+		arg.Limit,
+		arg.BeforeID,
+		arg.Search,
+	)
 	if err != nil {
 		return nil, err
 	}

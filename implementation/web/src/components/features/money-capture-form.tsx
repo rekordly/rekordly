@@ -356,16 +356,19 @@ function CaptureForm({
         })}
         steps={[
           {
-            label: direction === "transfer" ? "Amount and account" : "Category and amount",
-            validate: () => form.trigger(["amount", "effective_date", "money_account_id"]),
-            sections: direction === "transfer"
+            label: isExpensePage ? "Expense details" : direction === "transfer" ? "Amount and account" : "Category and amount",
+            validate: isExpensePage ? undefined : () => form.trigger(["amount", "effective_date", "money_account_id"]),
+            sections: isExpensePage ? [
+              { title: "Item and supplier", fields: categoryFields },
+              { title: "Record details", fields: recordDetails },
+            ] : direction === "transfer"
               ? [{ title: "Amount and account", fields: paymentFields }]
               : [
                   { title: isExpensePage ? "Item and supplier" : "Category and item", fields: categoryFields },
                   { title: isExpensePage ? "Payment" : "Amount and account", fields: paymentFields },
                 ],
           },
-          { label: "Record details", fields: <>{errorAlert}{recordDetails}</> },
+          { label: isExpensePage ? "Payment" : "Record details", fields: <>{errorAlert}{isExpensePage ? paymentFields : recordDetails}</> },
         ]}
       />
     );

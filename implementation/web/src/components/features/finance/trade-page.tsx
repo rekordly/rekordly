@@ -61,9 +61,9 @@ const COPY = {
     emptyBody: "Record a sale to start tracking what customers owe you.",
   },
   purchase: {
-    title: "Purchases",
+    title: "Stock purchases",
     description: "What you have bought, and what you still owe.",
-    add: "Record purchase",
+    add: "Record stock purchase",
     newHref: "/purchases/new",
     party: "Supplier",
     emptyTitle: "No purchases yet",

@@ -13,6 +13,8 @@ import { AppComboBox } from "@/components/ui/app-combo-box";
 import { financeApi, moneyApi, moneyKeys } from "@/lib/money";
 import type { MoneyCategory } from "@/types/finance";
 
+const manualExpenseExcluded = new Set(["bad debts", "bad debt", "depreciation", "cost of goods sold"]);
+
 const byOrder = (a: MoneyCategory, b: MoneyCategory) =>
   (a.display_order ?? 0) - (b.display_order ?? 0) || a.name.localeCompare(b.name);
 
@@ -74,7 +76,9 @@ export function CategoryFields({
   const selected = all.find((category) => String(category.id) === value);
   const mainId = selected ? String(selected.parent_id ?? selected.id) : "";
   const subId = selected?.parent_id ? String(selected.id) : null;
-  const mains = all.filter((category) => !category.parent_id).sort(byOrder);
+  const mains = all.filter((category) =>
+    !category.parent_id && (direction !== "money_out" || !manualExpenseExcluded.has(category.name.trim().toLowerCase())),
+  ).sort(byOrder);
   const subs = mainId ? all.filter((category) => String(category.parent_id) === mainId).sort(byOrder) : [];
   const subText = entryText ?? (subId ? selected?.name ?? "" : "");
 

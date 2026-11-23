@@ -65,7 +65,7 @@ func (h *Handler) listSupplierBills(c *gin.Context) {
 	}
 	before, _ := strconv.ParseInt(c.Query("before_id"), 10, 64)
 	limit64, _ := strconv.ParseInt(c.Query("limit"), 10, 32)
-	rows, nextBeforeID, e := h.service.ListSupplierBills(c, ws.WorkspaceID, int32(limit64), before)
+	rows, nextBeforeID, e := h.service.ListSupplierBills(c, ws.WorkspaceID, int32(limit64), before, c.Query("search"))
 	if e != nil {
 		h.procurementError(c, e)
 		return

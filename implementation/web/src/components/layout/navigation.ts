@@ -143,6 +143,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
           href: "/bills",
           icon: ShoppingCart,
           children: [
+            { label: "Stock purchases", href: "/purchases", permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
             { label: "Supplier bills", href: "/bills", permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
             { label: "Purchase requests", href: "/purchase-requests", permission: PERMISSIONS.PURCHASES_VIEW, module: "procurement" },
             { label: "Purchase orders", href: "/purchase-orders", permission: PERMISSIONS.PURCHASES_VIEW, module: "procurement" },

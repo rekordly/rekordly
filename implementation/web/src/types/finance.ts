@@ -438,6 +438,7 @@ export interface SupplierBill {
   supplier_name?: string;
   outlet_id?: number | null;
   supplier_invoice_number?: string;
+  description?: string | null;
   bill_date?: string;
   goods_receipt_linked?: boolean;
   bill_type?: "receipt" | "direct_expense" | "direct_service";

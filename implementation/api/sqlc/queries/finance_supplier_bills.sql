@@ -19,7 +19,16 @@ INSERT INTO supplier_bill_commands(workspace_id,supplier_bill_id,command,expecte
 -- name: ApproveSupplierBill :one
 UPDATE supplier_bills SET status='approved',version=version+1,approved_by_user_id=$4,approved_at=now(),updated_at=now() WHERE workspace_id=$1 AND id=$2 AND version=$3 AND status='draft' RETURNING *;
 -- name: ListSupplierBills :many
-SELECT * FROM supplier_bills WHERE workspace_id=$1 AND (sqlc.narg('before_id')::bigint IS NULL OR id<sqlc.narg('before_id')) ORDER BY id DESC LIMIT $2;
+SELECT b.* FROM supplier_bills b
+WHERE b.workspace_id=$1
+  AND (sqlc.narg('before_id')::bigint IS NULL OR b.id<sqlc.narg('before_id'))
+  AND (sqlc.arg('search')::text = ''
+    OR strpos(lower(b.supplier_invoice_number), lower(sqlc.arg('search'))) > 0
+    OR strpos(lower(COALESCE(b.description, '')), lower(sqlc.arg('search'))) > 0
+    OR EXISTS (SELECT 1 FROM counterparties c
+      WHERE c.workspace_id=b.workspace_id AND c.id=b.supplier_id
+        AND strpos(lower(c.name), lower(sqlc.arg('search'))) > 0))
+ORDER BY b.id DESC LIMIT $2;
 
 -- name: GetSupplierBillByGoodsReceiptID :one
 SELECT * FROM supplier_bills

@@ -27,3 +27,32 @@ func TestDirectSupplierBillPostsExpenseAndSupportsDueDate(t *testing.T) {
 	require.Equal(t, int64(25000), debit)
 	require.Equal(t, debit, credit)
 }
+
+func TestDirectSupplierBillRecordsPartialExpensePayment(t *testing.T) {
+	pool := testPool(t)
+	ws, user := createTestWorkspace(t, pool, "part-paid-expense")
+	svc := finance.NewService(pool)
+	ctx := context.Background()
+	supplier, err := svc.CreateCounterparty(ctx, ws, finance.CreateCounterpartyInput{Name: "Repair supplier", PartyType: "supplier"})
+	require.NoError(t, err)
+	cash, err := svc.CreateAccount(ctx, ws, finance.CreateAccountInput{Name: "Cash", Currency: "NGN", AccountType: "cash", OpeningBalance: 100000})
+	require.NoError(t, err)
+	bill, err := svc.CreateSupplierBill(ctx, ws, user, finance.CreateSupplierBillInput{
+		SupplierID: supplier.ID, SupplierInvoiceNumber: "EXP-PART-1", BillDate: "2026-11-20", Currency: "NGN",
+		Amount: "250", BillType: "direct_expense", Description: "Generator repair", Approve: true, IdempotencyKey: "bill-with-part-payment",
+		Lines:   []finance.SupplierBillLineInput{{Description: "Generator repair", Quantity: "1", UnitCost: "250"}},
+		Payment: &finance.ReceiptPaymentInput{AccountID: cash.ID, PaymentDate: "2026-11-21", Amount: "100"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "partially_paid", bill.Status)
+	require.Equal(t, "25000", bill.TotalMinor)
+	require.Equal(t, "15000", bill.OutstandingMinor)
+	require.Len(t, bill.Lines, 1)
+	for _, search := range []string{"generator", "repair supplier", "exp-part"} {
+		rows, _, err := svc.ListSupplierBills(ctx, ws, 10, 0, search)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, bill.ID, rows[0].ID)
+		require.Equal(t, "Generator repair", *rows[0].Description)
+	}
+}
