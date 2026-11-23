@@ -12,7 +12,9 @@ import { AppSwitch } from "@/components/ui/app-switch";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { EmptyState } from "@/components/ui/page";
+import { AppRowActions } from "@/components/ui/app-row-actions";
+import { DataView } from "@/components/ui/data-view";
+import { EmptyState, StatusPill } from "@/components/ui/page";
 import { useProductCollections } from "@/components/pickers";
 import { productKeys, productsApi, uploadProductImage } from "@/lib/products";
 import type { ProductCollection } from "@/types/products";
@@ -67,59 +69,32 @@ export function ProductCollections({ workspaceId, onView }: { workspaceId: numbe
 
   return (
     <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[13px] text-muted">Group products like “Shoes” or “New arrivals”. A product can be in more than one.</p>
-        <AppButton size="sm" startContent={<Plus weight="bold" />} label="New collection" onPress={() => open("new")} />
-      </div>
-
-      {collections.isPending ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2].map((index) => (
-            <div key={index} className="h-28 animate-pulse rounded-2xl bg-default" />
-          ))}
-        </div>
-      ) : list.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-surface">
-          <EmptyState
-            icon={FolderSimple}
-            title="No collections yet"
-            description="Create one, then add products to it from the product form."
-            action={<AppButton startContent={<Plus weight="bold" />} label="New collection" onPress={() => open("new")} />}
-          />
-        </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {list.map((collection) => (
-            <article key={collection.id} className="animate-fade-up flex flex-col justify-between rounded-2xl border border-border bg-surface p-4">
-              <div className="flex items-start justify-between gap-3">
-                <span className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary-soft-foreground">
-                    <FolderSimple size={18} aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[15px] font-semibold">{collection.name}</span>
-                    <span className="block text-[12px] text-muted">
-                      {collection.product_count} product{collection.product_count === 1 ? "" : "s"}
-                    </span>
-                  </span>
-                </span>
-                <span className="flex shrink-0 gap-1">
-                  <button type="button" aria-label={`Rename ${collection.name}`} onClick={() => open(collection)} className="grid size-8 cursor-pointer place-items-center rounded-lg text-muted hover:bg-surface-secondary hover:text-foreground">
-                    <PencilSimple size={15} aria-hidden="true" />
-                  </button>
-                  <button type="button" aria-label={`Delete ${collection.name}`} onClick={() => setDeleting(collection)} className="grid size-8 cursor-pointer place-items-center rounded-lg text-muted hover:bg-danger/10 hover:text-danger">
-                    <Trash size={15} aria-hidden="true" />
-                  </button>
-                </span>
-              </div>
-              {collection.description ? <p className="mt-3 line-clamp-2 text-[12px] text-muted">{collection.description}</p> : null}
-              <button type="button" onClick={() => onView(collection)} className="mt-4 w-fit cursor-pointer text-[13px] font-semibold text-primary hover:underline">
-                View products
-              </button>
-            </article>
-          ))}
-        </div>
-      )}
+      <DataView
+        title="Collections"
+        rows={list}
+        rowKey={(collection) => collection.id}
+        isLoading={collections.isPending}
+        isError={collections.isError}
+        searchPlaceholder="Search collections"
+        getSearchText={(collection) => `${collection.name} ${collection.description ?? ""}`}
+        toolbarActions={<AppButton size="sm" startContent={<Plus weight="bold" />} label="New collection" onPress={() => open("new")} />}
+        onRowClick={onView}
+        empty={<EmptyState icon={FolderSimple} title="No collections yet" description="Create a collection to group products." />}
+        columns={[
+          { key: "name", label: "Collection", sortValue: (collection) => collection.name, render: (collection) =>
+            <button type="button" className="cursor-pointer text-left font-semibold hover:underline" onClick={() => onView(collection)}>{collection.name}</button> },
+          { key: "description", label: "Description", render: (collection) => collection.description || "—" },
+          { key: "products", label: "Products", align: "right", sortValue: (collection) => collection.product_count, render: (collection) => collection.product_count },
+          { key: "store", label: "Online store", render: (collection) =>
+            <StatusPill tone={collection.show_on_store ? "success" : "neutral"}>{collection.show_on_store ? "Visible" : "Hidden"}</StatusPill> },
+          { key: "actions", label: "", align: "right", render: (collection) =>
+            <AppRowActions ariaLabel={`Actions for ${collection.name}`} items={[
+              { key: "view", label: "View products", icon: <FolderSimple size={16} />, onClick: () => onView(collection) },
+              { key: "rename", label: "Rename", icon: <PencilSimple size={16} />, onClick: () => open(collection) },
+              { key: "delete", label: "Delete", icon: <Trash size={16} />, onClick: () => setDeleting(collection) },
+            ]} /> },
+        ]}
+      />
 
       <FormDrawer
         isOpen={editing !== null}

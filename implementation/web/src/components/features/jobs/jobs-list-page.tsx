@@ -11,13 +11,14 @@ import { KpiCard } from "@/components/ui/cards";
 import { KpiRow } from "../finance/dashboard-parts";
 import { AppButton } from "@/components/ui/app-button";
 import { RecordCard } from "@/components/ui/record-card";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { DataView } from "@/components/ui/data-view";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
 import { formatDate } from "@/lib/format";
 import { jobsApi, jobsKeys, type ServiceJob } from "@/lib/jobs";
 
-const STATUS_TABS: Array<{ key: string; label: string }> = [
+const STATUS_OPTIONS: Array<{ key: string; label: string }> = [
   { key: "all", label: "All jobs" },
   { key: "open", label: "Open" },
   { key: "in_progress", label: "In progress" },
@@ -59,23 +60,6 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
           hint="Open jobs past their due date" />
       </KpiRow>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border/40 pb-3">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setStatusFilter(tab.key)}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
-              statusFilter === tab.key
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted hover:bg-surface-secondary hover:text-foreground"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
       <DataView<ServiceJob>
         title="Jobs"
         rows={jobsQuery.data ?? []}
@@ -83,6 +67,7 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
         isLoading={jobsQuery.isPending}
         isError={jobsQuery.isError}
         searchPlaceholder="Search job number, title, or customer"
+        filters={<FilterDropdown label="Status" options={STATUS_OPTIONS} value={statusFilter} onChange={setStatusFilter} />}
         getSearchText={(row) => `${row.job_number} ${row.title} ${row.customer_name}`}
         empty={
           <EmptyState

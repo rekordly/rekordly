@@ -40,6 +40,7 @@ export interface ServerListControls {
   onPrevious: () => void;
   onNext: () => void;
   isChanging: boolean;
+  fixedPageSize?: boolean;
 }
 
 export interface DataViewProps<T> {
@@ -48,7 +49,8 @@ export interface DataViewProps<T> {
   rows: readonly T[];
   rowKey: (row: T) => string | number;
   columns: DataColumn<T>[];
-  renderCard: (row: T) => ReactNode;
+  /** Omit for a table-only list at every viewport. */
+  renderCard?: (row: T) => ReactNode;
   isLoading?: boolean;
   isError?: boolean;
   empty: ReactNode;
@@ -112,6 +114,7 @@ function ViewSwitch({ value, onChange }: { value: RecordView; onChange: (view: R
 function ListFooter({
   page,
   totalPages,
+  fixedPageSize = false,
   hasPrevious,
   hasNext,
   onPrevious,
@@ -119,6 +122,7 @@ function ListFooter({
 }: {
   page: number;
   totalPages?: number;
+  fixedPageSize?: boolean;
   hasPrevious: boolean;
   hasNext: boolean;
   onPrevious: () => void;
@@ -129,7 +133,7 @@ function ListFooter({
 
   return (
     <div className="flex items-center justify-between gap-4 px-5 py-3 text-[13px] text-muted">
-      <div className="flex items-center gap-2">
+      {!fixedPageSize && <div className="flex items-center gap-2">
         <span className="hidden sm:inline">Rows per page</span>
         <AppSelect
           aria-label="Rows per page"
@@ -139,8 +143,8 @@ function ListFooter({
           selectedKey={String(pageSize)}
           onSelectionChange={(key) => setPageSize(Number(key))}
         />
-      </div>
-      <div className="flex items-center gap-2">
+      </div>}
+      <div className="ml-auto flex items-center gap-2">
         <button type="button" aria-label="Previous page" className={PAGER_BUTTON} disabled={!hasPrevious} onClick={onPrevious}>
           <CaretLeft size={14} aria-hidden="true" />
         </button>
@@ -177,7 +181,7 @@ export function DataView<T>({
   onRowClick,
 }: DataViewProps<T>) {
   const storedView = useUIStore((state) => state.recordView);
-  const view = embedded ? "table" : storedView;
+  const view = embedded || !renderCard ? "table" : storedView;
   const setView = useUIStore((state) => state.setRecordView);
   const pageSize = useUIStore((state) => state.pageSize);
 
@@ -243,7 +247,7 @@ export function DataView<T>({
   const showTable = view === "table";
 
   const footer = server ? (
-    <ListFooter page={server.page} hasPrevious={server.hasPrevious} hasNext={server.hasNext} onPrevious={server.onPrevious} onNext={server.onNext} />
+    <ListFooter fixedPageSize={server.fixedPageSize} page={server.page} hasPrevious={server.hasPrevious} hasNext={server.hasNext} onPrevious={server.onPrevious} onNext={server.onNext} />
   ) : (
     <ListFooter
       page={currentLocalPage}
@@ -289,7 +293,7 @@ export function DataView<T>({
       ) : null}
       <div className={`flex items-center gap-2 ${heading ? "" : "ml-auto"}`}>
         {toolbarActions}
-        {embedded ? null : <ViewSwitch value={view} onChange={setView} />}
+        {embedded || !renderCard ? null : <ViewSwitch value={view} onChange={setView} />}
       </div>
     </div>
   );
@@ -332,7 +336,7 @@ export function DataView<T>({
           }
           className={onRowClick ? "cursor-pointer" : undefined}
         >
-          {renderCard(row)}
+          {renderCard?.(row)}
         </div>
       ))}
     </div>
@@ -419,10 +423,11 @@ export function DataView<T>({
       <div className={`${CARD} overflow-hidden ${embedded ? "md:flex-1" : ""}`}>
         {toolbar}
         {states}
-        {isReady && showTable ? <div className="hidden md:block">{table}</div> : null}
+        {isEmpty && !embedded && server && (server.hasPrevious || server.hasNext) ? <div className="border-t border-separator">{footer}</div> : null}
+        {isReady && showTable ? <div className={renderCard ? "hidden md:block" : undefined}>{table}</div> : null}
       </div>
 
-      {isReady ? (
+      {isReady && renderCard ? (
         <div className={showTable ? "md:hidden" : undefined}>
           {cardGrid}
           {embedded ? null : <div className={`${CARD} mt-3`}>{footer}</div>}
