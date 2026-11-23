@@ -1,6 +1,5 @@
 "use client";
 
-import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { DownloadSimple, FileText } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth } from "date-fns";
@@ -9,10 +8,9 @@ import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
-import { DashboardCard } from "@/components/ui/dashboard-card";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
+import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { formatDate } from "@/lib/format";
 import { ledgerApi, ledgerKeys } from "@/lib/ledger";
@@ -99,9 +97,8 @@ function AccountingReportsContent({ workspaceId, currency }: WorkspaceInfo) {
       />
       <PageStats kind="records" workspaceId={workspaceId} currency={currency} />
 
+      <Segmented aria-label="Accounting report" value={reportType} onChange={setReportType} options={REPORT_TYPES} />
       <div className="flex flex-wrap items-center gap-3">
-        <FilterDropdown label="Report" value={reportType} onChange={setReportType}
-          options={REPORT_TYPES} />
         <input type="date" aria-label="From date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs" />
         <input type="date" aria-label="To date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs" />
       </div>
@@ -118,62 +115,53 @@ function AccountingReportsContent({ workspaceId, currency }: WorkspaceInfo) {
         <Alert status="warning" description={(r.warnings ?? []).join(" · ")} />
       ) : null}
 
-      {r ? (
-        <DashboardCard>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 text-xs text-muted">
-            <span>
-              {r.title} · {r.from_date} to {r.to_date} · {r.currency} · Basis: {r.basis} · Version: {r.report_version}
-            </span>
-            <StatusPill tone={r.invariant_passed ? "success" : "danger"}>
-              {r.reconciliation_status.replace(/_/g, " ")}
-            </StatusPill>
-          </div>
-
-          <DataView
-            title={r.title}
-            rows={r.rows ?? []}
-            rowKey={(row) => row.key}
-            isLoading={report.isPending}
-            isError={report.isError}
-            columns={[
-              ...(r.columns ?? []).map((col) => ({
-                key: col.key,
-                label: col.label,
-                align: col.align,
-                render: (row: (typeof r.rows)[number]) => {
-                  const val = row?.values?.[col.key] ?? "";
-                  if (col.key.endsWith("_minor") || col.key.includes("debit") || col.key.includes("credit")) {
-                    return <span className="tabular">{formatMinorAmount(val || "0", r.currency, r.currency_exponent)}</span>;
-                  }
-                  return <span>{val}</span>;
-                },
-              })),
-              {
-                key: "drill",
-                label: "",
-                align: "right",
-                render: (row) =>
-                  row.chart_account_id ? (
-                    <Link href={`/ledger?account=${row.chart_account_id}`} className="text-xs font-medium text-primary hover:underline">
-                      Journals
-                    </Link>
-                  ) : null,
-              },
-            ]}
-            renderCard={(row) => {
-              const lastCol = (r.columns ?? [])[(r.columns ?? []).length - 1];
-              return (
-                <RecordCard
-                  icon={<FileText size={18} weight="duotone" aria-hidden="true" />}
-                  title={row.label}
-                  amount={lastCol ? row?.values?.[lastCol.key] ?? "" : ""}
-                />
-              );
-            }}
-            empty={<EmptyState icon={FileText} title="No rows in this period" description="No posted activity matches the selected report filters." />}
-          />
-        </DashboardCard>
-      ) : null}
+      <DataView
+        key={reportType}
+        title={r?.title ?? REPORT_TYPES.find(({ key }) => key === reportType)?.label ?? "Accounting report"}
+        selectable={false}
+        searchPlaceholder="Search report rows"
+        getSearchText={(row) => [row.label, ...Object.values(row.values ?? {})].join(" ")}
+        rows={r?.rows ?? []}
+        rowKey={(row) => row.key}
+        isLoading={report.isPending}
+        isError={report.isError}
+        columns={[
+          ...(r?.columns ?? []).map((col) => ({
+            key: col.key,
+            label: col.label,
+            align: col.align,
+            render: (row: NonNullable<typeof r>["rows"][number]) => {
+              const val = row?.values?.[col.key] ?? "";
+              if (col.key.endsWith("_minor") || col.key.includes("debit") || col.key.includes("credit")) {
+                return <span className="tabular">{formatMinorAmount(val || "0", r?.currency ?? currency, r?.currency_exponent ?? 2)}</span>;
+              }
+              return <span>{val}</span>;
+            },
+          })),
+          {
+            key: "drill",
+            label: "",
+            align: "right",
+            render: (row) =>
+              row.chart_account_id ? (
+                <Link href={`/ledger?account=${row.chart_account_id}`} className="text-xs font-medium text-primary hover:underline">
+                  Journals
+                </Link>
+              ) : null,
+          },
+        ]}
+        renderCard={(row) => {
+          const lastCol = r?.columns?.at(-1);
+          return (
+            <RecordCard
+              icon={<FileText size={18} weight="duotone" aria-hidden="true" />}
+              title={row.label}
+              amount={lastCol ? row?.values?.[lastCol.key] ?? "" : ""}
+            />
+          );
+        }}
+        empty={<EmptyState icon={FileText} title="No rows in this period" description="No posted activity matches the selected report filters." />}
+      />
 
       <FormDrawer
         isOpen={exportsOpen}

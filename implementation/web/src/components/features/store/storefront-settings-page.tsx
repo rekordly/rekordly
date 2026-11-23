@@ -10,8 +10,7 @@ import { AppSelect } from "@/components/ui/app-select";
 import { AppSwitch } from "@/components/ui/app-switch";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
-import { SideSheet } from "@/components/ui/side-sheet";
-import { Page, PageHeader } from "@/components/ui/page";
+import { Page, PageHeader, Segmented } from "@/components/ui/page";
 import { toast } from "@heroui/react";
 import { financeApi, moneyKeys } from "@/lib/money";
 import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-store";
@@ -407,6 +406,8 @@ function SettingsContent({ workspaceId }: WorkspaceInfo) {
     retry: false,
   });
 
+  const [section, setSection] = useState<CardKey>("details");
+  const [saving, setSaving] = useState(false);
   const [active, setActive] = useState<CardKey | null>(null);
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [sbCouriers, setSbCouriers] = useState<Array<{ courier_id: string; service_code: string; name: string }>>([]);
@@ -509,7 +510,7 @@ function SettingsContent({ workspaceId }: WorkspaceInfo) {
         toast.danger((err as Error)?.message || "Failed to save payment settings");
         return;
       }
-      update.mutate({
+      await update.mutateAsync({
         card: "payments",
         checkout_require_email: Boolean(draft.checkout_require_email),
         checkout_require_phone: Boolean(draft.checkout_require_phone),
@@ -540,10 +541,10 @@ function SettingsContent({ workspaceId }: WorkspaceInfo) {
         estimate_text: a.estimate_text ?? "",
         outlet_id: a.outlet_id ? Number(a.outlet_id) : null,
       }));
-      update.mutate({ ...draft, delivery_areas: areasPayload, card: active, idempotency_key: crypto.randomUUID() });
+      await update.mutateAsync({ ...draft, delivery_areas: areasPayload, card: active, idempotency_key: crypto.randomUUID() });
       return;
     }
-    update.mutate({ ...draft, card: active, idempotency_key: crypto.randomUUID() });
+    await update.mutateAsync({ ...draft, card: active, idempotency_key: crypto.randomUUID() });
   };
 
   if (query.isPending) return <Page><p className="py-8 text-sm text-muted">Loading store settings…</p></Page>;
@@ -559,11 +560,36 @@ function SettingsContent({ workspaceId }: WorkspaceInfo) {
     return CARD_INFO[key].summary(sf);
   };
 
-  return <Page><PageHeader title="Store settings" />
-    <div className="grid gap-3 sm:grid-cols-2">
-      {(Object.keys(CARD_INFO) as CardKey[]).map((key) => <section key={key} className="rounded-2xl border border-border bg-surface p-4"><h2 className="font-semibold">{CARD_INFO[key].title}</h2><p className="mt-1 truncate text-sm text-muted">{getCardSummary(key)}</p><AppButton className="mt-3" size="sm" variant="secondary" label="Edit" isDisabled={!canEdit} onPress={() => open(key)} /></section>)}
-    </div>
-    <SideSheet isOpen={Boolean(active)} onClose={() => setActive(null)} title={active ? CARD_INFO[active].title : "Edit settings"} footer={<><AppButton variant="tertiary" label="Cancel" onPress={() => setActive(null)} /><AppButton label="Save changes" isLoading={update.isPending} onPress={save} /></>}>
+  const saveSection = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await save();
+    } catch {
+      // useFinanceAction displays the API error.
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return <Page>
+    <PageHeader title="Store settings" />
+    <Segmented aria-label="Store settings sections" value={section}
+      onChange={(next) => {
+        if (saving) return;
+        setActive(null);
+        setSection(next);
+      }}
+      options={(Object.keys(CARD_INFO) as CardKey[]).map((key) => ({ key, label: CARD_INFO[key].title }))} />
+    <section className="w-full max-w-4xl rounded-2xl border border-border bg-surface p-5 sm:p-6">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">{CARD_INFO[section].title}</h2>
+          <p className="mt-1 text-sm text-muted">{getCardSummary(section)}</p>
+        </div>
+        {!active && canEdit && <AppButton variant="secondary" label="Edit" onPress={() => open(section)} />}
+      </div>
+      {active && <>
       <div className="space-y-4">
         {active === "details" && <>{field("name", "Store name")}{field("slug", "Store link", "your-store")}{field("contact_phone", "Phone")}{field("contact_email", "Email")}{field("whatsapp_number", "WhatsApp number")}{field("address", "Address")}<fieldset className="space-y-2"><legend className="text-sm font-semibold">Opening hours</legend>{["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map((day)=><AppInput key={day} label={day} value={String((draft.business_hours as Record<string,string>)?.[day.toLowerCase()]??"")} placeholder="9:00 AM–5:00 PM or Closed" onChange={(e)=>set("business_hours",{...(draft.business_hours as Record<string,string>??{}),[day.toLowerCase()]:e.target.value})} />)}</fieldset></>}
         {active === "delivery" && <>
@@ -742,7 +768,12 @@ function SettingsContent({ workspaceId }: WorkspaceInfo) {
         {active === "policies" && <><div className="flex flex-wrap gap-2">{[{key:"return_policy",label:"Returns template",text:"<h2>Returns</h2><p>Contact us within 7 days of delivery to discuss a return. Items must be unused and in their original condition.</p>"},{key:"privacy_policy",label:"Privacy template",text:"<h2>Your privacy</h2><p>We use your contact and delivery details only to process and support your order.</p>"},{key:"terms_policy",label:"Terms template",text:"<h2>Terms of sale</h2><p>Orders are confirmed after we review item availability and delivery details.</p>"}].map((t)=><AppButton key={t.key} size="sm" variant="secondary" label={t.label} onPress={()=>set(t.key,t.text)} />)}</div>{(["return_policy","privacy_policy","terms_policy","custom_policy"] as const).map((k)=><RichTextEditor key={k} label={k.replace("_", " ").replace("_", " ")} value={String(draft[k]??"")} onChange={(v)=>set(k,v)} />)}</>}
         {active === "sharing" && <>{field("seo_title", "Link title")}{field("seo_description", "Link description")}<AppInput label="Preview image URL" value={String(draft.seo_image_url??"")} onChange={(e)=>set("seo_image_url",e.target.value)} /><AppSwitch label="Allow search engines to find the store" isSelected={Boolean(draft.seo_indexable)} onChange={(v)=>set("seo_indexable",v)} /><div className="rounded-2xl border border-default p-4"><p className="text-xs text-muted">WhatsApp link preview</p><div className="mt-2 aspect-[1.91/1] rounded-lg bg-default" style={draft.seo_image_url ? {backgroundImage:`url(${String(draft.seo_image_url)})`,backgroundSize:"cover",backgroundPosition:"center"}:undefined} /><p className="mt-2 font-semibold">{String(draft.seo_title||sf.name)}</p><p className="text-sm text-muted">{String(draft.seo_description||sf.settings.description||"Shop our latest collection")}</p><p className="text-xs text-muted">https://{sf.subdomain_host}</p></div></>}
       </div>
-    </SideSheet>
+        <div className="mt-6 flex justify-end gap-2 border-t border-separator pt-4">
+          <AppButton variant="tertiary" label="Cancel" isDisabled={saving} onPress={() => setActive(null)} />
+          <AppButton label="Save changes" isLoading={saving} onPress={saveSection} />
+        </div>
+      </>}
+    </section>
   </Page>;
 }
 

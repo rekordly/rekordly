@@ -1,6 +1,6 @@
 "use client";
 
-import { PencilSimple, Plus, SplitHorizontal, Trash } from "@phosphor-icons/react";
+import { SplitHorizontal } from "@phosphor-icons/react";
 import { useState } from "react";
 
 import { AccountPicker, ContactPicker, toMinor, type ContactValue } from "@/components/pickers";
@@ -10,6 +10,7 @@ import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { FormDrawer } from "@/components/ui/form-drawer";
 import { PickerDrawer, type PickerItem } from "@/components/ui/form-kit";
+import { PaymentAllocationList } from "@/components/ui/payment-allocation-list";
 import { MoneyInput } from "@/components/ui/money-input";
 import { financeApi, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
 import { useQuery } from "@tanstack/react-query";
@@ -42,17 +43,6 @@ const DIRECTIONS = [
 ];
 
 const EXPONENT = 2;
-
-function initialsOf(name: string) {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() ?? "")
-      .join("") || "•"
-  );
-}
 
 function minorToMajor(minor: bigint): string {
   if (minor <= BigInt(0)) return "";
@@ -304,50 +294,13 @@ function PaymentDrawerForm({
             </button>
           </div>
 
-          {legs.map((leg, idx) => (
-            <div
-              key={leg.key}
-              className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5"
-            >
-              <button
-                type="button"
-                onClick={() => openLegDrawer(idx)}
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
-              >
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft text-[12px] font-bold text-primary-soft-foreground">
-                  {initialsOf(leg.accountName)}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-semibold text-foreground">{leg.accountName}</span>
-                  <span className="block text-[12px] text-primary font-semibold tabular">
-                    {showMoney(toMinor(leg.amount))}
-                  </span>
-                </span>
-                <PencilSimple size={15} className="shrink-0 text-muted" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => updateLegs(legs.filter((_, i) => i !== idx))}
-                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-danger-soft hover:text-danger"
-                aria-label={`Remove ${leg.accountName}`}
-              >
-                <Trash size={15} />
-              </button>
-            </div>
-          ))}
-
-          <button
-            type="button"
-            onClick={() => openLegDrawer()}
-            className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-dashed border-primary/40 bg-primary-soft/40 px-3 py-2.5 text-left text-[13px] font-semibold text-primary-soft-foreground transition-colors hover:bg-primary-soft"
-          >
-            <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-white">
-              <Plus size={15} weight="bold" aria-hidden="true" />
-            </span>
-            <span className="min-w-0 flex-1 truncate">
-              {legs.length === 0 ? "Add account payment" : "Add another account"}
-            </span>
-          </button>
+          <PaymentAllocationList
+            rows={legs.map((leg) => ({ id: leg.key, label: leg.accountName, amount: showMoney(toMinor(leg.amount)) }))}
+            onEdit={(id) => openLegDrawer(legs.findIndex((leg) => leg.key === id))}
+            onRemove={(id) => updateLegs(legs.filter((leg) => leg.key !== id))}
+            onAdd={() => openLegDrawer()}
+            addLabel={legs.length === 0 ? "Add account payment" : "Add another account"}
+          />
           {errors.account || errors.amount ? (
             <p className="text-[12px] font-medium text-danger">{errors.account ?? errors.amount}</p>
           ) : null}

@@ -204,6 +204,7 @@ function TaxContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
     { success: "Tax settings saved", onDone: () => setIsOpen(false) },
   );
 
+  const [section, setSection] = useState<"summary" | "schedules" | "codes">("summary");
   const data = report.data;
   const show = (value?: string | number) => formatMinorAmount(value ?? "0", data?.currency ?? currency, 2);
   const netStatus = data?.net_vat.status;
@@ -213,7 +214,7 @@ function TaxContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
     <Page>
       <PageHeader
         title="Tax readiness"
-        description="Your VAT position, prepared for your accountant."
+        description="Review VAT and withholding tax from your recorded transactions."
         actions={
           <>
             <Segmented size="sm" aria-label="Period" options={RANGES} value={range} onChange={setRange} />
@@ -228,23 +229,27 @@ function TaxContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         }
       />
 
-      {report.isError ? <Alert status="error" description="Unable to load the tax report for this workspace." /> : null}
+      {canViewTax && <Segmented aria-label="Tax readiness sections" value={section} onChange={setSection} options={[
+        { key: "summary", label: "VAT summary" },
+        { key: "schedules", label: "VAT & WHT schedule" },
+        { key: "codes", label: "Tax codes" },
+      ]} />}
+      {section === "summary" && <>
+        {report.isError ? <Alert status="error" description="Unable to load the tax report for this workspace." /> : null}
 
-      <KpiRow>
-        <KpiCard loading={report.isPending} tone="accent" icon={Scales} label="Net VAT" value={show(data?.net_vat.net_vat_payable_minor)} hint={netDescription} />
-        <KpiCard loading={report.isPending} icon={ArrowDownLeft} label="Taxable sales" value={show(data?.output_vat.taxable_sales_minor)} hint={`${data?.output_vat.total_count ?? 0} records`} />
-        <KpiCard loading={report.isPending} icon={Percent} label="Output VAT" value={show(data?.output_vat.output_vat_minor)} hint="Charged on sales" />
-        <KpiCard loading={report.isPending} icon={ArrowUpRight} label="Input VAT" value={show(data?.input_vat.input_vat_minor)} hint={`${data?.input_vat.purchases_count ?? 0} purchases`} />
-      </KpiRow>
+        <KpiRow>
+          <KpiCard loading={report.isPending} tone="accent" icon={Scales} label="Net VAT" value={show(data?.net_vat.net_vat_payable_minor)} hint={netDescription} />
+          <KpiCard loading={report.isPending} icon={ArrowDownLeft} label="Taxable sales" value={show(data?.output_vat.taxable_sales_minor)} hint={`${data?.output_vat.total_count ?? 0} records`} />
+          <KpiCard loading={report.isPending} icon={Percent} label="Output VAT" value={show(data?.output_vat.output_vat_minor)} hint="Charged on sales" />
+          <KpiCard loading={report.isPending} icon={ArrowUpRight} label="Input VAT" value={show(data?.input_vat.input_vat_minor)} hint={`${data?.input_vat.purchases_count ?? 0} purchases`} />
+        </KpiRow>
 
-      <Alert
-        status="info"
-        title="Not a tax filing"
-        description="These figures come from your records. Review them with your accountant before you file."
-      />
-
-      {canViewTax ? (
+      </>}
+      {canViewTax && section === "codes" ? (
         <DataView<TaxCode>
+          selectable={false}
+          searchPlaceholder="Search tax codes"
+          getSearchText={(row) => `${row.code} ${row.name} ${row.tax_type}`}
           title="Tax codes"
           rows={taxCodes.data ?? []}
           rowKey={(row) => String(row.id)}
@@ -275,8 +280,11 @@ function TaxContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         />
       ) : null}
 
-      {canViewTax ? (
+      {canViewTax && section === "schedules" ? (
         <DataView<TaxScheduleItem>
+          selectable={false}
+          searchPlaceholder="Search counterparty or tax type"
+          getSearchText={(row) => `${row.counterparty_name ?? ""} ${row.tax_type} ${row.source_type} ${row.source_id}`}
           title="VAT & WHT schedule items"
           rows={taxSchedules.data ?? []}
           rowKey={(row) => String(row.id)}

@@ -7,7 +7,6 @@ import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-s
 import { accountLinksFor, activeHrefFor, addActionsFor, navigationFor } from "./navigation";
 
 const WORKSPACE_ROUTE_PARENTS: Record<string, string> = {
-  "/quotes": "/invoices",
   "/documents": "/invoices",
   "/suppliers": "/bills",
   "/split-payments": "/payments",

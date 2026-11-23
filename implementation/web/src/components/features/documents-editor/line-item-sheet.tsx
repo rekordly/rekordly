@@ -8,9 +8,11 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { DiscountInput } from "@/components/ui/discount-input";
+import { discountInMinor, type DiscountValue } from "@/lib/discount";
 import { MoneyInput } from "@/components/ui/money-input";
 import { SideSheet } from "@/components/ui/side-sheet";
-import { DOCUMENT_SECTIONS, minorToMajorInput, type EditorLineDraft } from "@/lib/documents-editor";
+import { DOCUMENT_SECTIONS, majorToMinorBigInt, minorToMajorInput, multiplyQtyByMinor, type EditorLineDraft } from "@/lib/documents-editor";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
 import type { DocumentSection } from "@/types/finance";
 
@@ -21,6 +23,7 @@ export interface LineItemSheetProps {
   currency: string;
   exponent?: number;
   useSections: boolean;
+  wholeQuantity?: boolean;
   defaultSection: DocumentSection;
   line: EditorLineDraft | null;
   canMoveUp?: boolean;
@@ -38,6 +41,7 @@ export function LineItemSheet({
   currency,
   exponent = 2,
   useSections,
+  wholeQuantity = false,
   defaultSection,
   line,
   canMoveUp = false,
@@ -51,6 +55,7 @@ export function LineItemSheet({
   const [description, setDescription] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [unitPrice, setUnitPrice] = useState("");
+  const [discount, setDiscount] = useState<DiscountValue>({ mode: "fixed", amount: "" });
   const [cost, setCost] = useState("");
   const [productId, setProductId] = useState<number | null>(null);
   const [variantId, setVariantId] = useState<number | null>(null);
@@ -74,6 +79,7 @@ export function LineItemSheet({
     setDescription(line?.description ?? "");
     setQuantity(line?.quantity ?? "1");
     setUnitPrice(line?.unit_price ?? "");
+    setDiscount({ mode: "fixed", amount: line?.discount_amount ?? "" });
     setCost(line?.cost ?? "");
     setProductId(line?.product_id ?? null);
     setVariantId(line?.variant_id ?? null);
@@ -92,6 +98,9 @@ export function LineItemSheet({
     })
     .slice(0, 8);
 
+  const baseMinor = multiplyQtyByMinor(quantity || "1", majorToMinorBigInt(unitPrice, exponent));
+  const discountMinor = discountInMinor(discount, baseMinor, exponent);
+
   const handleSave = () => {
     const desc = description.trim();
     if (!desc) {
@@ -101,6 +110,14 @@ export function LineItemSheet({
     const qty = quantity.trim() || "1";
     if (!/^\d+(\.\d+)?$/.test(qty) || qty === "0") {
       setError("Quantity must be greater than zero.");
+      return;
+    }
+    if (wholeQuantity && !/^\d+$/.test(qty)) {
+      setError("Enter a whole quantity for an invoice item.");
+      return;
+    }
+    if (discountMinor > baseMinor) {
+      setError("Discount cannot exceed the line total.");
       return;
     }
     if (!unitPrice.trim()) {
@@ -113,6 +130,7 @@ export function LineItemSheet({
       description: desc,
       quantity: qty,
       unit_price: unitPrice.trim(),
+      discount_amount: discount.amount ? minorToMajorInput(discountMinor.toString(), exponent) : undefined,
       cost: section === "customer_funded" ? "" : cost.trim(),
       product_id: productId,
       variant_id: variantId,
@@ -284,6 +302,8 @@ export function LineItemSheet({
             </p>
           )}
 
+          <DiscountInput label="Line discount" currency={currency} exponent={exponent}
+            baseMinor={baseMinor} value={discount} onValueChange={(value) => { setDiscount(value); setError(""); }} />
           {error ? <p className="text-[12px] font-medium text-danger">{error}</p> : null}
         </div>
       </SideSheet>

@@ -13,6 +13,8 @@ import { useState, type ComponentProps } from "react";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { PickerDrawer, type PickerItem } from "@/components/ui/form-kit";
+import { DiscountInput } from "@/components/ui/discount-input";
+import { discountInMinor, type DiscountValue } from "@/lib/discount";
 import { MoneyInput } from "@/components/ui/money-input";
 import { createIdempotencyKey } from "@/lib/utils";
 import { financeApi, formatMinorAmount } from "@/lib/money";
@@ -104,13 +106,16 @@ function ItemForm({
 }) {
   const words = WORDS[context];
   const [line, setLine] = useState<LineItem>(initial);
+  const [discount, setDiscount] = useState<DiscountValue>({ mode: "fixed", amount: initial.discount_amount ?? "" });
   const [showDiscount, setShowDiscount] = useState(Boolean(initial.discount_amount));
   const [saveToProducts, setSaveToProducts] = useState(false);
   const [kind, setKind] = useState<"non_stock" | "service">("non_stock");
-  const [errors, setErrors] = useState<{ description?: string; price?: string; quantity?: string; save?: string }>({});
+  const [errors, setErrors] = useState<{ description?: string; price?: string; quantity?: string; discount?: string; save?: string }>({});
   const [saving, setSaving] = useState(false);
   const show = (minor: bigint) => formatMinorAmount(minor.toString(), currency, EXPONENT);
   const quantity = Number(/^\d+$/.test(line.quantity) ? line.quantity : "0");
+  const grossMinor = BigInt(/^\d{1,6}$/.test(line.quantity) ? line.quantity : "0") * toMinor(line.unit_price);
+  const discountMinor = discountInMinor(discount, grossMinor, EXPONENT);
   const canSaveToProducts = !line.product_id && !isEditing;
   const stockQuantity = variant?.quantity_on_hand ?? product?.quantity_on_hand;
   const inStock = product?.kind === "stock_tracked" ? Number(stockQuantity) : null;
@@ -123,6 +128,7 @@ function ItemForm({
     if (!line.description.trim()) next.description = "Name this item";
     if (!/^[1-9]\d{0,5}$/.test(line.quantity)) next.quantity = "Enter a whole quantity";
     if (toMinor(line.unit_price) <= BigInt(0)) next.price = "Enter a price";
+    if (discountMinor > grossMinor) next.discount = "Discount cannot exceed the item total";
     setErrors(next);
     if (Object.keys(next).length) return;
 
@@ -143,7 +149,7 @@ function ItemForm({
         return;
       }
     }
-    onSave({ ...line, description: line.description.trim(), product_id: productId });
+    onSave({ ...line, description: line.description.trim(), product_id: productId, discount_amount: discount.amount ? minorToMajor(discountMinor.toString(), EXPONENT) : "" });
   };
 
   return (
@@ -203,13 +209,15 @@ function ItemForm({
       {context === "invoice" ? (
         showDiscount ? (
           <div className="animate-fade-up">
-            <MoneyInput
+            <DiscountInput
               label="Discount on this item"
               currency={currency}
               exponent={EXPONENT}
+              baseMinor={grossMinor}
               placeholder="0.00"
-              value={line.discount_amount ?? ""}
-              onValueChange={(value) => setLine({ ...line, discount_amount: value })}
+              value={discount}
+              onValueChange={(value) => { setDiscount(value); setErrors((current) => ({ ...current, discount: undefined })); }}
+              errorMessage={errors.discount}
             />
           </div>
         ) : (

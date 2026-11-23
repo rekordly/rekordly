@@ -8,6 +8,7 @@ export interface EditorLineDraft {
   description: string;
   quantity: string;
   unit_price: string; // major decimal string, e.g. "2500.00"
+  discount_amount?: string;
   cost: string; // optional major decimal string (owner-only)
   product_id?: number | null;
   variant_id?: number | null;
@@ -25,6 +26,7 @@ export interface DocumentTemplatePayload {
     description: string;
     quantity: string;
     unit_price: string;
+    discount_amount?: string;
     cost?: string;
     product_id?: number | null;
     variant_id?: number | null;
@@ -101,6 +103,12 @@ export function multiplyQtyByMinor(qtyRaw: string, unitMinor: bigint): bigint {
   return (qtyScaled * unitMinor + scale / BigInt(2)) / scale;
 }
 
+export function editorLineTotal(line: EditorLineDraft, exponent: number): bigint {
+  const gross = multiplyQtyByMinor(line.quantity || "1", majorToMinorBigInt(line.unit_price, exponent));
+  const discount = majorToMinorBigInt(line.discount_amount ?? "", exponent);
+  return gross > discount ? gross - discount : BigInt(0);
+}
+
 export function computeEditorTotals(lines: EditorLineDraft[], exponent = 2) {
   const sectionTotals: Record<DocumentSection, bigint> = {
     items: BigInt(0),
@@ -115,8 +123,7 @@ export function computeEditorTotals(lines: EditorLineDraft[], exponent = 2) {
   let hasCost = false;
 
   for (const line of lines) {
-    const unitMinor = majorToMinorBigInt(line.unit_price, exponent);
-    const amountMinor = multiplyQtyByMinor(line.quantity || "1", unitMinor);
+    const amountMinor = editorLineTotal(line, exponent);
     sectionTotals[line.section] = (sectionTotals[line.section] ?? BigInt(0)) + amountMinor;
     subtotalMinor += amountMinor;
     if (line.section === "customer_funded") {

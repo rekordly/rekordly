@@ -28,12 +28,13 @@ import { AccessDenied } from "@/components/auth/can";
 import { AppButton } from "@/components/ui/app-button";
 import { AppComboBox } from "@/components/ui/app-combo-box";
 import { AppSwitch } from "@/components/ui/app-switch";
-import { MoneyInput } from "@/components/ui/money-input";
+import { DiscountInput } from "@/components/ui/discount-input";
+import { discountInMinor, EMPTY_DISCOUNT, type DiscountValue } from "@/lib/discount";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { financeApi, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
 import {
   lineMinor,
-  majorToMinor,
+  minorToMajor,
   posApi,
   posKeys,
   type PosCatalogueItem,
@@ -62,7 +63,7 @@ interface CartLine {
   variantName: string;
   unitMinor: string;
   quantity: string;
-  discount: string;
+  discount: DiscountValue;
   tracksStock: boolean;
   available: string;
   imageUrl: string;
@@ -237,7 +238,7 @@ function Counter({ workspaceId, summary, accounts, onSold }: { workspaceId: numb
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customerKey, setCustomerKey] = useState<string | null>(null);
   const [customerText, setCustomerText] = useState("");
-  const [orderDiscount, setOrderDiscount] = useState("");
+  const [orderDiscount, setOrderDiscount] = useState<DiscountValue>(EMPTY_DISCOUNT);
   const [showDiscount, setShowDiscount] = useState(false);
   const [picking, setPicking] = useState<PosCatalogueItem | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -306,7 +307,7 @@ function Counter({ workspaceId, summary, accounts, onSold }: { workspaceId: numb
             variantName: variant.is_default ? "" : variant.name,
             unitMinor: variant.price_minor,
             quantity: "1",
-            discount: "",
+            discount: EMPTY_DISCOUNT,
             tracksStock: item.tracks_stock,
             available: variant.available_quantity,
             imageUrl: item.image_url,
@@ -354,8 +355,9 @@ function Counter({ workspaceId, summary, accounts, onSold }: { workspaceId: numb
 
   // Display totals; the API works out the real ones.
   const subtotal = cart.reduce((sum, l) => sum + lineMinor(l.quantity, BigInt(l.unitMinor)), BigInt(0));
-  const lineDiscounts = cart.reduce((sum, l) => sum + majorToMinor(l.discount, exp), BigInt(0));
-  const discountMinor = majorToMinor(orderDiscount, exp);
+  const cartLineDiscount = (line: CartLine) => discountInMinor(line.discount, lineMinor(line.quantity, BigInt(line.unitMinor)), exp);
+  const lineDiscounts = cart.reduce((sum, line) => sum + cartLineDiscount(line), BigInt(0));
+  const discountMinor = discountInMinor(orderDiscount, subtotal > lineDiscounts ? subtotal - lineDiscounts : BigInt(0), exp);
   const total = subtotal - lineDiscounts - discountMinor;
   const itemCount = cart.reduce((sum, l) => sum + (Number(l.quantity) || 0), 0);
 
@@ -363,7 +365,7 @@ function Counter({ workspaceId, summary, accounts, onSold }: { workspaceId: numb
     setCart([]);
     setCustomerKey(null);
     setCustomerText("");
-    setOrderDiscount("");
+    setOrderDiscount(EMPTY_DISCOUNT);
     setShowDiscount(false);
     setCartOpen(false);
     setCheckingOut(false);
@@ -376,8 +378,8 @@ function Counter({ workspaceId, summary, accounts, onSold }: { workspaceId: numb
       const customerId = customerKey ? Number(customerKey) : undefined;
       return posApi.createSale(workspaceId, {
         session_id: session.id,
-        lines: cart.map((l) => ({ product_id: l.productId, variant_id: l.variantId, quantity: l.quantity, discount: l.discount || undefined })),
-        discount: orderDiscount || undefined,
+        lines: cart.map((l) => ({ product_id: l.productId, variant_id: l.variantId, quantity: l.quantity, discount: l.discount.amount ? minorToMajor(cartLineDiscount(l), exp) : undefined })),
+        discount: orderDiscount.amount ? minorToMajor(discountMinor, exp) : undefined,
         customer_id: customerId,
         customer_name: customerId ? undefined : customerText.trim() || undefined,
         payments,
@@ -646,8 +648,8 @@ function CartPanel(props: {
   discountMinor: bigint;
   total: bigint;
   itemCount: number;
-  orderDiscount: string;
-  setOrderDiscount: (v: string) => void;
+  orderDiscount: DiscountValue;
+  setOrderDiscount: (v: DiscountValue) => void;
   showDiscount: boolean;
   setShowDiscount: (v: boolean) => void;
   customerOptions: { key: string; label: string; description?: string }[];
@@ -656,14 +658,17 @@ function CartPanel(props: {
   onCustomer: (key: string | null) => void;
   onCustomerText: (text: string) => void;
   setQty: (key: string, qty: number) => void;
-  setLineDiscount: (key: string, value: string) => void;
+  setLineDiscount: (key: string, value: DiscountValue) => void;
   onClear: () => void;
   onCheckout: () => void;
 }) {
   const { cart, money, exp, currency, total } = props;
   const [discountLine, setDiscountLine] = useState<string | null>(null);
   const discount = props.lineDiscounts + props.discountMinor;
-  const invalid = total <= BigInt(0) && cart.length > 0;
+  const invalid = cart.length > 0 && (total <= BigInt(0) || cart.some((line) => {
+    const gross = lineMinor(line.quantity, BigInt(line.unitMinor));
+    return discountInMinor(line.discount, gross, exp) > gross;
+  }));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 pb-3">
@@ -692,7 +697,9 @@ function CartPanel(props: {
         ) : (
           <ul className="divide-y divide-separator">
             {cart.map((line) => {
-              const lineTotal = lineMinor(line.quantity, BigInt(line.unitMinor)) - majorToMinor(line.discount, exp);
+              const gross = lineMinor(line.quantity, BigInt(line.unitMinor));
+              const lineDiscount = discountInMinor(line.discount, gross, exp);
+              const lineTotal = gross - lineDiscount;
               const qty = Number(line.quantity) || 0;
               return (
                 <li key={line.key} className="py-3">
@@ -722,13 +729,13 @@ function CartPanel(props: {
                   </div>
                   <div className="mt-1.5 flex items-center justify-between gap-2 pl-15">
                     <button type="button" onClick={() => setDiscountLine(discountLine === line.key ? null : line.key)} className="cursor-pointer text-[12px] font-medium text-primary">
-                      {line.discount ? `Discount ${money(majorToMinor(line.discount, exp))}` : "Add discount"}
+                      {line.discount.amount ? `Discount ${money(lineDiscount)}` : "Add discount"}
                     </button>
                     <span className="tabular text-[14px] font-semibold">{money(lineTotal)}</span>
                   </div>
                   {discountLine === line.key ? (
                     <div className="mt-2 pl-15">
-                      <MoneyInput aria-label={`Discount on ${line.name}`} size="sm" value={line.discount} onValueChange={(v) => props.setLineDiscount(line.key, v)} currency={currency} exponent={exp} placeholder="0.00" autoFocus />
+                      <DiscountInput baseMinor={gross} aria-label={`Discount on ${line.name}`} size="sm" value={line.discount} onValueChange={(v) => props.setLineDiscount(line.key, v)} currency={currency} exponent={exp} placeholder="0.00" autoFocus />
                     </div>
                   ) : null}
                 </li>
@@ -740,8 +747,8 @@ function CartPanel(props: {
       <div className="shrink-0 space-y-3 border-t border-separator px-5 pt-3 pb-5">
         {props.showDiscount ? (
           <div className="flex items-center gap-2">
-            <MoneyInput aria-label="Discount on the order" size="sm" containerClassName="flex-1" value={props.orderDiscount} onValueChange={props.setOrderDiscount} currency={currency} exponent={exp} placeholder="Discount on the order" autoFocus />
-            <button type="button" aria-label="Remove discount" onClick={() => { props.setOrderDiscount(""); props.setShowDiscount(false); }} className="grid size-9 cursor-pointer place-items-center rounded-full text-muted hover:bg-surface-secondary">
+            <DiscountInput baseMinor={props.subtotal > props.lineDiscounts ? props.subtotal - props.lineDiscounts : BigInt(0)} aria-label="Discount on the order" size="sm" containerClassName="flex-1" value={props.orderDiscount} onValueChange={props.setOrderDiscount} currency={currency} exponent={exp} placeholder="Discount on the order" autoFocus />
+            <button type="button" aria-label="Remove discount" onClick={() => { props.setOrderDiscount(EMPTY_DISCOUNT); props.setShowDiscount(false); }} className="grid size-9 cursor-pointer place-items-center rounded-full text-muted hover:bg-surface-secondary">
               <X size={14} aria-hidden="true" />
             </button>
           </div>
@@ -763,8 +770,8 @@ function CartPanel(props: {
             <span className="tabular text-[24px] font-bold tracking-[-0.02em]">{money(total > BigInt(0) ? total : BigInt(0))}</span>
           </div>
         </div>
-        {invalid ? <p className="text-[13px] text-danger">The discount is more than the total.</p> : null}
-        <AppButton size="lg" className="h-14 w-full text-[17px]" label="Checkout" isDisabled={cart.length === 0 || total <= BigInt(0)} onPress={props.onCheckout} />
+        {invalid ? <p className="text-[13px] text-danger">Check the discounts. No item can be discounted below zero and checkout needs a positive total.</p> : null}
+        <AppButton size="lg" className="h-14 w-full text-[17px]" label="Checkout" isDisabled={cart.length === 0 || invalid} onPress={props.onCheckout} />
       </div>
     </div>
   );

@@ -2,8 +2,7 @@
 
 import {
   DOCUMENT_SECTIONS,
-  majorToMinorBigInt,
-  multiplyQtyByMinor,
+  editorLineTotal,
   type EditorLineDraft,
 } from "@/lib/documents-editor";
 import { formatMinorAmount } from "@/lib/money";
@@ -54,7 +53,7 @@ export function CustomerViewPreview({
       ) : (
         <div className="space-y-1">
           {lines.slice(0, 5).map((l) => {
-            const amt = multiplyQtyByMinor(l.quantity || "1", majorToMinorBigInt(l.unit_price, exponent));
+            const amt = editorLineTotal(l, exponent);
             return (
               <div key={l.localId} className="flex items-center justify-between gap-2 text-foreground">
                 <span className="truncate">

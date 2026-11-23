@@ -23,7 +23,7 @@ import {
   documentEditorKeys,
   majorToMinorBigInt,
   minorToMajorInput,
-  multiplyQtyByMinor,
+  editorLineTotal,
   type DocumentTemplatePayload,
   type EditorLineDraft,
 } from "@/lib/documents-editor";
@@ -137,6 +137,7 @@ function DocumentEditorContent({
         description: it.description,
         quantity: String(it.quantity ?? "1"),
         unit_price: minorToMajorInput(it.unit_price_minor, est.currency_exponent || exponent),
+        discount_amount: it.discount_minor ? minorToMajorInput(it.discount_minor, est.currency_exponent || exponent) : "",
         cost: it.cost_minor != null ? minorToMajorInput(it.cost_minor, est.currency_exponent || exponent) : "",
         product_id: it.product_id ?? null,
         variant_id: it.variant_id ?? null,
@@ -165,6 +166,7 @@ function DocumentEditorContent({
         description: it.description,
         quantity: String(it.quantity ?? "1"),
         unit_price: minorToMajorInput(it.unit_price_minor, inv.currency_exponent || exponent),
+        discount_amount: it.discount_minor ? minorToMajorInput(it.discount_minor, inv.currency_exponent || exponent) : "",
         cost: it.cost_minor != null ? minorToMajorInput(it.cost_minor, inv.currency_exponent || exponent) : "",
         product_id: it.product_id ?? null,
         variant_id: it.variant_id ?? null,
@@ -178,7 +180,7 @@ function DocumentEditorContent({
     }
   }
 
-  const totals = useMemo(() => computeEditorTotals(lines, exponent), [lines]);
+  const totals = useMemo(() => computeEditorTotals(lines, exponent), [lines, exponent]);
   const fmt = (v: bigint) => formatMinorAmount(v.toString(), currency, exponent);
 
   const unusedSections = DOCUMENT_SECTIONS.filter((s) => !activeSections.includes(s.key));
@@ -220,6 +222,7 @@ function DocumentEditorContent({
         description: l.description,
         quantity: l.quantity,
         unit_price: l.unit_price,
+        discount_amount: l.discount_amount || undefined,
         cost: l.cost || undefined,
         product_id: l.product_id ?? undefined,
         variant_id: l.variant_id ?? undefined,
@@ -246,6 +249,7 @@ function DocumentEditorContent({
       description: it.description,
       quantity: it.quantity || "1",
       unit_price: it.unit_price || "",
+      discount_amount: it.discount_amount,
       cost: it.cost || "",
       product_id: it.product_id ?? null,
       variant_id: it.variant_id ?? null,
@@ -278,6 +282,7 @@ function DocumentEditorContent({
           description: l.description,
           quantity: l.quantity || "1",
           unit_price: l.unit_price,
+          discount_amount: l.discount_amount || undefined,
           cost: l.section === "customer_funded" ? "" : l.cost,
           position: idx,
           product_id: l.product_id ?? undefined,
@@ -315,6 +320,7 @@ function DocumentEditorContent({
             description: l.description,
             quantity: qtyInt,
             unit_price: l.unit_price,
+            discount_amount: l.discount_amount || undefined,
             cost: l.section === "customer_funded" ? "" : l.cost,
             position: idx,
             product_id: l.product_id ?? undefined,
@@ -359,7 +365,7 @@ function DocumentEditorContent({
             ? "Invoice saved and finalized"
             : "Invoice draft saved",
       );
-      router.push(jobIdParam > 0 ? `/jobs/${jobIdParam}` : "/invoices");
+      router.push(jobIdParam > 0 ? `/jobs/${jobIdParam}` : kind === "estimate" ? "/quotes" : "/invoices");
     },
     onError: (err: Error) => toast.danger(err.message),
   });
@@ -457,7 +463,7 @@ function DocumentEditorContent({
             ? "Build a clear price quote with optional sections and private cost tracking."
             : "Create an invoice with optional sections, private costs, and customer-funded items."
         }
-        back={{ href: "/invoices", label: "Back to invoices & quotes" }}
+        back={kind === "estimate" ? { href: "/quotes", label: "Quotations" } : { href: "/invoices", label: "Invoices" }}
         aside={aside}
         actions={
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -536,7 +542,7 @@ function DocumentEditorContent({
           {!useSections ? (
             <div className="space-y-2">
               {lines.map((line, index) => {
-                const lineTotal = multiplyQtyByMinor(line.quantity || "1", majorToMinorBigInt(line.unit_price, exponent));
+                const lineTotal = editorLineTotal(line, exponent);
                 return (
                   <ListItemRow
                     key={line.localId}
@@ -581,10 +587,7 @@ function DocumentEditorContent({
                     {!isCollapsed ? (
                       <div className="mt-3 space-y-2">
                         {secLines.map(({ line, index }) => {
-                          const lineTotal = multiplyQtyByMinor(
-                            line.quantity || "1",
-                            majorToMinorBigInt(line.unit_price, exponent),
-                          );
+                          const lineTotal = editorLineTotal(line, exponent);
                           return (
                             <ListItemRow
                               key={line.localId}
@@ -698,6 +701,7 @@ function DocumentEditorContent({
       </FormPage>
 
       <LineItemSheet
+        wholeQuantity={kind === "invoice"}
         isOpen={sheetOpen}
         onOpenChange={setSheetOpen}
         workspaceId={workspaceId}

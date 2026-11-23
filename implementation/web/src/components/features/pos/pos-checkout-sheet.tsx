@@ -3,12 +3,13 @@
 // Checkout drawer: total, how the customer paid (cash, transfer, card, other or
 // split), cash given and the change due. The API checks and records it all.
 
-import { Bank, CreditCard, DotsThreeCircle, Money, Plus, SplitHorizontal, Trash } from "@phosphor-icons/react";
+import { Bank, CreditCard, DotsThreeCircle, Money, SplitHorizontal } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppSelect } from "@/components/ui/app-select";
 import { MoneyInput } from "@/components/ui/money-input";
+import { PaymentAllocationList } from "@/components/ui/payment-allocation-list";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { formatMinorAmount } from "@/lib/money";
 import { majorToMinor, minorToMajor, PAYMENT_METHOD_LABELS, type PosPaymentMethod, type PosSaleBody } from "@/lib/pos";
@@ -17,7 +18,7 @@ import type { MoneyAccount } from "@/types/finance";
 type Mode = PosPaymentMethod | "split";
 
 interface SplitRow {
-  id: number;
+  id: string;
   method: PosPaymentMethod;
   accountId: string;
   amount: string;
@@ -77,33 +78,39 @@ export function CheckoutSheet({
   const [tendered, setTendered] = useState("");
   const [accountId, setAccountId] = useState<string>("");
   const [rows, setRows] = useState<SplitRow[]>([]);
+  const [editing, setEditing] = useState<SplitRow | null>(null);
 
   const chosenAccount = accountId || defaultFor(mode === "split" ? "transfer" : mode);
   const tenderedMinor = tendered ? majorToMinor(tendered, exponent) : totalMinor;
   const change = tenderedMinor - totalMinor;
 
-  const splitRows: SplitRow[] = rows.length > 0 ? rows : [
-    { id: 1, method: "cash", accountId: defaultFor("cash"), amount: "" },
-    { id: 2, method: "transfer", accountId: defaultFor("transfer"), amount: "" },
-  ];
-  const splitSum = splitRows.reduce((sum, r) => sum + majorToMinor(r.amount, exponent), BigInt(0));
-  const splitNonCash = splitRows.filter((r) => r.method !== "cash").reduce((sum, r) => sum + majorToMinor(r.amount, exponent), BigInt(0));
+  const splitSum = rows.reduce((sum, row) => sum + majorToMinor(row.amount, exponent), BigInt(0));
+  const splitNonCash = rows.filter((row) => row.method !== "cash").reduce((sum, row) => sum + majorToMinor(row.amount, exponent), BigInt(0));
   const splitLeft = totalMinor - splitSum;
   const splitChange = splitSum > totalMinor ? splitSum - totalMinor : BigInt(0);
-  const updateRow = (id: number, patch: Partial<SplitRow>) => setRows(splitRows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  const validEdit = editing && majorToMinor(editing.amount, exponent) > BigInt(0) &&
+    (editing.method === "cash" || accountOptions.some((account) => account.key === editing.accountId));
+
+  const saveAllocation = () => {
+    if (!validEdit || !editing) return;
+    setRows((current) => current.some((row) => row.id === editing.id)
+      ? current.map((row) => row.id === editing.id ? editing : row)
+      : [...current, editing]);
+    setEditing(null);
+  };
 
   const canConfirm =
     mode === "split"
-      ? splitLeft <= BigInt(0) && splitNonCash <= totalMinor && splitRows.every((r) => r.accountId && majorToMinor(r.amount, exponent) > BigInt(0))
+      ? !editing && rows.length > 0 && splitLeft <= BigInt(0) && splitNonCash <= totalMinor && rows.every((row) => row.method === "cash" || accountOptions.some((account) => account.key === row.accountId))
       : mode === "cash"
         ? tenderedMinor >= totalMinor
         : Boolean(chosenAccount);
 
   const confirm = () => {
     if (mode === "split") {
-      const cashGiven = splitRows.filter((r) => r.method === "cash").reduce((sum, r) => sum + majorToMinor(r.amount, exponent), BigInt(0));
+      const cashGiven = rows.filter((r) => r.method === "cash").reduce((sum, r) => sum + majorToMinor(r.amount, exponent), BigInt(0));
       onConfirm(
-        splitRows.map((r) => ({ method: r.method, money_account_id: r.method === "cash" ? cashAccountId : Number(r.accountId), amount: r.amount })),
+        rows.map((r) => ({ method: r.method, money_account_id: r.method === "cash" ? cashAccountId : Number(r.accountId), amount: r.amount })),
         cashGiven > BigInt(0) ? minorToMajor(cashGiven, exponent) : undefined,
       );
       return;
@@ -141,6 +148,7 @@ export function CheckoutSheet({
                   type="button"
                   onClick={() => {
                     setMode(key);
+                    setEditing(null);
                     setAccountId("");
                   }}
                   className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium transition-colors ${
@@ -180,39 +188,42 @@ export function CheckoutSheet({
 
         {mode === "split" ? (
           <div className="grid gap-3">
-            {splitRows.map((row) => (
-              <div key={row.id} className="grid gap-2 rounded-2xl border border-border p-3">
-                <div className="grid grid-cols-2 gap-2">
-                  <AppSelect
-                    aria-label="Method"
-                    size="sm"
-                    options={(["cash", "transfer", "card", "other"] as const).map((m) => ({ key: m, label: PAYMENT_METHOD_LABELS[m] }))}
-                    selectedKey={row.method}
-                    onSelectionChange={(key) => updateRow(row.id, { method: key as PosPaymentMethod, accountId: defaultFor(key as PosPaymentMethod) })}
-                  />
-                  {/* Cash always goes into the till's cash account, so its account is fixed. */}
-                  <AppSelect
-                    aria-label="Account"
-                    size="sm"
-                    options={accountOptions}
-                    selectedKey={row.method === "cash" ? String(cashAccountId) : row.accountId}
-                    isDisabled={row.method === "cash"}
-                    onSelectionChange={(key) => updateRow(row.id, { accountId: key })}
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <MoneyInput aria-label="Amount" size="sm" containerClassName="flex-1" value={row.amount} onValueChange={(v) => updateRow(row.id, { amount: v })} currency={currency} exponent={exponent} placeholder={splitLeft > BigInt(0) ? minorToMajor(splitLeft, exponent) : "0.00"} />
-                  {splitRows.length > 1 ? (
-                    <button type="button" aria-label="Remove payment" onClick={() => setRows(splitRows.filter((r) => r.id !== row.id))} className="grid size-9 cursor-pointer place-items-center rounded-full text-muted hover:bg-danger-soft hover:text-danger">
-                      <Trash size={16} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </div>
+            <PaymentAllocationList
+              rows={rows.map((row) => ({
+                id: row.id,
+                label: PAYMENT_METHOD_LABELS[row.method],
+                detail: accountOptions.find(({ key }) => key === row.accountId)?.label,
+                amount: money(majorToMinor(row.amount, exponent)),
+              }))}
+              onAdd={editing || rows.length >= 6 ? undefined : () => setEditing({
+                id: crypto.randomUUID(),
+                method: rows.length ? "transfer" : "cash",
+                accountId: defaultFor(rows.length ? "transfer" : "cash"),
+                amount: splitLeft > BigInt(0) ? minorToMajor(splitLeft, exponent) : "",
+              })}
+              onEdit={(id) => setEditing(rows.find((row) => row.id === id) ?? null)}
+              onRemove={(id) => {
+                setRows((current) => current.filter((row) => row.id !== id));
+                if (editing?.id === id) setEditing(null);
+              }}
+            />
+            {editing && <div className="grid gap-3 rounded-xl border border-border p-3">
+              <div className="grid grid-cols-2 gap-2">
+                <AppSelect label="Method" options={MODES.filter(({ key }) => key !== "split").map(({ key, label }) => ({ key, label }))} selectedKey={editing.method}
+                  onSelectionChange={(key) => {
+                    const method = key as PosPaymentMethod;
+                    setEditing({ ...editing, method, accountId: defaultFor(method) });
+                  }} />
+                <AppSelect label="Account" options={accountOptions} selectedKey={editing.accountId}
+                  isDisabled={editing.method === "cash"} onSelectionChange={(accountId) => setEditing({ ...editing, accountId })} />
               </div>
-            ))}
-            {splitRows.length < 6 ? (
-              <AppButton variant="ghost" startContent={<Plus />} label="Add payment" onPress={() => setRows([...splitRows, { id: Date.now(), method: "transfer", accountId: defaultFor("transfer"), amount: splitLeft > BigInt(0) ? minorToMajor(splitLeft, exponent) : "" }])} />
-            ) : null}
+              <MoneyInput label="Amount" value={editing.amount} onValueChange={(amount) => setEditing({ ...editing, amount })}
+                currency={currency} exponent={exponent} placeholder="0.00" />
+              <div className="flex justify-end gap-2">
+                <AppButton label="Cancel" variant="ghost" onPress={() => setEditing(null)} />
+                <AppButton label="Save payment" isDisabled={!validEdit} onPress={saveAllocation} />
+              </div>
+            </div>}
             <div className="flex items-center justify-between rounded-2xl bg-surface-secondary px-4 py-3">
               <span className="text-[14px] font-semibold">{splitLeft > BigInt(0) ? "Still to pay" : "Change"}</span>
               <span className="tabular text-[18px] font-bold">{money(splitLeft > BigInt(0) ? splitLeft : splitChange)}</span>

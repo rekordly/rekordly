@@ -37,18 +37,16 @@ import { AppRowActions } from "@/components/ui/app-row-actions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
+import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { toast } from "@heroui/react";
 import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount } from "@/lib/money";
 import { jobsApi } from "@/lib/jobs";
 import {
-  estimateSchema,
   invoiceSchema,
   salesReturnSchema,
   walletPaymentSchema,
-  type EstimateValues,
   type InvoiceValues,
   type SalesReturnValues,
   type WalletPaymentValues,
@@ -104,35 +102,30 @@ const INVOICE_STEPS = [
   { step: 3, title: "Review & Draft", description: "Review totals and save draft" },
 ] as const;
 
-const ESTIMATE_STEPS = [
-  { step: 1, title: "Quote Items", description: "Products and services in this quotation" },
-  { step: 2, title: "Customer & Expiry", description: "Who is this quote for and when does it expire?" },
-  { step: 3, title: "Review & Save", description: "Review quotation totals and save draft" },
-] as const;
-
-function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & { startOpen: boolean }) {
-  const [activeTab, setActiveTab] = useState<"invoices" | "estimates" | "returns" | "debit-notes">("invoices");
+function InvoicesContent({ workspaceId, currency, startOpen, quotations }: WorkspaceInfo & { startOpen: boolean; quotations: boolean }) {
+  const [invoiceTab, setActiveTab] = useState<"invoices" | "returns" | "debit-notes">("invoices");
+  const activeTab = quotations ? "estimates" : invoiceTab;
 
   // Invoices state
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(startOpen);
   const [invoiceStep, setInvoiceStep] = useState<1 | 2 | 3>(1);
-  const invoices = useRecords<Invoice>("invoices", workspaceId);
+  const invoices = useRecords<Invoice>("invoices", workspaceId, {}, !quotations);
 
   // Estimates state
-  const [isEstimateOpen, setIsEstimateOpen] = useState(false);
-  const [estimateStep, setEstimateStep] = useState<1 | 2 | 3>(1);
-  const estimates = useRecords<Estimate>("estimates", workspaceId);
+  const estimates = useRecords<Estimate>("estimates", workspaceId, {}, quotations);
 
   // Sales Returns / Credit Notes list
   const salesReturns = useQuery({
     queryKey: ["money", workspaceId, "sales-returns"],
     queryFn: () => financeApi.listSalesReturns(workspaceId),
+    enabled: !quotations,
   });
 
   // Debit Notes state
   const debitNotesQuery = useQuery({
     queryKey: ["money", workspaceId, "debit-notes"],
     queryFn: () => financeApi.listDebitNotes(workspaceId),
+    enabled: !quotations,
   });
   const [isDebitNoteOpen, setIsDebitNoteOpen] = useState(false);
   const [dnCustomerId, setDnCustomerId] = useState("");
@@ -258,26 +251,6 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
   const invoiceItems = useFieldArray({ control: invoiceForm.control, name: "items" });
   const invoiceTaxLines = useFieldArray({ control: invoiceForm.control, name: "tax_lines" });
 
-  // Estimate Form
-  const estimateForm = useForm<EstimateValues>({
-    resolver: zodResolver(estimateSchema),
-    defaultValues: {
-      customer_id: "",
-      issue_date: today(),
-      expiry_date: today(),
-      tax_amount: "",
-      discount_amount: "",
-      delivery_fee_amount: "",
-      notes: "This quotation is valid for 14 days from issue date.",
-      terms: "Standard commercial delivery terms apply.",
-      tax_lines: [],
-      items: [],
-    },
-    mode: "onChange",
-  });
-  const estimateItems = useFieldArray({ control: estimateForm.control, name: "items" });
-  const estimateTaxLines = useFieldArray({ control: estimateForm.control, name: "tax_lines" });
-
   // Sales Return Form
   const returnForm = useForm<SalesReturnValues>({
     resolver: zodResolver(salesReturnSchema),
@@ -319,42 +292,11 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
   const invDelivery = parseFloat(watchedInvDelivery || "0") || 0;
   const invTotal = Math.max(0, invSubtotal - invDiscount + invTax + invDelivery);
 
-  // Watched estimate values
-  const watchedEstItems = estimateForm.watch("items");
-  const watchedEstTaxLines = estimateForm.watch("tax_lines");
-  const watchedEstTax = estimateForm.watch("tax_amount");
-  const watchedEstDiscount = estimateForm.watch("discount_amount");
-  const watchedEstDelivery = estimateForm.watch("delivery_fee_amount");
-  const watchedEstCustomerId = estimateForm.watch("customer_id");
-  const watchedEstIssueDate = estimateForm.watch("issue_date");
-  const watchedEstExpiryDate = estimateForm.watch("expiry_date");
-  const watchedEstTerms = estimateForm.watch("terms");
-
-  const estSubtotal = useMemo(() => {
-    return (watchedEstItems ?? []).reduce((acc, it) => {
-      const q = parseFloat(it.quantity || "0");
-      const p = parseFloat(it.unit_price || "0");
-      const d = parseFloat(it.discount_amount || "0") || 0;
-      return acc + (isNaN(q) || isNaN(p) ? 0 : Math.max(0, q * p - d));
-    }, 0);
-  }, [watchedEstItems]);
-  const estDiscount = parseFloat(watchedEstDiscount || "0") || 0;
-  const estTax = computePreviewTax(watchedEstTaxLines, parseFloat(watchedEstTax || "0") || 0, estSubtotal - estDiscount);
-  const estDelivery = parseFloat(watchedEstDelivery || "0") || 0;
-  const estTotal = Math.max(0, estSubtotal - estDiscount + estTax + estDelivery);
-
   const closeInvoiceDrawer = () => {
     setIsInvoiceOpen(false);
     setInvoiceStep(1);
     resetInlineCustomer();
     invoiceForm.reset();
-  };
-
-  const closeEstimateDrawer = () => {
-    setIsEstimateOpen(false);
-    setEstimateStep(1);
-    resetInlineCustomer();
-    estimateForm.reset();
   };
 
   const closeReturnDrawer = () => {
@@ -476,68 +418,6 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
     { success: "Invoice saved as draft", onDone: closeInvoiceDrawer },
   );
 
-  const createEstimateAction = useFinanceAction(
-    workspaceId,
-    async (values: EstimateValues, key: string) => {
-      let resolvedCustomerId = values.customer_id;
-      let resolvedCustomerName = values.customer_id;
-
-      if (isCreatingCustomerInline && newCustomerName.trim()) {
-        try {
-          const created = await financeApi.createContact(workspaceId, "customers", {
-            name: newCustomerName.trim(),
-            phone: newCustomerPhone.trim() || undefined,
-            email: newCustomerEmail.trim() || undefined,
-          });
-          if (created && typeof created === "object" && "id" in created) {
-            resolvedCustomerId = String((created as { id: number }).id);
-            resolvedCustomerName = newCustomerName.trim();
-          }
-        } catch {
-          resolvedCustomerName = newCustomerName.trim();
-        }
-      } else {
-        const found = customers.data?.find((item) => String(item.id) === values.customer_id);
-        if (found) {
-          resolvedCustomerName = found.name;
-        }
-      }
-
-      return financeApi.createEstimate(
-        workspaceId,
-        {
-          customer_id: Number(resolvedCustomerId) || undefined,
-          customer_name: resolvedCustomerName || "Prospective Client",
-          issue_date: values.issue_date,
-          expiry_date: values.expiry_date,
-          currency,
-          status: "draft",
-          tax_amount: values.tax_amount || undefined,
-          tax_lines:
-            values.tax_lines && values.tax_lines.length > 0
-              ? values.tax_lines.map((tl) => ({
-                  name: tl.name,
-                  rate_bps: Math.round((parseFloat(tl.rate_percent || "0") || 0) * 100),
-                  is_compound: tl.is_compound,
-                }))
-              : undefined,
-          discount_amount: values.discount_amount || undefined,
-          delivery_fee_amount: values.delivery_fee_amount || undefined,
-          notes: values.notes || undefined,
-          terms: values.terms || undefined,
-          items: values.items.map((item) => ({
-            description: item.description,
-            quantity: item.quantity,
-            unit_price: item.unit_price,
-            discount_amount: item.discount_amount || undefined,
-          })),
-        },
-        key,
-      );
-    },
-    { success: "Quotation saved as draft", onDone: closeEstimateDrawer },
-  );
-
   const convertProformaAction = useFinanceAction(
     workspaceId,
     (invoice: Invoice, key: string) => financeApi.convertProformaToInvoice(workspaceId, invoice.id, false, key),
@@ -554,7 +434,8 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
       success: "Quotation converted to draft invoice",
       onDone: () => {
         closePending();
-        setActiveTab("invoices");
+        if (quotations) router.push("/invoices");
+        else setActiveTab("invoices");
       },
     },
   );
@@ -666,13 +547,6 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
     return customers.data?.find((c) => String(c.id) === watchedInvCustomerId);
   }, [customers.data, watchedInvCustomerId, isCreatingCustomerInline, newCustomerName, newCustomerEmail, newCustomerPhone]);
 
-  const selectedEstimateCustomer = useMemo(() => {
-    if (isCreatingCustomerInline && newCustomerName) {
-      return { id: 0, name: newCustomerName, email: newCustomerEmail, phone: newCustomerPhone };
-    }
-    return customers.data?.find((c) => String(c.id) === watchedEstCustomerId);
-  }, [customers.data, watchedEstCustomerId, isCreatingCustomerInline, newCustomerName, newCustomerEmail, newCustomerPhone]);
-
   // Step Validation
   const handleInvoiceNext = async () => {
     if (invoiceStep === 1) {
@@ -685,20 +559,6 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
       }
       const ok = await invoiceForm.trigger(["customer_id", "issue_date", "due_date"]);
       if (ok) setInvoiceStep(3);
-    }
-  };
-
-  const handleEstimateNext = async () => {
-    if (estimateStep === 1) {
-      const ok = await estimateForm.trigger(["items"]);
-      if (ok) setEstimateStep(2);
-    } else if (estimateStep === 2) {
-      if (isCreatingCustomerInline && !newCustomerName.trim()) {
-        estimateForm.setError("customer_id", { message: "Customer name is required" });
-        return;
-      }
-      const ok = await estimateForm.trigger(["customer_id", "issue_date", "expiry_date"]);
-      if (ok) setEstimateStep(3);
     }
   };
 
@@ -868,8 +728,8 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
   return (
     <Page>
       <PageHeader
-        title="Billing & Invoicing"
-        description="Draft and issue invoices, send commercial quotations, and collect customer payments."
+        title={quotations ? "Quotations" : "Invoices"}
+        description={quotations ? "Send price quotes and convert accepted quotes into invoices." : "Issue invoices and track customer payments and adjustments."}
         actions={
           <div className="flex items-center gap-2">
             {activeTab === "estimates" ? (
@@ -882,55 +742,14 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
           </div>
         }
       />
-      <PageStats kind="invoices" workspaceId={workspaceId} currency={currency} />
-
-      {/* View Switcher Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border/40 pb-3 mb-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab("invoices")}
-          className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all ${
-            activeTab === "invoices"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted hover:text-foreground hover:bg-surface-secondary"
-          }`}
-        >
-          Invoices & Proformas
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("estimates")}
-          className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all ${
-            activeTab === "estimates"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted hover:text-foreground hover:bg-surface-secondary"
-          }`}
-        >
-          Estimates & Quotes
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("returns")}
-          className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all ${
-            activeTab === "returns"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted hover:text-foreground hover:bg-surface-secondary"
-          }`}
-        >
-          Credit Notes & Returns
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("debit-notes")}
-          className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all ${
-            activeTab === "debit-notes"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted hover:text-foreground hover:bg-surface-secondary"
-          }`}
-        >
-          Debit Notes
-        </button>
-      </div>
+      {!quotations && <>
+        <PageStats kind="invoices" workspaceId={workspaceId} currency={currency} />
+        <Segmented aria-label="Invoice sections" value={invoiceTab} onChange={setActiveTab} options={[
+          { key: "invoices", label: "Invoices & proformas" },
+          { key: "returns", label: "Credit notes & returns" },
+          { key: "debit-notes", label: "Debit notes" },
+        ]} />
+      </>}
 
       {/* TAB 1: INVOICES */}
       {activeTab === "invoices" && (
@@ -1307,121 +1126,6 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
                   label="Save draft invoice"
                   isLoading={createInvoiceAction.isPending}
                   onPress={() => invoiceForm.handleSubmit((values) => createInvoiceAction.mutate(values))()}
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      </FormDrawer>
-
-      {/* Replaced by documents-editor; remove after review */}
-      {/* MULTI-STEP ESTIMATE DRAWER */}
-      <FormDrawer
-        isOpen={isEstimateOpen}
-        onOpenChange={(open) => !open && closeEstimateDrawer()}
-        title="New quotation"
-        size="lg"
-        step={{ current: estimateStep, total: 3, labels: ESTIMATE_STEPS.map((s) => s.title) }}
-        description={ESTIMATE_STEPS[estimateStep - 1].description}
-      >
-        <div className="flex flex-col gap-6">
-
-          {/* ESTIMATE STEP 1: Items */}
-          {estimateStep === 1 && (
-            <LineItemsField
-              workspaceId={workspaceId}
-              currency={currency}
-              items={watchedEstItems ?? []}
-              onAdd={(line) => {
-                estimateItems.append(line);
-                estimateForm.clearErrors("items");
-              }}
-              onUpdate={(index, line) => estimateItems.update(index, line)}
-              onRemove={(index) => estimateItems.remove(index)}
-              error={(estimateForm.formState.errors.items as { message?: string; root?: { message?: string } } | undefined)?.message ?? (estimateForm.formState.errors.items as { root?: { message?: string } } | undefined)?.root?.message}
-            />
-          )}
-
-          {/* ESTIMATE STEP 2: Customer & Expiry */}
-          {estimateStep === 2 && (
-            <div className="space-y-4">
-              <ContactField control={estimateForm.control} name="customer_id" workspaceId={workspaceId} kind="customers" label="Customer or prospect" clearable={false} />
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextInputField control={estimateForm.control} name="issue_date" label="Issue date" type="date" isRequired />
-                <TextInputField control={estimateForm.control} name="expiry_date" label="Expiry date" type="date" isRequired />
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-3">
-                <MoneyField control={estimateForm.control} name="tax_amount" label="Flat Tax (or lines below)" currency={currency} />
-                <MoneyField control={estimateForm.control} name="discount_amount" label="Doc Discount" currency={currency} />
-                <MoneyField control={estimateForm.control} name="delivery_fee_amount" label="Delivery fee" currency={currency} />
-              </div>
-
-              <div className="rounded-2xl border border-border/50 bg-surface-secondary/30 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-foreground">Multi-Tax / Compound Tax Lines</span>
-                  <AppButton
-                    size="sm"
-                    variant="tertiary"
-                    startContent={<Plus size={14} />}
-                    label="Add tax"
-                    onPress={() => estimateTaxLines.append({ name: "VAT", rate_percent: "7.5", is_compound: false })}
-                  />
-                </div>
-                {estimateTaxLines.fields.map((tf, tidx) => (
-                  <div key={tf.id} className="grid grid-cols-[1.5fr_1fr_auto_auto] items-center gap-2 text-xs">
-                    <TextInputField control={estimateForm.control} name={`tax_lines.${tidx}.name`} label="Tax name" />
-                    <TextInputField control={estimateForm.control} name={`tax_lines.${tidx}.rate_percent`} label="Rate %" />
-                    <label className="flex items-center gap-1.5 pt-5 text-[11px] text-muted cursor-pointer">
-                      <input type="checkbox" {...estimateForm.register(`tax_lines.${tidx}.is_compound`)} />
-                      Compound
-                    </label>
-                    <div className="pt-5">
-                      <AppButton isIconOnly size="sm" variant="ghost" aria-label="Remove tax line" onPress={() => estimateTaxLines.remove(tidx)}>
-                        <Trash size={15} className="text-danger" />
-                      </AppButton>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <NotesField control={estimateForm.control} name="terms" label="Commercial terms" />
-              <NotesField control={estimateForm.control} name="notes" label="Quotation notes" />
-            </div>
-          )}
-
-          {/* ESTIMATE STEP 3: Review */}
-          {estimateStep === 3 && (
-            <DocumentReview
-              kind="quotation"
-              currency={currency}
-              party={selectedEstimateCustomer?.name || watchedEstCustomerId || "Prospective client"}
-              issueDate={watchedEstIssueDate}
-              dueDate={watchedEstExpiryDate}
-              items={watchedEstItems ?? []}
-              amounts={{ subtotal: estSubtotal, discount: estDiscount, tax: estTax, delivery: estDelivery, total: estTotal }}
-              terms={watchedEstTerms || undefined}
-            />
-          )}
-
-          {/* Navigation */}
-          <div className="flex items-center justify-between border-t border-border/40 pt-4 mt-2">
-            <div>
-              {estimateStep > 1 ? (
-                <AppButton variant="ghost" startContent={<ArrowLeft size={16} />} label="Back" onPress={() => setEstimateStep((prev) => (prev - 1) as 1 | 2)} />
-              ) : (
-                <AppButton variant="ghost" label="Cancel" onPress={closeEstimateDrawer} />
-              )}
-            </div>
-            <div>
-              {estimateStep < 3 ? (
-                <AppButton variant="primary" endContent={<ArrowRight size={16} />} label="Next" onPress={handleEstimateNext} />
-              ) : (
-                <AppButton
-                  variant="primary"
-                  label="Save quotation"
-                  isLoading={createEstimateAction.isPending}
-                  onPress={() => estimateForm.handleSubmit((values) => createEstimateAction.mutate(values))()}
                 />
               )}
             </div>
@@ -1889,10 +1593,10 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
   );
 }
 
-export function InvoicesPage({ startOpen = false }: { startOpen?: boolean }) {
+export function InvoicesPage({ startOpen = false, quotations = false }: { startOpen?: boolean; quotations?: boolean }) {
   return (
     <WorkspaceGate businessOnly>
-      {(workspace) => <InvoicesContent key={workspace.workspaceId} {...workspace} startOpen={startOpen} />}
+      {(workspace) => <InvoicesContent key={workspace.workspaceId} {...workspace} startOpen={startOpen} quotations={quotations} />}
     </WorkspaceGate>
   );
 }

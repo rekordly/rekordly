@@ -63,7 +63,7 @@ export function WorkspaceGate({
 }
 
 /** One workspace's list, searched and paged on the server by cursor. */
-export function useRecords<T extends { id: number }>(resource: RecordResource, workspaceId: number, filters: Record<string, string | number | undefined> = {}) {
+export function useRecords<T extends { id: number }>(resource: RecordResource, workspaceId: number, filters: Record<string, string | number | undefined> = {}, enabled = true) {
   const pageSize = useUIStore((state) => state.pageSize);
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
@@ -74,6 +74,7 @@ export function useRecords<T extends { id: number }>(resource: RecordResource, w
   }, [search]);
 
   const query = useInfiniteQuery({
+    enabled,
     queryKey: [...moneyKeys.workspace(workspaceId), resource, submittedSearch, pageSize, filters],
     queryFn: ({ pageParam }) =>
       listRecords<T>(workspaceId, resource, { ...filters, limit: pageSize, search: submittedSearch || undefined, before_id: pageParam }),
