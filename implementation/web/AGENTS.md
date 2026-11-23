@@ -10,4 +10,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Rekordly page design
 
-Read [Rekordly frontend page standard](../../planning/frontend-page-standard.md) before creating, changing, or auditing signed-in pages. Use Products as the overview and list reference and New Product as the creation form reference. Apply the checklist for the page type and record any justified exceptions.
+Read [Rekordly frontend page standard](../../planning/frontend-page-standard.md) before creating, changing, or auditing signed-in pages. Use Products as the overview and list reference. Apply the checklist for the page type and record any justified exceptions. The page standard excludes forms and drawers.
