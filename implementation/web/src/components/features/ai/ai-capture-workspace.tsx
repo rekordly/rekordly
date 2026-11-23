@@ -1,5 +1,7 @@
 "use client";
 
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
+import { AppSelect } from "@/components/ui/app-select";
 import { toast } from "@heroui/react";
 import { CheckCircle, MagicWand, Scales, Sparkle, Trash } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,7 +12,7 @@ import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
+import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { aiImportsApi, aiImportsKeys } from "@/lib/ai-imports";
 import { formatDate } from "@/lib/format";
@@ -192,9 +194,9 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         </div>
       </div>
 
-      <Segmented aria-label="Draft status filter" options={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
 
       <DataView<AIDraft>
+        filters={<FilterDropdown label="Status" options={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />}
         title="AI-assisted drafts"
         rows={drafts.data ?? []}
         rowKey={(d) => d.id}
@@ -319,14 +321,8 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         </label>
         <label className="block space-y-1 text-sm">
           <span>Account</span>
-          <select className="w-full rounded-lg border px-3 py-2" value={editAccountId} onChange={(e) => setEditAccountId(e.target.value)} required>
-            <option value="">Select account...</option>
-            {(accounts.data ?? []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name} ({a.currency})
-              </option>
-            ))}
-          </select>
+          <AppSelect aria-label="Account" selectedKey={editAccountId || undefined} onSelectionChange={setEditAccountId}
+            options={(accounts.data ?? []).map((account) => ({ key: String(account.id), label: `${account.name} (${account.currency})` }))} placeholder="Select account…" isRequired />
         </label>
       </FormDrawer>
 

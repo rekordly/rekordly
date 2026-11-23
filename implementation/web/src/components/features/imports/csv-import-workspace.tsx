@@ -1,5 +1,7 @@
 "use client";
 
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
+import { AppSelect } from "@/components/ui/app-select";
 import { toast } from "@heroui/react";
 import { ArrowCounterClockwise, CheckCircle, DownloadSimple, FileCsv, MagnifyingGlass, UploadSimple } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,7 +11,7 @@ import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
+import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { aiImportsApi, aiImportsKeys } from "@/lib/ai-imports";
 import { formatDate } from "@/lib/format";
@@ -238,96 +240,31 @@ function CSVImportContent({ workspaceId, currency }: WorkspaceInfo) {
         <div className="rounded-xl border border-default-200 bg-content1 p-4 space-y-4">
           <p className="text-sm font-medium">2. Column Mapping & Format Conventions</p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label className="text-xs space-y-1">
-              <span>Target account</span>
-              <select className="w-full rounded-lg border px-2 py-1.5 text-sm" value={targetAccId} onChange={(e) => setTargetAccId(e.target.value)}>
-                <option value="">Select account...</option>
-                {(accounts.data ?? []).map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} ({a.currency})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-xs space-y-1">
-              <span>Date column</span>
-              <select className="w-full rounded-lg border px-2 py-1.5 text-sm" value={dateCol} onChange={(e) => setDateCol(e.target.value)}>
-                {effectiveHeaders.map((h) => (
-                  <option key={h} value={h}>{h}</option>
-                ))}
-              </select>
-            </label>
-            <label className="text-xs space-y-1">
-              <span>Date format</span>
-              <select className="w-full rounded-lg border px-2 py-1.5 text-sm" value={dateFormat} onChange={(e) => setDateFormat(e.target.value)}>
-                <option value="YYYY-MM-DD">YYYY-MM-DD</option>
-                <option value="DD/MM/YYYY">DD/MM/YYYY</option>
-                <option value="MM/DD/YYYY">MM/DD/YYYY</option>
-              </select>
-            </label>
-            <label className="text-xs space-y-1">
-              <span>Description column</span>
-              <select className="w-full rounded-lg border px-2 py-1.5 text-sm" value={descCol} onChange={(e) => setDescCol(e.target.value)}>
-                {effectiveHeaders.map((h) => (
-                  <option key={h} value={h}>{h}</option>
-                ))}
-              </select>
-            </label>
-            <label className="text-xs space-y-1">
-              <span>Amount model</span>
-              <select className="w-full rounded-lg border px-2 py-1.5 text-sm" value={signConv} onChange={(e) => setSignConv(e.target.value)}>
-                <option value="signed">Signed amount (+/-)</option>
-                <option value="debit_credit">Separate Debit / Credit columns</option>
-                <option value="inverted">Inverted signed amount</option>
-              </select>
-            </label>
-            <label className="text-xs space-y-1">
-              <span>Decimal separator</span>
-              <select className="w-full rounded-lg border px-2 py-1.5 text-sm" value={decSep} onChange={(e) => setDecSep(e.target.value)}>
-                <option value=".">Dot (1,250.50)</option>
-                <option value=",">Comma (1.250,50)</option>
-              </select>
-            </label>
+            <AppSelect label="Target account" selectedKey={targetAccId || undefined} onSelectionChange={setTargetAccId}
+                options={(accounts.data ?? []).map((account) => ({ key: String(account.id), label: `${account.name} (${account.currency})` }))} placeholder="Select account…" />
+            <AppSelect label="Date column" selectedKey={dateCol || undefined} onSelectionChange={setDateCol}
+                options={effectiveHeaders.map((header) => ({ key: header, label: header }))} />
+            <AppSelect label="Date format" selectedKey={dateFormat} onSelectionChange={setDateFormat}
+                options={[{ key: "YYYY-MM-DD", label: "YYYY-MM-DD" }, { key: "DD/MM/YYYY", label: "DD/MM/YYYY" }, { key: "MM/DD/YYYY", label: "MM/DD/YYYY" }]} />
+            <AppSelect label="Description column" selectedKey={descCol || undefined} onSelectionChange={setDescCol}
+                options={effectiveHeaders.map((header) => ({ key: header, label: header }))} />
+            <AppSelect label="Amount model" selectedKey={signConv} onSelectionChange={setSignConv}
+                options={[{ key: "signed", label: "Signed amount (+/-)" }, { key: "debit_credit", label: "Separate Debit / Credit columns" }, { key: "inverted", label: "Inverted signed amount" }]} />
+            <AppSelect label="Decimal separator" selectedKey={decSep} onSelectionChange={setDecSep}
+                options={[{ key: ".", label: "Dot (1,250.50)" }, { key: ",", label: "Comma (1.250,50)" }]} />
             {signConv === "debit_credit" ? (
               <>
-                <label className="text-xs space-y-1">
-                  <span>Debit column</span>
-                  <select className="w-full rounded-lg border px-2 py-1.5 text-sm" value={debitCol} onChange={(e) => setDebitCol(e.target.value)}>
-                    <option value="">Select...</option>
-                    {effectiveHeaders.map((h) => (
-                      <option key={h} value={h}>{h}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-xs space-y-1">
-                  <span>Credit column</span>
-                  <select className="w-full rounded-lg border px-2 py-1.5 text-sm" value={creditCol} onChange={(e) => setCreditCol(e.target.value)}>
-                    <option value="">Select...</option>
-                    {effectiveHeaders.map((h) => (
-                      <option key={h} value={h}>{h}</option>
-                    ))}
-                  </select>
-                </label>
+                <AppSelect label="Debit column" selectedKey={debitCol || undefined} onSelectionChange={setDebitCol}
+                    options={effectiveHeaders.map((header) => ({ key: header, label: header }))} placeholder="Select column…" />
+                <AppSelect label="Credit column" selectedKey={creditCol || undefined} onSelectionChange={setCreditCol}
+                    options={effectiveHeaders.map((header) => ({ key: header, label: header }))} placeholder="Select column…" />
               </>
             ) : (
-              <label className="text-xs space-y-1">
-                <span>Amount column</span>
-                <select className="w-full rounded-lg border px-2 py-1.5 text-sm" value={amtCol} onChange={(e) => setAmtCol(e.target.value)}>
-                  {effectiveHeaders.map((h) => (
-                    <option key={h} value={h}>{h}</option>
-                  ))}
-                </select>
-              </label>
+              <AppSelect label="Amount column" selectedKey={amtCol || undefined} onSelectionChange={setAmtCol}
+                  options={effectiveHeaders.map((header) => ({ key: header, label: header }))} />
             )}
-            <label className="text-xs space-y-1">
-              <span>External Tx ID (optional)</span>
-              <select className="w-full rounded-lg border px-2 py-1.5 text-sm" value={extIdCol} onChange={(e) => setExtIdCol(e.target.value)}>
-                <option value="">None</option>
-                {effectiveHeaders.map((h) => (
-                  <option key={h} value={h}>{h}</option>
-                ))}
-              </select>
-            </label>
+            <AppSelect label="External Tx ID (optional)" selectedKey={extIdCol || "__none__"} onSelectionChange={(key) => setExtIdCol(key === "__none__" ? "" : key)}
+                options={[{ key: "__none__", label: "None" }, ...effectiveHeaders.map((header) => ({ key: header, label: header }))]} />
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -396,9 +333,9 @@ function CSVImportContent({ workspaceId, currency }: WorkspaceInfo) {
             />
           ) : null}
 
-          <Segmented aria-label="Import row filter" options={ROW_VIEWS} value={rowView} onChange={setRowView} />
 
           <DataView<ImportRow>
+            filters={<FilterDropdown label="Status" options={ROW_VIEWS} value={rowView} onChange={setRowView} />}
             title="Import rows"
             rows={rows.data ?? []}
             rowKey={(r) => r.id}

@@ -1,5 +1,6 @@
 "use client";
 
+import { AppSelect } from "@/components/ui/app-select";
 import { toast } from "@heroui/react";
 import { ArrowsClockwise, BellRinging, Play, Plus, WarningOctagon, XCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -259,13 +260,8 @@ function AutomationJobsContent({ workspaceId }: WorkspaceInfo) {
         </label>
         <label className="block space-y-1 text-sm">
           <span>Rule type</span>
-          <select className="w-full rounded-lg border px-3 py-2" value={ruleType} onChange={(e) => setRuleType(e.target.value)}>
-            {RULE_TYPES.map((rt) => (
-              <option key={rt.key} value={rt.key}>
-                {rt.label}
-              </option>
-            ))}
-          </select>
+          <AppSelect aria-label="Rule type" selectedKey={ruleType} onSelectionChange={setRuleType}
+            options={RULE_TYPES} />
         </label>
       </FormDrawer>
     </Page>

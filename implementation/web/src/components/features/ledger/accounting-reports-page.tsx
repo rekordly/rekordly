@@ -1,5 +1,6 @@
 "use client";
 
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { DownloadSimple, FileText } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth } from "date-fns";
@@ -99,16 +100,8 @@ function AccountingReportsContent({ workspaceId, currency }: WorkspaceInfo) {
       <PageStats kind="records" workspaceId={workspaceId} currency={currency} />
 
       <div className="flex flex-wrap items-center gap-3">
-        <select
-          aria-label="Select report type"
-          value={reportType}
-          onChange={(e) => setReportType(e.target.value)}
-          className="rounded-xl border border-border bg-background px-3 py-2 text-sm font-medium"
-        >
-          {REPORT_TYPES.map((rt) => (
-            <option key={rt.key} value={rt.key}>{rt.label}</option>
-          ))}
-        </select>
+        <FilterDropdown label="Report" value={reportType} onChange={setReportType}
+          options={REPORT_TYPES} />
         <input type="date" aria-label="From date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs" />
         <input type="date" aria-label="To date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs" />
       </div>

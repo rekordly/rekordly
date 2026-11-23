@@ -26,6 +26,7 @@ import { WorkspaceGate, type WorkspaceInfo } from "@/components/features/finance
 import { WorkspaceFeaturesPanel } from "@/components/features/settings/workspace-features-panel";
 import { ChargePresetsPanel } from "@/components/features/settings/charge-presets-panel";
 import { TaxesPanel } from "@/components/features/settings/taxes-panel";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { AppSelect } from "@/components/ui/app-select";
 import { BUSINESS_TYPES, businessTypeLabel, workspaceModulesKey } from "@/lib/workspace-modules";
 import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-store";
@@ -358,19 +359,8 @@ function SettingsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
                     </div>
                     <div className="flex items-center gap-2">
                       {!m.is_owner && (outletsQuery.data?.length ?? 0) > 0 && (
-                        <select
-                          aria-label={`Outlet scope for ${m.display_name || m.user_id}`}
-                          value={String(scopedId)}
-                          onChange={(e) => handleOutletScopeChange(m.id, e.target.value)}
-                          className="h-8 rounded-xl border border-border bg-background px-2 text-xs text-foreground"
-                        >
-                          <option value="">All outlets</option>
-                          {(outletsQuery.data ?? []).map((o) => (
-                            <option key={o.id} value={o.id}>
-                              {o.name}
-                            </option>
-                          ))}
-                        </select>
+                        <FilterDropdown label="Outlet" ariaLabel={`Outlet scope for ${m.display_name || m.user_id}`} value={String(scopedId || "__all__")} onChange={(key) => handleOutletScopeChange(m.id, key === "__all__" ? "" : key)}
+                          options={[{ key: "__all__", label: "All outlets" }, ...(outletsQuery.data ?? []).map((outlet) => ({ key: String(outlet.id), label: outlet.name }))]} />
                       )}
                       <StatusPill tone={m.is_owner ? "success" : "neutral"}>{m.role_name}</StatusPill>
                     </div>
@@ -504,31 +494,10 @@ function SettingsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">Role</label>
-              <select
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value)}
-                className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground"
-              >
-                {(teamQuery.data?.roles ?? []).filter((r) => r.code !== "owner").length > 0 ? (
-                  (teamQuery.data?.roles ?? [])
-                    .filter((r) => r.code !== "owner")
-                    .map((r) => (
-                      <option key={r.code} value={r.code}>
-                        {r.name}
-                      </option>
-                    ))
-                ) : (
-                  <>
-                    <option value="admin">Admin</option>
-                    <option value="accountant">Accountant / Bookkeeper</option>
-                    <option value="sales">Sales</option>
-                    <option value="cashier">Cashier</option>
-                    <option value="inventory_manager">Inventory Manager</option>
-                    <option value="procurement">Procurement</option>
-                    <option value="viewer">Viewer / Auditor</option>
-                  </>
-                )}
-              </select>
+              <AppSelect aria-label="Role" selectedKey={inviteRole} onSelectionChange={setInviteRole}
+                options={(teamQuery.data?.roles ?? []).some((role) => role.code !== "owner")
+                  ? (teamQuery.data?.roles ?? []).filter((role) => role.code !== "owner").map((role) => ({ key: role.code, label: role.name }))
+                  : [{ key: "admin", label: "Admin" }, { key: "accountant", label: "Accountant / Bookkeeper" }, { key: "sales", label: "Sales" }, { key: "cashier", label: "Cashier" }, { key: "inventory_manager", label: "Inventory Manager" }, { key: "procurement", label: "Procurement" }, { key: "viewer", label: "Viewer / Auditor" }]} />
             </div>
           </div>
         ) : (

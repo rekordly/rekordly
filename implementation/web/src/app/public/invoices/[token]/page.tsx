@@ -1,5 +1,6 @@
 "use client";
 
+import { AppSelect } from "@/components/ui/app-select";
 import { ChatCircleDots, CheckCircle, Clock, Copy, Envelope, Handshake, PaperPlaneTilt, Printer, Receipt, WhatsappLogo } from "@phosphor-icons/react";
 import { use, useEffect, useState } from "react";
 
@@ -417,16 +418,8 @@ export default function PublicInvoicePage({ params }: PageProps) {
                   onChange={(e) => setEvDate(e.target.value)}
                   className="h-10 rounded-xl border border-border bg-background px-3 text-xs text-foreground"
                 />
-                <select
-                  value={evMethod}
-                  onChange={(e) => setEvMethod(e.target.value)}
-                  className="h-10 rounded-xl border border-border bg-background px-3 text-xs text-foreground"
-                >
-                  <option value="bank_transfer">Bank Transfer</option>
-                  <option value="pos_card">POS / Card</option>
-                  <option value="cash">Cash Deposit</option>
-                  <option value="cheque">Cheque</option>
-                </select>
+                <AppSelect aria-label="Payment method" selectedKey={evMethod} onSelectionChange={setEvMethod}
+                  options={[{ key: "bank_transfer", label: "Bank Transfer" }, { key: "pos_card", label: "POS / Card" }, { key: "cash", label: "Cash Deposit" }, { key: "cheque", label: "Cheque" }]} />
                 <input
                   type="text"
                   placeholder="Bank reference / Session ID"

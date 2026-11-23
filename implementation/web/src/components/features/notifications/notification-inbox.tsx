@@ -1,5 +1,6 @@
 "use client";
 
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { toast } from "@heroui/react";
 import { Archive, Bell, CheckCircle, EnvelopeOpen, GearSix } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,7 +11,7 @@ import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
+import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { docsSharingApi, docsSharingKeys } from "@/lib/docs-sharing";
 import { formatDate } from "@/lib/format";
@@ -124,9 +125,9 @@ export function NotificationInboxPage() {
         }
       />
 
-      <Segmented aria-label="Notification category" options={CATEGORIES} value={category} onChange={setCategory} />
 
       <DataView<UserNotification>
+        filters={<FilterDropdown label="Category" options={CATEGORIES} value={category} onChange={setCategory} />}
         selectable={false}
         title="Inbox"
         rows={listQ.data ?? []}

@@ -10,7 +10,8 @@ import { usePermission } from "@/components/auth/can";
 import { AppButton } from "@/components/ui/app-button";
 import { KpiCard } from "@/components/ui/cards";
 import { DataView, type DataColumn } from "@/components/ui/data-view";
-import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
+import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { assetsApi, assetsKeys, assetTypeLabel, type AssetFilter, type AssetRow } from "@/lib/assets";
 import { formatMinorAmount } from "@/lib/money";
@@ -76,8 +77,8 @@ function AssetsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
         isError={assets.isError}
         searchPlaceholder="Search assets"
         filters={
-          <Segmented
-            aria-label="Asset status"
+          <FilterDropdown
+            label="Status"
             options={isBusiness ? statusOptions.filter((option) => option.key !== "draft") : statusOptions}
             value={status}
             onChange={(value) => { setStatus(value); setCursors([0]); }}

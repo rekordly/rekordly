@@ -1,5 +1,6 @@
 "use client";
 
+import { AppSelect } from "@/components/ui/app-select";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -1631,14 +1632,8 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
 
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">Action Taken / Compensation</label>
-              <select
-                {...returnForm.register("action_taken")}
-                className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-              >
-                <option value="customer_credit">Credit to Customer Wallet / Balance</option>
-                <option value="invoice_reduction">Direct Invoice Balance Reduction</option>
-                <option value="refund">Direct Cash / Bank Refund</option>
-              </select>
+              <AppSelect aria-label="Resolution" selectedKey={returnForm.watch("action_taken")} onSelectionChange={(value) => returnForm.setValue("action_taken", value as SalesReturnValues["action_taken"], { shouldDirty: true, shouldValidate: true })}
+                options={[{ key: "customer_credit", label: "Credit to Customer Wallet / Balance" }, { key: "invoice_reduction", label: "Direct Invoice Balance Reduction" }, { key: "refund", label: "Direct Cash / Bank Refund" }]} />
               <p className="text-[11px] text-muted">
                 Customer credit holds credit in their account for future purchases.
               </p>
@@ -1744,34 +1739,13 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
         <div className="space-y-4">
           <div className="space-y-1">
             <label className="text-xs font-semibold text-foreground">Customer</label>
-            <select
-              required
-              value={dnCustomerId}
-              onChange={(e) => setDnCustomerId(e.target.value)}
-              className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground"
-            >
-              <option value="">Choose customer...</option>
-              {(customers.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <AppSelect aria-label="Customer" selectedKey={dnCustomerId || undefined} onSelectionChange={setDnCustomerId}
+              options={(customers.data ?? []).map((customer) => ({ key: String(customer.id), label: customer.name }))} placeholder="Choose customer…" isRequired />
           </div>
           <div className="space-y-1">
             <label className="text-xs font-semibold text-foreground">Related Invoice (Optional)</label>
-            <select
-              value={dnInvoiceId}
-              onChange={(e) => setDnInvoiceId(e.target.value)}
-              className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground"
-            >
-              <option value="">None (Standalone adjustment)</option>
-              {invoices.rows.map((inv) => (
-                <option key={inv.id} value={inv.id}>
-                  {inv.invoice_number} — {inv.customer_name}
-                </option>
-              ))}
-            </select>
+            <AppSelect aria-label="Invoice" selectedKey={dnInvoiceId || "none"} onSelectionChange={(value) => setDnInvoiceId(value === "none" ? "" : value)}
+              options={[{ key: "none", label: "None (standalone adjustment)" }, ...invoices.rows.map((invoice) => ({ key: String(invoice.id), label: `${invoice.invoice_number} — ${invoice.customer_name}` }))]} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">

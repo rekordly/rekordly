@@ -1,5 +1,6 @@
 "use client";
 
+import { AppSelect } from "@/components/ui/app-select";
 import {
   DownloadSimple,
   Envelope,
@@ -333,18 +334,10 @@ export function SupportWorkspacePanel() {
           description={activeWs ? `Authorized workspace: ${activeWs.name} (${activeWs.kind})` : "Account-level support"}
         />
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <select value={category} onChange={(e) => setCategory(e.target.value)} className="rounded-xl border border-default bg-background px-3 py-2 text-sm">
-            <option value="general_question">General question</option>
-            <option value="posting_issue">Accounting / posting issue</option>
-            <option value="export_deletion">Export or deletion</option>
-            <option value="security_incident">Security incident</option>
-          </select>
-          <select value={severity} onChange={(e) => setSeverity(e.target.value)} className="rounded-xl border border-default bg-background px-3 py-2 text-sm">
-            <option value="SEV-3">SEV-3 (Minor / question)</option>
-            <option value="SEV-2">SEV-2 (Workflow blocked)</option>
-            <option value="SEV-1">SEV-1 (Major failure)</option>
-            <option value="SEV-0">SEV-0 (Security / data integrity)</option>
-          </select>
+          <AppSelect aria-label="Category" selectedKey={category} onSelectionChange={setCategory}
+            options={[{ key: "general_question", label: "General question" }, { key: "posting_issue", label: "Accounting / posting issue" }, { key: "export_deletion", label: "Export or deletion" }, { key: "security_incident", label: "Security incident" }]} />
+          <AppSelect aria-label="Severity" selectedKey={severity} onSelectionChange={setSeverity}
+            options={[{ key: "SEV-3", label: "SEV-3 (Minor / question)" }, { key: "SEV-2", label: "SEV-2 (Workflow blocked)" }, { key: "SEV-1", label: "SEV-1 (Major failure)" }, { key: "SEV-0", label: "SEV-0 (Security / data integrity)" }]} />
           <input
             type="text"
             placeholder="Safe reference / error ID (optional)"

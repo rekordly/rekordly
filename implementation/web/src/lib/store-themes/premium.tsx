@@ -1,5 +1,6 @@
 "use client";
 
+import { AppSelect } from "@/components/ui/app-select";
 import { ArrowRight, Check, ImageSquare, MagnifyingGlass, ShoppingBag } from "@phosphor-icons/react";
 import Image from "next/image";
 import Link from "next/link";
@@ -189,10 +190,8 @@ export function PremiumCatalogue({ model, compact }: { model: ThemeRendererProps
       </label>
       {page === "search" ? <label className="grid gap-2">
         Collection
-        <select value={searchCollection} onChange={(event) => { setSearchCollection(event.target.value); setLimit(24); }} className="w-full rounded-md border border-border bg-surface px-2 py-2">
-          <option value="">All collections</option>
-          {store.collections.filter((item) => item.slug).map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}
-        </select>
+        <AppSelect aria-label="Collection" selectedKey={searchCollection || "__all__"} onSelectionChange={(key) => { setSearchCollection(key === "__all__" ? "" : key); setLimit(24); }}
+          options={[{ key: "__all__", label: "All collections" }, ...store.collections.flatMap((item) => item.slug ? [{ key: item.slug, label: item.name }] : [])]} />
       </label> : <nav aria-label="Collections" className="grid gap-2">
         <Link href={storePath(store) + "/shop"} className="font-semibold hover:underline">All products</Link>
         {store.collections.filter((item) => item.slug).map((item) => <Link key={item.id} href={collectionPath(store, item.slug!)} className="hover:underline" aria-current={item.id === collection?.id ? "page" : undefined}>{item.name}</Link>)}
@@ -210,11 +209,8 @@ export function PremiumCatalogue({ model, compact }: { model: ThemeRendererProps
           <div className="mb-5 flex flex-wrap items-center gap-3">
             <p className="mr-auto text-sm text-[var(--store-muted)]" role="status">{groups.length} {groups.length === 1 ? "product" : "products"}</p>
             <button type="button" className={compact ? "rounded-md border border-border px-3 py-2 text-sm lg:hidden" : "rounded-md border border-border px-3 py-2 text-sm"} onClick={() => setFiltersOpen(true)}>Filters</button>
-            <select aria-label="Sort products" className="max-w-full rounded-md border border-border bg-surface px-2 py-2 text-sm"
-              value={sort} onChange={(event) => { setSort(event.target.value); setLimit(24); }}>
-              <option value="featured">Featured</option><option value="title">Name A–Z</option>
-              <option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option>
-            </select>
+            <AppSelect aria-label="Sort products" selectedKey={sort} onSelectionChange={(key) => { setSort(key); setLimit(24); }}
+              options={[{ key: "featured", label: "Featured" }, { key: "title", label: "Name A–Z" }, { key: "price-low", label: "Price: low to high" }, { key: "price-high", label: "Price: high to low" }]} />
           </div>
           {groups.length ? <PremiumGrid store={store} products={groups.slice(0, limit)} compact={compact} onQuickAdd={onQuickAdd} cartQuantities={cartQuantities} onCartClick={onCartClick} />
             : <div className="rounded-lg border border-border p-7 text-sm">No products found. <Link className="underline" href={storePath(store) + "/shop"}>Browse all products</Link></div>}

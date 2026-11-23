@@ -1,5 +1,6 @@
 "use client";
 
+import { AppSelect } from "@/components/ui/app-select";
 import { ArrowCounterClockwise, BookOpen, CheckCircle, Plus, Scales } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -371,13 +372,8 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
         </div>
         <div className="space-y-1">
           <label className="text-xs font-medium">Class</label>
-          <select className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm" value={accountClass} onChange={(e) => setAccountClass(e.target.value)}>
-            <option value="asset">Asset</option>
-            <option value="liability">Liability</option>
-            <option value="equity">Equity</option>
-            <option value="revenue">Revenue</option>
-            <option value="expense">Expense</option>
-          </select>
+          <AppSelect aria-label="Account class" selectedKey={accountClass} onSelectionChange={setAccountClass}
+            options={[{ key: "asset", label: "Asset" }, { key: "liability", label: "Liability" }, { key: "equity", label: "Equity" }, { key: "revenue", label: "Revenue" }, { key: "expense", label: "Expense" }]} />
         </div>
         <div className="space-y-1">
           <label className="text-xs font-medium">Subtype</label>
@@ -476,17 +472,13 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
         </div>
         <div className="space-y-1">
           <label className="text-xs font-medium">Debit account (non-control)</label>
-          <select className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm" value={mjDebitAcc} onChange={(e) => setMjDebitAcc(e.target.value)} required>
-            <option value="">Select account...</option>
-            {nonControlAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
-          </select>
+          <AppSelect aria-label="Debit account" selectedKey={mjDebitAcc || undefined} onSelectionChange={setMjDebitAcc}
+            options={nonControlAccounts.map((account) => ({ key: String(account.id), label: `${account.code} — ${account.name}` }))} placeholder="Select account…" isRequired />
         </div>
         <div className="space-y-1">
           <label className="text-xs font-medium">Credit account (non-control)</label>
-          <select className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm" value={mjCreditAcc} onChange={(e) => setMjCreditAcc(e.target.value)} required>
-            <option value="">Select account...</option>
-            {nonControlAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
-          </select>
+          <AppSelect aria-label="Credit account" selectedKey={mjCreditAcc || undefined} onSelectionChange={setMjCreditAcc}
+            options={nonControlAccounts.map((account) => ({ key: String(account.id), label: `${account.code} — ${account.name}` }))} placeholder="Select account…" isRequired />
         </div>
         <div className="space-y-1">
           <label className="text-xs font-medium">Amount ({currency})</label>

@@ -1,5 +1,6 @@
 "use client";
 
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowCounterClockwise, ArrowDownLeft, ArrowUpRight, HandCoins, Plus } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
@@ -16,7 +17,7 @@ import { AppButton } from "@/components/ui/app-button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
+import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
@@ -153,7 +154,6 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         actions={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Record loan" onPress={() => router.push("/loans/new")} />}
       />
 
-      <Segmented aria-label="Loan direction filter" options={TABS} value={tab} onChange={setTab} />
 
       <KpiRow>
         <KpiCard tone="accent" icon={HandCoins} label="Loans with a balance" loading={loans.isPending}
@@ -166,6 +166,7 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
       </KpiRow>
 
       <DataView
+        filters={<FilterDropdown label="Direction" options={TABS} value={tab} onChange={setTab} />}
         selectable={false}
         title="Loans"
         rows={rows}

@@ -1,5 +1,6 @@
 "use client";
 
+import { AppSelect } from "@/components/ui/app-select";
 import { toast } from "@heroui/react";
 import { DownloadSimple, FileText, Receipt, ShieldCheck, WarningCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -205,13 +206,8 @@ function DowngradeImpactContent({ workspaceId }: WorkspaceInfo) {
       <div className="rounded-xl border border-default-200 bg-content1 p-4 space-y-3">
         <label className="block text-sm space-y-1">
           <span>Target plan version</span>
-          <select className="w-full max-w-sm rounded-lg border px-3 py-2" value={String(resolvedTarget)} onChange={(e) => setTargetPlanId(e.target.value)}>
-            {(plansQ.data ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.display_name} (v{p.version}) — {formatMinorAmount(p.price_minor, p.currency, 2)}
-              </option>
-            ))}
-          </select>
+          <AppSelect aria-label="Plan" selectedKey={String(resolvedTarget)} onSelectionChange={setTargetPlanId}
+            options={(plansQ.data ?? []).map((plan) => ({ key: String(plan.id), label: `${plan.display_name} (v${plan.version}) — ${formatMinorAmount(plan.price_minor, plan.currency, 2)}` }))} className="w-full max-w-sm" />
         </label>
 
         {impactQ.isPending ? (

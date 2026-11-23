@@ -1,5 +1,6 @@
 "use client";
 
+import { AppSelect } from "@/components/ui/app-select";
 import { toast } from "@heroui/react";
 import { ArrowsClockwise, Copy, DownloadSimple, EnvelopeSimple, FilePdf, FolderLock, Link as LinkIcon, PaperPlaneTilt, Trash, WhatsappLogo } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -157,11 +158,8 @@ function DocumentsSharingContent({ workspaceId }: WorkspaceInfo) {
             <div className="flex flex-wrap items-end gap-3">
               <label className="text-xs space-y-1">
                 <span>Document type</span>
-                <select className="rounded-lg border px-2 py-1.5 text-sm" value={docType} onChange={(e) => setDocType(e.target.value)}>
-                  <option value="invoice">Invoice</option>
-                  <option value="estimate">Estimate</option>
-                  <option value="purchase_order">Purchase Order</option>
-                </select>
+                <AppSelect aria-label="Document type" selectedKey={docType} onSelectionChange={setDocType}
+                  options={[{ key: "invoice", label: "Invoice" }, { key: "estimate", label: "Estimate" }, { key: "purchase_order", label: "Purchase order" }]} />
               </label>
               <label className="text-xs space-y-1">
                 <span>Document ID</span>

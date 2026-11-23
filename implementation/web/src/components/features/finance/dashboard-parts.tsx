@@ -8,6 +8,7 @@ import { format, parseISO } from "date-fns";
 import Link from "next/link";
 import { useState } from "react";
 
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { AppSelect } from "@/components/ui/app-select";
 import { CardCornerLink, CardFrame, CardHeader, CardSkeleton, ChartStatCard, SplitBarCard, type CardTone } from "@/components/ui/cards";
 import { DataView } from "@/components/ui/data-view";
@@ -250,16 +251,7 @@ export function RecentRecordsTable({ workspace, limit = 8 }: { workspace: Author
       isError={recent.isError}
       searchPlaceholder="Search records"
       getSearchText={(record) => `${record.purpose} ${record.counterparty_name ?? ""} ${record.reference ?? ""}`}
-      filters={
-        <AppSelect
-          aria-label="Filter by type"
-          size="sm"
-          className="w-36"
-          options={DIRECTION_FILTERS}
-          selectedKey={direction}
-          onSelectionChange={(key) => setDirection(String(key))}
-        />
-      }
+      filters={<FilterDropdown label="Type" options={DIRECTION_FILTERS} value={direction} onChange={setDirection} />}
       toolbarActions={
         <Link
           href="/transactions"

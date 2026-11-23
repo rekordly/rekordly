@@ -1,5 +1,6 @@
 "use client";
 
+import { AppSelect } from "@/components/ui/app-select";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Archive, ArrowCounterClockwise, ArrowsClockwise, CheckCircle, Eye, FileCsv, Plus, Scales, Vault } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
@@ -570,18 +571,8 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
 
           <div className="space-y-1">
             <label className="text-xs font-semibold text-foreground">Select Account</label>
-            <select
-              value={selectedAccountId}
-              onChange={(e) => setSelectedAccountId(e.target.value)}
-              className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-            >
-              <option value="">Select an account...</option>
-              {(accounts.data || []).map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} ({money(acc.current_balance_minor, acc)})
-                </option>
-              ))}
-            </select>
+            <AppSelect aria-label="Account" selectedKey={selectedAccountId || undefined} onSelectionChange={setSelectedAccountId}
+              options={(accounts.data ?? []).map((account) => ({ key: String(account.id), label: `${account.name} (${money(account.current_balance_minor, account)})` }))} placeholder="Select an account…" />
           </div>
 
           <div className="space-y-1">

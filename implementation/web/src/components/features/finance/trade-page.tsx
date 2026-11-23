@@ -2,6 +2,7 @@
 
 // Sales and purchases lists. Recording happens on its own page (/sales/new, /purchases/new).
 
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { CashRegister, HandCoins, Plus, Receipt, ShoppingCart } from "@phosphor-icons/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -142,7 +143,8 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
         server={records.controls}
         onRowClick={(row) => router.push(detailHref(row))}
         searchPlaceholder={`Search ${copy.party.toLowerCase()} or reference`}
-        filters={kind === "sale" ? <select aria-label="Sale source" value={source} onChange={(event) => setSource(event.target.value)} className="h-9 rounded-lg border border-border bg-surface px-2 text-sm"><option value="">All sources</option><option value="in_person">In person</option><option value="online_store">Online store</option><option value="pos">Point of sale</option></select> : undefined}
+        filters={kind === "sale" ? <FilterDropdown label="Source" value={source} onChange={setSource}
+          options={[{ key: "", label: "All" }, { key: "in_person", label: "In person" }, { key: "online_store", label: "Online store" }, { key: "pos", label: "Point of sale" }]} /> : undefined}
         empty={<EmptyState icon={kind === "sale" ? ShoppingCart : Receipt} title={copy.emptyTitle} description={copy.emptyBody} action={addButton} />}
         columns={[
           { key: "date", label: "Date", render: (row) => formatDate(row.date), sortValue: (row) => row.date },

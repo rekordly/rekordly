@@ -17,7 +17,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { Alert } from "@/components/ui/alert";
-import { AppSelect } from "@/components/ui/app-select";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { EmptyState } from "@/components/ui/page";
 import { useUIStore, type RecordView } from "@/stores/ui-store";
 
@@ -133,17 +133,12 @@ function ListFooter({
 
   return (
     <div className="flex items-center justify-between gap-4 px-5 py-3 text-[13px] text-muted">
-      {!fixedPageSize && <div className="flex items-center gap-2">
-        <span className="hidden sm:inline">Rows per page</span>
-        <AppSelect
-          aria-label="Rows per page"
-          size="sm"
-          className="w-20"
-          options={PAGE_SIZES}
-          selectedKey={String(pageSize)}
-          onSelectionChange={(key) => setPageSize(Number(key))}
-        />
-      </div>}
+      {!fixedPageSize && <FilterDropdown
+        label="Rows per page"
+        options={PAGE_SIZES}
+        value={String(pageSize)}
+        onChange={(key) => setPageSize(Number(key))}
+      />}
       <div className="ml-auto flex items-center gap-2">
         <button type="button" aria-label="Previous page" className={PAGER_BUTTON} disabled={!hasPrevious} onClick={onPrevious}>
           <CaretLeft size={14} aria-hidden="true" />

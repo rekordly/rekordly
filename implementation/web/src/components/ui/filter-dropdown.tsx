@@ -20,6 +20,7 @@ export function FilterDropdown<T extends string>({
   value,
   onChange,
   placement = "bottom start",
+  ariaLabel,
 }: {
   /** Shown before the chosen value, e.g. "Status". */
   label: string;
@@ -27,12 +28,13 @@ export function FilterDropdown<T extends string>({
   value: T;
   onChange: (value: T) => void;
   placement?: "bottom start" | "bottom end";
+  ariaLabel?: string;
 }) {
   const chosen = options.find((option) => option.key === value) ?? options[0];
   return (
     <Dropdown>
       <Dropdown.Trigger
-        aria-label={`${label}: ${chosen?.label ?? ""}`}
+        aria-label={`${ariaLabel ?? label}: ${chosen?.label ?? ""}`}
         className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-[13px] font-medium whitespace-nowrap outline-none transition-colors hover:bg-surface-secondary"
       >
         <span className="text-muted">{label}:</span>

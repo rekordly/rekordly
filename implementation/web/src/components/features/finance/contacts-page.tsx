@@ -1,5 +1,6 @@
 "use client";
 
+import { AppSelect } from "@/components/ui/app-select";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowsMerge, PencilSimple, Plus, UserCircle, UsersThree, Warning } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -267,20 +268,8 @@ function ContactsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground">Keep & Merge Into</label>
-              <select
-                value={mergeTargetId}
-                onChange={(e) => setMergeTargetId(e.target.value)}
-                className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground"
-              >
-                <option value="">Select primary contact...</option>
-                {(contacts.data || [])
-                  .filter((c) => c.id !== mergingSource.id)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.phone ? `(${c.phone})` : ""}
-                    </option>
-                  ))}
-              </select>
+              <AppSelect aria-label="Primary contact" selectedKey={mergeTargetId || undefined} onSelectionChange={setMergeTargetId}
+                options={(contacts.data ?? []).filter((contact) => contact.id !== mergingSource.id).map((contact) => ({ key: String(contact.id), label: contact.name, description: contact.phone || undefined }))} placeholder="Select primary contact…" />
             </div>
           </div>
         )}
