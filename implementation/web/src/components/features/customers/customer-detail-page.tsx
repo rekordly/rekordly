@@ -192,7 +192,7 @@ function CustomerDetailContent({ workspaceId, currency: workspaceCurrency, custo
       ) : null}
 
       <KpiRow>
-        <KpiCard tone="accent" icon={HandCoins} label="Owes you" value={money(owed)} hint={toBig(customer.opening_balance_minor) > BigInt(0) ? "Includes opening balance" : "Unpaid invoices"} />
+        <KpiCard icon={HandCoins} label="Owes you" value={money(owed)} hint={toBig(customer.opening_balance_minor) > BigInt(0) ? "Includes opening balance" : "Unpaid invoices"} />
         <KpiCard icon={FileText} label="Total invoiced" value={money(invoiced)} hint={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"}`} />
         <KpiCard icon={Wallet} label="Wallet balance" value={money(wallet?.balance_minor, walletExponent, wallet?.currency || currency)} hint="Prepaid, held for them" />
         <KpiCard icon={CreditCard} label="Store credit" value={money(credit?.balance_minor, 2, credit?.currency || currency)} hint="From returns" />

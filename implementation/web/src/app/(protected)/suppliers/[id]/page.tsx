@@ -151,7 +151,7 @@ function SupplierDetailContent({ workspaceId, currency: wsCurrency, supplierId }
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-3xl border border-border/60 bg-surface p-5 space-y-1">
           <div className="flex items-center gap-2 text-xs font-semibold text-muted uppercase tracking-wider">
-            <Receipt size={16} className="text-primary" />
+            <Receipt size={16} className="text-muted" />
             Total Purchases
           </div>
           <div className="text-2xl font-bold font-mono text-foreground">{formatMinorAmount(totalPurchased, wsCurrency, 2)}</div>

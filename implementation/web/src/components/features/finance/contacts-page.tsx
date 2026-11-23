@@ -174,7 +174,7 @@ function ContactsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
             key: "name",
             label: "Name",
             render: (row) => (
-              <Link href={detailHref(row)} className="font-semibold text-primary hover:underline">
+              <Link href={detailHref(row)} className="font-semibold text-foreground hover:underline">
                 {row.name}
               </Link>
             ),
@@ -192,7 +192,7 @@ function ContactsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
         renderCard={(row) => (
           <RecordCard
             icon={<UserCircle size={18} aria-hidden="true" />}
-            iconClassName="bg-primary-soft text-primary"
+            iconClassName="bg-surface-secondary text-muted"
             title={row.name}
             amount={row.phone || "No phone"}
             meta={[{ label: "Email", value: row.email || "—" }]}

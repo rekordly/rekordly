@@ -85,7 +85,7 @@ function InvoiceRecord({ workspaceId, id }: { workspaceId: number; id: number })
       <KpiCard icon={Receipt} label="Tax" value={money(invoice.tax_amount_minor)} />
     </KpiRow>
     <DetailList items={[
-      { label: "Customer", value: invoice.customer_id ? <Link href={`/customers/${invoice.customer_id}`} className="text-primary hover:underline">{invoice.customer_name}</Link> : invoice.customer_name },
+      { label: "Customer", value: invoice.customer_id ? <Link href={`/customers/${invoice.customer_id}`} className="font-medium text-foreground hover:underline">{invoice.customer_name}</Link> : invoice.customer_name },
       { label: "Issued", value: formatDate(invoice.issue_date) },
       { label: "Due", value: formatDate(invoice.due_date) },
       { label: "Notes", value: invoice.notes, hidden: !invoice.notes },
