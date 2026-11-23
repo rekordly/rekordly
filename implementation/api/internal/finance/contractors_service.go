@@ -71,6 +71,16 @@ func (s *Service) CreateContractorPayout(ctx context.Context, workspaceID, userI
 		return db.ContractorPayout{}, errors.New("person_name and work_description are required")
 	}
 
+	if in.CounterpartyID > 0 {
+		payee, err := s.queries.GetCounterpartyByID(ctx, db.GetCounterpartyByIDParams{
+			WorkspaceID: workspaceID, ID: in.CounterpartyID,
+		})
+		if err != nil || (payee.PartyType != "supplier" && payee.PartyType != "both") {
+			return db.ContractorPayout{}, ErrForbiddenParty
+		}
+		personName = payee.Name
+	}
+
 	acc, err := s.queries.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{
 		ID:          in.MoneyAccountID,
 		WorkspaceID: workspaceID,

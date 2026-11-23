@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 
+import { ContactPicker, type ContactValue } from "@/components/pickers/contact-picker";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
@@ -168,7 +169,7 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
   const requestKey = useRef(createIdempotencyKey());
   const searchParams = useSearchParams();
   const accounts = useAccountOptions(workspaceId);
-  const [personName, setPersonName] = useState("");
+  const [payee, setPayee] = useState<ContactValue | null>(null);
   const [workDesc, setWorkDesc] = useState("");
   const [payoutDate, setPayoutDate] = useState(today());
   const [gross, setGross] = useState("");
@@ -185,13 +186,14 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
     mutationFn: () => {
       const acc = Number(accountId || accounts.data?.[0]?.id || 0);
       if (!acc) throw new Error("Choose an account");
-      if (!personName.trim() || !workDesc.trim() || !gross.trim()) {
+      if (!payee || !workDesc.trim() || !gross.trim()) {
         throw new Error("Fill in person, work done, and amount");
       }
       return peopleApi.createContractorPayout(
         workspaceId,
         {
-          person_name: personName.trim(),
+          counterparty_id: Number(payee.id),
+          person_name: payee.name,
           work_description: workDesc.trim(),
           payout_date: payoutDate,
           gross: gross.trim(),
@@ -215,17 +217,17 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
 
   return (
     <RecordFormFlow title="Pay a helper" back={{ href: "/people/contractors", label: "Contractors & helpers" }}
-      aside={<SummaryPanel rows={[{ label: "Payee", value: personName || "—" }]}
+      aside={<SummaryPanel rows={[{ label: "Payee", value: payee?.name ?? "—" }]}
         total={{ label: "Gross amount", value: gross ? `${currency} ${gross}` : "—" }} />}
       pending={createAction.isPending} submitLabel="Record payout"
       onSubmit={() => createAction.mutate()}
       steps={[
         { label: "Payee and work", validate: () => {
-          if (personName.trim() && workDesc.trim()) return true;
-          toast.danger("Enter the payee and describe the work");
+          if (payee && workDesc.trim()) return true;
+          toast.danger("Choose a payee and describe the work");
           return false;
         }, fields: <>
-          <AppInput label="Who did you pay?" isRequired autoFocus placeholder="e.g. Musa Carpenter" value={personName} onChange={(e) => setPersonName(e.target.value)} />
+          <ContactPicker workspaceId={workspaceId} kind="suppliers" label="Payee" value={payee} onChange={setPayee} />
           <AppInput label="What work did they do?" isRequired placeholder="e.g. Roof framing, shop painting" value={workDesc} onChange={(e) => setWorkDesc(e.target.value)} />
         </> },
         { label: "Payment details", fields: <>
