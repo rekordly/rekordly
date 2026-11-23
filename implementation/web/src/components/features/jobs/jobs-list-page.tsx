@@ -1,26 +1,21 @@
 "use client";
 
 import { Briefcase, CheckCircle, Plus, WarningCircle } from "@phosphor-icons/react";
-import { toast } from "@heroui/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { ContactPicker, type ContactValue } from "@/components/pickers";
+import { usePermission } from "@/components/auth/can";
 import { KpiCard } from "@/components/ui/cards";
 import { KpiRow } from "../finance/dashboard-parts";
 import { AppButton } from "@/components/ui/app-button";
-import { AppInput } from "@/components/ui/app-input";
-import { AppTextarea } from "@/components/ui/app-textarea";
 import { RecordCard } from "@/components/ui/record-card";
 import { DataView } from "@/components/ui/data-view";
-import { FormDrawer } from "@/components/ui/form-drawer";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
 import { formatDate } from "@/lib/format";
 import { jobsApi, jobsKeys, type ServiceJob } from "@/lib/jobs";
-import { createIdempotencyKey } from "@/lib/utils";
 
 const STATUS_TABS: Array<{ key: string; label: string }> = [
   { key: "all", label: "All jobs" },
@@ -31,48 +26,11 @@ const STATUS_TABS: Array<{ key: string; label: string }> = [
 
 function JobsListContent({ workspaceId }: { workspaceId: number }) {
   const router = useRouter();
-  const queryClient = useQueryClient();
+  const canCreate = usePermission(["invoices.create", "sales.create"]);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [drawerOpen, setDrawerOpen] = useState(false);
-
-  // New job form state
-  const [title, setTitle] = useState("");
-  const [customer, setCustomer] = useState<ContactValue | null>(null);
-  const [startDate, setStartDate] = useState(today());
-  const [dueDate, setDueDate] = useState("");
-  const [notes, setNotes] = useState("");
-
   const jobsQuery = useQuery({
     queryKey: jobsKeys.list(workspaceId, statusFilter === "all" ? undefined : statusFilter),
     queryFn: () => jobsApi.list(workspaceId, { status: statusFilter === "all" ? undefined : statusFilter }),
-  });
-
-  const createAction = useMutation({
-    mutationFn: () =>
-      jobsApi.create(
-        workspaceId,
-        {
-          title: title.trim(),
-          customer_id: customer ? Number(customer.id) : 0,
-          customer_name: customer?.name ?? "",
-          status: "open",
-          start_date: startDate || undefined,
-          due_date: dueDate || undefined,
-          notes: notes.trim() || undefined,
-        },
-        createIdempotencyKey(),
-      ),
-    onSuccess: (detail) => {
-      toast.success(`Created ${detail.job.job_number}`);
-      setDrawerOpen(false);
-      setTitle("");
-      setCustomer(null);
-      setDueDate("");
-      setNotes("");
-      void queryClient.invalidateQueries({ queryKey: jobsKeys.all(workspaceId) });
-      router.push(`/jobs/${detail.job.id}`);
-    },
-    onError: (err: Error) => toast.danger(err.message),
   });
 
   return (
@@ -80,11 +38,11 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
       <PageHeader
         title="Jobs"
         description="Track client work from quote and deposit through expenses, invoices, and real profit."
-        actions={
+        actions={canCreate &&
           <AppButton
             startContent={<Plus weight="bold" />}
             label="New job"
-            onPress={() => setDrawerOpen(true)}
+            onPress={() => router.push("/jobs/new")}
           />
         }
       />
@@ -131,7 +89,7 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
             icon={Briefcase}
             title="No jobs yet"
             description="Create a job to track deposits, expenses, invoices, and profit for a client project."
-            action={<AppButton startContent={<Plus weight="bold" />} label="New job" onPress={() => setDrawerOpen(true)} />}
+            action={canCreate && <AppButton startContent={<Plus weight="bold" />} label="New job" onPress={() => router.push("/jobs/new")} />}
           />
         }
         columns={[
@@ -164,50 +122,6 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
         )}
       />
 
-      <FormDrawer
-        isOpen={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        title="New job"
-        description="Start a job to group quotes, customer deposits, expenses, and invoices."
-        submitLabel="Create job"
-        isSubmitting={createAction.isPending}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!title.trim()) {
-            toast.danger("Enter a job title");
-            return;
-          }
-          createAction.mutate();
-        }}
-      >
-        <div className="space-y-4">
-          <AppInput
-            label="Job title"
-            isRequired
-            autoFocus
-            placeholder="e.g. 3-bedroom wiring, Wedding dress tailoring"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <ContactPicker
-            workspaceId={workspaceId}
-            kind="customers"
-            label="Customer"
-            value={customer}
-            onChange={setCustomer}
-          />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <AppInput label="Start date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-            <AppInput label="Due date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-          </div>
-          <AppTextarea
-            label="Notes"
-            placeholder="Scope, site address, or reminders"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </div>
-      </FormDrawer>
     </Page>
   );
 }

@@ -511,7 +511,7 @@ export interface SummaryRow {
   tone?: "muted" | "strong" | "positive" | "negative";
 }
 
-export function SummaryPanel({ title = "Summary", rows, total, note }: { title?: string; rows: SummaryRow[]; total: { label: string; value: ReactNode }; note?: ReactNode }) {
+export function SummaryPanel({ title = "Summary", rows, total, note }: { title?: string; rows: SummaryRow[]; total?: { label: string; value: ReactNode }; note?: ReactNode }) {
   return (
     <section className="rounded-2xl border border-border bg-surface p-5">
       <h2 className="text-[15px] font-semibold">{title}</h2>
@@ -529,12 +529,14 @@ export function SummaryPanel({ title = "Summary", rows, total, note }: { title?:
           </div>
         ))}
       </dl>
-      <div className="mt-4 flex items-end justify-between gap-3 border-t border-separator pt-4">
-        <span className="text-[13px] font-medium text-muted">{total.label}</span>
-        <span key={String(total.value)} className="animate-fade-up text-right text-[24px] leading-none font-bold tracking-tight tabular [overflow-wrap:anywhere]">
-          {total.value}
-        </span>
-      </div>
+      {total && (
+        <div className="mt-4 flex items-end justify-between gap-3 border-t border-separator pt-4">
+          <span className="text-[13px] font-medium text-muted">{total.label}</span>
+          <span key={String(total.value)} className="animate-fade-up text-right text-[24px] leading-none font-bold tracking-tight tabular [overflow-wrap:anywhere]">
+            {total.value}
+          </span>
+        </div>
+      )}
       {note ? <p className="mt-3 text-[12px] text-muted">{note}</p> : null}
     </section>
   );
