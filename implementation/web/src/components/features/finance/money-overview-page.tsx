@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import { PermissionGuard, usePermission } from "@/components/auth/can";
 import { DataView } from "@/components/ui/data-view";
 import { RecordCard } from "@/components/ui/record-card";
-import { AppSelect } from "@/components/ui/app-select";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { AppButton } from "@/components/ui/app-button";
 import { KpiCard } from "@/components/ui/cards";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
@@ -78,14 +78,13 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
       </KpiRow>
 
       <DataView
-        title={heading} heading={heading} responsiveTable
+        title={heading}
         rows={records.rows} rowKey={(row) => row.id} server={records.controls}
         isLoading={records.isPending} isError={records.isError}
         searchPlaceholder={income ? "Search income" : "Search expenses"}
         onRowClick={(row) => router.push(path(row))}
-        filters={<AppSelect aria-label="Filter by status" size="sm" selectedKey={status}
-          onSelectionChange={(value) => setStatus(value || "all")} options={[
-            { key: "all", label: "All statuses" }, { key: "posted", label: "Posted" },
+        filters={<FilterDropdown label="Status" value={status} onChange={setStatus} options={[
+            { key: "all", label: "All" }, { key: "posted", label: "Posted" },
             { key: "draft", label: "Draft" }, { key: "voided", label: "Voided" },
             { key: "reversed", label: "Reversed" },
           ]} />}
@@ -96,11 +95,11 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
         </div>}
         empty={<EmptyState icon={Receipt} title={income ? "No income records found" : "No expense records found"} />}
         columns={[
-          { key: "record", label: "Record", render: (row) => <Link href={path(row)} className="font-semibold hover:underline">{title(row)}</Link> },
+          { key: "date", label: "Date", sortValue: (row) => row.effective_date, render: (row) => formatDate(row.effective_date) },
+          { key: "record", label: "Record", sortValue: title, render: (row) => <Link href={path(row)} className="font-semibold hover:underline">{title(row)}</Link> },
           { key: "category", label: "Category", render: (row) => categoryName(row) ?? "—" },
-          { key: "date", label: "Date", render: (row) => formatDate(row.effective_date) },
           { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
-          { key: "amount", label: "Amount", align: "right", render: amount },
+          { key: "amount", label: "Amount", align: "right", sortValue: (row) => String(row.amount_minor), render: (row) => <span className="tabular font-semibold">{amount(row)}</span> },
         ]}
         renderCard={(row) => <RecordCard icon={<Receipt />} title={<Link href={path(row)}>{title(row)}</Link>}
           amount={amount(row)} reference={formatDate(row.effective_date)} status={<StatusBadge status={row.status} />}

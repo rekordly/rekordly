@@ -13,7 +13,7 @@ import { CategoryField, useOutlets } from "@/components/pickers";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppSwitch } from "@/components/ui/app-switch";
-import { ChoiceCards, FormGrid, FormPage, FormSection, StepNav, SummaryPanel } from "@/components/ui/form-kit";
+import { ChoiceCards, FormGrid, FormPage, FormSection, FormStepBack, FormStepNext, StepNav, SummaryPanel } from "@/components/ui/form-kit";
 import { ListAddRow, ListItemRow, ListRowIconButton } from "@/components/ui/list-rows";
 import { Page, PageHeader } from "@/components/ui/page";
 import { SideSheet } from "@/components/ui/side-sheet";
@@ -198,12 +198,13 @@ function PlanEditor({ workspaceId, currency, isBusiness, plan }: WorkspaceInfo &
       back={{ href: "/budgets", label: "Budgets" }}
       aside={<SummaryPanel rows={[{ label: "Budget lines", value: lines.length }]}
         total={{ label: "Total limit", value: formatMinorAmount(total.toString(), currencyCode, exponent) }} />}
-      actions={<div className="flex w-full justify-between">
-        <AppButton label={step === 1 ? "Cancel" : "Back"} variant="ghost" isDisabled={save.isPending || quickStart.isPending}
-          onPress={() => step === 1 ? router.push("/budgets") : setStep(step - 1)} />
-        <AppButton label={step === planSteps.length ? "Save plan" : "Continue"} type="submit" form="budget-plan-form"
-          isLoading={save.isPending} isDisabled={quickStart.isPending} />
-      </div>}
+      actions={<>
+        <FormStepBack href="/budgets" disabled={save.isPending || quickStart.isPending}
+          onBack={step > 1 ? () => setStep(step - 1) : undefined} />
+        {step === planSteps.length
+          ? <AppButton label="Save plan" type="submit" form="budget-plan-form" isLoading={save.isPending} isDisabled={quickStart.isPending} className="min-w-32" />
+          : <FormStepNext form="budget-plan-form" disabled={quickStart.isPending} />}
+      </>}
     >
       <StepNav steps={planSteps} current={step} onStep={setStep} />
       <form id="budget-plan-form" noValidate onSubmit={submitPlan}>

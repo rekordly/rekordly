@@ -299,7 +299,7 @@ export function ProductStockPanel({ workspaceId, detail }: { workspaceId: number
           <AppRowActions ariaLabel="Stock actions" size="md" items={stockActions} />
         </div>
 
-        <DataView title="Stock by outlet" responsiveTable rows={outletRows} rowKey={({ outlet }) => outlet.id}
+        <DataView title="Stock by outlet" rows={outletRows} rowKey={({ outlet }) => outlet.id}
           getSearchText={({ outlet }) => outlet.name} searchPlaceholder="Search outlets"
           empty={<p className="p-4 text-sm text-muted">Your main outlet is created the first time you add stock.</p>}
           columns={[

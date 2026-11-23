@@ -192,7 +192,6 @@ function NewSalarySlip({ workspaceId, currency }: { workspaceId: number; currenc
       }
       pending={createAction.isPending}
       submitLabel="Save salary slip"
-      onCancel={() => router.push("/salary")}
       onSubmit={() => createAction.mutate()}
       steps={[
         {

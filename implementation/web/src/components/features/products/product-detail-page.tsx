@@ -369,7 +369,7 @@ function ProductDetailContent({ workspaceId, productId }: WorkspaceInfo & { prod
             <div className="space-y-4">
               <div className="grid gap-4 lg:grid-cols-2">
                 <Panel title="Price history">
-                  <DataView title="Price history" responsiveTable rows={pricesList} rowKey={(row) => row.id}
+                  <DataView title="Price history" rows={pricesList} rowKey={(row) => row.id}
                     isLoading={history.isPending} isError={history.isError} searchPlaceholder="Search price history"
                     getSearchText={(row) => `${formatDate(row.created_at)} ${row.new_selling_price_minor} ${row.new_cost_price_minor}`}
                     empty={<p className="p-4 text-sm text-muted">No price changes found.</p>}

@@ -275,7 +275,7 @@ function CustomerRecords({ title, icon: Icon, rows, loading, error, action }: {
   const name = (row: CustomerRecordRow) => row.href
     ? <Link className="font-semibold hover:underline" href={row.href}>{row.name}</Link>
     : row.name;
-  return <DataView title={title} heading={title} responsiveTable rows={rows} rowKey={(row) => row.id}
+  return <DataView title={title} rows={rows} rowKey={(row) => row.id}
     isLoading={loading} isError={error} toolbarActions={action} searchPlaceholder={`Search ${title.toLowerCase()}`}
     getSearchText={(row) => `${row.name} ${row.date} ${row.status ?? ""}`}
     empty={<EmptyState icon={Icon} title={`No ${title.toLowerCase()} yet`} />}

@@ -10,7 +10,7 @@
 // - SuccessPanel: what happened, and the next sensible step.
 
 import { Drawer } from "@heroui/react";
-import { ArrowLeft, CaretDown, Check, MagnifyingGlass, Plus, X, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, CaretDown, Check, MagnifyingGlass, Plus, X, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useId, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { AppButton } from "./app-button";
@@ -69,8 +69,19 @@ export function FormPage({
   );
 }
 
+export function FormStepBack({ href, onBack, disabled }: { href: string; onBack?: () => void; disabled?: boolean }) {
+  if (onBack) return <AppButton variant="ghost" startContent={<ArrowLeft size={16} />} label="Back" onPress={onBack} isDisabled={disabled} className="mr-auto" />;
+  if (disabled) return <AppButton variant="ghost" label="Cancel" isDisabled className="mr-auto" />;
+  return <Link href={href} className="mr-auto inline-flex h-10 items-center rounded-full px-5 text-[14px] font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground">Cancel</Link>;
+}
+
+export function FormStepNext({ form, onNext, disabled }: { form?: string; onNext?: () => void; disabled?: boolean }) {
+  return <AppButton endContent={<ArrowRight size={16} />} label="Next"
+    type={form ? "submit" : "button"} form={form} onPress={onNext} isDisabled={disabled} />;
+}
+
 export function RecordFormFlow({
-  title, back, aside, steps, pending, blocked, submitLabel, onCancel, onSubmit,
+  title, back, aside, steps, pending, blocked, submitLabel, onSubmit,
 }: {
   title: string;
   back: { href: string; label: string };
@@ -79,7 +90,6 @@ export function RecordFormFlow({
   pending: boolean;
   blocked?: boolean;
   submitLabel: string;
-  onCancel: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
 }) {
   const [step, setStep] = useState(1);
@@ -90,11 +100,12 @@ export function RecordFormFlow({
 
   return (
     <FormPage title={title} back={back} aside={aside} actions={
-      <div className="flex w-full justify-between gap-2">
-        <AppButton variant="ghost" label={step === 1 ? "Cancel" : "Back"} isDisabled={busy}
-          onPress={() => step === 1 ? onCancel() : setStep(step - 1)} />
-        <AppButton type="submit" form={formId} label={last ? submitLabel : "Continue"} isLoading={pending} isDisabled={blocked} />
-      </div>
+      <>
+        <FormStepBack href={back.href} onBack={step > 1 ? () => setStep(step - 1) : undefined} disabled={busy} />
+        {last
+          ? <AppButton type="submit" form={formId} label={submitLabel} isLoading={pending} isDisabled={blocked} className="min-w-32" />
+          : <FormStepNext form={formId} disabled={busy} />}
+      </>
     }>
       <StepNav steps={steps} current={step} onStep={(next) => { if (!busy) setStep(next); }} />
       <form id={formId} noValidate onSubmit={async (event) => {
@@ -103,7 +114,7 @@ export function RecordFormFlow({
         if (last) await onSubmit(event);
         else if (!current.validate || await current.validate()) setStep(step + 1);
       }}>
-        <FormSection step={step} title={current.label}>{current.fields}</FormSection>
+        <FormSection title={current.label}>{current.fields}</FormSection>
       </form>
     </FormPage>
   );

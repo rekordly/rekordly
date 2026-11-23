@@ -217,7 +217,7 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
     <RecordFormFlow title="Pay a helper" back={{ href: "/people/contractors", label: "Contractors & helpers" }}
       aside={<SummaryPanel rows={[{ label: "Payee", value: personName || "—" }]}
         total={{ label: "Gross amount", value: gross ? `${currency} ${gross}` : "—" }} />}
-      pending={createAction.isPending} submitLabel="Record payout" onCancel={() => router.push("/people/contractors")}
+      pending={createAction.isPending} submitLabel="Record payout"
       onSubmit={() => createAction.mutate()}
       steps={[
         { label: "Payee and work", validate: () => {

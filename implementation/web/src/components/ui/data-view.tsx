@@ -68,8 +68,6 @@ export interface DataViewProps<T> {
   heading?: ReactNode;
   /** Embedded lists show a fixed set of rows: no view switch and no page controls. */
   embedded?: boolean;
-  /** Keep the desktop table and use record cards on narrow screens. */
-  responsiveTable?: boolean;
   /** Optional handler when a row is clicked. */
   onRowClick?: (row: T) => void;
 }
@@ -164,7 +162,6 @@ export function DataView<T>({
   rowKey,
   columns,
   renderCard,
-  responsiveTable = false,
   isLoading = false,
   isError = false,
   empty,
@@ -180,7 +177,7 @@ export function DataView<T>({
   onRowClick,
 }: DataViewProps<T>) {
   const storedView = useUIStore((state) => state.recordView);
-  const view = embedded || responsiveTable ? "table" : storedView;
+  const view = embedded ? "table" : storedView;
   const setView = useUIStore((state) => state.setRecordView);
   const pageSize = useUIStore((state) => state.pageSize);
 
@@ -292,7 +289,7 @@ export function DataView<T>({
       ) : null}
       <div className={`flex items-center gap-2 ${heading ? "" : "ml-auto"}`}>
         {toolbarActions}
-        {embedded || responsiveTable ? null : <ViewSwitch value={view} onChange={setView} />}
+        {embedded ? null : <ViewSwitch value={view} onChange={setView} />}
       </div>
     </div>
   );

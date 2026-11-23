@@ -402,7 +402,7 @@ function LoanEditor({ workspaceId, currency }: WorkspaceInfo) {
     <RecordFormFlow title="Record loan" back={{ href: "/loans", label: "Loans" }}
       aside={<SummaryPanel rows={[{ label: "Direction", value: direction === "borrowed" ? "Borrowed" : "Lent" }]}
         total={{ label: "Principal", value: principal ? `${currency} ${principal}` : "—" }} />}
-      pending={createLoan.isPending} submitLabel="Save loan" onCancel={() => router.push("/loans")}
+      pending={createLoan.isPending} submitLabel="Save loan"
       onSubmit={createForm.handleSubmit((values) => createLoan.mutate(values))}
       steps={[
         { label: "Loan details", validate: () => createForm.trigger(["direction", "counterparty_name", "principal"]), fields: <>

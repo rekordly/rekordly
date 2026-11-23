@@ -123,7 +123,7 @@ function OverviewDashboard({ overview, period, setPeriod, link, copied, copyLink
     <div className="grid items-start gap-4 xl:grid-cols-12">
       <CardFrame className="xl:col-span-6">
         <CardHeader title="Top products" action={<CardCornerLink href="/store/products" label="Manage products" />} />
-        <DataView title="Top products" responsiveTable rows={overview.top_products} rowKey={(row) => row.product_id}
+        <DataView title="Top products" rows={overview.top_products} rowKey={(row) => row.product_id}
           searchPlaceholder="Search top products" getSearchText={(row) => row.name}
           empty={<p className="p-4 text-sm text-muted">No product activity found.</p>}
           columns={[

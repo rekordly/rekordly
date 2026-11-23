@@ -55,7 +55,7 @@ export function AppAutocomplete({
       ? 'h-8 text-xs py-1 px-2.5'
       : size === 'lg'
         ? 'h-12 text-sm px-4'
-        : 'h-10 text-xs px-3';
+        : 'h-11 text-[14px] px-3.5';
 
   return (
     <div className={`flex flex-col gap-1.5 ${className}`}>
@@ -79,7 +79,7 @@ export function AppAutocomplete({
         <Autocomplete.Trigger
           className={`flex w-full items-center justify-between gap-2 rounded-xl border border-field-border bg-field text-foreground outline-none transition-colors hover:border-field-border-hover focus:border-accent cursor-pointer shadow-none ${heightClass} ${triggerClassName}`}
         >
-          <Autocomplete.Value className="text-xs truncate font-medium text-foreground" />
+          <Autocomplete.Value className="min-w-0 truncate text-inherit text-foreground" />
           <div className="flex items-center gap-1 text-muted shrink-0">
             <Autocomplete.ClearButton className="p-0.5 hover:text-foreground cursor-pointer rounded-full transition-colors">
               <X size={12} weight="bold" />

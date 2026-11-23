@@ -14,7 +14,7 @@ import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { DashboardCard } from "@/components/ui/dashboard-card";
-import { CategoryFields } from "@/components/features/finance/category-fields";
+import { CategoryFields, resolveCategoryEntry } from "@/components/features/finance/category-fields";
 import { chargesForSubmit, PaymentChargesField, type FormCharge } from "@/components/features/payment-charges-field";
 import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -89,6 +89,7 @@ function CaptureForm({
   const recordTitle = initialDirection === "money_in" ? "Record income" : "Record expense";
   const formId = useId();
   const queryClient = useQueryClient();
+  const [categoryEntry, setCategoryEntry] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // One key per intended record, so a retry can never post it twice.
   const idempotencyKey = useRef(createIdempotencyKey());
@@ -127,8 +128,13 @@ function CaptureForm({
   }));
 
   const mutation = useMutation({
-    mutationFn: (values: MoneyCaptureValues) =>
-      moneyApi.createTransaction({
+    mutationFn: async (values: MoneyCaptureValues) => {
+      const categoryId = await resolveCategoryEntry(queryClient, workspaceId, values.direction, values.category_id, categoryEntry);
+      if (categoryId !== values.category_id) {
+        form.setValue("category_id", categoryId);
+        setCategoryEntry(null);
+      }
+      return moneyApi.createTransaction({
         workspaceId,
         idempotencyKey: idempotencyKey.current,
         direction: values.direction,
@@ -139,12 +145,13 @@ function CaptureForm({
         destination_account_id:
           values.direction === "transfer" ? Number(values.destination_account_id) : undefined,
         category_id:
-          values.direction !== "transfer" && values.category_id ? Number(values.category_id) : undefined,
+          values.direction !== "transfer" && categoryId ? Number(categoryId) : undefined,
         purpose: values.purpose || "other",
         counterparty_name: values.counterparty_name || undefined,
         notes: values.notes || undefined,
         charges: chargesForSubmit(charges),
-      }),
+      });
+    },
     onSuccess: () => {
       idempotencyKey.current = createIdempotencyKey();
       setError(null);
@@ -185,7 +192,7 @@ function CaptureForm({
       render={({ field }) => (
         <div>
           <p className="mb-2 text-[13px] font-medium text-foreground">What happened?</p>
-          <Segmented aria-label="Record type" options={DIRECTION_OPTIONS} value={field.value} onChange={field.onChange} />
+          <Segmented aria-label="Record type" options={DIRECTION_OPTIONS} value={field.value} onChange={(value) => { field.onChange(value); form.setValue("category_id", ""); setCategoryEntry(null); }} />
         </div>
       )}
     />}
@@ -272,6 +279,7 @@ function CaptureForm({
               value={field.value}
               onChange={field.onChange}
               error={fieldState.error?.message}
+              entryText={categoryEntry} onEntryTextChange={setCategoryEntry}
             />
           )}
         />
@@ -324,7 +332,7 @@ function CaptureForm({
       <RecordFormFlow title={recordTitle} back={overview} pending={mutation.isPending}
         aside={<SummaryPanel rows={[{ label: "Account", value: selectedAccount?.name ?? "—" }]}
           total={{ label: "Amount", value: amount ? `${currency} ${amount}` : "—" }} />}
-        onCancel={() => router.push(overview.href)} submitLabel="Confirm and save"
+        submitLabel="Confirm and save"
         onSubmit={form.handleSubmit((values) => mutation.mutate(values), () => {
           setError("Review the amount, date and account before saving.");
         })}

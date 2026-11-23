@@ -95,7 +95,7 @@ function BillEditor({ workspaceId, currency, isBusiness, bill }: WorkspaceInfo &
     <RecordFormFlow title={bill ? "Edit bill" : "Add bill"} back={{ href: "/subscriptions", label: "Bills & subscriptions" }}
       aside={<SummaryPanel rows={[{ label: "Bill", value: name || "—" }, { label: "Next due", value: dueDate || "—" }]}
         total={{ label: "Amount", value: amount ? `${currencyCode} ${amount}` : amountVaries ? "Varies" : "—" }} />}
-      pending={submit.isPending} submitLabel={bill ? "Save changes" : "Add bill"} onCancel={onClose}
+      pending={submit.isPending} submitLabel={bill ? "Save changes" : "Add bill"}
       onSubmit={form.handleSubmit((values) => submit.mutate(values))}
       steps={[
         { label: "Bill and amount", validate: () => form.trigger(["name", "payee_name", "party", "category_id", "amount"]), fields: <>

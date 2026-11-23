@@ -7,7 +7,7 @@
 
 import { Controller, type Control, type FieldPath, type FieldValues } from "react-hook-form";
 
-import { AppSelect } from "@/components/ui/app-select";
+import { AppAutocomplete } from "@/components/ui/app-autocomplete";
 import { useCategoryOptions } from "@/components/features/finance/shared";
 
 export interface CategoryPickerProps {
@@ -25,12 +25,13 @@ export interface CategoryPickerProps {
 export function CategoryPicker({ workspaceId, direction, value, onChange, label, placeholder, error, isRequired }: CategoryPickerProps) {
   const options = useCategoryOptions(workspaceId, direction);
   return (
-    <AppSelect
+    <AppAutocomplete
       label={label ?? (direction === "money_out" ? "Expense category" : "Income category")}
       placeholder={placeholder ?? "Choose a category"}
       options={options}
       selectedKey={value || undefined}
-      onSelectionChange={onChange}
+      searchPlaceholder="Search categories"
+      onSelectionChange={(key) => onChange(key ?? "")}
       error={error}
       isRequired={isRequired}
     />

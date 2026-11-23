@@ -32,7 +32,7 @@ export function CustomerStoreOrders({ workspaceId, customer }: { workspaceId: nu
       isDisabled={link.isPending} onPress={() => link.mutate(order.id)} />
     : <span className="text-xs text-muted">{order.customer_id ? "Linked" : "Review contact details"}</span>;
 
-  return <DataView title="Recent store orders" heading="Recent store orders" responsiveTable
+  return <DataView title="Recent store orders"
     rows={orders} rowKey={(row) => row.id} isLoading={query.isPending} isError={query.isError}
     searchPlaceholder="Search store orders" getSearchText={(row) => `${row.order_reference} ${row.customer_name} ${row.customer_email ?? ""} ${row.customer_phone ?? ""}`}
     empty={<EmptyState icon={ShoppingBag} title="No recent orders match this customer" />}

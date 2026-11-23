@@ -10,6 +10,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
+import { AppAutocomplete } from "@/components/ui/app-autocomplete";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { DashboardCard } from "@/components/ui/dashboard-card";
@@ -242,7 +243,7 @@ function MixedExpenseFormFields({
               control={form.control}
               name="personal_category_id"
               render={({ field, fieldState }) => (
-                <AppSelect label="Personal category" isRequired placeholder="Choose category" options={(personalCategories.data ?? []).map((category) => ({ key: String(category.id), label: category.name }))} selectedKey={field.value || undefined} onSelectionChange={field.onChange} error={fieldState.error?.message} />
+                <AppAutocomplete label="Personal category" isRequired placeholder="Choose category" options={(personalCategories.data ?? []).map((category) => ({ key: String(category.id), label: category.name }))} selectedKey={field.value || null} onSelectionChange={(value) => field.onChange(value ?? "")} searchPlaceholder="Search categories" error={fieldState.error?.message} />
               )}
             />
             <Controller
@@ -256,7 +257,7 @@ function MixedExpenseFormFields({
               control={form.control}
               name="business_category_id"
               render={({ field, fieldState }) => (
-                <AppSelect label="Business category" isRequired placeholder="Choose category" options={(businessCategories.data ?? []).map((category) => ({ key: String(category.id), label: category.name }))} selectedKey={field.value || undefined} onSelectionChange={field.onChange} error={fieldState.error?.message} />
+                <AppAutocomplete label="Business category" isRequired placeholder="Choose category" options={(businessCategories.data ?? []).map((category) => ({ key: String(category.id), label: category.name }))} selectedKey={field.value || null} onSelectionChange={(value) => field.onChange(value ?? "")} searchPlaceholder="Search categories" error={fieldState.error?.message} />
               )}
             />
           </div>

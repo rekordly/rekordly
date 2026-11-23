@@ -62,7 +62,7 @@ export function AppComboBox({
 }: AppComboBoxProps) {
   const heightClass =
     size === 'sm'
-      ? 'h-8 text-[12px] py-1 px-2.5'
+      ? 'h-8 text-[12px] px-2.5'
       : size === 'lg'
         ? 'h-12 text-[15px] px-4'
         : 'h-11 text-[14px] px-3.5';
@@ -106,7 +106,7 @@ export function AppComboBox({
         >
           <Input
             placeholder={placeholder}
-            className="w-full border-none bg-transparent text-foreground shadow-none outline-none placeholder:text-field-placeholder focus:ring-0"
+            className="min-w-0 flex-1 border-none bg-transparent! p-0! text-inherit! text-foreground shadow-none! outline-none! placeholder:text-field-placeholder focus:ring-0"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && showCustomOption && onCustomValueSubmit && inputValue) {
                 e.preventDefault();

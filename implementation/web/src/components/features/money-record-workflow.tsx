@@ -12,7 +12,7 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
-import { CategoryFields } from "@/components/features/finance/category-fields";
+import { CategoryFields, resolveCategoryEntry } from "@/components/features/finance/category-fields";
 import { DashboardCard } from "@/components/ui/dashboard-card";
 import { MoneyInput } from "@/components/ui/money-input";
 import { DetailList, Segmented, StatusPill } from "@/components/ui/page";
@@ -107,6 +107,7 @@ function MoneyRecordWorkflowForm({ workspaceId, workspaceKind, initialDraftId }:
   const [evidence, setEvidence] = useState<EvidenceAsset[]>([]);
   const [offlineEvidence, setOfflineEvidence] = useState<File[]>([]);
   const [links, setLinks] = useState<string[]>([]);
+  const [categoryEntry, setCategoryEntry] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [offlineNotice, setOfflineNotice] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
@@ -213,7 +214,10 @@ function MoneyRecordWorkflowForm({ workspaceId, workspaceKind, initialDraftId }:
 
   const saveAndPreview = useMutation({
     mutationFn: async (values: MoneyRecordDraftValues) => {
-      const body = draftRequest(values, activeDraft?.entry_method === "offline" ? "offline" : activeDraft?.entry_method === "ai_assisted" ? "ai_assisted" : "manual");
+      const categoryId = await resolveCategoryEntry(queryClient, workspaceId, values.direction, values.category_id, categoryEntry);
+      if (categoryId !== values.category_id) form.setValue("category_id", categoryId);
+      setCategoryEntry(null);
+      const body = draftRequest({ ...values, category_id: categoryId }, activeDraft?.entry_method === "offline" ? "offline" : activeDraft?.entry_method === "ai_assisted" ? "ai_assisted" : "manual");
       const saved = activeDraft
         ? await moneyApi.updateMoneyRecordDraft(workspaceId, activeDraft.id, { ...body, expected_version: activeDraft.version })
         : await moneyApi.createMoneyRecordDraft(workspaceId, body);
@@ -233,6 +237,10 @@ function MoneyRecordWorkflowForm({ workspaceId, workspaceKind, initialDraftId }:
   const saveOfflineDraft = async (values: MoneyRecordDraftValues) => {
     if (!user) {
       setError("Your session is still loading. Please wait a moment before saving this offline draft.");
+      return;
+    }
+    if (categoryEntry?.trim()) {
+      setError("Connect to save what you typed, or choose a suggestion to continue offline.");
       return;
     }
     const clientCommandId = createIdempotencyKey("offline-draft");
@@ -354,18 +362,18 @@ function MoneyRecordWorkflowForm({ workspaceId, workspaceKind, initialDraftId }:
         {initialDraft.error ? <Alert className="mt-5" status="error" title="Unable to load this draft" description="Return to the Review inbox and try again." /> : null}
         {offlineNotice ? <Alert className="mt-5" status="warning" title="Offline draft saved" description={offlineNotice} onDismiss={() => setOfflineNotice(null)} /> : null}
         <form noValidate className="mt-6 grid gap-5" onSubmit={(event) => void form.handleSubmit((values) => { if (!isOnline) return saveOfflineDraft(values); saveAndPreview.mutate(values); })(event)}>
-          <Controller control={form.control} name="direction" render={({ field }) => <div><p className="mb-2 text-[13px] font-medium text-foreground">What happened?</p><Segmented aria-label="Money direction" options={DIRECTION_OPTIONS} value={field.value} onChange={(value) => { field.onChange(value); form.setValue("purpose", purposeFor(workspaceKind, value), { shouldValidate: true }); form.setValue("category_id", ""); }} /></div>} />
+          <Controller control={form.control} name="direction" render={({ field }) => <div><p className="mb-2 text-[13px] font-medium text-foreground">What happened?</p><Segmented aria-label="Money direction" options={DIRECTION_OPTIONS} value={field.value} onChange={(value) => { field.onChange(value); form.setValue("purpose", purposeFor(workspaceKind, value), { shouldValidate: true }); form.setValue("category_id", ""); setCategoryEntry(null); }} /></div>} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Controller control={form.control} name="amount" render={({ field, fieldState }) => <MoneyInput label="Amount" isRequired placeholder="0.00" currency={currency} exponent={exponent} value={field.value} onValueChange={field.onChange} onBlur={field.onBlur} errorMessage={fieldState.error?.message} />} />
             <Controller control={form.control} name="effective_date" render={({ field, fieldState }) => <AppInput label="Date" type="date" isRequired max={today()} value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} errorMessage={fieldState.error?.message} />} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Controller control={form.control} name="money_account_id" render={({ field, fieldState }) => <AppSelect label={direction === "money_in" ? "Money arrived in" : direction === "transfer" ? "From account" : "Paid from"} isRequired placeholder={accounts.isPending ? "Loading accounts…" : "Choose account"} options={accountOptions} selectedKey={field.value || undefined} onSelectionChange={field.onChange} error={fieldState.error?.message} />} />
-            {direction === "transfer" ? <Controller control={form.control} name="destination_account_id" render={({ field, fieldState }) => <AppSelect label="To account" isRequired placeholder="Choose destination" options={accountOptions.filter((item) => item.key !== accountId)} selectedKey={field.value || undefined} onSelectionChange={field.onChange} error={fieldState.error?.message} />} /> : <Controller control={form.control} name="purpose" render={({ field, fieldState }) => <AppSelect label="What is this for?" isRequired placeholder="Choose what this money represents" options={purposeOptions} selectedKey={field.value || undefined} onSelectionChange={(value) => { field.onChange(value); form.setValue("category_id", ""); }} error={fieldState.error?.message} />} />}
+            {direction === "transfer" ? <Controller control={form.control} name="destination_account_id" render={({ field, fieldState }) => <AppSelect label="To account" isRequired placeholder="Choose destination" options={accountOptions.filter((item) => item.key !== accountId)} selectedKey={field.value || undefined} onSelectionChange={field.onChange} error={fieldState.error?.message} />} /> : <Controller control={form.control} name="purpose" render={({ field, fieldState }) => <AppSelect label="What is this for?" isRequired placeholder="Choose what this money represents" options={purposeOptions} selectedKey={field.value || undefined} onSelectionChange={(value) => { field.onChange(value); form.setValue("category_id", ""); setCategoryEntry(null); }} error={fieldState.error?.message} />} />}
           </div>
           {direction !== "transfer" ? <>
             {categoryRequired ? <div className="grid gap-4 sm:grid-cols-2">
-              <Controller control={form.control} name="category_id" render={({ field, fieldState }) => <CategoryFields key={direction} workspaceId={workspaceId} direction={direction} value={field.value} onChange={field.onChange} isRequired error={fieldState.error?.message} />} />
+              <Controller control={form.control} name="category_id" render={({ field, fieldState }) => <CategoryFields entryText={categoryEntry} onEntryTextChange={setCategoryEntry} key={direction} workspaceId={workspaceId} direction={direction} value={field.value} onChange={field.onChange} isRequired error={fieldState.error?.message} />} />
             </div> : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <Controller control={form.control} name="counterparty_name" render={({ field, fieldState }) => <AppInput label="Customer, supplier or other party" isRequired={counterpartyRequired} placeholder={counterpartyRequired ? "Required for this purpose" : "Optional external party"} value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} errorMessage={fieldState.error?.message} />} />

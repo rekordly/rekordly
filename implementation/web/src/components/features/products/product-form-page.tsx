@@ -4,7 +4,7 @@
 // 1. Basics: type, name, unit, prices, SKU   2. Store details   3. Stock and where it is sold
 // A live preview sits on the right. Editing can jump to any step and save from any step.
 
-import { ArrowLeft, ArrowRight, Barcode, ImageSquare, Info } from "@phosphor-icons/react";
+import { Barcode, ImageSquare, Info } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,7 +15,7 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSwitch } from "@/components/ui/app-switch";
 import { AppSelect } from "@/components/ui/app-select";
-import { FormGrid, FormPage, FormSection, StepNav } from "@/components/ui/form-kit";
+import { FormGrid, FormPage, FormSection, FormStepBack, FormStepNext, StepNav } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import {
@@ -318,21 +318,12 @@ function ProductForm({ workspaceId, currency, detail }: WorkspaceInfo & { detail
       aside={<ProductPreview form={form} currency={currency} hasOptions={hasOptions} options={options} variantRows={variantRows} />}
       actions={
         <>
-          {step > 1 ? (
-            <AppButton variant="ghost" startContent={<ArrowLeft size={16} />} label="Back" onPress={() => goTo(step - 1)} className="mr-auto" />
-          ) : (
-            <Link
-              href={isEdit && detail ? `/products/${detail.product.id}` : "/products"}
-              className="mr-auto inline-flex h-10 items-center rounded-full px-5 text-[14px] font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
-            >
-              Cancel
-            </Link>
-          )}
+          <FormStepBack href={isEdit && detail ? `/products/${detail.product.id}` : "/products"} onBack={step > 1 ? () => goTo(step - 1) : undefined} />
           {!isEdit || detail?.product.status === "draft" ? (
             <AppButton variant="secondary" label="Save as draft" isDisabled={save.isPending} onPress={() => submit("draft")} />
           ) : null}
           {step < STEPS.length && !isEdit ? (
-            <AppButton endContent={<ArrowRight size={16} />} label="Next" onPress={() => goTo(step + 1)} />
+            <FormStepNext onNext={() => goTo(step + 1)} />
           ) : null}
           {step === STEPS.length || isEdit ? (
             <AppButton label={isEdit ? "Save changes" : "Add product"} isLoading={save.isPending} onPress={() => submit("active")} className="min-w-32" />

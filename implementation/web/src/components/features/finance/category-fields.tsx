@@ -6,8 +6,7 @@
 // The form keeps one id: the sub-category when chosen, otherwise the main category.
 
 import { toast } from "@heroui/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { AppAutocomplete } from "@/components/ui/app-autocomplete";
 import { AppComboBox } from "@/components/ui/app-combo-box";
@@ -17,6 +16,36 @@ import type { MoneyCategory } from "@/types/finance";
 const byOrder = (a: MoneyCategory, b: MoneyCategory) =>
   (a.display_order ?? 0) - (b.display_order ?? 0) || a.name.localeCompare(b.name);
 
+export async function resolveCategoryEntry(
+  client: QueryClient,
+  workspaceId: number,
+  direction: "money_in" | "money_out" | "transfer",
+  categoryId: string,
+  text: string | null,
+): Promise<string> {
+  const name = text?.trim();
+  if (!name || !categoryId || direction === "transfer") return categoryId;
+  const queryKey = moneyKeys.categories(workspaceId, direction);
+  const categories = await client.ensureQueryData({
+    queryKey,
+    queryFn: () => moneyApi.listCategories({ workspaceId, direction }),
+  });
+  const selected = categories.find((category) => String(category.id) === categoryId);
+  if (!selected) throw new Error("Choose a category for this entry.");
+  const parentId = selected.parent_id ?? selected.id;
+  const match = categories.find((category) =>
+    category.parent_id === parentId && category.name.trim().toLowerCase() === name.toLowerCase(),
+  );
+  if (match) return String(match.id);
+
+  const created = await financeApi.createCategory(workspaceId, { name, direction, parent_id: parentId }) as MoneyCategory;
+  client.setQueryData<MoneyCategory[]>(queryKey, (previous) =>
+    previous?.some((category) => category.id === created.id) ? previous : [...(previous ?? categories), created],
+  );
+  void client.invalidateQueries({ queryKey });
+  return String(created.id);
+}
+
 export function CategoryFields({
   workspaceId,
   direction,
@@ -24,6 +53,8 @@ export function CategoryFields({
   onChange,
   isRequired,
   error,
+  entryText,
+  onEntryTextChange,
 }: {
   workspaceId: number;
   direction: "money_in" | "money_out";
@@ -31,6 +62,8 @@ export function CategoryFields({
   onChange: (categoryId: string) => void;
   isRequired?: boolean;
   error?: string;
+  entryText: string | null;
+  onEntryTextChange: (text: string | null) => void;
 }) {
   const queryClient = useQueryClient();
   const categories = useQuery({
@@ -43,20 +76,13 @@ export function CategoryFields({
   const subId = selected?.parent_id ? String(selected.id) : null;
   const mains = all.filter((category) => !category.parent_id).sort(byOrder);
   const subs = mainId ? all.filter((category) => String(category.parent_id) === mainId).sort(byOrder) : [];
-  const [typed, setTyped] = useState<string | null>(null);
-  const subText = typed ?? (subId ? selected?.name ?? "" : "");
+  const subText = entryText ?? (subId ? selected?.name ?? "" : "");
 
   const addSub = useMutation({
-    mutationFn: (name: string) =>
-      financeApi.createCategory(workspaceId, { name, direction, parent_id: Number(mainId) }) as Promise<MoneyCategory>,
-    onSuccess: (created) => {
-      setTyped(null);
-      void queryClient.invalidateQueries({ queryKey: moneyKeys.categories(workspaceId, direction) });
-      queryClient.setQueryData<MoneyCategory[]>(moneyKeys.categories(workspaceId, direction), (previous) =>
-        previous && !previous.some((item) => item.id === created.id) ? [...previous, created] : previous,
-      );
-      onChange(String(created.id));
-      toast.success(`Added "${created.name}"`);
+    mutationFn: (name: string) => resolveCategoryEntry(queryClient, workspaceId, direction, mainId, name),
+    onSuccess: (id) => {
+      onEntryTextChange(null);
+      onChange(id);
     },
     onError: (mutationError: Error) => toast.danger(mutationError.message),
   });
@@ -73,28 +99,28 @@ export function CategoryFields({
         options={mains.map((category) => ({ key: String(category.id), label: category.name }))}
         selectedKey={mainId || null}
         onSelectionChange={(key) => {
-          setTyped(null);
+          onEntryTextChange(null);
           onChange(key ?? "");
         }}
         error={error}
       />
       <AppComboBox
-        label="Sub-category"
-        placeholder={mainId ? "Type or pick" : "Choose a category first"}
+        label={direction === "money_out" ? "What did you buy?" : "What was the income for?"}
+        placeholder={mainId ? "Type or choose a suggestion" : "Choose a category first"}
         isDisabled={!mainId || addSub.isPending}
         options={subs.map((category) => ({ key: String(category.id), label: category.name }))}
         selectedKey={subId}
         inputValue={subText}
-        onInputChange={setTyped}
+        onInputChange={onEntryTextChange}
         onSelectionChange={(key) => {
           if (key === "__custom_entry__") return;
-          setTyped(null);
+          onEntryTextChange(null);
           onChange(key ?? mainId);
         }}
         onCustomValueSubmit={(name) => {
           if (name && mainId) addSub.mutate(name);
         }}
-        description={mainId && typed && !subs.some((s) => s.name.toLowerCase() === typed.trim().toLowerCase()) ? "Press Enter to add it under this category" : undefined}
+        description={mainId ? "Choose a suggestion or type your own." : undefined}
       />
     </>
   );

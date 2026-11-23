@@ -122,7 +122,7 @@ function AssetEditor({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
     <RecordFormFlow title="Add asset" back={{ href: "/assets", label: "Assets" }}
       aside={<SummaryPanel rows={[{ label: "Asset", value: name || "—" }]}
         total={{ label: "Cost", value: cost ? `${currency} ${cost}` : "—" }} />}
-      submitLabel="Add asset" pending={submit.isPending} blocked={upload.isPending} onCancel={onClose}
+      submitLabel="Add asset" pending={submit.isPending} blocked={upload.isPending}
       onSubmit={form.handleSubmit((values) => submit.mutate(values))}
       steps={[
         { label: "Asset details", validate: () => form.trigger(["name", "asset_type", "acquisition_date", "serial_number"]), fields: <>
