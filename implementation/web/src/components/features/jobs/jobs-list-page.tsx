@@ -1,6 +1,6 @@
 "use client";
 
-import { Briefcase, Plus } from "@phosphor-icons/react";
+import { Briefcase, CheckCircle, Plus, WarningCircle } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -89,11 +89,16 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
         }
       />
 
-      <KpiRow className="lg:grid-cols-2">
+      <KpiRow>
         <KpiCard tone="accent" icon={Briefcase} label="Jobs in view" loading={jobsQuery.isPending}
           value={jobsQuery.data?.length.toString() ?? "—"} />
         <KpiCard icon={Briefcase} label="In progress in this view" loading={jobsQuery.isPending}
           value={jobsQuery.data?.filter((job) => job.status === "in_progress").length.toString() ?? "—"} />
+        <KpiCard icon={CheckCircle} label="Completed in this view" loading={jobsQuery.isPending}
+          value={jobsQuery.data?.filter((job) => job.status === "completed").length.toString() ?? "—"} />
+        <KpiCard icon={WarningCircle} label="Past due date" loading={jobsQuery.isPending}
+          value={String((jobsQuery.data ?? []).filter((job) => (job.status === "open" || job.status === "in_progress") && job.due_date && job.due_date < today()).length)}
+          hint="Open jobs past their due date" />
       </KpiRow>
 
       <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border/40 pb-3">
@@ -191,7 +196,7 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
             value={customer}
             onChange={setCustomer}
           />
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <AppInput label="Start date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
             <AppInput label="Due date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </div>

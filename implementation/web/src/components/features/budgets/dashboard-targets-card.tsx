@@ -27,7 +27,7 @@ export function DashboardTargetsCard({ workspaceId }: { workspaceId: number }) {
       title="Targets"
       meaning="share"
       loading={targets.isPending}
-      action={<Link href="/budgets?tab=targets" className="text-sm font-semibold hover:underline">All</Link>}
+      action={<Link href="/targets" className="text-sm font-semibold hover:underline">All</Link>}
       empty={targets.isError ? "Could not load targets." : "No active targets."}
       items={active.slice(0, 3).map((target) => ({
         key: String(target.id),

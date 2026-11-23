@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rekordly/rekordly-api/internal/db"
 	"github.com/rekordly/rekordly-api/internal/finance"
 	"github.com/stretchr/testify/require"
 )
@@ -113,8 +114,20 @@ func TestDefaultCategoriesAreIdempotentAndWorkspaceScoped(t *testing.T) {
 
 	income, err := svc.ListCategories(ctx, wsID, "money_in", "business")
 	require.NoError(t, err)
-	require.Len(t, income, 3)
-	require.Equal(t, []string{"Other Income", "Sales Revenue", "Service Revenue"}, []string{income[0].Name, income[1].Name, income[2].Name})
+	byName := map[string]db.Category{}
+	for _, category := range income {
+		byName[category.Name] = category
+		require.NotEqual(t, "personal", category.Scope)
+	}
+	require.Len(t, income, len(byName), "seeding twice must not duplicate categories")
+	main, ok := byName["Business & trade income"]
+	require.True(t, ok)
+	require.False(t, main.ParentID.Valid)
+	sub, ok := byName["Commission"]
+	require.True(t, ok)
+	require.Equal(t, main.ID, sub.ParentID.Int64)
+	_, personalOnly := byName["Employment income"]
+	require.False(t, personalOnly, "personal-only categories stay out of business workspaces")
 
 	expenses, err := svc.ListCategories(ctx, wsID, "money_out", "business")
 	require.NoError(t, err)
@@ -413,4 +426,61 @@ func TestConcurrentTransactions(t *testing.T) {
 	finalBank, err := svc.GetAccount(ctx, wsID, bank.ID)
 	require.NoError(t, err)
 	require.Equal(t, int64(workerCount*depositPerWorker), finalBank.CurrentBalanceMinor)
+}
+
+func TestDefaultCategoriesFileOldDefaultsUnderParents(t *testing.T) {
+	pool := testPool(t)
+	wsID, _ := createTestWorkspace(t, pool, "legacy-category-parents")
+	svc := finance.NewService(pool)
+	ctx := context.Background()
+
+	old, err := svc.CreateCategory(ctx, wsID, finance.CreateCategoryInput{Name: "General Expense", Direction: "money_out", Scope: "both"})
+	require.NoError(t, err)
+	require.NoError(t, svc.SeedDefaultCategories(ctx, wsID, "business"))
+
+	expenses, err := svc.ListCategories(ctx, wsID, "money_out", "business")
+	require.NoError(t, err)
+	var parentID int64
+	for _, category := range expenses {
+		if category.Name == "Other expenses" {
+			parentID = category.ID
+		}
+	}
+	require.NotZero(t, parentID)
+	for _, category := range expenses {
+		if category.ID == old.ID {
+			require.Equal(t, parentID, category.ParentID.Int64)
+		}
+	}
+}
+
+func TestCreateSubCategoryInheritsParentAndReusesExisting(t *testing.T) {
+	pool := testPool(t)
+	wsID, _ := createTestWorkspace(t, pool, "sub-categories")
+	svc := finance.NewService(pool)
+	ctx := context.Background()
+	require.NoError(t, svc.SeedDefaultCategories(ctx, wsID, "business"))
+
+	expenses, err := svc.ListCategories(ctx, wsID, "money_out", "business")
+	require.NoError(t, err)
+	var transport db.Category
+	for _, category := range expenses {
+		if category.Name == "Transportation" {
+			transport = category
+		}
+	}
+	require.NotZero(t, transport.ID)
+
+	sub, err := svc.CreateCategory(ctx, wsID, finance.CreateCategoryInput{Name: "Okada fare", Direction: "money_out", ParentID: &transport.ID})
+	require.NoError(t, err)
+	require.Equal(t, transport.ID, sub.ParentID.Int64)
+	require.Equal(t, transport.AccountClass, sub.AccountClass)
+	require.Equal(t, transport.Scope, sub.Scope)
+
+	again, err := svc.CreateCategory(ctx, wsID, finance.CreateCategoryInput{Name: "okada fare", Direction: "money_out", ParentID: &transport.ID})
+	require.NoError(t, err)
+	require.Equal(t, sub.ID, again.ID)
+
+	_, err = svc.CreateCategory(ctx, wsID, finance.CreateCategoryInput{Name: "Fuel", Direction: "money_out", ParentID: &sub.ID})
+	require.Error(t, err, "sub-categories are one level deep")
 }

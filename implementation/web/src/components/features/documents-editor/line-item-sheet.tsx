@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
+import { AppSelect } from "@/components/ui/app-select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MoneyInput } from "@/components/ui/money-input";
 import { SideSheet } from "@/components/ui/side-sheet";
@@ -172,20 +173,12 @@ export function LineItemSheet({
       >
         <div className="space-y-4">
           {useSections ? (
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-medium text-foreground">Section</label>
-              <select
-                value={section}
-                onChange={(e) => setSection(e.target.value as DocumentSection)}
-                className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground focus:outline-none"
-              >
-                {DOCUMENT_SECTIONS.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <AppSelect
+              label="Section"
+              options={DOCUMENT_SECTIONS.map((item) => ({ key: item.key, label: item.label }))}
+              selectedKey={section}
+              onSelectionChange={(key) => setSection(key as DocumentSection)}
+            />
           ) : null}
 
           <div className="space-y-2">
@@ -250,7 +243,7 @@ export function LineItemSheet({
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <AppInput
               label="Quantity"
               isRequired

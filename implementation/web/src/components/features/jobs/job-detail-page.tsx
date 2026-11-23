@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, HandCoins, LinkSimple, Plus, Receipt, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, ChartLineUp, HandCoins, LinkSimple, Plus, Receipt, Trash } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -9,8 +9,10 @@ import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
+import { AppSelect } from "@/components/ui/app-select";
+import { KpiCard, KpiRow } from "@/components/ui/cards";
 import { MoneyInput } from "@/components/ui/money-input";
-import { Page } from "@/components/ui/page";
+import { Page, PageHeader } from "@/components/ui/page";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { StatusBadge, today, useAccountOptions, WorkspaceGate } from "@/components/features/finance/shared";
 import { formatDate } from "@/lib/format";
@@ -24,6 +26,13 @@ const JOB_STATUS_OPTIONS: Array<{ key: JobStatus; label: string }> = [
   { key: "in_progress", label: "In progress" },
   { key: "completed", label: "Completed" },
   { key: "cancelled", label: "Cancelled" },
+];
+
+const COST_SOURCE_OPTIONS = [
+  { key: "money_transaction", label: "Expense (money out)" },
+  { key: "purchase", label: "Purchase" },
+  { key: "contractor_payout", label: "Helper / contractor payout" },
+  { key: "supplier_bill", label: "Supplier bill" },
 ];
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -155,7 +164,12 @@ function JobDetailContent({
   });
 
   if (jobQuery.isPending) {
-    return <p className="py-12 text-center text-[14px] text-muted">Loading job…</p>;
+    return (
+      <Page>
+        <PageHeader title="Job" />
+        <div className="h-64 animate-pulse rounded-2xl bg-surface" aria-label="Loading job" />
+      </Page>
+    );
   }
   if (jobQuery.isError || !jobQuery.data) {
     return (
@@ -176,75 +190,41 @@ function JobDetailContent({
   return (
     <Page>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <Link href="/jobs" className="mb-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-muted hover:text-foreground">
-              <ArrowLeft size={14} weight="bold" />
-              Back to jobs
-            </Link>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-[24px] font-bold tracking-[-0.02em] text-foreground">
-                {detail.job.job_number} · {detail.job.title}
-              </h1>
-              <StatusBadge status={detail.job.status} />
+        <PageHeader
+          title={`${detail.job.job_number} · ${detail.job.title}`}
+          description={`${detail.job.customer_name || "No customer"}${detail.job.due_date ? ` · Due ${formatDate(detail.job.due_date)}` : ""}`}
+          back={<Link href="/jobs" className="inline-flex items-center gap-2 text-muted hover:text-foreground"><ArrowLeft /> Jobs</Link>}
+          badge={<StatusBadge status={detail.job.status} />}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <AppSelect
+                aria-label="Job status"
+                size="sm"
+                className="w-36"
+                options={JOB_STATUS_OPTIONS}
+                selectedKey={detail.job.status}
+                onSelectionChange={(key) => statusAction.mutate(key as JobStatus)}
+              />
+              <AppButton
+                size="sm"
+                variant="secondary"
+                startContent={<HandCoins size={15} />}
+                label="Record deposit"
+                onPress={() => setDepositOpen(true)}
+              />
+              <Link href={`/invoices/new?job_id=${detail.job.id}`}>
+                <AppButton size="sm" variant="primary" startContent={<Plus size={15} />} label="New invoice" />
+              </Link>
             </div>
-            <p className="mt-1 text-[14px] text-muted">
-              {detail.job.customer_name || "No customer"}
-              {detail.job.due_date ? ` · Due ${formatDate(detail.job.due_date)}` : ""}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Job status"
-              value={detail.job.status}
-              onChange={(e) => statusAction.mutate(e.target.value as JobStatus)}
-              className="field-shell h-10 rounded-xl px-3 text-[13px] font-medium text-foreground"
-            >
-              {JOB_STATUS_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <AppButton
-              size="sm"
-              variant="secondary"
-              startContent={<HandCoins size={15} />}
-              label="Record deposit"
-              onPress={() => setDepositOpen(true)}
-            />
-            <Link href={`/invoices/new?job_id=${detail.job.id}`}>
-              <AppButton size="sm" variant="primary" startContent={<Plus size={15} />} label="New invoice" />
-            </Link>
-          </div>
-        </div>
+          }
+        />
 
-        {/* Summary KPI Strip */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-border/70 bg-surface p-4">
-            <p className="text-[12px] font-medium text-muted">Invoiced income</p>
-            <p className="mt-1 tabular text-[20px] font-bold text-foreground">{fmt(detail.invoiced_income_minor)}</p>
-            <p className="mt-0.5 text-[11px] text-muted">Total billed: {fmt(detail.invoiced_total_minor)}</p>
-          </div>
-          <div className="rounded-2xl border border-border/70 bg-surface p-4">
-            <p className="text-[12px] font-medium text-muted">Linked costs</p>
-            <p className="mt-1 tabular text-[20px] font-bold text-foreground">{fmt(detail.costs_total_minor)}</p>
-            <p className="mt-0.5 text-[11px] text-muted">{detail.costs.length} linked cost{detail.costs.length === 1 ? "" : "s"}</p>
-          </div>
-          <div className="rounded-2xl border border-border/70 bg-surface p-4">
-            <p className="text-[12px] font-medium text-muted">Job profit</p>
-            <p className="mt-1 tabular text-[20px] font-bold text-foreground">{fmt(detail.profit_minor)}</p>
-            <p className="mt-0.5 text-[11px] text-muted">Income minus linked costs</p>
-          </div>
-          <div className="rounded-2xl border border-border/70 bg-surface p-4">
-            <p className="text-[12px] font-medium text-muted">Customer deposits left</p>
-            <p className="mt-1 tabular text-[20px] font-bold text-foreground">{fmt(detail.deposits_left_minor)}</p>
-            <p className="mt-0.5 text-[11px] text-muted">
-              Received {fmt(detail.deposits_received_minor)} · Applied {fmt(detail.deposits_applied_minor)}
-            </p>
-          </div>
-        </div>
+        <KpiRow>
+          <KpiCard tone="accent" icon={Receipt} label="Invoiced income" value={fmt(detail.invoiced_income_minor)} hint={`Total billed: ${fmt(detail.invoiced_total_minor)}`} />
+          <KpiCard icon={LinkSimple} label="Linked costs" value={fmt(detail.costs_total_minor)} hint={`${detail.costs.length} linked cost${detail.costs.length === 1 ? "" : "s"}`} />
+          <KpiCard icon={ChartLineUp} label="Job profit" value={fmt(detail.profit_minor)} hint="Income minus linked costs" />
+          <KpiCard icon={HandCoins} label="Customer deposits left" value={fmt(detail.deposits_left_minor)} hint={`Received ${fmt(detail.deposits_received_minor)} · Applied ${fmt(detail.deposits_applied_minor)}`} />
+        </KpiRow>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {/* Quote & Estimate vs Actual */}
@@ -414,20 +394,13 @@ function JobDetailContent({
         <div className="space-y-4">
           <MoneyInput label="Deposit amount" isRequired currency={currency} value={depAmount} onValueChange={setDepAmount} placeholder="0.00" />
           <AppInput label="Date received" type="date" isRequired value={depDate} onChange={(e) => setDepDate(e.target.value)} />
-          <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-foreground">Paid into account</label>
-            <select
-              value={depAccountId || String(accounts.data?.[0]?.id ?? "")}
-              onChange={(e) => setDepAccountId(e.target.value)}
-              className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-            >
-              {(accounts.data ?? []).map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.name} ({acc.currency})
-                </option>
-              ))}
-            </select>
-          </div>
+          <AppSelect
+            label="Paid into account"
+            isRequired
+            options={accounts.options}
+            selectedKey={depAccountId || accounts.options[0]?.key}
+            onSelectionChange={setDepAccountId}
+          />
           <AppInput label="Note (optional)" placeholder="e.g. 50% mobilisation deposit" value={depNotes} onChange={(e) => setDepNotes(e.target.value)} />
         </div>
       </SideSheet>
@@ -446,23 +419,16 @@ function JobDetailContent({
         }
       >
         <div className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-foreground">Deposit</label>
-            <select
-              value={applyDepositId}
-              onChange={(e) => setApplyDepositId(e.target.value)}
-              className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-            >
-              {availableDeposits.map((d) => {
-                const left = BigInt(String(d.amount_minor)) - BigInt(String(d.applied_minor));
-                return (
-                  <option key={d.id} value={d.id}>
-                    {formatDate(d.deposit_date)} · {fmt(left.toString())} left
-                  </option>
-                );
-              })}
-            </select>
-          </div>
+          <AppSelect
+            label="Deposit"
+            isRequired
+            options={availableDeposits.map((d) => ({
+              key: String(d.id),
+              label: `${formatDate(d.deposit_date)} · ${fmt((BigInt(String(d.amount_minor)) - BigInt(String(d.applied_minor))).toString())} left`,
+            }))}
+            selectedKey={applyDepositId || undefined}
+            onSelectionChange={setApplyDepositId}
+          />
           <MoneyInput label="Amount to apply" isRequired currency={currency} value={applyAmount} onValueChange={setApplyAmount} placeholder="0.00" />
         </div>
       </SideSheet>
@@ -481,39 +447,28 @@ function JobDetailContent({
         }
       >
         <div className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-foreground">Cost type</label>
-            <select
-              value={costSourceType}
-              onChange={(e) => {
-                setCostSourceType(e.target.value as typeof costSourceType);
-                setCostSourceId("");
-              }}
-              className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-            >
-              <option value="money_transaction">Expense (money out)</option>
-              <option value="purchase">Purchase</option>
-              <option value="contractor_payout">Helper / contractor payout</option>
-              <option value="supplier_bill">Supplier bill</option>
-            </select>
-          </div>
+          <AppSelect
+            label="Cost type"
+            options={COST_SOURCE_OPTIONS}
+            selectedKey={costSourceType}
+            onSelectionChange={(key) => {
+              setCostSourceType(key as typeof costSourceType);
+              setCostSourceId("");
+            }}
+          />
 
           {costSourceType === "money_transaction" && (recentExpenses.data ?? []).length > 0 ? (
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-medium text-foreground">Pick an expense</label>
-              <select
-                value={costSourceId}
-                onChange={(e) => setCostSourceId(e.target.value)}
-                className="field-shell h-11 w-full rounded-2xl px-3.5 text-[14px] text-foreground"
-              >
-                <option value="">Choose an expense…</option>
-                {(recentExpenses.data ?? []).map((tx) => (
-                  <option key={tx.id} value={tx.id}>
-                    #{tx.id} · {tx.purpose || tx.counterparty_name || "Expense"} · {formatMinorAmount(tx.amount_minor, tx.currency, tx.currency_exponent || 2)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <AppSelect
+              label="Pick an expense"
+              placeholder="Choose an expense"
+              options={(recentExpenses.data ?? []).map((tx) => ({
+                key: String(tx.id),
+                label: `${tx.purpose || tx.counterparty_name || "Expense"} · ${formatMinorAmount(tx.amount_minor, tx.currency, tx.currency_exponent || 2)}`,
+                description: `#${tx.id}`,
+              }))}
+              selectedKey={costSourceId || undefined}
+              onSelectionChange={setCostSourceId}
+            />
           ) : (
             <AppInput
               label="Record ID"

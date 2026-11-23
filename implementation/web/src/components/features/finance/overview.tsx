@@ -132,7 +132,7 @@ function WorkspaceOverview({
         </DashboardCard>
       ) : null}
 
-      <KpiRow className="lg:grid-cols-4">
+      <KpiRow>
         <KpiCard loading={isLoading} tone="accent" icon={Vault} label="Cash balance" value={show(data?.cash_balance_minor)} hint="Across active accounts" />
         <KpiCard loading={isLoading} icon={ArrowDownLeft} label="Income" value={show(data?.income_minor)} hint="In this period" />
         <KpiCard loading={isLoading} icon={ArrowUpRight} label="Expenses" value={show(data?.expense_minor)} hint="In this period" />

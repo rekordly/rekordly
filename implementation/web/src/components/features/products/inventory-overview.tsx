@@ -251,7 +251,7 @@ function InventoryContent({ workspaceId, currency }: WorkspaceInfo) {
         }
       />
 
-      <KpiRow className="xl:grid-cols-4">
+      <KpiRow>
         <KpiCard loading={overview.isPending} tone="accent" icon={Coins} label="Stock value" value={money(totalValue)} hint="At what it cost you" />
         <KpiCard loading={overview.isPending} icon={Cube} label="In stock" value={String(inStock)} hint={`of ${rows.length} products with stock`} />
         <KpiCard loading={overview.isPending} icon={WarningCircle} label="Out of stock" value={String(outOfStock)} hint={outOfStock ? "Need restocking" : "Everything in stock"} />

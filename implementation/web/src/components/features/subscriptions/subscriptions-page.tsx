@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDots, CheckCircle, Clock, Plus, Receipt } from "@phosphor-icons/react";
+import { CalendarDots, CheckCircle, Clock, Plus, Receipt, WarningCircle } from "@phosphor-icons/react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -98,10 +98,12 @@ function SubscriptionsContent({ payMode, ...workspace }: WorkspaceInfo & { payMo
       {bills.isError ? <Alert status="error" description={bills.error.message} /> : (
         <>
           {!payMode && (
-            <KpiRow className="lg:grid-cols-3">
+            <KpiRow>
               <KpiCard tone="accent" icon={Clock} label="Due this month" value={formatMinorAmount(data?.due_this_month_minor ?? "0", currency, exponent)} loading={bills.isPending} />
               <KpiCard icon={CheckCircle} label="Paid this month" value={formatMinorAmount(data?.paid_this_month_minor ?? "0", currency, exponent)} loading={bills.isPending} />
               <KpiCard icon={CalendarDots} label="Next 3 months" value={formatMinorAmount(nextThree, currency, exponent)} loading={bills.isPending} />
+              <KpiCard icon={WarningCircle} label="Overdue" value={String(data?.overdue.length ?? 0)} loading={bills.isPending}
+                hint={data?.overdue.length ? "Pay these first" : "Nothing overdue"} />
             </KpiRow>
           )}
           {bills.isPending && payMode && <div className="h-40 animate-pulse rounded-2xl bg-surface" aria-label="Loading bills" />}

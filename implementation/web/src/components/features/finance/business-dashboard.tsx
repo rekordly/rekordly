@@ -185,7 +185,7 @@ export function BusinessDashboard({
           ]}
         />
 
-        <KpiRow className="xl:col-span-5">
+        <KpiRow layout="bento" className="xl:col-span-5">
           <KpiCard
             loading={loading}
             tone="accent"

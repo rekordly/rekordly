@@ -2,7 +2,7 @@
 
 import { toast } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Armchair, ArrowLeft, Coins, HandCoins } from "@phosphor-icons/react";
+import { Armchair, ArrowLeft, ChartLineDown, Coins, HandCoins } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -27,15 +27,15 @@ import { MoneyField, NotesField, TextInputField } from "../finance/fields";
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 import { assetToday, useAssetMutation } from "./asset-form";
 
-type Action = "rent" | "depreciate" | "dispose" | "valuation" | "acquire";
-const titles: Record<Action, string> = {
+type AssetAction = "rent" | "depreciate" | "dispose" | "valuation" | "acquire";
+const titles: Record<AssetAction, string> = {
   rent: "Record rent",
   depreciate: "Depreciate",
   dispose: "Sell or write off",
   valuation: "Record valuation",
   acquire: "Record acquisition",
 };
-const success: Record<Action, string> = {
+const success: Record<AssetAction, string> = {
   rent: "Rent recorded",
   depreciate: "Depreciation run completed",
   dispose: "Asset disposed",
@@ -49,7 +49,7 @@ const eventLabels: Record<string, string> = {
 };
 
 function AssetActionSheet({ workspaceId, asset, action, onClose }: {
-  workspaceId: number; asset: Asset; action: Action; onClose: () => void;
+  workspaceId: number; asset: Asset; action: AssetAction; onClose: () => void;
 }) {
   const wantsMoney = action !== "depreciate";
   const schema = z.object({
@@ -130,7 +130,7 @@ function AssetActionSheet({ workspaceId, asset, action, onClose }: {
 }
 
 function AssetDetailContent({ workspaceId, isBusiness, id }: WorkspaceInfo & { id: number }) {
-  const [action, setAction] = useState<Action | null>(null);
+  const [action, setAction] = useState<AssetAction | null>(null);
   const canWrite = usePermission("money.create");
   const detail = useQuery({
     queryKey: assetsKeys.detail(workspaceId, id),
@@ -167,10 +167,11 @@ function AssetDetailContent({ workspaceId, isBusiness, id }: WorkspaceInfo & { i
           </div>
         )}
       />
-      <KpiRow className="lg:grid-cols-3">
+      <KpiRow>
         <KpiCard tone="accent" icon={Coins} label="Book value" value={money(book_value_minor)} />
         <KpiCard icon={Armchair} label="Acquisition cost" value={money(asset.acquisition_cost_minor)} />
         <KpiCard icon={HandCoins} label="Rent earned" value={money(rent_earned_minor)} />
+        <KpiCard icon={ChartLineDown} label="Depreciation to post" value={asset.useful_life_months ? money(depreciation_due_minor) : "—"} hint={asset.useful_life_months ? "Due up to today" : "No useful life set"} />
       </KpiRow>
       <div className="grid items-start gap-4 lg:grid-cols-[2fr_3fr]">
         <section className="rounded-2xl border border-border bg-surface p-5">

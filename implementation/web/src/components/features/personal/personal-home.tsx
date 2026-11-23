@@ -54,10 +54,11 @@ export function PersonalHome({ workspace, fromDate, toDate }: { workspace: Autho
           title="Income vs Expense"
           description="Excludes borrowed/lent principal, loan repayments, transfers, investment purchases, and asset acquisitions."
         />
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard tag="Income" title={show(d?.income_minor)} tone="success" isLoading={loading} />
           <StatCard tag="Expense" title={show(d?.expense_minor)} tone="warning" isLoading={loading} />
           <StatCard tag="Net income" title={show(d?.net_income_minor)} isLoading={loading} />
+          <StatCard tag="Records to review" title={String(d?.needs_review_count ?? 0)} isLoading={loading} />
         </div>
       </div>
 
@@ -242,7 +243,7 @@ export function AllOwnerSummaryView({
             title={`Combined ${curr.currency} cash position`}
             description={`Eliminated ${formatMinorAmount(curr.eliminated_transfer_minor, curr.currency, curr.currency_exponent)} in mirrored owner transfers`}
           />
-          <KpiRow className="lg:grid-cols-4">
+          <KpiRow>
             <KpiCard
               tone="accent"
               icon={Vault}

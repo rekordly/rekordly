@@ -161,7 +161,7 @@ function ProductsContent({ workspaceId, currency }: WorkspaceInfo) {
         }
       />
 
-      <KpiRow className="lg:grid-cols-4">
+      <KpiRow>
         <KpiCard loading={products.isPending} tone="accent" icon={Package} label="Active products" value={String(active.length)} hint={`${all.length} in total`} />
         <KpiCard loading={products.isPending} icon={Tag} label="Drafts" value={String(drafts)} hint={drafts ? "Not on sale yet" : "Nothing waiting"} />
         <KpiCard loading={products.isPending} icon={WarningCircle} label="Out of stock" value={String(outOfStock)} hint={outOfStock ? "Tracked products with none left" : "Everything in stock"} />

@@ -18,6 +18,9 @@ export interface MoneyCategory {
   scope: string;
   account_class: string;
   is_active: boolean;
+  /** Set on sub-categories: the main category they sit under. */
+  parent_id?: number | null;
+  display_order?: number;
 }
 
 /** A business catalogue item with its default sellable variant. */
@@ -1057,6 +1060,31 @@ export interface CustomerWallet {
   currency: string;
   currency_exponent: number;
   balance_minor: MinorAmount;
+}
+
+export interface CustomerWalletRow {
+  customer_id: number;
+  customer_name: string;
+  customer_phone: string;
+  currency: string;
+  currency_exponent: number;
+  balance_minor: MinorAmount;
+  updated_at: string | null;
+}
+
+export interface CustomerWalletTotals {
+  currency: string;
+  currency_exponent: number;
+  held_minor: MinorAmount;
+  customers_with_balance: number;
+  deposits_this_month_minor: MinorAmount;
+  used_this_month_minor: MinorAmount;
+}
+
+export interface CustomerWalletList {
+  wallets: CustomerWalletRow[];
+  totals: CustomerWalletTotals[];
+  next_offset: number | null;
 }
 
 export interface WalletTransaction {

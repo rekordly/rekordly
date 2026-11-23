@@ -1,161 +1,101 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Wallet } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { useForm } from "react-hook-form";
+// Customer wallets: every customer's prepaid balance at a glance. Deposits are
+// recorded from the customer's own page, so the money is always tied to a person.
 
-import { AppButton } from "@/components/ui/app-button";
-import { AppSelect } from "@/components/ui/app-select";
-import { DashboardCard } from "@/components/ui/dashboard-card";
+import { ArrowDownLeft, ArrowUpRight, UsersThree, Wallet } from "@phosphor-icons/react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useDeferredValue, useState } from "react";
+
+import { KpiCard, KpiRow } from "@/components/ui/cards";
 import { DataView } from "@/components/ui/data-view";
-import { FormDrawer } from "@/components/ui/form-drawer";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
-import { StatCard } from "@/components/ui/stat-card";
-import { capitalise, formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
-import { walletDepositSchema, type WalletDepositValues } from "@/lib/schemas/finance.schemas";
-import type { WalletTransaction } from "@/types/finance";
+import type { CustomerWalletRow } from "@/types/finance";
 
-import { MoneyField, NotesField, TextInputField } from "./fields";
-import { useContacts, useFinanceAction, WorkspaceGate, type WorkspaceInfo } from "./shared";
-import { AccountField } from "@/components/pickers";
+import { WorkspaceGate, type WorkspaceInfo } from "./shared";
 
 function WalletsContent({ workspaceId, currency }: WorkspaceInfo) {
-  const customers = useContacts(workspaceId, "customers");
-  const [selected, setSelected] = useState<string>("");
-  const [isOpen, setIsOpen] = useState(false);
-  const customerId = Number(selected) || null;
-
-  const wallet = useQuery({
-    queryKey: [...moneyKeys.workspace(workspaceId), "wallet", customerId],
-    queryFn: () => financeApi.getWallet(workspaceId, customerId as number, currency),
-    enabled: customerId !== null,
-  });
-  const ledger = useQuery({
-    queryKey: [...moneyKeys.workspace(workspaceId), "wallet-ledger", customerId],
-    queryFn: () => financeApi.listWalletLedger(workspaceId, customerId as number),
-    enabled: customerId !== null,
+  const router = useRouter();
+  const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search.trim());
+  const [offsets, setOffsets] = useState([0]);
+  const offset = offsets.at(-1) ?? 0;
+  const wallets = useQuery({
+    queryKey: [...moneyKeys.workspace(workspaceId), "customer-wallets", deferredSearch, offset],
+    queryFn: () => financeApi.listCustomerWallets(workspaceId, { search: deferredSearch, offset }),
+    placeholderData: keepPreviousData,
   });
 
-  const form = useForm<WalletDepositValues>({
-    resolver: zodResolver(walletDepositSchema),
-    defaultValues: { amount: "", account_id: "", reference: "", notes: "" },
-  });
-  const close = () => {
-    setIsOpen(false);
-    form.reset();
-  };
-  const deposit = useFinanceAction(
-    workspaceId,
-    (values: WalletDepositValues, key: string) =>
-      financeApi.depositToWallet(
-        workspaceId,
-        customerId as number,
-        {
-          amount: values.amount,
-          currency,
-          money_account_id: Number(values.account_id),
-          reference: values.reference || undefined,
-          notes: values.notes || undefined,
-        },
-        key,
-      ),
-    { success: "Deposit recorded", onDone: close },
-  );
-
-  const exponent = wallet.data?.currency_exponent ?? 2;
-  const show = (value: WalletTransaction["amount_minor"]) => formatMinorAmount(value, currency, exponent);
+  const totals = wallets.data?.totals.find((total) => total.currency === currency) ?? wallets.data?.totals[0];
+  const totalMoney = (minor?: string | number) =>
+    totals ? formatMinorAmount(String(minor ?? "0"), totals.currency, totals.currency_exponent) : formatMinorAmount("0", currency, 2);
+  const rowMoney = (row: CustomerWalletRow) => formatMinorAmount(row.balance_minor, row.currency, row.currency_exponent);
+  const next = wallets.data?.next_offset ?? null;
+  const open = (row: CustomerWalletRow) => router.push(`/customers/${row.customer_id}`);
 
   return (
     <Page>
-      <PageHeader
-        title="Customer wallets"
-        description="Money customers have paid in advance, held for them until it is used."
-        actions={
-          <>
-            <AppSelect
-              aria-label="Customer"
-              placeholder={customers.isPending ? "Loading customers…" : "Choose a customer"}
-              options={(customers.data ?? []).map((customer) => ({ key: String(customer.id), label: customer.name }))}
-              selectedKey={selected || undefined}
-              onSelectionChange={setSelected}
-              className="w-56"
-            />
-            <AppButton startContent={<Plus weight="bold" />} label="Record deposit" isDisabled={customerId === null} onPress={() => setIsOpen(true)} />
-          </>
+      <PageHeader title="Customer wallets" description="Money customers paid ahead. It's held for them, not your income." />
+
+      <KpiRow>
+        <KpiCard tone="accent" icon={Wallet} label="Held for customers" value={totalMoney(totals?.held_minor)} loading={wallets.isPending} hint="Total prepaid balance" />
+        <KpiCard icon={UsersThree} label="Customers with a balance" value={String(totals?.customers_with_balance ?? 0)} loading={wallets.isPending} />
+        <KpiCard icon={ArrowDownLeft} label="Deposits this month" value={totalMoney(totals?.deposits_this_month_minor)} loading={wallets.isPending} />
+        <KpiCard icon={ArrowUpRight} label="Used on invoices this month" value={totalMoney(totals?.used_this_month_minor)} loading={wallets.isPending} />
+      </KpiRow>
+
+      <DataView<CustomerWalletRow>
+        title="Wallets"
+        rows={wallets.data?.wallets ?? []}
+        rowKey={(row) => `${row.customer_id}-${row.currency}`}
+        isLoading={wallets.isPending}
+        isError={wallets.isError}
+        selectable={false}
+        searchPlaceholder="Search customers"
+        columns={[
+          { key: "customer", label: "Customer", render: (row) => <Link className="font-medium hover:underline" href={`/customers/${row.customer_id}`}>{row.customer_name}</Link> },
+          { key: "phone", label: "Phone", render: (row) => row.customer_phone || "—" },
+          { key: "updated", label: "Last activity", render: (row) => (row.updated_at ? formatDate(row.updated_at) : "—") },
+          { key: "balance", label: "Balance", align: "right", render: (row) => <span className="tabular font-semibold">{rowMoney(row)}</span> },
+        ]}
+        renderCard={(row) => (
+          <RecordCard
+            icon={<Wallet size={18} aria-hidden="true" />}
+            iconClassName="bg-primary-soft text-primary"
+            title={row.customer_name}
+            reference={row.customer_phone || undefined}
+            amount={rowMoney(row)}
+            meta={[{ label: "Last activity", value: row.updated_at ? formatDate(row.updated_at) : "—" }]}
+            onView={() => open(row)}
+          />
+        )}
+        server={{
+          search,
+          onSearchChange: (value) => { setSearch(value); setOffsets([0]); },
+          page: offsets.length,
+          hasPrevious: offsets.length > 1,
+          hasNext: !wallets.isPlaceholderData && next !== null,
+          onPrevious: () => setOffsets((previous) => (previous.length > 1 ? previous.slice(0, -1) : previous)),
+          onNext: () => { if (next !== null && !wallets.isPlaceholderData) setOffsets((previous) => [...previous, next]); },
+          isChanging: wallets.isPlaceholderData || deferredSearch !== search.trim(),
+        }}
+        empty={
+          <EmptyState
+            icon={Wallet}
+            title={search ? "No matching customers" : "No wallets yet"}
+            description={search ? undefined : "Open a customer and record a deposit when they pay ahead."}
+          />
         }
       />
-
-      {customerId === null ? (
-        <DashboardCard className="p-0">
-          <EmptyState icon={Wallet} title="Choose a customer" description="Their wallet balance and history will show here." />
-        </DashboardCard>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
-            <StatCard
-              tag="Available balance"
-              gradient
-              compact
-              isLoading={wallet.isPending}
-              title={wallet.data ? formatMinorAmount(wallet.data.balance_minor, wallet.data.currency, wallet.data.currency_exponent) : ""}
-              description="Owed to this customer, not your income"
-              icon={<Wallet size={22} />}
-            />
-          </div>
-          <DataView<WalletTransaction>
-            title="Wallet history"
-            searchPlaceholder="Search reference"
-            getSearchText={(row) => `${row.transaction_type} ${row.reference ?? ""} ${row.notes ?? ""}`}
-            rows={ledger.data ?? []}
-            rowKey={(row) => row.id}
-            isLoading={ledger.isPending}
-            isError={ledger.isError}
-            empty={<EmptyState icon={Wallet} title="No wallet activity yet" description="Record a deposit when this customer pays in advance." />}
-            columns={[
-              { key: "type", label: "Type", render: (row) => <span className="font-medium text-foreground">{capitalise(row.transaction_type.replace(/_/g, " "))}</span> },
-              { key: "date", label: "Date", render: (row) => formatDate(row.created_at) },
-              { key: "reference", label: "Reference", render: (row) => row.reference || "—" },
-              { key: "amount", label: "Amount", align: "right", render: (row) => <span className="tabular font-semibold">{show(row.amount_minor)}</span> },
-              { key: "balance", label: "Balance after", align: "right", render: (row) => <span className="tabular">{show(row.balance_after_minor)}</span> },
-            ]}
-            renderCard={(row) => (
-              <RecordCard
-                icon={<Wallet size={18} aria-hidden="true" />}
-                iconClassName="bg-primary-soft text-primary"
-                reference={row.reference || formatDate(row.created_at)}
-                title={capitalise(row.transaction_type.replace(/_/g, " "))}
-                amount={show(row.amount_minor)}
-                meta={[{ label: "Balance after", value: show(row.balance_after_minor) }]}
-              />
-            )}
-          />
-        </>
-      )}
-
-      <FormDrawer
-        isOpen={isOpen}
-        onOpenChange={(open) => !open && close()}
-        title="Record deposit"
-        description="This is held for the customer. It is not counted as income."
-        submitLabel="Confirm deposit"
-        isSubmitting={deposit.isPending}
-        onSubmit={form.handleSubmit((values) => deposit.mutate(values))}
-      >
-        <MoneyField control={form.control} name="amount" label="Amount" currency={currency} isRequired />
-        <AccountField control={form.control} name="account_id" label="Received into" workspaceId={workspaceId} isRequired />
-        <TextInputField control={form.control} name="reference" label="Reference" placeholder="Optional" />
-        <NotesField control={form.control} name="notes" label="Notes" />
-      </FormDrawer>
     </Page>
   );
 }
 
 export function WalletsPage() {
-  return (
-    <WorkspaceGate businessOnly>{(workspace) => <WalletsContent key={workspace.workspaceId} {...workspace} />}</WorkspaceGate>
-  );
+  return <WorkspaceGate businessOnly>{(workspace) => <WalletsContent key={workspace.workspaceId} {...workspace} />}</WorkspaceGate>;
 }

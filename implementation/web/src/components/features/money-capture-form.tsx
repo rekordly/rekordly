@@ -14,6 +14,7 @@ import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { DashboardCard } from "@/components/ui/dashboard-card";
+import { CategoryFields } from "@/components/features/finance/category-fields";
 import { chargesForSubmit, PaymentChargesField, type FormCharge } from "@/components/features/payment-charges-field";
 import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -115,11 +116,6 @@ function CaptureForm({
   const accounts = useQuery({
     queryKey: moneyKeys.accounts(workspaceId),
     queryFn: () => moneyApi.listAccounts({ workspaceId }),
-  });
-  const categories = useQuery({
-    queryKey: moneyKeys.categories(workspaceId, direction),
-    queryFn: () => moneyApi.listCategories({ workspaceId, direction }),
-    enabled: direction !== "transfer",
   });
 
   const selectedAccount = accounts.data?.find((account) => String(account.id) === accountId);
@@ -260,22 +256,27 @@ function CaptureForm({
             />
           )}
         />
-      ) : (
+      ) : null}
+    </div>
+
+    {direction !== "transfer" ? (
+      <div className="grid gap-4 sm:grid-cols-2">
         <Controller
           control={form.control}
           name="category_id"
-          render={({ field }) => (
-            <AppSelect
-              label="Category"
-              placeholder={categories.isPending ? "Loading categories…" : categories.isError ? "Categories could not load" : "Choose category"}
-              options={(categories.data ?? []).map((category) => ({ key: String(category.id), label: category.name }))}
-              selectedKey={field.value || undefined}
-              onSelectionChange={field.onChange}
+          render={({ field, fieldState }) => (
+            <CategoryFields
+              key={direction}
+              workspaceId={workspaceId}
+              direction={direction}
+              value={field.value}
+              onChange={field.onChange}
+              error={fieldState.error?.message}
             />
           )}
         />
-      )}
-    </div>
+      </div>
+    ) : null}
 
     {selectedAccount ? (
       <PaymentChargesField

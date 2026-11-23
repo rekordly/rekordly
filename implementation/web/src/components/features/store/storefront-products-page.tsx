@@ -38,7 +38,7 @@ function ProductsContent({ workspaceId, currency }: { workspaceId: number; curre
     await client.invalidateQueries({ queryKey: [...moneyKeys.workspace(workspaceId), "storefront-products"] });
   };
   return <Page><PageHeader title="Store products" description="Choose which products shoppers can see." />
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <KpiCard icon={Package} tone="accent" label="Products in view" value={rows.length.toLocaleString()} hint="Loaded for these filters" loading={query.isLoading} />
       <KpiCard icon={Eye} label="Visible on store" value={visibleCount.toLocaleString()} hint="Customers can browse" loading={query.isLoading} />
       <KpiCard icon={Star} label="Featured" value={featuredCount.toLocaleString()} hint="Highlighted in your shop" loading={query.isLoading} />

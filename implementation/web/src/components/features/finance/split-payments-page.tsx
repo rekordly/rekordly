@@ -10,11 +10,12 @@ import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
-import { StatCard } from "@/components/ui/stat-card";
+import { KpiCard, KpiRow } from "@/components/ui/cards";
 import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount } from "@/lib/money";
 import type { Payment, PaymentDetail } from "@/types/finance";
 
+import { sumMinor } from "./dashboard-parts";
 import { PaymentDrawer } from "./payment-drawer";
 import { money, StatusBadge, useAccountOptions, useRecords, WorkspaceGate, type WorkspaceInfo } from "./shared";
 
@@ -59,31 +60,14 @@ function SplitPaymentsContent({ workspaceId, currency }: WorkspaceInfo) {
         }
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard
-          tag="Multi-tender payments"
-          compact
-          isLoading={payments.isPending}
-          title={String(payments.rows.length)}
-          description="All posted settlements available for tender inspection"
-          icon={<SplitHorizontal size={22} />}
-        />
-        <StatCard
-          tag="Available settlement accounts"
-          compact
-          isLoading={accounts.isPending}
-          title={String(accounts.options.length)}
-          description="Cash, bank, and wallet tenders enabled"
-          icon={<ArrowDownLeft size={22} />}
-        />
-        <StatCard
-          tag="Official receipts"
-          compact
-          title="Instant share"
-          description="Generate printable guest receipt links from any payment"
-          icon={<Receipt size={22} />}
-        />
-      </div>
+      <KpiRow>
+        <KpiCard tone="accent" icon={SplitHorizontal} label="Payments" value={String(payments.rows.length)} loading={payments.isPending} hint="Posted settlements" />
+        <KpiCard icon={ArrowDownLeft} label="Money received" loading={payments.isPending}
+          value={formatMinorAmount(sumMinor(payments.rows.filter((row) => row.direction === "incoming").map((row) => row.total_amount_minor)), currency, payments.rows[0]?.currency_exponent ?? 2)} />
+        <KpiCard icon={ArrowUpRight} label="Money paid out" loading={payments.isPending}
+          value={formatMinorAmount(sumMinor(payments.rows.filter((row) => row.direction === "outgoing").map((row) => row.total_amount_minor)), currency, payments.rows[0]?.currency_exponent ?? 2)} />
+        <KpiCard icon={Receipt} label="Accounts you can use" value={String(accounts.options.length)} loading={accounts.isPending} hint="Cash, bank and wallet" />
+      </KpiRow>
 
       <DataView<Payment>
         title="Settlement ledger"

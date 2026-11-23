@@ -2,6 +2,7 @@ package finance_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/rekordly/rekordly-api/internal/finance"
@@ -327,4 +328,50 @@ func TestVoidInvoice_ReversalLedgerAndProtection(t *testing.T) {
 	// Cannot void twice
 	_, err = svc.VoidInvoice(ctx, wsID, userID, inv.Invoice.ID, "Second attempt")
 	require.ErrorIs(t, err, finance.ErrInvoiceAlreadyVoided)
+}
+
+func TestListCustomerWallets_ReturnsBalancesAndTotals(t *testing.T) {
+	pool := testPool(t)
+	wsID, userID := createTestWorkspace(t, pool, "wallet-list")
+	otherWS, _ := createTestWorkspace(t, pool, "wallet-list-other")
+	svc := finance.NewService(pool)
+	ctx := context.Background()
+
+	bank, err := svc.CreateAccount(ctx, wsID, finance.CreateAccountInput{Name: "Wallet Bank", AccountType: "bank", Currency: "NGN"})
+	require.NoError(t, err)
+	big, err := svc.CreateCounterparty(ctx, wsID, finance.CreateCounterpartyInput{Name: "Ada Stores", PartyType: "customer"})
+	require.NoError(t, err)
+	small, err := svc.CreateCounterparty(ctx, wsID, finance.CreateCounterpartyInput{Name: "Bola Kitchen", PartyType: "customer"})
+	require.NoError(t, err)
+
+	for i, deposit := range []struct {
+		customer int64
+		amount   int64
+	}{{big.ID, 900000}, {small.ID, 150000}} {
+		_, err := svc.DepositToCustomerWallet(ctx, wsID, userID, deposit.customer, finance.CustomerWalletDepositInput{
+			AmountMinor: deposit.amount, Currency: "NGN", MoneyAccountID: bank.ID,
+			IdempotencyKey: fmt.Sprintf("wallet-list-%d", i),
+		})
+		require.NoError(t, err)
+	}
+
+	list, err := svc.ListCustomerWallets(ctx, wsID, "", 0)
+	require.NoError(t, err)
+	require.Len(t, list.Wallets, 2)
+	require.Equal(t, "Ada Stores", list.Wallets[0].CustomerName, "largest balance first")
+	require.Equal(t, int64(900000), list.Wallets[0].BalanceMinor)
+	require.Len(t, list.Totals, 1)
+	require.Equal(t, int64(1050000), list.Totals[0].HeldMinor)
+	require.Equal(t, int64(2), list.Totals[0].CustomersWithBalance)
+	require.Equal(t, int64(1050000), list.Totals[0].DepositsThisMonthMinor)
+	require.Nil(t, list.NextOffset)
+
+	found, err := svc.ListCustomerWallets(ctx, wsID, "bola", 0)
+	require.NoError(t, err)
+	require.Len(t, found.Wallets, 1)
+	require.Equal(t, small.ID, found.Wallets[0].CustomerID)
+
+	other, err := svc.ListCustomerWallets(ctx, otherWS, "", 0)
+	require.NoError(t, err)
+	require.Empty(t, other.Wallets, "wallets never cross workspaces")
 }

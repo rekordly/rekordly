@@ -8,3 +8,4 @@ export * from "./progress-list-card";
 export * from "./summary-rows-card";
 export * from "./cash-flow-card";
 export * from "./metric-dots-card";
+export * from "./kpi-row";

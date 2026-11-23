@@ -104,6 +104,58 @@ func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) 
 	return i, err
 }
 
+const createChildCategory = `-- name: CreateChildCategory :one
+INSERT INTO categories (
+    workspace_id, name, direction, scope, account_class, is_system, is_active, parent_id, display_order
+) VALUES (
+    $1, $2, $3, $4, $5, $6, true, $8, $7
+) RETURNING id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color
+`
+
+type CreateChildCategoryParams struct {
+	WorkspaceID  int64       `json:"workspace_id"`
+	Name         string      `json:"name"`
+	Direction    string      `json:"direction"`
+	Scope        string      `json:"scope"`
+	AccountClass string      `json:"account_class"`
+	IsSystem     bool        `json:"is_system"`
+	DisplayOrder int32       `json:"display_order"`
+	ParentID     pgtype.Int8 `json:"parent_id"`
+}
+
+func (q *Queries) CreateChildCategory(ctx context.Context, arg CreateChildCategoryParams) (Category, error) {
+	row := q.db.QueryRow(ctx, createChildCategory,
+		arg.WorkspaceID,
+		arg.Name,
+		arg.Direction,
+		arg.Scope,
+		arg.AccountClass,
+		arg.IsSystem,
+		arg.DisplayOrder,
+		arg.ParentID,
+	)
+	var i Category
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Direction,
+		&i.Scope,
+		&i.AccountClass,
+		&i.IsSystem,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ParentID,
+		&i.IsArchived,
+		&i.ArchivedAt,
+		&i.DisplayOrder,
+		&i.Icon,
+		&i.Color,
+	)
+	return i, err
+}
+
 const createLedgerEntry = `-- name: CreateLedgerEntry :one
 INSERT INTO ledger_entries (
     workspace_id, source_type, source_id, entry_date, currency, currency_exponent, description
@@ -874,6 +926,47 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 	return items, nil
 }
 
+const listCategoryNamesForSeed = `-- name: ListCategoryNamesForSeed :many
+SELECT id, name, direction, parent_id, is_system FROM categories
+WHERE workspace_id = $1
+ORDER BY id
+LIMIT 2000
+`
+
+type ListCategoryNamesForSeedRow struct {
+	ID        int64       `json:"id"`
+	Name      string      `json:"name"`
+	Direction string      `json:"direction"`
+	ParentID  pgtype.Int8 `json:"parent_id"`
+	IsSystem  bool        `json:"is_system"`
+}
+
+func (q *Queries) ListCategoryNamesForSeed(ctx context.Context, workspaceID int64) ([]ListCategoryNamesForSeedRow, error) {
+	rows, err := q.db.Query(ctx, listCategoryNamesForSeed, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCategoryNamesForSeedRow{}
+	for rows.Next() {
+		var i ListCategoryNamesForSeedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Direction,
+			&i.ParentID,
+			&i.IsSystem,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMoneyAccounts = `-- name: ListMoneyAccounts :many
 SELECT id, workspace_id, name, account_type, currency, currency_exponent, opening_balance_minor, current_balance_minor, is_active, created_at, updated_at, institution_name, masked_reference, display_order, icon, color, archived_at, version FROM money_accounts
 WHERE workspace_id = $1 AND ($2::boolean IS NULL OR is_active = $2)
@@ -1093,6 +1186,23 @@ func (q *Queries) PostMoneyTransaction(ctx context.Context, arg PostMoneyTransac
 		&i.Version,
 	)
 	return i, err
+}
+
+const setCategoryParent = `-- name: SetCategoryParent :exec
+UPDATE categories
+SET parent_id = $3, updated_at = now()
+WHERE id = $1 AND workspace_id = $2 AND parent_id IS NULL
+`
+
+type SetCategoryParentParams struct {
+	ID          int64       `json:"id"`
+	WorkspaceID int64       `json:"workspace_id"`
+	ParentID    pgtype.Int8 `json:"parent_id"`
+}
+
+func (q *Queries) SetCategoryParent(ctx context.Context, arg SetCategoryParentParams) error {
+	_, err := q.db.Exec(ctx, setCategoryParent, arg.ID, arg.WorkspaceID, arg.ParentID)
+	return err
 }
 
 const updateMoneyAccountBalance = `-- name: UpdateMoneyAccountBalance :one

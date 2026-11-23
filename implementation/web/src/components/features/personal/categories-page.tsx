@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryName, categoryTreeRows } from "@/components/features/finance/category-fields";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Archive, ArrowCounterClockwise, Plus, Tag } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
@@ -75,7 +76,7 @@ function CategoriesContent({ workspaceId, isBusiness }: WorkspaceInfo) {
     workspaceId,
     () => personalApi.seedDefaultCategories(workspaceId),
     {
-      success: "Default personal categories added",
+      success: "Default categories added",
       onDone: () => categories.refetch(),
     },
   );
@@ -120,7 +121,8 @@ function CategoriesContent({ workspaceId, isBusiness }: WorkspaceInfo) {
     );
   }
 
-  const catRows = (categories.data ?? []) as PersonalCategoryWithMeta[];
+  const allCategories = (categories.data ?? []) as PersonalCategoryWithMeta[];
+  const catRows = categoryTreeRows(allCategories);
 
   return (
     <Page>
@@ -149,7 +151,7 @@ function CategoriesContent({ workspaceId, isBusiness }: WorkspaceInfo) {
           isLoading={categories.isPending}
           isError={categories.isError}
           columns={[
-            { key: "name", label: "Name", render: (r) => <span className="font-medium">{r.name}</span> },
+            { key: "name", label: "Name", render: (r) => <CategoryName category={r} all={allCategories} /> },
             { key: "direction", label: "Direction", render: (r) => <span className="text-xs text-muted capitalize">{r.direction.replace(/_/g, " ")}</span> },
             { key: "class", label: "Accounting class", render: (r) => <span className="text-xs text-muted capitalize">{r.account_class}</span> },
             { key: "status", label: "Status", render: (r) => <StatusPill tone={r.is_active ? "success" : "neutral"}>{r.is_active ? "Active" : "Archived"}</StatusPill> },
@@ -172,7 +174,7 @@ function CategoriesContent({ workspaceId, isBusiness }: WorkspaceInfo) {
             <RecordCard
               icon={<Tag size={18} weight="duotone" aria-hidden="true" />}
               reference={r.account_class}
-              title={r.name}
+              title={<CategoryName category={r} all={allCategories} />}
               amount={r.direction.replace(/_/g, " ")}
               status={<StatusPill tone={r.is_active ? "success" : "neutral"}>{r.is_active ? "Active" : "Archived"}</StatusPill>}
               actions={
