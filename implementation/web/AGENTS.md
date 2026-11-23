@@ -7,3 +7,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Rekordly page design
+
+Read [Rekordly frontend page standard](../../planning/frontend-page-standard.md) before creating, changing, or auditing signed-in pages. Use Products as the overview and list reference and New Product as the creation form reference. Apply the checklist for the page type and record any justified exceptions.
