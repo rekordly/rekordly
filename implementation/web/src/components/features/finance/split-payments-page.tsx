@@ -70,6 +70,7 @@ function SplitPaymentsContent({ workspaceId, currency }: WorkspaceInfo) {
       </KpiRow>
 
       <DataView<Payment>
+        selectable={false}
         title="Settlement ledger"
         rows={payments.rows}
         rowKey={(row) => row.id}

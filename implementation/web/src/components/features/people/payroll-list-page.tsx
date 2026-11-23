@@ -54,6 +54,7 @@ function PayrollListContent({ workspaceId }: { workspaceId: number }) {
       </KpiRow>
 
       <DataView<PayRun>
+        selectable={false}
         title="Pay runs"
         rows={runsQuery.data ?? []}
         rowKey={(row) => row.id}

@@ -50,6 +50,7 @@ function WalletsContent({ workspaceId, currency }: WorkspaceInfo) {
       </KpiRow>
 
       <DataView<CustomerWalletRow>
+        selectable={false}
         title="Wallets"
         rows={wallets.data?.wallets ?? []}
         rowKey={(row) => `${row.customer_id}-${row.currency}`}

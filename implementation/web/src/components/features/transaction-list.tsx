@@ -8,6 +8,7 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataView } from "@/components/ui/data-view";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { formatDate } from "@/lib/format";
@@ -27,7 +28,8 @@ const DIRECTION_STYLE = {
 function TransactionsContent({ workspaceId, currency }: WorkspaceInfo) {
   const [voiding, setVoiding] = useState<MoneyTransaction | null>(null);
   const openMoneyRecord = useUIStore((state) => state.openMoneyRecord);
-  const transactions = useRecords<MoneyTransaction>("transactions", workspaceId);
+  const [direction, setDirection] = useState("all");
+  const transactions = useRecords<MoneyTransaction>("transactions", workspaceId, { direction: direction === "all" ? undefined : direction });
 
   const voidTransaction = useFinanceAction(
     workspaceId,
@@ -63,6 +65,7 @@ function TransactionsContent({ workspaceId, currency }: WorkspaceInfo) {
       <PageStats kind="records" workspaceId={workspaceId} currency={currency} />
 
       <DataView<MoneyTransaction>
+        selectable={false}
         title="Records"
         rows={transactions.rows}
         rowKey={(row) => row.id}
@@ -70,12 +73,16 @@ function TransactionsContent({ workspaceId, currency }: WorkspaceInfo) {
         isError={transactions.isError}
         server={transactions.controls}
         searchPlaceholder="Search description or name"
+        filters={<FilterDropdown label="Type" value={direction} onChange={setDirection} options={[
+          { key: "all", label: "All" }, { key: "money_in", label: "Income" },
+          { key: "money_out", label: "Expense" }, { key: "transfer", label: "Transfer" },
+        ]} />}
         empty={
           <EmptyState
             icon={Receipt}
-            title="No transactions yet"
-            description="Record your first income, expense, or transfer to start the history."
-            action={<AppButton startContent={<Plus weight="bold" />} label="Add record" onPress={() => openMoneyRecord("money_out")} />}
+            title={direction === "all" ? "No transactions yet" : "No records of this type"}
+            description={direction === "all" ? "Record your first income, expense, or transfer to start the history." : "Choose another type to see more records."}
+            action={direction === "all" ? <AppButton startContent={<Plus weight="bold" />} label="Add record" onPress={() => openMoneyRecord("money_out")} /> : undefined}
           />
         }
         columns={[

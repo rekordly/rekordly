@@ -127,11 +127,14 @@ function PeriodsReconContent({ workspaceId, currency }: WorkspaceInfo) {
 
       {tab === "periods" ? (
         <DataView<AccountingPeriod>
+          selectable={false}
           title="Accounting Periods"
           rows={periods.data ?? []}
           rowKey={(r) => r.id}
           isLoading={periods.isPending}
           isError={periods.isError}
+          searchPlaceholder="Search period name or date"
+          getSearchText={(r) => `${r.name} ${formatDate(r.start_date)} ${formatDate(r.end_date)}`}
           columns={[
             { key: "name", label: "Period", render: (r) => <span className="font-medium">{r.name}</span> },
             { key: "dates", label: "Range", render: (r) => <span className="text-xs text-muted">{formatDate(r.start_date)} – {formatDate(r.end_date)}</span> },
@@ -189,11 +192,14 @@ function PeriodsReconContent({ workspaceId, currency }: WorkspaceInfo) {
         />
       ) : (
         <DataView<ReconciliationRunDetail>
+          selectable={false}
           title="Subledger Reconciliations"
           rows={recons.data ?? []}
           rowKey={(r) => r.run.id}
           isLoading={recons.isPending}
           isError={recons.isError}
+          searchPlaceholder="Search reconciliation date"
+          getSearchText={(r) => formatDate(r.run.as_of_date)}
           columns={[
             { key: "date", label: "As-of", render: (r) => <span className="text-xs text-muted">{formatDate(r.run.as_of_date)}</span> },
             { key: "checks", label: "Checks", render: (r) => <span className="text-xs">{r.run.total_checks} total · {r.run.failed_checks} failed</span> },

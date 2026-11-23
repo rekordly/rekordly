@@ -8,7 +8,8 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppSwitch } from "@/components/ui/app-switch";
 import { DataView } from "@/components/ui/data-view";
 import { KpiCard } from "@/components/ui/cards";
-import { Page, PageHeader } from "@/components/ui/page";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
+import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { WorkspaceGate } from "@/components/features/finance/shared";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
 import { createIdempotencyKey } from "@/lib/utils";
@@ -46,6 +47,7 @@ function ProductsContent({ workspaceId, currency }: { workspaceId: number; curre
     </div>
     <p className="-mt-5 text-[12px] text-muted">These counts update with your selected filters and the products currently loaded.</p>
     <DataView title="Store products" rows={rows} rowKey={(r) => r.id}
+      searchPlaceholder="Search product name" getSearchText={(row) => row.name}
       columns={[
         { key: "name", label: "Product", render: (r) => <span className="font-medium">{r.name}</span>, sortValue: (r) => r.name },
         { key: "price", label: "Price", align: "right", render: (r) => formatMinorAmount(r.price_minor, currency, 2) },
@@ -56,8 +58,14 @@ function ProductsContent({ workspaceId, currency }: { workspaceId: number; curre
         { key: "featured", label: "Featured", render: (r) => <AppSwitch isSelected={r.is_featured} onChange={(v) => void update(r, "is_featured", v)} aria-label={`Feature ${r.name}`} /> },
       ]}
       renderCard={(r) => <article className="flex items-center gap-3 p-3"><div className="min-w-0 flex-1"><div className="truncate font-semibold">{r.name}</div><div className="text-sm text-muted">{formatMinorAmount(r.price_minor, currency, 2)} · {r.in_stock ? "In stock" : "Out of stock"}</div><div className="mt-1 text-xs text-muted">{(query.data?.collections ?? []).filter((collection) => r.collection_ids.includes(collection.id)).map((collection) => collection.name).join(", ") || "No collection"}</div><div className="mt-3 flex flex-wrap gap-5"><AppSwitch isSelected={r.show_on_store} onChange={(v) => void update(r, "show_on_store", v)} label="On store" /><AppSwitch isSelected={r.is_featured} onChange={(v) => void update(r, "is_featured", v)} label="Featured" /></div></div></article>}
-      isLoading={query.isLoading} isError={query.isError} empty={<p className="p-6 text-sm text-muted">Products you add to your catalogue will appear here.</p>}
-      filters={<div className="flex flex-wrap gap-2"><select value={filter} onChange={(e) => setFilter(e.target.value)} className="h-9 rounded-lg border border-border bg-surface px-2 text-sm"><option value="">All products</option><option value="on">On store</option><option value="hidden">Hidden</option><option value="out_of_stock">Out of stock</option></select><select value={collectionId || ""} onChange={(e) => setCollectionId(Number(e.target.value) || 0)} className="h-9 rounded-lg border border-border bg-surface px-2 text-sm"><option value="">All collections</option>{(query.data?.collections ?? []).map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}</select></div>}
+      isLoading={query.isLoading} isError={query.isError} empty={<EmptyState icon={Package} title={filter || collectionId ? "No products match these filters" : "No store products yet"}
+        description={filter || collectionId ? "Try another filter." : "Products you add to your catalogue will appear here."} />}
+      filters={<>
+        <FilterDropdown label="Status" value={filter} onChange={setFilter}
+          options={[{ key: "", label: "All" }, { key: "on", label: "On store" }, { key: "hidden", label: "Hidden" }, { key: "out_of_stock", label: "Out of stock" }]} />
+        <FilterDropdown label="Collection" value={collectionId ? String(collectionId) : ""} onChange={(key) => setCollectionId(Number(key) || 0)}
+          options={[{ key: "", label: "All" }, ...(query.data?.collections ?? []).map((collection) => ({ key: String(collection.id), label: collection.name }))]} />
+      </>}
       onSelectionChange={handleSelectionChange}
       toolbarActions={selected.length ? <div className="flex flex-wrap gap-2"><AppButton label="Show on store" onPress={() => mutation.mutate({ product_ids: selected, show_on_store: true })} /><AppButton label="Hide" onPress={() => mutation.mutate({ product_ids: selected, show_on_store: false })} /><AppButton label="Feature" onPress={() => mutation.mutate({ product_ids: selected, is_featured: true })} /></div> : null}
     />

@@ -146,11 +146,14 @@ function InvestmentsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo
       />
 
       <DataView
+        selectable={false}
         title="Investments"
         rows={rows}
         rowKey={(r) => r.id}
         isLoading={investments.isPending}
         isError={investments.isError}
+        searchPlaceholder="Search investment or institution"
+        getSearchText={(r) => `${r.name} ${r.institution_name ?? ""} ${r.investment_type.replaceAll("_", " ")}`}
         columns={[
           {
             key: "name",

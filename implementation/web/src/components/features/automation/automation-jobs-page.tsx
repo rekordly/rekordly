@@ -142,11 +142,14 @@ function AutomationJobsContent({ workspaceId }: WorkspaceInfo) {
 
       {tab === "rules" ? (
         <DataView<AutomationRule>
+          selectable={false}
           title="Deterministic automation rules"
           rows={automations.data?.rules ?? []}
           rowKey={(r) => r.id}
           isLoading={automations.isPending}
           isError={automations.isError}
+          searchPlaceholder="Search rule name or type"
+          getSearchText={(r) => `${r.name} ${r.rule_type.replaceAll("_", " ")}`}
           columns={[
             { key: "name", label: "Rule", render: (r) => <span className="font-medium">{r.name}</span> },
             { key: "type", label: "Type", render: (r) => r.rule_type.replaceAll("_", " ") },
@@ -187,11 +190,14 @@ function AutomationJobsContent({ workspaceId }: WorkspaceInfo) {
         />
       ) : (
         <DataView<FailedJob>
+          selectable={false}
           title="Dead-letter & failed jobs"
           rows={failedJobs.data ?? []}
           rowKey={(j) => j.id}
           isLoading={failedJobs.isPending}
           isError={failedJobs.isError}
+          searchPlaceholder="Search job type or error"
+          getSearchText={(j) => `${j.job_type} ${j.last_error_class} ${j.last_error_message}`}
           columns={[
             { key: "type", label: "Job type", render: (j) => <span className="font-mono text-xs">{j.job_type}</span> },
             { key: "err", label: "Error class", render: (j) => <StatusPill tone="danger">{j.last_error_class}</StatusPill> },

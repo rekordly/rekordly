@@ -91,7 +91,7 @@ function InvoiceRecord({ workspaceId, id }: { workspaceId: number; id: number })
       { label: "Notes", value: invoice.notes, hidden: !invoice.notes },
       { label: "Terms", value: invoice.terms, hidden: !invoice.terms },
     ]} />
-    <DataView title="Invoice items" rows={items ?? []} rowKey={(row) => row.id}
+    <DataView selectable={false} title="Invoice items" rows={items ?? []} rowKey={(row) => row.id}
       searchPlaceholder="Search invoice items" getSearchText={(row) => row.description}
       empty={<EmptyState icon={FileText} title="No invoice items" />}
       columns={[
@@ -102,10 +102,10 @@ function InvoiceRecord({ workspaceId, id }: { workspaceId: number; id: number })
       ]}
       renderCard={(row) => <RecordCard icon={<FileText />} title={row.description} amount={money(row.amount_minor)}
         meta={[{ label: "Quantity", value: row.quantity }]} />} />
-    {!!payments?.length && <DataView title="Invoice payments"
-      rows={payments.map(({ payment }) => payment)} rowKey={(row) => row.id}
+    <DataView selectable={false} title="Invoice payments"
+      rows={(payments ?? []).map(({ payment }) => payment)} rowKey={(row) => row.id}
       searchPlaceholder="Search payments" getSearchText={(row) => `${row.reference ?? ""} ${row.payment_date} ${row.status}`}
-      empty={<EmptyState icon={Receipt} title="No matching payments" />}
+      empty={<EmptyState icon={Receipt} title="No payments recorded" />}
       columns={[
         { key: "date", label: "Date", render: (row) => formatDate(row.payment_date) },
         { key: "reference", label: "Reference", render: (row) => row.reference || "—" },
@@ -114,6 +114,6 @@ function InvoiceRecord({ workspaceId, id }: { workspaceId: number; id: number })
       ]}
       renderCard={(row) => <RecordCard icon={<Receipt />} title={row.reference || "Payment"}
         reference={formatDate(row.payment_date)} status={<StatusBadge status={row.status} />}
-        amount={formatMinorAmount(row.total_amount_minor, row.currency, row.currency_exponent)} />} />}
+        amount={formatMinorAmount(row.total_amount_minor, row.currency, row.currency_exponent)} />} />
   </Page>;
 }

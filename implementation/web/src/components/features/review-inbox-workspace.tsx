@@ -7,8 +7,10 @@ import { useMemo, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
+import { AppInput } from "@/components/ui/app-input";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { DashboardCard } from "@/components/ui/dashboard-card";
-import { EmptyState, Page, PageHeader, SectionHeader, Segmented, StatusPill } from "@/components/ui/page";
+import { EmptyState, Page, PageHeader, SectionHeader, StatusPill } from "@/components/ui/page";
 import { openPrivateEvidence } from "@/lib/evidence";
 import { formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
 import { createIdempotencyKey } from "@/lib/utils";
@@ -45,6 +47,7 @@ export function ReviewInboxWorkspace() {
   const queryClient = useQueryClient();
   const confirmationKey = useRef(createIdempotencyKey("review-confirm"));
   const [filter, setFilter] = useState<Filter>("all");
+  const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [accessError, setAccessError] = useState<string | null>(null);
 
@@ -62,7 +65,11 @@ export function ReviewInboxWorkspace() {
     const merged = [...(reviewDrafts.data?.drafts ?? []), ...(savedDrafts.data?.drafts ?? [])];
     return merged.filter((draft, index) => merged.findIndex((candidate) => candidate.id === draft.id) === index);
   }, [reviewDrafts.data?.drafts, savedDrafts.data?.drafts]);
-  const filtered = drafts.filter((draft) => filter === "all" || (filter === "ai" ? draft.entry_method === "ai_assisted" : draft.entry_method === "offline"));
+  const term = search.trim().toLowerCase();
+  const filtered = drafts.filter((draft) => {
+    const matchesSource = filter === "all" || (filter === "ai" ? draft.entry_method === "ai_assisted" : draft.entry_method === "offline");
+    return matchesSource && `${titleFor(draft)} ${draft.purpose.replaceAll("_", " ")}`.toLowerCase().includes(term);
+  });
   const selected = filtered.find((draft) => draft.id === selectedId) ?? filtered[0] ?? null;
   const preview = useQuery({
     queryKey: active && selected ? [...moneyKeys.workspace(active.id), "draft-preview", selected.id, selected.version] : ["money", "empty-preview"],
@@ -109,9 +116,12 @@ export function ReviewInboxWorkspace() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(22rem,1.1fr)]">
         <DashboardCard>
           <SectionHeader title="Records needing attention" description="AI suggestions and returned offline drafts stay unposted here." />
-          <div className="mt-5"><Segmented aria-label="Review source" size="sm" options={FILTERS} value={filter} onChange={setFilter} /></div>
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <AppInput type="search" aria-label="Search review drafts" placeholder="Search review drafts" value={search} onChange={(event) => setSearch(event.target.value)} />
+            <FilterDropdown label="Source" options={FILTERS} value={filter} onChange={setFilter} />
+          </div>
           {isLoading ? <div className="mt-5 space-y-3">{Array.from({ length: 4 }).map((_, index) => <div key={index} className="h-16 animate-pulse rounded-2xl bg-default" />)}</div> : null}
-          {!isLoading && filtered.length === 0 ? <EmptyState icon={MagicWand} title="Nothing needs review" description="AI-assisted and offline drafts will appear here before they can affect your records." /> : null}
+          {!isLoading && filtered.length === 0 ? <EmptyState icon={MagicWand} title={term || filter !== "all" ? "No matching drafts" : "Nothing needs review"} description={term || filter !== "all" ? "Try another search or source." : "AI-assisted and offline drafts will appear here before they can affect your records."} /> : null}
           {filtered.length > 0 ? <ul className="mt-5 space-y-2">{filtered.map((draft) => {
             const source = sourceFor(draft);
             const state = displayState(draft);

@@ -89,6 +89,7 @@ function ContractorsContent({ workspaceId }: { workspaceId: number }) {
       </KpiRow>
 
       <DataView<ContractorPayout>
+        selectable={false}
         title="Contractor payouts"
         rows={payoutsQuery.data ?? []}
         rowKey={(row) => row.id}

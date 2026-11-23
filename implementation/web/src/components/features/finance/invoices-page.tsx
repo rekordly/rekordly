@@ -934,6 +934,7 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
       {/* TAB 1: INVOICES */}
       {activeTab === "invoices" && (
         <DataView<Invoice>
+          selectable={false}
           title="Invoices"
           rows={invoices.rows}
           rowKey={(row) => row.id}
@@ -989,6 +990,7 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
       {/* TAB 2: ESTIMATES & QUOTATIONS */}
       {activeTab === "estimates" && (
         <DataView<Estimate>
+          selectable={false}
           title="Estimates & Quotations"
           rows={estimates.rows}
           rowKey={(row) => row.id}
@@ -1039,6 +1041,7 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
       {/* TAB 3: CREDIT NOTES & SALES RETURNS */}
       {activeTab === "returns" && (
         <DataView<SalesReturn>
+          selectable={false}
           title="Credit Notes & Sales Returns"
           rows={salesReturns.data ?? []}
           rowKey={(row) => row.id}
@@ -1091,6 +1094,7 @@ function InvoicesContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
       {/* TAB 4: DEBIT NOTES */}
       {activeTab === "debit-notes" && (
         <DataView<DebitNote>
+          selectable={false}
           title="Debit Notes & Adjustment Invoices"
           rows={debitNotesQuery.data ?? []}
           rowKey={(row) => row.id}

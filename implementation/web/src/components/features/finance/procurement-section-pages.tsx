@@ -79,6 +79,7 @@ function PurchaseRequestsListContent({ workspaceId, currency }: WorkspaceInfo) {
       />
       <PurchaseRequestStats workspaceId={workspaceId} currency={currency} />
       <DataView<PurchaseRequest>
+        selectable={false}
         title="Purchase requests"
         server={requests.controls}
         rows={requests.rows}
@@ -186,6 +187,7 @@ function PurchaseOrdersListContent({ workspaceId, currency }: WorkspaceInfo) {
       />
       <PurchaseOrderStats workspaceId={workspaceId} currency={currency} />
       <DataView<PurchaseOrder>
+        selectable={false}
         title="Purchase orders"
         server={orders.controls}
         rows={orders.rows}
@@ -307,6 +309,7 @@ function ProcurementReceiptsListContent({ workspaceId, currency }: WorkspaceInfo
       />
       <ProcurementStats workspaceId={workspaceId} currency={currency} />
       <DataView<GoodsReceipt>
+        selectable={false}
         title="Goods receipts"
         server={receipts.controls}
         rows={receipts.rows}
@@ -439,6 +442,7 @@ function SupplierBillsListContent({ workspaceId, currency }: WorkspaceInfo) {
       />
       <SupplierBillStats workspaceId={workspaceId} currency={currency} />
       <DataView<SupplierBill>
+        selectable={false}
         title="Supplier bills"
         server={bills.controls}
         rows={bills.rows}

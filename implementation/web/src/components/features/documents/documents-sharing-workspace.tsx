@@ -209,11 +209,14 @@ function DocumentsSharingContent({ workspaceId }: WorkspaceInfo) {
           </div>
 
           <DataView<ShareGrant>
+            selectable={false}
             title="Guest share grants"
             rows={sharesQ.data ?? []}
             rowKey={(g) => g.id}
             isLoading={sharesQ.isPending}
             isError={sharesQ.isError}
+            searchPlaceholder="Search share purpose"
+            getSearchText={(g) => g.purpose.replaceAll("_", " ")}
             columns={[
               { key: "purpose", label: "Purpose", render: (g) => g.purpose.replaceAll("_", " ") },
               { key: "ver", label: "Version", render: (g) => `v${g.version}` },
@@ -244,11 +247,14 @@ function DocumentsSharingContent({ workspaceId }: WorkspaceInfo) {
           />
 
           <DataView<DeliveryRecord>
+            selectable={false}
             title="Email & handoff deliveries"
             rows={deliveriesQ.data ?? []}
             rowKey={(d) => d.id}
             isLoading={deliveriesQ.isPending}
             isError={deliveriesQ.isError}
+            searchPlaceholder="Search recipient or channel"
+            getSearchText={(d) => `${d.recipient_masked ?? ""} ${d.channel.replaceAll("_", " ")}`}
             columns={[
               { key: "ch", label: "Channel", render: (d) => d.channel.replaceAll("_", " ") },
               { key: "rcp", label: "Recipient", render: (d) => d.recipient_masked || "Guest link" },
@@ -308,11 +314,14 @@ function DocumentsSharingContent({ workspaceId }: WorkspaceInfo) {
           ) : null}
 
           <DataView<WorkspaceFile>
+            selectable={false}
             title="Workspace files"
             rows={filesQ.data ?? []}
             rowKey={(f) => f.id}
             isLoading={filesQ.isPending}
             isError={filesQ.isError}
+            searchPlaceholder="Search file name or class"
+            getSearchText={(f) => `${f.original_filename} ${f.file_class}`}
             columns={[
               { key: "name", label: "Filename", render: (f) => f.original_filename },
               { key: "cls", label: "Class", render: (f) => <StatusPill tone="neutral">{f.file_class}</StatusPill> },

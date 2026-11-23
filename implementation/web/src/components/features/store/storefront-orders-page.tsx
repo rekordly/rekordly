@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { WorkspaceGate } from "@/components/features/finance/shared";
-import { AppSelect } from "@/components/ui/app-select";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { KpiCard } from "@/components/ui/cards";
 import { DataView } from "@/components/ui/data-view";
 import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
@@ -28,8 +28,7 @@ function Orders({ workspaceId }: { workspaceId: number }) {
   return <Page>
     <PageHeader title="Store orders" description="Review requests, prepare orders and keep your customers updated." />
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><KpiCard tone="accent" icon={ClipboardText} label="Needs review" value={pending} hint="Requests awaiting a decision" loading={query.isPending} /><KpiCard icon={Package} label="To pack" value={packing} hint="Confirmed orders to prepare" loading={query.isPending} /><KpiCard icon={Truck} label="To deliver" value={delivering} hint="Packed or partly delivered" loading={query.isPending} /><KpiCard icon={ShoppingBag} label="All orders" value={orders.length} hint="Storefront order requests" loading={query.isPending} /></div>
-    <div className="max-w-xs"><AppSelect label="Order status" selectedKey={status} onSelectionChange={setStatus} options={[{ key: "all", label: "All orders" }, ...["request_received", "needs_review", "quote_changes_requested", "confirmed", "completed", "cancelled", "declined"].map((key) => ({ key, label: orderLabel(key) }))]} /></div>
-    <DataView<MerchantOrder> title="Orders" rows={status === "all" ? orders : orders.filter((order) => order.commercial_status === status)} rowKey={(order) => order.id} isLoading={query.isPending} isError={query.isError} searchPlaceholder="Search reference or customer" getSearchText={(order) => `${order.order_reference} ${order.customer_name}`} empty={<EmptyState icon={ShoppingBag} title="No orders to show" description="Customer order requests will appear here." />} columns={[
+    <DataView<MerchantOrder> selectable={false} title="Orders" rows={status === "all" ? orders : orders.filter((order) => order.commercial_status === status)} rowKey={(order) => order.id} isLoading={query.isPending} isError={query.isError} filters={<FilterDropdown label="Status" value={status} onChange={setStatus} options={[{ key: "all", label: "All orders" }, ...["request_received", "needs_review", "quote_changes_requested", "confirmed", "completed", "cancelled", "declined"].map((key) => ({ key, label: orderLabel(key) }))]} />} searchPlaceholder="Search reference or customer" getSearchText={(order) => `${order.order_reference} ${order.customer_name}`} empty={<EmptyState icon={ShoppingBag} title={status === "all" ? "No orders to show" : "No orders match this status"} description={status === "all" ? "Customer order requests will appear here." : "Choose another status to see more orders."} />} columns={[
       { key: "reference", label: "Order", render: (order) => <Link className="font-semibold hover:text-primary" href={`/store/orders/${order.id}`}>{order.order_reference}</Link> },
       { key: "customer", label: "Customer", render: (order) => order.customer_name },
       { key: "created", label: "Placed", render: (order) => formatDate(order.created_at) },

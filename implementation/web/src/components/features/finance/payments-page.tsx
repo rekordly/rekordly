@@ -105,6 +105,7 @@ function PaymentsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
       />
       <PageStats kind="payments" workspaceId={workspaceId} currency={currency} />
       <DataView<Payment>
+        selectable={false}
         title="Payments"
         rows={payments.rows}
         rowKey={(row) => row.id}

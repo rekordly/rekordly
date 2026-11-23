@@ -11,8 +11,9 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { KpiCard, KpiRow } from "@/components/ui/cards";
+import { DataView } from "@/components/ui/data-view";
 import { MoneyInput } from "@/components/ui/money-input";
-import { Page, PageHeader } from "@/components/ui/page";
+import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { StatusBadge, today, useAccountOptions, WorkspaceGate } from "@/components/features/finance/shared";
 import { formatDate } from "@/lib/format";
@@ -256,125 +257,58 @@ function JobDetailContent({
             </section>
           ) : null}
 
-          {/* Deposits Card */}
-          <section className="rounded-2xl border border-border/70 bg-surface p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[15px] font-semibold text-foreground">Customer deposits</h2>
-                <p className="text-[12px] text-muted">Held as money owed to the customer until applied to an invoice.</p>
-              </div>
-              <AppButton size="sm" variant="ghost" startContent={<Plus size={14} />} label="Deposit" onPress={() => setDepositOpen(true)} />
-            </div>
-            {detail.deposits.length === 0 ? (
-              <p className="text-[13px] text-muted">No deposits recorded yet.</p>
-            ) : (
-              <div className="divide-y divide-border/50">
-                {detail.deposits.map((dep) => {
-                  const left = BigInt(String(dep.amount_minor)) - BigInt(String(dep.applied_minor));
-                  return (
-                    <div key={dep.id} className="flex items-center justify-between gap-2 py-2.5 text-[13px]">
-                      <div>
-                        <p className="font-medium text-foreground">{formatDate(dep.deposit_date)}</p>
-                        {dep.notes ? <p className="text-[12px] text-muted">{dep.notes}</p> : null}
-                      </div>
-                      <div className="text-right tabular">
-                        <p className="font-semibold text-foreground">{fmt(dep.amount_minor)}</p>
-                        <p className="text-[11px] text-muted">Left: {fmt(left.toString())}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          <DataView title="Customer deposits" heading="Customer deposits" rows={detail.deposits}
+            rowKey={(deposit) => deposit.id} selectable={false}
+            searchPlaceholder="Search deposit date or notes"
+            getSearchText={(deposit) => `${formatDate(deposit.deposit_date)} ${deposit.notes ?? ""}`}
+            toolbarActions={<AppButton size="sm" variant="secondary" startContent={<Plus size={14} />} label="Deposit" onPress={() => setDepositOpen(true)} />}
+            empty={<EmptyState icon={HandCoins} title="No deposits recorded" />}
+            columns={[
+              { key: "date", label: "Date", sortValue: (deposit) => deposit.deposit_date, render: (deposit) => formatDate(deposit.deposit_date) },
+              { key: "notes", label: "Notes", render: (deposit) => deposit.notes || "—" },
+              { key: "amount", label: "Amount", align: "right", render: (deposit) => fmt(deposit.amount_minor) },
+              { key: "left", label: "Unapplied", align: "right", render: (deposit) => fmt((BigInt(deposit.amount_minor) - BigInt(deposit.applied_minor)).toString()) },
+            ]}
+          />
 
-          {/* Invoices Card */}
-          <section className="rounded-2xl border border-border/70 bg-surface p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[15px] font-semibold text-foreground">Invoices</h2>
-                <p className="text-[12px] text-muted">Bill the client and apply deposits here.</p>
-              </div>
-              <Link href={`/invoices/new?job_id=${detail.job.id}`}>
-                <AppButton size="sm" variant="ghost" startContent={<Receipt size={14} />} label="New invoice" />
-              </Link>
-            </div>
-            {detail.invoices.length === 0 ? (
-              <p className="text-[13px] text-muted">No invoices linked to this job yet.</p>
-            ) : (
-              <div className="divide-y divide-border/50">
-                {detail.invoices.map((inv) => {
-                  const canApply =
-                    availableDeposits.length > 0 &&
-                    (inv.status === "finalized" || inv.status === "partially_paid");
-                  return (
-                    <div key={inv.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13px]">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-foreground">{inv.invoice_number}</span>
-                          <StatusBadge status={inv.status} />
-                        </div>
-                        <p className="text-[12px] text-muted">
-                          Paid {fmt(inv.paid_amount_minor)} of {fmt(inv.total_amount_minor)}
-                        </p>
-                      </div>
-                      {canApply ? (
-                        <AppButton
-                          size="sm"
-                          variant="secondary"
-                          label="Apply deposit"
-                          onPress={() => {
-                            setApplyInvoice(inv);
-                            setApplyDepositId(String(availableDeposits[0].id));
-                            setApplyAmount("");
-                          }}
-                        />
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          <DataView title="Invoices" heading="Invoices" rows={detail.invoices}
+            rowKey={(invoice) => invoice.id} selectable={false}
+            searchPlaceholder="Search invoice number or status"
+            getSearchText={(invoice) => `${invoice.invoice_number} ${invoice.status.replaceAll("_", " ")}`}
+            toolbarActions={<Link className="text-sm font-semibold text-primary hover:underline" href={`/invoices/new?job_id=${detail.job.id}`}>New invoice</Link>}
+            empty={<EmptyState icon={Receipt} title="No invoices linked to this job" />}
+            columns={[
+              { key: "number", label: "Invoice", render: (invoice) => <Link className="font-semibold hover:underline" href={`/invoices/${invoice.id}`}>{invoice.invoice_number}</Link> },
+              { key: "status", label: "Status", render: (invoice) => <StatusBadge status={invoice.status} /> },
+              { key: "paid", label: "Paid", align: "right", render: (invoice) => fmt(invoice.paid_amount_minor) },
+              { key: "total", label: "Total", align: "right", render: (invoice) => fmt(invoice.total_amount_minor) },
+              { key: "action", label: "", align: "right", render: (invoice) =>
+                availableDeposits.length > 0 && (invoice.status === "finalized" || invoice.status === "partially_paid")
+                  ? <AppButton size="sm" variant="secondary" label="Apply deposit" onPress={() => {
+                      setApplyInvoice(invoice);
+                      setApplyDepositId(String(availableDeposits[0].id));
+                      setApplyAmount("");
+                    }} />
+                  : null },
+            ]}
+          />
 
-          {/* Linked Costs Card */}
-          <section className="rounded-2xl border border-border/70 bg-surface p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[15px] font-semibold text-foreground">Linked costs</h2>
-                <p className="text-[12px] text-muted">Tag expenses, purchases, bills, or helper payouts to this job.</p>
-              </div>
-              <AppButton size="sm" variant="ghost" startContent={<LinkSimple size={14} />} label="Link cost" onPress={() => setCostOpen(true)} />
-            </div>
-            {detail.costs.length === 0 ? (
-              <p className="text-[13px] text-muted">No costs linked yet.</p>
-            ) : (
-              <div className="divide-y divide-border/50">
-                {detail.costs.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between gap-2 py-2.5 text-[13px]">
-                    <div>
-                      <p className="font-medium text-foreground">
-                        {SOURCE_LABELS[c.source_type] ?? c.source_type} #{c.source_id}
-                      </p>
-                      <p className="text-[11px] text-muted">Linked {formatDate(c.linked_at)}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="tabular font-semibold text-foreground">{fmt(c.amount_minor)}</span>
-                      <AppButton
-                        size="sm"
-                        variant="ghost"
-                        isIconOnly
-                        aria-label="Unlink cost"
-                        onPress={() => unlinkCostAction.mutate(c.id)}
-                      >
-                        <Trash size={14} className="text-danger" />
-                      </AppButton>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          <DataView title="Linked costs" heading="Linked costs" rows={detail.costs}
+            rowKey={(cost) => cost.id} selectable={false}
+            searchPlaceholder="Search source or record number"
+            getSearchText={(cost) => `${SOURCE_LABELS[cost.source_type] ?? cost.source_type} #${cost.source_id}`}
+            toolbarActions={<AppButton size="sm" variant="secondary" startContent={<LinkSimple size={14} />} label="Link cost" onPress={() => setCostOpen(true)} />}
+            empty={<EmptyState icon={LinkSimple} title="No costs linked" />}
+            columns={[
+              { key: "source", label: "Source", render: (cost) => `${SOURCE_LABELS[cost.source_type] ?? cost.source_type} #${cost.source_id}` },
+              { key: "date", label: "Linked", render: (cost) => formatDate(cost.linked_at) },
+              { key: "amount", label: "Amount", align: "right", render: (cost) => fmt(cost.amount_minor) },
+              { key: "action", label: "", align: "right", render: (cost) =>
+                <AppButton size="sm" variant="ghost" isIconOnly aria-label={`Unlink cost #${cost.source_id}`} onPress={() => unlinkCostAction.mutate(cost.id)}>
+                  <Trash size={14} className="text-danger" />
+                </AppButton> },
+            ]}
+          />
         </div>
       </div>
 

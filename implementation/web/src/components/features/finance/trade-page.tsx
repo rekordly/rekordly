@@ -133,6 +133,7 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
       <PageHeader title={copy.title} description={copy.description} actions={headerActions} />
       <PageStats kind={kind === "sale" ? "sales" : "purchases"} workspaceId={workspaceId} currency={currency} />
       <DataView<TradeRow>
+        selectable={false}
         title={copy.title}
         rows={records.rows.map(toRow)}
         rowKey={(row) => row.id}

@@ -152,6 +152,7 @@ function ContactsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
       <ContactStats workspaceId={workspaceId} currency={currency} />
       <Segmented aria-label="Contact type" options={KIND_OPTIONS} value={kind} onChange={setKind} />
       <DataView<Contact>
+        selectable={false}
         key={kind}
         title={kind === "customers" ? "Customers" : "Suppliers"}
         rows={contacts.data ?? []}

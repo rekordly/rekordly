@@ -64,11 +64,14 @@ function TagsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
       />
 
       <DataView
+        selectable={false}
         title="Personal tags"
         rows={tags.data ?? []}
         rowKey={(r) => r.id}
         isLoading={tags.isPending}
         isError={tags.isError}
+        searchPlaceholder="Search tag name"
+        getSearchText={(r) => r.name}
         columns={[
           { key: "name", label: "Tag", render: (r) => <span className="font-medium">#{r.name}</span> },
           {

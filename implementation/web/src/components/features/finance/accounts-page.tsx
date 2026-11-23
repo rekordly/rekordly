@@ -305,6 +305,7 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
 
       {tab === "accounts" ? (
         <DataView<MoneyAccount>
+          selectable={false}
           key="accounts"
           title="Money accounts"
           searchPlaceholder="Search accounts"
@@ -397,6 +398,7 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         />
       ) : (
         <DataView<BankReconciliation>
+          selectable={false}
           key="reconciliations"
           title="Bank & Cash Reconciliations"
           searchPlaceholder="Search reconciliations"

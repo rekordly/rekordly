@@ -48,11 +48,14 @@ function BillingTransactionsContent({ workspaceId }: WorkspaceInfo) {
     <Page>
       <PageHeader title="Billing Transactions" description="Verified subscription charges, renewals, and refunds." />
       <DataView<BillingTransaction>
+        selectable={false}
         title="Transactions"
         rows={txQ.data ?? []}
         rowKey={(t) => t.id}
         isLoading={txQ.isPending}
         isError={txQ.isError}
+        searchPlaceholder="Search type, reference or status"
+        getSearchText={(t) => `${t.tx_type} ${t.provider_ref ?? ""} ${t.status}`}
         columns={[
           { key: "date", label: "Date", render: (t) => formatDate(t.created_at) },
           { key: "type", label: "Type", render: (t) => t.tx_type },
@@ -103,11 +106,14 @@ function BillingDocumentsContent({ workspaceId }: WorkspaceInfo) {
     <Page>
       <PageHeader title="Billing Documents" description="Downloadable Rekordly receipts, separate from your Business customer invoices." />
       <DataView<BillingDocument>
+        selectable={false}
         title="Documents"
         rows={docsQ.data ?? []}
         rowKey={(d) => d.id}
         isLoading={docsQ.isPending}
         isError={docsQ.isError}
+        searchPlaceholder="Search document number or type"
+        getSearchText={(d) => `${d.document_number} ${d.document_type}`}
         columns={[
           { key: "num", label: "Document #", render: (d) => <span className="font-mono text-xs">{d.document_number}</span> },
           { key: "type", label: "Type", render: (d) => d.document_type },
@@ -278,11 +284,14 @@ function EntitlementsMatrixContent({ workspaceId }: WorkspaceInfo) {
     <Page>
       <PageHeader title="Feature Entitlements" description="Authoritative server-resolved feature keys for this workspace." />
       <DataView
+        selectable={false}
         title="Resolved feature keys"
         rows={rows}
         rowKey={(r) => r.feature_key}
         isLoading={snapQ.isPending}
         isError={snapQ.isError}
+        searchPlaceholder="Search feature or source"
+        getSearchText={(r) => `${r.feature_key} ${r.grant_type} ${r.source}`}
         columns={[
           { key: "k", label: "Feature key", render: (r) => <span className="font-mono text-xs">{r.feature_key}</span> },
           { key: "t", label: "Type", render: (r) => r.grant_type },

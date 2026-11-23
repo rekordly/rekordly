@@ -62,6 +62,7 @@ function SalaryContent({ workspaceId }: { workspaceId: number; currency: string 
       </KpiRow>
 
       <DataView<SalarySlip>
+        selectable={false}
         title="Salary slips"
         rows={slipsQuery.data ?? []}
         rowKey={(row) => row.id}

@@ -70,6 +70,7 @@ export function ProductCollections({ workspaceId, onView }: { workspaceId: numbe
   return (
     <section className="space-y-3">
       <DataView
+        selectable={false}
         title="Collections"
         rows={list}
         rowKey={(collection) => collection.id}

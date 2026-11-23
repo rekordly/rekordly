@@ -71,7 +71,7 @@ export function CustomerStatement({ workspaceId, customerId, currency, onClose }
       ) : (
         <>
         <div className="mt-4 print:hidden">
-          <DataView title="Statement entries" rows={rows} rowKey={(row) => row.key}
+          <DataView selectable={false} title="Statement entries" rows={rows} rowKey={(row) => row.key}
             searchPlaceholder="Search statement entries" getSearchText={(row) => `${row.entry} ${row.status} ${row.date ?? ""}`}
             empty={<p className="p-4 text-sm text-muted">No matching entries.</p>}
             columns={[

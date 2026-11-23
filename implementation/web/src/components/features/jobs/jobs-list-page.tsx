@@ -61,6 +61,7 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
       </KpiRow>
 
       <DataView<ServiceJob>
+        selectable={false}
         title="Jobs"
         rows={jobsQuery.data ?? []}
         rowKey={(row) => row.id}

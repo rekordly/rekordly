@@ -73,6 +73,7 @@ function SubscriptionsContent({ payMode, ...workspace }: WorkspaceInfo & { payMo
         </KpiRow>
       )}
       <DataView
+        selectable={false}
         title="Bills and subscriptions"
         searchPlaceholder="Search bills on this page"
         rows={rows}

@@ -85,6 +85,7 @@ function StaffContent({ workspaceId }: { workspaceId: number }) {
       </KpiRow>
 
       <DataView<StaffMember>
+        selectable={false}
         title="Staff"
         rows={staffQuery.data ?? []}
         rowKey={(row) => row.id}

@@ -166,11 +166,14 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
       </KpiRow>
 
       <DataView
+        selectable={false}
         title="Loans"
         rows={rows}
         rowKey={(r) => r.loan.id}
         isLoading={loans.isPending}
         isError={loans.isError}
+        searchPlaceholder="Search counterparty or loan direction"
+        getSearchText={(r) => `${r.loan.counterparty_name} ${r.loan.direction}`}
         columns={[
           {
             key: "counterparty",

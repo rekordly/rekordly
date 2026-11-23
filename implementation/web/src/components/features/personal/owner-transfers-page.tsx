@@ -131,11 +131,14 @@ export function OwnerTransfersPage() {
       />
 
       <DataView
+        selectable={false}
         title="Owner transfers"
         rows={transfers.data ?? []}
         rowKey={(r) => r.id}
         isLoading={transfers.isPending}
         isError={transfers.isError}
+        searchPlaceholder="Search purpose or date"
+        getSearchText={(r) => `${r.purpose.replaceAll("_", " ")} ${formatDate(r.effective_date)}`}
         columns={[
           {
             key: "purpose",

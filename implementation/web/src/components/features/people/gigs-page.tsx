@@ -167,6 +167,7 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
       </div>
 
       <DataView<Gig>
+        selectable={false}
         title="Gigs"
         rows={gigsQuery.data ?? []}
         rowKey={(row) => row.id}

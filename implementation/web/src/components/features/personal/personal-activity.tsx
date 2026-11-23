@@ -95,11 +95,14 @@ function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
 
       {isDrafts ? (
         <DataView
+          selectable={false}
           title="Drafts needing review"
           rows={drafts}
           rowKey={(d) => d.id}
           isLoading={activity.isPending}
           isError={activity.isError}
+          searchPlaceholder="Search draft purpose or status"
+          getSearchText={(row) => `${row.purpose.replaceAll("_", " ")} ${row.state.replaceAll("_", " ")}`}
           columns={[
             { key: "purpose", label: "Draft", render: (d) => <span className="font-medium capitalize">{d.purpose.replace(/_/g, " ")}</span> },
             { key: "date", label: "Effective date", render: (d) => <span className="text-xs text-muted">{formatDate(d.effective_date)}</span> },
@@ -126,11 +129,14 @@ function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
       ) : (
         <>
           <DataView
+            selectable={false}
             title="Personal activity"
             rows={rows}
             rowKey={(r) => r.id}
             isLoading={activity.isPending}
             isError={activity.isError}
+            searchPlaceholder="Search activity on this page"
+            getSearchText={(row) => `${row.category_name ?? row.purpose.replaceAll("_", " ")} ${row.account_name ?? ""} ${row.destination_account_name ?? ""}`}
             columns={[
               {
                 key: "purpose",

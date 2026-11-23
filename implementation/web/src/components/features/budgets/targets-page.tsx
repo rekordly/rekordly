@@ -8,7 +8,6 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { usePermission } from "@/components/auth/can";
-import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { KpiCard, KpiRow } from "@/components/ui/cards";
@@ -78,13 +77,13 @@ function TargetsContent({ workspaceId, currency }: WorkspaceInfo) {
         <KpiCard icon={CalendarDots} label="Ending this week" value={String(running.filter((target) => target.days_left <= 7).length)} loading={targets.isPending} />
       </KpiRow>
 
-      {targets.isError ? <Alert status="error" description={targets.error.message} /> : null}
-
       <DataView<BusinessTarget>
+        selectable={false}
         title="Targets"
         rows={rows}
         rowKey={(target) => target.id}
         isLoading={targets.isPending}
+        isError={targets.isError}
         searchPlaceholder="Search targets"
         getSearchText={(target) => `${target.name} ${metricLabel(target)}`}
         columns={[

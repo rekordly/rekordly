@@ -174,11 +174,14 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
 
       {tab === "chart" ? (
         <DataView<ChartAccount>
+          selectable={false}
           title="Chart of Accounts"
           rows={chart.data ?? []}
           rowKey={(r) => r.id}
           isLoading={chart.isPending}
           isError={chart.isError}
+          searchPlaceholder="Search account name or code"
+          getSearchText={(r) => `${r.code} ${r.name} ${r.account_class}`}
           columns={[
             { key: "code", label: "Code", render: (r) => <span className="font-mono text-xs font-semibold">{r.code}</span> },
             {
@@ -234,11 +237,14 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
         />
       ) : tab === "journals" ? (
         <DataView<LedgerEntry>
+          selectable={false}
           title="Journals"
           rows={journals.data?.items ?? []}
           rowKey={(r) => r.id}
           isLoading={journals.isPending}
           isError={journals.isError}
+          searchPlaceholder="Search entry number or date on this page"
+          getSearchText={(r) => `#${r.id} ${formatDate(r.entry_date)}`}
           columns={[
             { key: "id", label: "Entry", render: (r) => <span className="font-mono text-xs">#{r.id}</span> },
             { key: "date", label: "Date", render: (r) => <span className="text-xs text-muted">{formatDate(r.entry_date)}</span> },
@@ -287,11 +293,14 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
         />
       ) : (
         <DataView<ManualJournalDraft>
+          selectable={false}
           title="Manual Journal Drafts"
           rows={drafts.data ?? []}
           rowKey={(r) => r.id}
           isLoading={drafts.isPending}
           isError={drafts.isError}
+          searchPlaceholder="Search description or status"
+          getSearchText={(r) => `${r.description} ${r.status}`}
           columns={[
             { key: "date", label: "Date", render: (r) => <span className="text-xs text-muted">{formatDate(r.entry_date)}</span> },
             { key: "desc", label: "Description", render: (r) => <span className="font-medium">{r.description}</span> },

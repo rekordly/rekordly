@@ -127,11 +127,14 @@ export function NotificationInboxPage() {
       <Segmented aria-label="Notification category" options={CATEGORIES} value={category} onChange={setCategory} />
 
       <DataView<UserNotification>
+        selectable={false}
         title="Inbox"
         rows={listQ.data ?? []}
         rowKey={(n) => n.id}
         isLoading={listQ.isPending}
         isError={listQ.isError}
+        searchPlaceholder="Search notifications on this page"
+        getSearchText={(n) => `${n.title} ${n.body} ${n.category.replaceAll("_", " ")}`}
         columns={[
           {
             key: "title",
