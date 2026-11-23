@@ -372,9 +372,9 @@ const MODE_CONFIG: Record<
     submitLabel: "Save purchase",
   },
   receipt: {
-    title: "Procure goods",
+    title: "Receive goods",
     description: "Receive goods and update your stock.",
-    back: { href: "/procurement", label: "Procurement" },
+    back: { href: "/procurement", label: "Stock receipts" },
     steps: [
       { label: "Goods & supplier" },
       { label: "Costs & payment" },

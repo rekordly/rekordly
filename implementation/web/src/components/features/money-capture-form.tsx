@@ -109,6 +109,8 @@ function CaptureForm({
     },
   });
   const direction = useWatch({ control: form.control, name: "direction" });
+  const isExpensePage = recordPage && direction === "money_out";
+  const supplierName = useWatch({ control: form.control, name: "counterparty_name" });
   const accountId = useWatch({ control: form.control, name: "money_account_id" });
   const amount = useWatch({ control: form.control, name: "amount" });
   // Charges kept on the form (pre-filled from Settings → Charges, editable).
@@ -185,6 +187,22 @@ function CaptureForm({
   </>;
   const errorAlert = error ? <Alert status="error" description={error} onDismiss={() => setError(null)} /> : null;
 
+  const counterpartyField = (
+    <Controller
+      control={form.control}
+      name="counterparty_name"
+      render={({ field }) => (
+        <AppInput
+          label={isExpensePage ? "Supplier" : "Customer or supplier"}
+          placeholder={isExpensePage ? "Enter supplier name" : "Optional external party"}
+          value={field.value}
+          onChange={(event) => field.onChange(event.target.value)}
+          onBlur={field.onBlur}
+        />
+      )}
+    />
+  );
+
   const categoryFields = direction !== "transfer" ? (
     <div className="grid gap-4 sm:grid-cols-2">
       <Controller
@@ -202,6 +220,7 @@ function CaptureForm({
           />
         )}
       />
+      {isExpensePage && counterpartyField}
     </div>
   ) : null;
 
@@ -223,7 +242,7 @@ function CaptureForm({
         name="amount"
         render={({ field, fieldState }) => (
           <MoneyInput
-            label="Amount"
+            label={isExpensePage ? "Amount paid" : "Amount"}
             placeholder="0.00"
             isRequired
             currency={currency}
@@ -310,13 +329,7 @@ function CaptureForm({
           <AppInput label="Purpose" placeholder="What was this for?" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
         )}
       />
-      <Controller
-        control={form.control}
-        name="counterparty_name"
-        render={({ field }) => (
-          <AppInput label="Customer or supplier" placeholder="Optional external party" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
-        )}
-      />
+      {!isExpensePage && counterpartyField}
     </div>
 
     <Controller
@@ -332,8 +345,11 @@ function CaptureForm({
   if (recordPage) {
     return (
       <RecordFormFlow title={recordTitle} back={overview} pending={mutation.isPending}
-        aside={<SummaryPanel rows={[{ label: "Account", value: selectedAccount?.name ?? "—" }]}
-          total={{ label: "Amount", value: amount ? `${currency} ${amount}` : "—" }} />}
+        aside={<SummaryPanel rows={[
+          ...(isExpensePage ? [{ label: "Supplier", value: supplierName || "—" }] : []),
+          { label: "Account", value: selectedAccount?.name ?? "—" },
+        ]}
+          total={{ label: isExpensePage ? "Amount paid" : "Amount", value: amount ? `${currency} ${amount}` : "—" }} />}
         submitLabel="Confirm and save"
         onSubmit={form.handleSubmit((values) => mutation.mutate(values), () => {
           setError("Review the amount, date and account before saving.");
@@ -345,8 +361,8 @@ function CaptureForm({
             sections: direction === "transfer"
               ? [{ title: "Amount and account", fields: paymentFields }]
               : [
-                  { title: "Category and item", fields: categoryFields },
-                  { title: "Amount and account", fields: paymentFields },
+                  { title: isExpensePage ? "Item and supplier" : "Category and item", fields: categoryFields },
+                  { title: isExpensePage ? "Payment" : "Amount and account", fields: paymentFields },
                 ],
           },
           { label: "Record details", fields: <>{errorAlert}{recordDetails}</> },

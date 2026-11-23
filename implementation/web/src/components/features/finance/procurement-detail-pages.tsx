@@ -641,7 +641,7 @@ export function PurchaseOrderDetailPage({ id }: { id: number }) {
 
 function GoodsReceiptDetailContent({ workspaceId, currency, id }: WorkspaceInfo & { id: number }) {
   const router = useRouter();
-  const back = { href: "/procurement", label: "Procurement" };
+  const back = { href: "/procurement", label: "Stock receipts" };
   const [paying, setPaying] = useState(false);
   const [returning, setReturning] = useState(false);
   const [returnLineId, setReturnLineId] = useState<number | null>(null);

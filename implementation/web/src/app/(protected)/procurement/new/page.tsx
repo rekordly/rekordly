@@ -4,7 +4,7 @@ import { PermissionGuard } from "@/components/auth/can";
 import { ProcurementFlowForm } from "@/components/features/finance/procurement-flow-form";
 
 export const metadata: Metadata = {
-  title: "Procure goods — Rekordly",
+  title: "Receive goods — Rekordly",
   description: "Record goods received into stock, divide transport or extra costs, and record payment.",
 };
 

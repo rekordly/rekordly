@@ -54,7 +54,7 @@ function PurchaseRequestsListContent({ workspaceId, currency }: WorkspaceInfo) {
           ...(canConvert
             ? [
                 { key: "po", label: "Create PO", icon: <Package size={16} />, onClick: () => router.push(`/purchase-orders/new?requestId=${r.id}`) },
-                { key: "receipt", label: "Procure goods", icon: <ShoppingCart size={16} />, onClick: () => router.push(`/procurement/new?requestId=${r.id}`) },
+                { key: "receipt", label: "Receive goods", icon: <ShoppingCart size={16} />, onClick: () => router.push(`/procurement/new?requestId=${r.id}`) },
               ]
             : []),
         ]}
@@ -72,7 +72,7 @@ function PurchaseRequestsListContent({ workspaceId, currency }: WorkspaceInfo) {
             primary={addButton}
             more={[
               { key: "orders", label: "Purchase orders", icon: <Package size={16} />, onClick: () => router.push("/purchase-orders") },
-              { key: "procurement", label: "Procure goods", icon: <ShoppingCart size={16} />, onClick: () => router.push("/procurement") },
+              { key: "procurement", label: "Stock receipts", icon: <ShoppingCart size={16} />, onClick: () => router.push("/procurement") },
             ]}
           />
         }
@@ -178,7 +178,7 @@ function PurchaseOrdersListContent({ workspaceId, currency }: WorkspaceInfo) {
             primary={addButton}
             more={[
               { key: "requests", label: "Purchase requests", icon: <ClipboardText size={16} />, onClick: () => router.push("/purchase-requests") },
-              { key: "procurement", label: "Procure goods", icon: <ShoppingCart size={16} />, onClick: () => router.push("/procurement") },
+              { key: "procurement", label: "Stock receipts", icon: <ShoppingCart size={16} />, onClick: () => router.push("/procurement") },
               { key: "bills", label: "Supplier bills", icon: <Receipt size={16} />, onClick: () => router.push("/bills") },
             ]}
           />
@@ -290,12 +290,14 @@ function ProcurementReceiptsListContent({ workspaceId, currency }: WorkspaceInfo
   return (
     <Page>
       <PageHeader
-        title="Procurement"
+        title="Stock receipts"
         description="Goods received into stock and landed costs."
         actions={
           <DetailActions
-            primary={<AppButton startContent={<Plus weight="bold" />} label="Procure goods" onPress={() => router.push("/procurement/new")} />}
+            primary={<AppButton startContent={<Plus weight="bold" />} label="Receive goods" onPress={() => router.push("/procurement/new")} />}
             more={[
+              { key: "purchase", label: "Quick stock purchase", icon: <ShoppingCart size={16} />, onClick: () => router.push("/purchases/new") },
+              { key: "purchase-history", label: "Purchase history", icon: <Receipt size={16} />, onClick: () => router.push("/purchases") },
               { key: "orders", label: "Purchase orders", icon: <Package size={16} />, onClick: () => router.push("/purchase-orders") },
               { key: "bills", label: "Supplier bills", icon: <Receipt size={16} />, onClick: () => router.push("/bills") },
               { key: "requests", label: "Purchase requests", icon: <ClipboardText size={16} />, onClick: () => router.push("/purchase-requests") },
@@ -317,8 +319,8 @@ function ProcurementReceiptsListContent({ workspaceId, currency }: WorkspaceInfo
         empty={
           <EmptyState
             icon={Package}
-            title="No procured goods yet"
-            action={<AppButton startContent={<Plus weight="bold" />} label="Procure goods" onPress={() => router.push("/procurement/new")} />}
+            title="No stock receipts yet"
+            action={<AppButton startContent={<Plus weight="bold" />} label="Receive goods" onPress={() => router.push("/procurement/new")} />}
           />
         }
         columns={[
@@ -422,13 +424,14 @@ function SupplierBillsListContent({ workspaceId, currency }: WorkspaceInfo) {
   return (
     <Page>
       <PageHeader
-        title="Bills"
-        description="Supplier invoices and payable balances."
+        title="Supplier bills"
+        description="Supplier invoices, payments and outstanding balances."
         actions={
           <DetailActions
             primary={addButton}
             more={[
-              { key: "procurement", label: "Procure goods", icon: <ShoppingCart size={16} />, onClick: () => router.push("/procurement") },
+              { key: "purchase-history", label: "Purchase history", icon: <Receipt size={16} />, onClick: () => router.push("/purchases") },
+              { key: "procurement", label: "Stock receipts", icon: <ShoppingCart size={16} />, onClick: () => router.push("/procurement") },
               { key: "orders", label: "Purchase orders", icon: <Package size={16} />, onClick: () => router.push("/purchase-orders") },
             ]}
           />

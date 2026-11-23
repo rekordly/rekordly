@@ -52,7 +52,11 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
   const base = income ? "/income" : "/expenses";
   const path = (record: MoneyTransaction) => `${base}/${record.id}`;
   const categoryName = (record: MoneyTransaction) => categories.find(({ key }) => key === String(record.category_id))?.label;
-  const title = (record: MoneyTransaction) => record.counterparty_name || (record.purpose !== "other" ? record.purpose : "") || categoryName(record) || (income ? "Income" : "Expense");
+  const title = (record: MoneyTransaction) => {
+    const purpose = record.purpose !== "other" ? record.purpose : undefined;
+    if (income) return record.counterparty_name || purpose || categoryName(record) || "Income";
+    return purpose || categoryName(record) || "Expense";
+  };
   const amount = (record: MoneyTransaction) => formatMinorAmount(record.amount_minor, record.currency, record.currency_exponent);
 
   return (
@@ -96,13 +100,14 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
         empty={<EmptyState icon={Receipt} title={income ? "No income records found" : "No expense records found"} />}
         columns={[
           { key: "date", label: "Date", sortValue: (row) => row.effective_date, render: (row) => formatDate(row.effective_date) },
-          { key: "record", label: "Record", sortValue: title, render: (row) => <Link href={path(row)} className="font-semibold hover:underline">{title(row)}</Link> },
+          { key: "record", label: income ? "Record" : "Item or purpose", sortValue: title, render: (row) => <Link href={path(row)} className="font-semibold hover:underline">{title(row)}</Link> },
+          ...(!income ? [{ key: "supplier", label: "Supplier", render: (row: MoneyTransaction) => row.counterparty_name || "—" }] : []),
           { key: "category", label: "Category", render: (row) => categoryName(row) ?? "—" },
           { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
           { key: "amount", label: "Amount", align: "right", sortValue: (row) => String(row.amount_minor), render: (row) => <span className="tabular font-semibold">{amount(row)}</span> },
         ]}
         renderCard={(row) => <RecordCard icon={<Receipt />} title={<Link href={path(row)}>{title(row)}</Link>}
-          amount={amount(row)} reference={formatDate(row.effective_date)} status={<StatusBadge status={row.status} />}
+          amount={amount(row)} reference={!income && row.counterparty_name ? `${row.counterparty_name} · ${formatDate(row.effective_date)}` : formatDate(row.effective_date)} status={<StatusBadge status={row.status} />}
           onView={() => router.push(path(row))} />}
       />
     </Page>

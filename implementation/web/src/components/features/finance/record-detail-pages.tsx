@@ -35,15 +35,20 @@ function MoneyRecord({ workspaceId, id, income }: { workspaceId: number; id: num
   if (query.isPending) return <DocumentSkeleton />;
   if (!record || record.direction !== direction) return <DocumentError back={back} message={query.error?.message ?? "This record could not be found."} />;
 
+  const category = categories.find(({ key }) => key === String(record.category_id))?.label;
+  const purpose = record.purpose !== "other" ? record.purpose : undefined;
+  const title = income ? record.counterparty_name : purpose || category;
+
   return <Page>
-    <PageHeader title={record.counterparty_name || `${kind} #${id}`} back={<Link href={back.href}>{back.label}</Link>}
+    <PageHeader title={title || `${kind} #${id}`} back={<Link href={back.href}>{back.label}</Link>}
       badge={<StatusBadge status={record.status} />} />
     <KpiRow>
-      <KpiCard tone="accent" icon={Receipt} label={`${kind} amount`} value={formatMinorAmount(record.amount_minor, record.currency, record.currency_exponent)} />
+      <KpiCard tone="accent" icon={Receipt} label={!income && record.status === "posted" ? "Amount paid" : `${kind} amount`} value={formatMinorAmount(record.amount_minor, record.currency, record.currency_exponent)} />
     </KpiRow>
     <DetailList items={[
       { label: "Date", value: formatDate(record.effective_date) },
-      { label: "Category", value: categories.find(({ key }) => key === String(record.category_id))?.label ?? "—" },
+      { label: "Category", value: category ?? "—" },
+      { label: "Supplier", value: record.counterparty_name, hidden: income || !record.counterparty_name },
       { label: "Account", value: accounts.data?.find((account) => account.id === record.money_account_id)?.name ?? "—" },
       { label: "Purpose", value: record.purpose || "—" },
       { label: "Reference", value: record.reference, hidden: !record.reference },
