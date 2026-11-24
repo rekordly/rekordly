@@ -2,20 +2,21 @@
 
 import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
 
-import { ArrowLeft, ChartLineUp, HandCoins, LinkSimple, Plus, Receipt, Trash } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ChartLineUp, CheckCircle, HandCoins, LinkSimple, Play, Plus, Receipt, Trash, XCircle } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
-import { KpiCard, KpiRow } from "@/components/ui/cards";
-import { DataView } from "@/components/ui/data-view";
+import { KpiCard } from "@/components/ui/cards";
+import { DetailsPanel, DocumentActions, DocumentError, DocumentShell, DocumentSkeleton, DocumentTabs, ItemsTable, SummaryRow } from "@/components/features/finance/document-page";
+
 import { MoneyInput } from "@/components/ui/money-input";
-import { EmptyState, Page, PageHeader } from "@/components/ui/page";
+
 import { SideSheet } from "@/components/ui/side-sheet";
 import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
 import { formatDate } from "@/lib/format";
@@ -54,6 +55,7 @@ function JobDetailContent({
   currency: string;
   jobId: number;
 }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
 
   const [depositOpen, setDepositOpen] = useState(false);
@@ -165,22 +167,10 @@ function JobDetailContent({
     onError: (err: Error) => toast.danger(err.message),
   });
 
-  if (jobQuery.isPending) {
-    return (
-      <Page>
-        <PageHeader title="Job" />
-        <div className="h-64 animate-pulse rounded-2xl bg-surface" aria-label="Loading job" />
-      </Page>
-    );
-  }
+  const back = { href: "/jobs", label: "Jobs" };
+  if (jobQuery.isPending) return <DocumentSkeleton />;
   if (jobQuery.isError || !jobQuery.data) {
-    return (
-      <Alert
-        status="error"
-        title="Could not load job"
-        description={jobQuery.error instanceof Error ? jobQuery.error.message : "Job not found."}
-      />
-    );
+    return <DocumentError back={back} message={jobQuery.error instanceof Error ? jobQuery.error.message : "Job not found."} />;
   }
 
   const detail = jobQuery.data;
@@ -188,130 +178,122 @@ function JobDetailContent({
   const availableDeposits = detail.deposits.filter(
     (d) => BigInt(String(d.amount_minor)) > BigInt(String(d.applied_minor)),
   );
+  const status = detail.job.status;
+  const applyButton = (invoice: (typeof detail.invoices)[number]) =>
+    availableDeposits.length > 0 && (invoice.status === "finalized" || invoice.status === "partially_paid")
+      ? <AppButton size="sm" variant="secondary" label="Apply deposit" onPress={() => {
+          setApplyInvoice(invoice);
+          setApplyDepositId(String(availableDeposits[0].id));
+          setApplyAmount("");
+        }} />
+      : null;
+  const unlinkButton = (linkId: number, sourceId: number) => (
+    <AppButton size="sm" variant="ghost" isIconOnly aria-label={`Unlink cost #${sourceId}`} onPress={() => unlinkCostAction.mutate(linkId)}>
+      <Trash size={14} className="text-danger" />
+    </AppButton>
+  );
+  const evsa = detail.estimate_vs_actual;
 
   return (
-    <Page>
-      <div className="space-y-6">
-        <PageHeader
-          title={`${detail.job.job_number} · ${detail.job.title}`}
-          description={`${detail.job.customer_name || "No customer"}${detail.job.due_date ? ` · Due ${formatDate(detail.job.due_date)}` : ""}`}
-          back={<Link href="/jobs" className="inline-flex items-center gap-2 text-muted hover:text-foreground"><ArrowLeft /> Jobs</Link>}
-          badge={<StatusBadge status={detail.job.status} />}
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <AppSelect
-                aria-label="Job status"
-                size="sm"
-                className="w-36"
-                options={JOB_STATUS_OPTIONS}
-                selectedKey={detail.job.status}
-                onSelectionChange={(key) => statusAction.mutate(key as JobStatus)}
-              />
-              <AppButton
-                size="sm"
-                variant="secondary"
-                startContent={<HandCoins size={15} />}
-                label="Record deposit"
-                onPress={() => setDepositOpen(true)}
-              />
-              <Link href={`/invoices/new?job_id=${detail.job.id}`}>
-                <AppButton size="sm" variant="primary" startContent={<Plus size={15} />} label="New invoice" />
-              </Link>
-            </div>
-          }
-        />
-
-        <KpiRow>
-          <KpiCard tone="accent" icon={Receipt} label="Invoiced income" value={fmt(detail.invoiced_income_minor)} hint={`Total billed: ${fmt(detail.invoiced_total_minor)}`} />
-          <KpiCard icon={LinkSimple} label="Linked costs" value={fmt(detail.costs_total_minor)} hint={`${detail.costs.length} linked cost${detail.costs.length === 1 ? "" : "s"}`} />
-          <KpiCard icon={ChartLineUp} label="Job profit" value={fmt(detail.profit_minor)} hint="Income minus linked costs" />
-          <KpiCard icon={HandCoins} label="Customer deposits left" value={fmt(detail.deposits_left_minor)} hint={`Received ${fmt(detail.deposits_received_minor)} · Applied ${fmt(detail.deposits_applied_minor)}`} />
-        </KpiRow>
-
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {/* Quote & Estimate vs Actual */}
+    <>
+      <DocumentShell
+        back={back}
+        title={`${detail.job.job_number} · ${detail.job.title}`}
+        subtitle={[detail.job.customer_name || "No customer", detail.job.due_date ? `Due ${formatDate(detail.job.due_date)}` : null].filter(Boolean).join(" · ")}
+        status={<StatusBadge status={status} />}
+        actions={
+          <DocumentActions
+            primary={<AppButton startContent={<Plus weight="bold" />} label="New invoice" onPress={() => router.push(`/invoices/new?job_id=${detail.job.id}`)} />}
+            more={[
+              { key: "deposit", label: "Record deposit", icon: <HandCoins />, onClick: () => setDepositOpen(true) },
+              { key: "cost", label: "Link a cost", icon: <LinkSimple />, onClick: () => setCostOpen(true) },
+              status === "open" && { key: "start", label: "Mark in progress", icon: <Play />, onClick: () => statusAction.mutate("in_progress") },
+              (status === "open" || status === "in_progress") && { key: "complete", label: "Mark completed", icon: <CheckCircle />, onClick: () => statusAction.mutate("completed") },
+              (status === "completed" || status === "cancelled") && { key: "reopen", label: "Reopen job", icon: <ArrowCounterClockwise />, onClick: () => statusAction.mutate("open") },
+              (status === "open" || status === "in_progress") && { key: "cancel", label: "Cancel job", icon: <XCircle />, danger: true, onClick: () => statusAction.mutate("cancelled") },
+            ]}
+          />
+        }
+        kpis={<>
+          <KpiCard tone="accent" icon={Receipt} label="Invoiced income" value={fmt(detail.invoiced_income_minor)} hint={`Total billed ${fmt(detail.invoiced_total_minor)}`} />
+          <KpiCard icon={LinkSimple} label="Linked costs" value={fmt(detail.costs_total_minor)} hint={`${detail.costs.length} cost${detail.costs.length === 1 ? "" : "s"}`} />
+          <KpiCard icon={ChartLineUp} label="Job profit" value={fmt(detail.profit_minor)} hint="Income minus costs" />
+          <KpiCard icon={HandCoins} label="Deposits left" value={fmt(detail.deposits_left_minor)} hint={`${fmt(detail.deposits_applied_minor)} applied`} />
+        </>}
+        aside={<>
+          <DetailsPanel>
+            <SummaryRow label="Customer">{detail.job.customer_name || "—"}</SummaryRow>
+            {detail.job.start_date ? <SummaryRow label="Start">{formatDate(detail.job.start_date)}</SummaryRow> : null}
+            {detail.job.due_date ? <SummaryRow label="Due">{formatDate(detail.job.due_date)}</SummaryRow> : null}
+            <SummaryRow label="Status"><StatusBadge status={status} /></SummaryRow>
+            {detail.job.notes ? <SummaryRow label="Notes">{detail.job.notes}</SummaryRow> : null}
+          </DetailsPanel>
           {detail.quote ? (
-            <section className="rounded-2xl border border-border/70 bg-surface p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-[15px] font-semibold text-foreground">Quote · {detail.quote.estimate_number}</h2>
-                <StatusBadge status={detail.quote.status} />
-              </div>
-              {detail.estimate_vs_actual ? (
-                <div className="grid grid-cols-3 gap-2 rounded-xl bg-surface-secondary/40 p-3 text-[12px]">
-                  <div>
-                    <p className="text-muted">Income</p>
-                    <p className="font-semibold text-foreground tabular">{fmt(detail.estimate_vs_actual.actual_income_minor)}</p>
-                    <p className="text-[11px] text-muted">Est. {fmt(detail.estimate_vs_actual.estimated_income_minor)}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted">Costs</p>
-                    <p className="font-semibold text-foreground tabular">{fmt(detail.estimate_vs_actual.actual_cost_minor)}</p>
-                    <p className="text-[11px] text-muted">Est. {fmt(detail.estimate_vs_actual.estimated_cost_minor)}</p>
-                  </div>
-                  <div>
-                    <p className="text-muted">Profit</p>
-                    <p className="font-semibold text-foreground tabular">{fmt(detail.estimate_vs_actual.actual_profit_minor)}</p>
-                    <p className="text-[11px] text-muted">Est. {fmt(detail.estimate_vs_actual.estimated_profit_minor)}</p>
-                  </div>
-                </div>
-              ) : null}
-            </section>
+            <DetailsPanel title={`Quote · ${detail.quote.estimate_number}`} action={<StatusBadge status={detail.quote.status} />}>
+              {evsa ? <>
+                <SummaryRow label="Income">{fmt(evsa.actual_income_minor)} <span className="text-muted">of {fmt(evsa.estimated_income_minor)}</span></SummaryRow>
+                <SummaryRow label="Costs">{fmt(evsa.actual_cost_minor)} <span className="text-muted">of {fmt(evsa.estimated_cost_minor)}</span></SummaryRow>
+                <SummaryRow label="Profit">{fmt(evsa.actual_profit_minor)} <span className="text-muted">of {fmt(evsa.estimated_profit_minor)}</span></SummaryRow>
+              </> : <SummaryRow label="Estimate">—</SummaryRow>}
+            </DetailsPanel>
           ) : null}
-
-          <DataView title="Customer deposits" heading="Customer deposits" rows={detail.deposits}
-            rowKey={(deposit) => deposit.id} selectable={false}
-            searchPlaceholder="Search deposit date or notes"
-            getSearchText={(deposit) => `${formatDate(deposit.deposit_date)} ${deposit.notes ?? ""}`}
-            toolbarActions={<AppButton size="sm" variant="secondary" startContent={<Plus size={14} />} label="Deposit" onPress={() => setDepositOpen(true)} />}
-            empty={<EmptyState icon={HandCoins} title="No deposits recorded" />}
-            columns={[
-              { key: "date", label: "Date", sortValue: (deposit) => deposit.deposit_date, render: (deposit) => formatDate(deposit.deposit_date) },
-              { key: "notes", label: "Notes", render: (deposit) => deposit.notes || "—" },
-              { key: "amount", label: "Amount", align: "right", render: (deposit) => fmt(deposit.amount_minor) },
-              { key: "left", label: "Unapplied", align: "right", render: (deposit) => fmt((BigInt(deposit.amount_minor) - BigInt(deposit.applied_minor)).toString()) },
-            ]}
-          />
-
-          <DataView title="Invoices" heading="Invoices" rows={detail.invoices}
-            rowKey={(invoice) => invoice.id} selectable={false}
-            searchPlaceholder="Search invoice number or status"
-            getSearchText={(invoice) => `${invoice.invoice_number} ${invoice.status.replaceAll("_", " ")}`}
-            toolbarActions={<Link className="text-sm font-semibold text-primary hover:underline" href={`/invoices/new?job_id=${detail.job.id}`}>New invoice</Link>}
-            empty={<EmptyState icon={Receipt} title="No invoices linked to this job" />}
-            columns={[
-              { key: "number", label: "Invoice", render: (invoice) => <Link className="font-semibold hover:underline" href={`/invoices/${invoice.id}`}>{invoice.invoice_number}</Link> },
-              { key: "status", label: "Status", render: (invoice) => <StatusBadge status={invoice.status} /> },
-              { key: "paid", label: "Paid", align: "right", render: (invoice) => fmt(invoice.paid_amount_minor) },
-              { key: "total", label: "Total", align: "right", render: (invoice) => fmt(invoice.total_amount_minor) },
-              { key: "action", label: "", align: "right", render: (invoice) =>
-                availableDeposits.length > 0 && (invoice.status === "finalized" || invoice.status === "partially_paid")
-                  ? <AppButton size="sm" variant="secondary" label="Apply deposit" onPress={() => {
-                      setApplyInvoice(invoice);
-                      setApplyDepositId(String(availableDeposits[0].id));
-                      setApplyAmount("");
-                    }} />
-                  : null },
-            ]}
-          />
-
-          <DataView title="Linked costs" heading="Linked costs" rows={detail.costs}
-            rowKey={(cost) => cost.id} selectable={false}
-            searchPlaceholder="Search source or record number"
-            getSearchText={(cost) => `${SOURCE_LABELS[cost.source_type] ?? cost.source_type} #${cost.source_id}`}
-            toolbarActions={<AppButton size="sm" variant="secondary" startContent={<LinkSimple size={14} />} label="Link cost" onPress={() => setCostOpen(true)} />}
-            empty={<EmptyState icon={LinkSimple} title="No costs linked" />}
-            columns={[
-              { key: "source", label: "Source", render: (cost) => `${SOURCE_LABELS[cost.source_type] ?? cost.source_type} #${cost.source_id}` },
-              { key: "date", label: "Linked", render: (cost) => formatDate(cost.linked_at) },
-              { key: "amount", label: "Amount", align: "right", render: (cost) => fmt(cost.amount_minor) },
-              { key: "action", label: "", align: "right", render: (cost) =>
-                <AppButton size="sm" variant="ghost" isIconOnly aria-label={`Unlink cost #${cost.source_id}`} onPress={() => unlinkCostAction.mutate(cost.id)}>
-                  <Trash size={14} className="text-danger" />
-                </AppButton> },
-            ]}
-          />
-        </div>
-      </div>
+        </>}
+      >
+        <DocumentTabs tabs={[
+          {
+            key: "invoices", label: "Invoices", count: detail.invoices.length,
+            content: (
+              <ItemsTable
+                rows={detail.invoices}
+                rowKey={(invoice) => invoice.id}
+                empty="No invoices for this job yet."
+                columns={[
+                  { key: "number", label: "Invoice", render: (invoice) => <Link className="font-medium hover:underline" href={`/invoices/${invoice.id}`}>{invoice.invoice_number}</Link> },
+                  { key: "status", label: "Status", render: (invoice) => <StatusBadge status={invoice.status} /> },
+                  { key: "paid", label: "Paid", align: "right", render: (invoice) => <span className="tabular text-muted">{fmt(invoice.paid_amount_minor)}</span> },
+                  { key: "total", label: "Total", align: "right", render: (invoice) => <span className="tabular font-semibold">{fmt(invoice.total_amount_minor)}</span> },
+                  { key: "action", label: "", align: "right", render: (invoice) => applyButton(invoice) },
+                ]}
+                card={(invoice) => ({ title: <Link href={`/invoices/${invoice.id}`}>{invoice.invoice_number}</Link>, sub: invoice.status.replaceAll("_", " "), amount: fmt(invoice.total_amount_minor), action: applyButton(invoice) })}
+              />
+            ),
+          },
+          {
+            key: "deposits", label: "Deposits", count: detail.deposits.length,
+            content: (
+              <ItemsTable
+                rows={detail.deposits}
+                rowKey={(deposit) => deposit.id}
+                empty="No deposits yet."
+                columns={[
+                  { key: "date", label: "Date", render: (deposit) => formatDate(deposit.deposit_date) },
+                  { key: "notes", label: "Note", render: (deposit) => <span className="text-muted">{deposit.notes || "—"}</span> },
+                  { key: "left", label: "Unapplied", align: "right", render: (deposit) => <span className="tabular text-muted">{fmt((BigInt(deposit.amount_minor) - BigInt(deposit.applied_minor)).toString())}</span> },
+                  { key: "amount", label: "Amount", align: "right", render: (deposit) => <span className="tabular font-semibold">{fmt(deposit.amount_minor)}</span> },
+                ]}
+                card={(deposit) => ({ title: formatDate(deposit.deposit_date), sub: deposit.notes || undefined, amount: fmt(deposit.amount_minor) })}
+              />
+            ),
+          },
+          {
+            key: "costs", label: "Costs", count: detail.costs.length,
+            content: (
+              <ItemsTable
+                rows={detail.costs}
+                rowKey={(cost) => cost.id}
+                empty="No costs linked yet."
+                columns={[
+                  { key: "source", label: "Source", render: (cost) => <span className="font-medium">{SOURCE_LABELS[cost.source_type] ?? cost.source_type} #{cost.source_id}</span> },
+                  { key: "date", label: "Linked", render: (cost) => <span className="text-muted">{formatDate(cost.linked_at)}</span> },
+                  { key: "amount", label: "Amount", align: "right", render: (cost) => <span className="tabular font-semibold">{fmt(cost.amount_minor)}</span> },
+                  { key: "action", label: "", align: "right", render: (cost) => unlinkButton(cost.id, cost.source_id) },
+                ]}
+                card={(cost) => ({ title: `${SOURCE_LABELS[cost.source_type] ?? cost.source_type} #${cost.source_id}`, sub: formatDate(cost.linked_at), amount: fmt(cost.amount_minor), action: unlinkButton(cost.id, cost.source_id) })}
+              />
+            ),
+          },
+        ]} />
+      </DocumentShell>
 
       {/* Record Deposit SideSheet */}
       <SideSheet
@@ -410,7 +392,7 @@ function JobDetailContent({
           )}
         </div>
       </SideSheet>
-    </Page>
+    </>
   );
 }
 
