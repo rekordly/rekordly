@@ -1,17 +1,22 @@
 "use client";
 
+import { HeaderActions } from "@/components/ui/actions-menu";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
+import { AppInput } from "@/components/ui/app-input";
+import { AppSwitch } from "@/components/ui/app-switch";
 import { AppSelect } from "@/components/ui/app-select";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Archive, ArrowCounterClockwise, ArrowsClockwise, CheckCircle, Eye, FileCsv, Plus, Scales, Vault } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { DataView } from "@/components/ui/data-view";
+import { SideSheet } from "@/components/ui/side-sheet";
 import { FormDrawer } from "@/components/ui/form-drawer";
 import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
@@ -46,6 +51,8 @@ function typeLabel(type: string) {
 }
 
 function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
+  const statementUpload = useRef<HTMLInputElement>(null);
+  const [accountFilter, setAccountFilter] = useState("all");
   const [tab, setTab] = useState<"accounts" | "reconciliation">("accounts");
   const [drawer, setDrawer] = useState<"account" | "recon" | null>(null);
   const [openingAccount, setOpeningAccount] = useState<MoneyAccount | null>(null);
@@ -287,18 +294,25 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
 
   const accountName = (id: number) => accounts.data?.find((a) => a.id === id)?.name ?? `Account #${id}`;
 
+  const accountActions = (row: MoneyAccount) => isBusiness ? null : <AppRowActions ariaLabel={`Actions for ${row.name}`} items={[
+    ...(row.is_active ? [{ key: "opening-balance", label: "Record opening balance", icon: <Scales />, onClick: () => setOpeningAccount(row) }] : []),
+    {
+      key: row.is_active ? "archive" : "reactivate",
+      label: row.is_active ? "Archive account" : "Reactivate account",
+      icon: row.is_active ? <Archive /> : <ArrowCounterClockwise />,
+      danger: row.is_active,
+      disabled: toggleArchiveAccount.isPending,
+      onClick: () => toggleArchiveAccount.mutate(row),
+    },
+  ]} />;
   return (
     <Page>
       <PageHeader
         title="Accounts"
         description="Manage your money accounts and reconcile statements."
-        actions={
-          tab === "accounts" ? (
-            <AppButton startContent={<Plus weight="bold" />} label="Add account" onPress={() => setDrawer("account")} />
-          ) : (
-            <AppButton startContent={<Plus weight="bold" />} label="Start reconciliation" onPress={() => setDrawer("recon")} />
-          )
-        }
+        actions={<HeaderActions primary={tab === "accounts"
+          ? <AppButton startContent={<Plus />} label="Add account" onPress={() => setDrawer("account")} />
+          : <AppButton startContent={<Plus />} label="Start reconciliation" onPress={() => setDrawer("recon")} />} />}
       />
       <PageStats kind="accounts" workspaceId={workspaceId} currency={currency} />
 
@@ -311,16 +325,19 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
           title="Money accounts"
           searchPlaceholder="Search accounts"
           getSearchText={(row) => `${row.name} ${row.account_type}`}
-          rows={accounts.data ?? []}
+          rows={(accounts.data ?? []).filter((account) => accountFilter === "all" || account.is_active === (accountFilter === "active"))}
+          filters={<FilterDropdown label="Status" value={accountFilter} onChange={setAccountFilter} options={[
+            { key: "all", label: "All" }, { key: "active", label: "Active" }, { key: "inactive", label: "Inactive" },
+          ]} />}
           rowKey={(row) => row.id}
           isLoading={accounts.isPending}
           isError={accounts.isError}
           empty={
             <EmptyState
               icon={Vault}
-              title="No accounts yet"
-              description="Add the cash till, bank or wallet you take money through."
-              action={<AppButton startContent={<Plus weight="bold" />} label="Add account" onPress={() => setDrawer("account")} />}
+              title={accounts.data?.length ? "No accounts match this status" : "No accounts yet"}
+              description={accounts.data?.length ? "Change the status filter." : "Add a bank, cash, or wallet account."}
+              action={!accounts.data?.length && <AppButton startContent={<Plus weight="bold" />} label="Add account" onPress={() => setDrawer("account")} />}
             />
           }
           columns={[
@@ -343,29 +360,7 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
                     key: "actions",
                     label: "",
                     align: "right" as const,
-                    render: (row: MoneyAccount) => (
-                      <AppRowActions
-                        ariaLabel={`Actions for ${row.name}`}
-                        items={[
-                          ...(row.is_active
-                            ? [
-                                {
-                                  key: "opening-balance",
-                                  label: "Opening balance",
-                                  icon: <Scales size={16} aria-hidden="true" />,
-                                  onClick: () => setOpeningAccount(row),
-                                },
-                              ]
-                            : []),
-                          {
-                            key: row.is_active ? "archive" : "reactivate",
-                            label: row.is_active ? "Archive account" : "Reactivate account",
-                            icon: row.is_active ? <Archive size={16} aria-hidden="true" /> : <ArrowCounterClockwise size={16} aria-hidden="true" />,
-                            onClick: () => toggleArchiveAccount.mutate(row),
-                          },
-                        ]}
-                      />
-                    ),
+                    render: accountActions,
                   },
                 ]
               : []),
@@ -378,22 +373,7 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
               title={row.name}
               amount={money(row.current_balance_minor, row)}
               status={<StatusPill tone={row.is_active ? "success" : "neutral"}>{row.is_active ? "Active" : "Inactive"}</StatusPill>}
-              actions={
-                !isBusiness ? (
-                  <div className="flex items-center gap-2">
-                    {row.is_active ? (
-                      <AppButton size="sm" variant="secondary" label="Opening balance" onPress={() => setOpeningAccount(row)} />
-                    ) : null}
-                    <AppButton
-                      size="sm"
-                      variant="ghost"
-                      label={row.is_active ? "Archive" : "Reactivate"}
-                      isLoading={toggleArchiveAccount.isPending}
-                      onPress={() => toggleArchiveAccount.mutate(row)}
-                    />
-                  </div>
-                ) : undefined
-              }
+              actions={accountActions(row)}
             />
           )}
         />
@@ -437,7 +417,7 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
               label: "Difference",
               align: "right",
               render: (row) => (
-                <span className={`font-mono font-bold ${Number(row.difference_minor) === 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                <span className={`font-mono font-bold ${BigInt(row.difference_minor) === BigInt(0) ? "text-success" : "text-danger"}`}>
                   {money(row.difference_minor, { currency, currency_exponent: 2 })}
                 </span>
               ),
@@ -465,7 +445,7 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
                       key: "complete",
                       label: "Mark reconciled",
                       icon: <CheckCircle size={16} aria-hidden="true" />,
-                      disabled: row.status !== "in_progress" || Number(row.difference_minor) !== 0,
+                      disabled: row.status !== "in_progress" || BigInt(row.difference_minor) !== BigInt(0),
                       onClick: () => completeReconAction.mutate(row.id),
                     },
                   ]}
@@ -575,91 +555,46 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
               options={(accounts.data ?? []).map((account) => ({ key: String(account.id), label: `${account.name} (${money(account.current_balance_minor, account)})` }))} placeholder="Select an account…" />
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-foreground">
-              {reconType === "cash" ? "Count Date" : "Statement Ending Date"}
-            </label>
-            <input
-              type="date"
-              value={statementDate}
-              onChange={(e) => setStatementDate(e.target.value)}
-              className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-foreground">
-              {reconType === "cash" ? "Physical Counted Balance" : "Statement Ending Balance"}
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              placeholder="0.00"
-              value={statementBalance}
-              onChange={(e) => setStatementBalance(e.target.value)}
-              className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-            <p className="text-[11px] text-muted">
-              {reconType === "cash"
-                ? "Enter total cash counted physically in the register or safe."
-                : "The closing balance shown on your official bank statement."}
-            </p>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-foreground">Notes (Optional)</label>
-            <input
-              type="text"
-              placeholder="e.g. October closing verification"
-              value={reconNotes}
-              onChange={(e) => setReconNotes(e.target.value)}
-              className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
+          <AppInput label={reconType === "cash" ? "Count date" : "Statement ending date"}
+            type="date" value={statementDate} onChange={(e) => setStatementDate(e.target.value)} />
+          <AppInput label={reconType === "cash" ? "Physical counted balance" : "Statement ending balance"}
+            type="number" placeholder="0.00" value={statementBalance} onChange={(e) => setStatementBalance(e.target.value)} />
+          <AppInput label="Notes (optional)" placeholder="e.g. October closing verification"
+            value={reconNotes} onChange={(e) => setReconNotes(e.target.value)} />
         </div>
       </FormDrawer>
 
       {/* ACTIVE RECONCILIATION MATCH & COMPLETE DRAWER */}
-      <FormDrawer
+      <SideSheet
         isOpen={activeRecon !== null}
-        onOpenChange={(open) => !open && setActiveRecon(null)}
+        onClose={() => setActiveRecon(null)}
         title={activeRecon ? `Reconcile ${accountName(activeRecon.reconciliation.money_account_id)}` : "Reconciliation"}
         description={activeRecon ? `Statement Date: ${activeRecon.reconciliation.statement_date}` : undefined}
+        footer={activeRecon && <div className="w-full space-y-3">
+          <dl className="grid grid-cols-2 gap-2 text-xs">
+            {[
+              { label: "Statement / counted", amount: activeRecon.reconciliation.statement_balance_minor },
+              { label: "Ledger balance", amount: activeRecon.reconciliation.ledger_balance_minor },
+              { label: "Cleared transactions", amount: activeRecon.reconciliation.cleared_balance_minor ?? 0 },
+              { label: "Variance", amount: activeRecon.reconciliation.difference_minor },
+            ].map(({ label, amount }) => <div key={label} className="min-w-0">
+              <dt className="text-muted">{label}</dt>
+              <dd className="break-words font-semibold tabular">{formatMinorAmount(amount, currency, 2)}</dd>
+            </div>)}
+          </dl>
+          <div className="flex justify-end gap-2">
+            <AppButton label="Close" variant="ghost" onPress={() => setActiveRecon(null)} />
+            {activeRecon.reconciliation.status === "in_progress" && <AppButton
+              startContent={<CheckCircle />} label="Complete reconciliation" isLoading={completeReconAction.isPending}
+              onPress={() => completeReconAction.mutate(activeRecon.reconciliation.id)} />}
+          </div>
+        </div>}
       >
         {activeRecon && (
           <div className="space-y-5">
-            <div className="grid grid-cols-2 gap-3 rounded-2xl border border-border/60 bg-surface-secondary/30 p-4 text-xs">
-              <div>
-                <span className="text-muted block">Statement / Counted</span>
-                <span className="font-mono font-bold text-foreground">
-                  {formatMinorAmount(activeRecon.reconciliation.statement_balance_minor, currency, 2)}
-                </span>
-              </div>
-              <div>
-                <span className="text-muted block">Ledger Balance</span>
-                <span className="font-mono font-bold text-foreground">
-                  {formatMinorAmount(activeRecon.reconciliation.ledger_balance_minor, currency, 2)}
-                </span>
-              </div>
-              <div>
-                <span className="text-muted block">Cleared Transactions Net</span>
-                <span className="font-mono font-semibold text-foreground">
-                  {formatMinorAmount(activeRecon.reconciliation.cleared_balance_minor ?? 0, currency, 2)}
-                </span>
-              </div>
-              <div>
-                <span className="text-muted block">Variance</span>
-                <span
-                  className={`font-mono font-bold ${
-                    Number(activeRecon.reconciliation.difference_minor) === 0 ? "text-emerald-500" : "text-rose-500"
-                  }`}
-                >
-                  {formatMinorAmount(activeRecon.reconciliation.difference_minor, currency, 2)}
-                </span>
-              </div>
-            </div>
 
-            {Number(activeRecon.reconciliation.difference_minor) !== 0 && activeRecon.reconciliation.status === "in_progress" && (
+
+            {BigInt(activeRecon.reconciliation.difference_minor) !== BigInt(0) && activeRecon.reconciliation.status === "in_progress" && (
               <Alert
                 status="warning"
                 description="The difference must be zero to finish."
@@ -673,10 +608,8 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
                   <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                     <FileCsv size={16} className="text-primary" /> Bank Statement Lines ({bankLines.length})
                   </span>
-                  <label className="cursor-pointer text-[11px] font-semibold text-primary hover:underline">
-                    Upload CSV
-                    <input type="file" accept=".csv" onChange={handleImportBankLinesCSV} className="hidden" />
-                  </label>
+                  <AppButton size="sm" variant="ghost" label="Upload CSV" onPress={() => statementUpload.current?.click()} />
+                  <AppInput ref={statementUpload} type="file" accept=".csv" aria-label="Upload CSV" onChange={handleImportBankLinesCSV} containerClassName="hidden" />
                 </div>
                 {bankLines.length > 0 && (
                   <div className="max-h-40 overflow-y-auto space-y-1.5">
@@ -716,20 +649,16 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
               ) : (
                 <div className="max-h-64 overflow-y-auto space-y-1.5 rounded-2xl border border-border/40 p-2">
                   {activeRecon.transactions.map((tx) => (
-                    <label
+                    <div
                       key={tx.id}
                       className={`flex items-center justify-between gap-2 rounded-xl p-2.5 text-xs cursor-pointer transition-colors ${
                         tx.matched ? "bg-primary-soft/40 border border-primary/30" : "hover:bg-surface-secondary/40"
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={tx.matched}
-                          disabled={activeRecon.reconciliation.status !== "in_progress" || isReconBusy}
-                          onChange={() => toggleTxMatch(activeRecon.reconciliation.id, tx.id, tx.matched)}
-                          className="rounded border-border text-primary"
-                        />
+                        <AppSwitch aria-label={`Match ${tx.party_name || tx.reference || typeLabel(tx.direction)}`}
+                          isSelected={tx.matched} isDisabled={activeRecon.reconciliation.status !== "in_progress" || isReconBusy}
+                          onChange={() => toggleTxMatch(activeRecon.reconciliation.id, tx.id, tx.matched)} />
                         <div className="min-w-0">
                           <div className="font-medium text-foreground truncate">
                             {tx.party_name || tx.notes || tx.reference || typeLabel(tx.direction)}
@@ -737,29 +666,20 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
                           <div className="text-[11px] text-muted font-mono">{tx.effective_date}</div>
                         </div>
                       </div>
-                      <span className={`font-mono font-bold shrink-0 ${tx.signed_minor >= 0 ? "text-emerald-600" : "text-foreground"}`}>
-                        {tx.signed_minor >= 0 ? "+" : ""}
+                      <span className={`font-mono font-bold shrink-0 ${BigInt(tx.signed_minor) >= BigInt(0) ? "text-success" : "text-foreground"}`}>
+                        {BigInt(tx.signed_minor) >= BigInt(0) ? "+" : ""}
                         {formatMinorAmount(tx.signed_minor, tx.currency || currency, 2)}
                       </span>
-                    </label>
+                    </div>
                   ))}
                 </div>
               )}
             </div>
 
-            {activeRecon.reconciliation.status === "in_progress" && (
-              <div className="flex justify-end gap-2 pt-2 border-t border-border/40">
-                <AppButton
-                  startContent={<CheckCircle size={16} />}
-                  label="Complete Reconciliation"
-                  isLoading={completeReconAction.isPending}
-                  onPress={() => completeReconAction.mutate(activeRecon.reconciliation.id)}
-                />
-              </div>
-            )}
+
           </div>
         )}
-      </FormDrawer>
+      </SideSheet>
     </Page>
   );
 }

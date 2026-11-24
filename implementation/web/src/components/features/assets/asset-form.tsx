@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { PermissionGuard } from "@/components/auth/can";
 import { ContactField, useOutlets } from "@/components/pickers";
+import { AppInput } from "@/components/ui/app-input";
 import { AppButton } from "@/components/ui/app-button";
 import { AppSelect } from "@/components/ui/app-select";
 import { ChoiceCards, FormGrid, FormSection, RecordFormFlow, SummaryPanel, type Choice } from "@/components/ui/form-kit";
@@ -147,7 +148,7 @@ function AssetEditor({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         {type !== "land" && (
           <FormSection title="Depreciation" collapsible defaultOpen>
             <FormGrid>
-              <TextInputField control={form.control} name="useful_life_months" label="Useful life (months)" description="How long you expect to use it" />
+              <TextInputField control={form.control} name="useful_life_months" label="Useful life (months)" placeholder="e.g. 60" />
               <MoneyField control={form.control} name="residual_value" currency={currency} label="Residual value (optional)" />
             </FormGrid>
           </FormSection>
@@ -155,12 +156,11 @@ function AssetEditor({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         <FormSection title="Notes and receipt">
           <NotesField control={form.control} name="notes" label="Notes (optional)" />
           <div className="grid gap-2 text-sm">
-            <label className="font-medium" htmlFor="asset-receipt">Receipt (optional)</label>
-            <input
+            <AppInput label="Receipt (optional)"
               id="asset-receipt"
               type="file"
               accept=".pdf,.png,.jpg,.jpeg,.webp"
-              disabled={upload.isPending || submit.isPending}
+              isDisabled={upload.isPending || submit.isPending}
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";

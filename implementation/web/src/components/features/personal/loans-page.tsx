@@ -1,8 +1,13 @@
 "use client";
 
+import { AppRowActions } from "@/components/ui/app-row-actions";
+import { AppSwitch } from "@/components/ui/app-switch";
+
+import { HeaderActions } from "@/components/ui/actions-menu";
+
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowCounterClockwise, ArrowDownLeft, ArrowUpRight, HandCoins, Plus } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowDownLeft, ArrowUpRight, HandCoins, Plus, Eye } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -147,12 +152,17 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
   const rows = loans.data ?? [];
   const loanMoney = (minor: string) => formatMinorAmount(minor, rows[0]?.loan.currency ?? "NGN", rows[0]?.loan.currency_exponent ?? 2);
 
+  const rowActions = (record: (typeof rows)[number]) => <AppRowActions ariaLabel="Loan actions" items={[
+    { key: "history", label: "View loan history", icon: <Eye />, onClick: () => setSelectedLoan(record) },
+    ...(record.loan.outstanding_principal_minor !== "0" && record.loan.status !== "reversed"
+      ? [{ key: "repay", label: "Record repayment", icon: <HandCoins />, onClick: () => setRepayLoan(record) }] : []),
+  ]} />;
   return (
     <Page>
       <PageHeader
         title="Loans"
         description="Money you borrowed or lent."
-        actions={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Record loan" onPress={() => router.push("/loans/new")} />}
+        actions={<HeaderActions primary={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Record loan" onPress={() => router.push("/loans/new")} />} />}
       />
 
 
@@ -220,14 +230,7 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
             key: "actions",
             label: "",
             align: "right",
-            render: (r) => (
-              <div className="flex items-center justify-end gap-2">
-                {r.loan.outstanding_principal_minor !== "0" && r.loan.status !== "reversed" ? (
-                  <AppButton size="sm" variant="secondary" label="Repay" onPress={() => setRepayLoan(r)} />
-                ) : null}
-                <AppButton size="sm" variant="ghost" label="History" onPress={() => setSelectedLoan(r)} />
-              </div>
-            ),
+            render: rowActions,
           },
         ]}
         renderCard={(r) => (
@@ -241,14 +244,7 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
               { label: "Original", value: formatMinorAmount(r.loan.principal_minor, r.loan.currency, r.loan.currency_exponent) },
               { label: "Due", value: r.loan.due_date ? formatDate(r.loan.due_date) : "No due date" },
             ]}
-            actions={
-              <div className="flex gap-2">
-                {r.loan.outstanding_principal_minor !== "0" ? (
-                  <AppButton size="sm" variant="secondary" label="Repay" onPress={() => setRepayLoan(r)} />
-                ) : null}
-                <AppButton size="sm" variant="ghost" label="History" onPress={() => setSelectedLoan(r)} />
-              </div>
-            }
+            actions={rowActions(r)}
           />
         )}
         empty={
@@ -267,26 +263,20 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         isOpen={Boolean(repayLoan)}
         onOpenChange={(open) => { if (!open) setRepayLoan(null); }}
         title="Record loan repayment"
-        description={
-          repayLoan
-            ? `Outstanding principal: ${formatMinorAmount(
-                repayLoan.loan.outstanding_principal_minor,
-                repayLoan.loan.currency,
-                repayLoan.loan.currency_exponent,
-              )}. Principal + Interest + Fee must equal Total.`
-            : undefined
-        }
+        summary={repayLoan && <SummaryPanel rows={[]} total={{ label: "Outstanding principal", value: formatMinorAmount(
+          repayLoan.loan.outstanding_principal_minor, repayLoan.loan.currency, repayLoan.loan.currency_exponent,
+        ) }} />}
         submitLabel="Confirm repayment"
         isSubmitting={recordRepayment.isPending}
         onSubmit={repayForm.handleSubmit((v) => recordRepayment.mutate(v))}
       >
         <AccountField control={repayForm.control} name="money_account_id" label="Account" workspaceId={workspaceId} />
         <TextInputField control={repayForm.control} name="effective_date" label="Date" type="date" />
-        <MoneyField control={repayForm.control} name="total_amount" label="Total payment" currency={currency} exponent={2} />
-        <MoneyField control={repayForm.control} name="principal" label="Principal portion" currency={currency} exponent={2} />
+        <MoneyField control={repayForm.control} name="total_amount" label="Total payment" placeholder="Principal + interest + fee" currency={repayLoan?.loan.currency ?? currency} exponent={repayLoan?.loan.currency_exponent ?? 2} />
+        <MoneyField control={repayForm.control} name="principal" label="Principal portion" currency={repayLoan?.loan.currency ?? currency} exponent={repayLoan?.loan.currency_exponent ?? 2} />
         <div className="grid grid-cols-2 gap-3">
-          <MoneyField control={repayForm.control} name="interest" label="Interest portion" currency={currency} exponent={2} />
-          <MoneyField control={repayForm.control} name="fee" label="Fee portion" currency={currency} exponent={2} />
+          <MoneyField control={repayForm.control} name="interest" label="Interest portion" currency={repayLoan?.loan.currency ?? currency} exponent={repayLoan?.loan.currency_exponent ?? 2} />
+          <MoneyField control={repayForm.control} name="fee" label="Fee portion" currency={repayLoan?.loan.currency ?? currency} exponent={repayLoan?.loan.currency_exponent ?? 2} />
         </div>
         <NotesField control={repayForm.control} name="notes" label="Notes" />
       </FormDrawer>
@@ -294,7 +284,7 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
       <FormDrawer
         isOpen={Boolean(selectedLoan)}
         onOpenChange={(open) => { if (!open) setSelectedLoan(null); }}
-        title={selectedLoan ? `${selectedLoan.loan.counterparty_name} — History` : "Loan History"}
+        title={selectedLoan ? `${selectedLoan.loan.counterparty_name} · Loan history` : "Loan history"}
         description="Immutable event log. Reverse erroneous repayments to restore principal."
         submitLabel="Close"
         onSubmit={(e) => {
@@ -302,8 +292,9 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
           setSelectedLoan(null);
         }}
       >
-        {detail.data ? (
+        {detail.isError ? <Alert status="error" description={detail.error.message} /> : detail.data ? (
           <div className="space-y-3">
+            {detail.data.events.length === 0 && <p className="text-sm text-muted">No loan events yet.</p>}
             {detail.data.events.map((ev) => (
               <div key={ev.id} className="flex items-center justify-between rounded-xl border border-border p-3 text-xs">
                 <div>
@@ -423,10 +414,8 @@ function LoanEditor({ workspaceId, currency }: WorkspaceInfo) {
         <NotesField control={createForm.control} name="notes" label="Notes" />
         </> },
         { label: "Money movement", fields: <>
-        <label className="flex items-center gap-2 text-xs text-foreground">
-          <input type="checkbox" {...createForm.register("is_opening_balance")} />
-          Opening loan balance (already existed before Rekordly — no current cash movement)
-        </label>
+        <AppSwitch label="Opening loan balance (already existed before Rekordly — no current cash movement)"
+          isSelected={Boolean(isOpening)} onChange={(value) => createForm.setValue("is_opening_balance", value, { shouldDirty: true, shouldValidate: true })} />
         {!isOpening ? (
           <PaymentAccountField currency={currency} control={createForm.control} name="money_account_id" label="Receiving / paying account" workspaceId={workspaceId} />
         ) : null}

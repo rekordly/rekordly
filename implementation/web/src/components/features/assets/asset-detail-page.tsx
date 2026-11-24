@@ -191,7 +191,7 @@ function AssetDetailContent({ workspaceId, isBusiness, id }: WorkspaceInfo & { i
           </DetailsPanel>
         }
       >
-        <DocumentTabs tabs={[{
+        {events.length > 0 && <DocumentTabs tabs={[{
           key: "activity",
           label: "Activity",
           count: events.length,
@@ -209,7 +209,7 @@ function AssetDetailContent({ workspaceId, isBusiness, id }: WorkspaceInfo & { i
               card={(event) => ({ title: eventLabels[event.event_type] ?? "Asset activity", sub: [formatDate(event.effective_date), event.notes].filter(Boolean).join(" · "), amount: money(event.amount_minor) })}
             />
           ),
-        }]} />
+        }]} />}
       </DocumentShell>
       {action && <AssetActionSheet key={action} workspaceId={workspaceId} asset={asset} action={action} onClose={() => setAction(null)} />}
     </>
