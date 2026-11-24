@@ -82,7 +82,7 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
     <Page>
       <PageHeader
         title="Plan & Billing"
-        description="Your plan and what you've used."
+        description="Your plan and usage. A downgrade never deletes owned financial records."
         actions={
           <HeaderActions
             items={[
