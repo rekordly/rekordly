@@ -12,7 +12,7 @@ import { useState, type ComponentProps } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
-import { AppSelect } from "@/components/ui/app-select";
+
 import { AppSwitch } from "@/components/ui/app-switch";
 import { Segmented } from "@/components/ui/page";
 import { PickerDrawer, type PickerItem } from "@/components/ui/form-kit";
