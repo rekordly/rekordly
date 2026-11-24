@@ -1,18 +1,19 @@
 "use client";
 
-import { CaretDown, CaretRight, FileText, FloppyDisk, Plus } from "@phosphor-icons/react";
+import { CaretDown, CaretRight, FileText, FloppyDisk, Layout, ListBullets, Plus, Rows } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
-import { ContactPicker, type ContactValue } from "@/components/pickers";
+import { usePermission } from "@/components/auth/can";
+import { ContactPicker, LineItemsField, type ContactValue, type LineItem } from "@/components/pickers";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSwitch } from "@/components/ui/app-switch";
 import { AppTextarea } from "@/components/ui/app-textarea";
-import { ChoiceCards, FormPage, FormSection, SummaryPanel } from "@/components/ui/form-kit";
+import { ChoiceCards, FormPage, FormSection, FormStepBack, FormStepNext, StepNav, SummaryPanel, useFormSteps } from "@/components/ui/form-kit";
 import { ListAddRow, ListItemRow } from "@/components/ui/list-rows";
 import { MoneyInput } from "@/components/ui/money-input";
 import { daysFromToday, today, WorkspaceGate } from "@/components/features/finance/shared";
@@ -27,20 +28,28 @@ import {
   type DocumentTemplatePayload,
   type EditorLineDraft,
 } from "@/lib/documents-editor";
+import { formatDate } from "@/lib/format";
 import { formatMinorAmount, moneyKeys } from "@/lib/money";
 import { createIdempotencyKey } from "@/lib/utils";
 import { useWorkspaceModules } from "@/lib/workspace-modules";
-import type { CustomerViewMode, DocumentSection } from "@/types/finance";
+import type { CustomerViewMode, DocumentSection, EstimateDetail, InvoiceDetail } from "@/types/finance";
 import { CustomerViewPreview } from "./customer-view-preview";
+import { FlatLineItems } from "./flat-line-items";
 import { LineItemSheet } from "./line-item-sheet";
 import { TemplatesSheet } from "./templates-sheet";
 
+const DOCUMENT_STEPS = [
+  { label: "Items & total", description: "Items and prices" },
+  { label: "Contact & dates", description: "Customer and document dates" },
+  { label: "Review & terms", description: "Preview and save" },
+];
+
 const DEFAULT_SECTIONS: DocumentSection[] = ["materials", "workmanship"];
 
-const CUSTOMER_VIEW_OPTIONS: Array<{ key: CustomerViewMode; label: string; description: string }> = [
-  { key: "full", label: "Full breakdown", description: "Every line and quantity" },
-  { key: "section_totals", label: "Section totals", description: "One total per section" },
-  { key: "total_only", label: "Total only", description: "One combined total" },
+const CUSTOMER_VIEW_OPTIONS: Array<{ key: CustomerViewMode; label: string; description: string; icon?: typeof ListBullets }> = [
+  { key: "full", label: "Full breakdown", description: "Every line and quantity", icon: ListBullets },
+  { key: "section_totals", label: "Section totals", description: "One total per section", icon: Rows },
+  { key: "total_only", label: "Total only", description: "One combined total", icon: Layout },
 ];
 
 const DEPOSIT_OPTIONS: Array<{ key: "none" | "percent" | "amount"; label: string; description: string }> = [
@@ -56,7 +65,7 @@ function defaultSectionsForBusinessType(businessType?: string | null): boolean {
 
 function DocumentEditorContent({
   workspaceId,
-  currency,
+  currency: workspaceCurrency,
   kind,
   documentId,
 }: {
@@ -70,15 +79,16 @@ function DocumentEditorContent({
   const jobIdParam = Number(searchParams.get("job_id") ?? "0") || 0;
   const queryClient = useQueryClient();
   const isEdit = Boolean(documentId);
-  const exponent = 2;
 
+  const canSendInvoice = usePermission("documents.send");
   const [customer, setCustomer] = useState<ContactValue | null>(null);
   const [issueDate, setIssueDate] = useState(today());
   const [secondDate, setSecondDate] = useState(daysFromToday(14));
   // Sections default from the business type (service, maker, rental) until the user or a loaded document sets them.
   const modules = useWorkspaceModules(workspaceId);
   const [useSectionsChoice, setUseSections] = useState<boolean | null>(null);
-  const useSections = useSectionsChoice ?? defaultSectionsForBusinessType(modules.query.data?.business_type);
+  const isQuote = kind === "estimate";
+  const useSections = isQuote && (useSectionsChoice ?? defaultSectionsForBusinessType(modules.query.data?.business_type));
   const [activeSections, setActiveSections] = useState<DocumentSection[]>(DEFAULT_SECTIONS);
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [customerView, setCustomerView] = useState<CustomerViewMode>("full");
@@ -106,12 +116,19 @@ function DocumentEditorContent({
         ? documentEditorKeys.estimate(workspaceId, documentId ?? 0)
         : documentEditorKeys.invoice(workspaceId, documentId ?? 0),
     // The two detail types differ; the effect below narrows by kind.
-    queryFn: (): Promise<unknown> =>
+    queryFn: (): Promise<EstimateDetail | InvoiceDetail> =>
       kind === "estimate"
         ? documentEditorApi.getEstimate(workspaceId, documentId!)
         : documentEditorApi.getInvoice(workspaceId, documentId!),
     enabled: isEdit && Boolean(documentId),
   });
+
+  const savedDocument = existingQuery.data;
+  const savedHeader = savedDocument && ("invoice" in savedDocument ? savedDocument.invoice : savedDocument.estimate);
+  const currency = savedHeader?.currency ?? workspaceCurrency;
+  const exponent = savedHeader?.currency_exponent
+    ?? new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits
+    ?? 2;
 
   // Fill the editor once from the loaded document.
   if (isEdit && !hydrated && existingQuery.data) {
@@ -136,9 +153,9 @@ function DocumentEditorContent({
         section: (it.section as DocumentSection) || "items",
         description: it.description,
         quantity: String(it.quantity ?? "1"),
-        unit_price: minorToMajorInput(it.unit_price_minor, est.currency_exponent || exponent),
-        discount_amount: it.discount_minor ? minorToMajorInput(it.discount_minor, est.currency_exponent || exponent) : "",
-        cost: it.cost_minor != null ? minorToMajorInput(it.cost_minor, est.currency_exponent || exponent) : "",
+        unit_price: minorToMajorInput(it.unit_price_minor, est.currency_exponent ?? exponent),
+        discount_amount: it.discount_minor ? minorToMajorInput(it.discount_minor, est.currency_exponent ?? exponent) : "",
+        cost: it.cost_minor != null ? minorToMajorInput(it.cost_minor, est.currency_exponent ?? exponent) : "",
         product_id: it.product_id ?? null,
         variant_id: it.variant_id ?? null,
       }));
@@ -156,8 +173,11 @@ function DocumentEditorContent({
       }
       setIssueDate(String(inv.issue_date).slice(0, 10));
       setSecondDate(String(inv.due_date).slice(0, 10));
-      setUseSections(Boolean(inv.use_sections));
-      setCustomerView((inv.customer_view as CustomerViewMode) || "full");
+      setCustomerView(inv.customer_view === "total_only" ? "total_only" : "full");
+      if (inv.deposit_type === "percent" || inv.deposit_type === "amount") {
+        setDepositMode(inv.deposit_type);
+        setDepositValue(inv.deposit_value ?? "");
+      }
       setNotes(inv.notes ?? "");
       setTerms(inv.terms ?? "");
       const mapped: EditorLineDraft[] = (detail.items ?? []).map((it, idx) => ({
@@ -165,9 +185,9 @@ function DocumentEditorContent({
         section: (it.section as DocumentSection) || "items",
         description: it.description,
         quantity: String(it.quantity ?? "1"),
-        unit_price: minorToMajorInput(it.unit_price_minor, inv.currency_exponent || exponent),
-        discount_amount: it.discount_minor ? minorToMajorInput(it.discount_minor, inv.currency_exponent || exponent) : "",
-        cost: it.cost_minor != null ? minorToMajorInput(it.cost_minor, inv.currency_exponent || exponent) : "",
+        unit_price: minorToMajorInput(it.unit_price_minor, inv.currency_exponent ?? exponent),
+        discount_amount: it.discount_minor ? minorToMajorInput(it.discount_minor, inv.currency_exponent ?? exponent) : "",
+        cost: it.cost_minor != null ? minorToMajorInput(it.cost_minor, inv.currency_exponent ?? exponent) : "",
         product_id: it.product_id ?? null,
         variant_id: it.variant_id ?? null,
       }));
@@ -233,7 +253,7 @@ function DocumentEditorContent({
 
   const applyTemplate = (payload: DocumentTemplatePayload) => {
     setUseSections(Boolean(payload.use_sections));
-    setCustomerView(payload.customer_view || "full");
+    setCustomerView(!isQuote && payload.customer_view === "section_totals" ? "full" : payload.customer_view || "full");
     if (payload.deposit_type === "percent" || payload.deposit_type === "amount") {
       setDepositMode(payload.deposit_type);
       setDepositValue(payload.deposit_value ?? "");
@@ -261,16 +281,26 @@ function DocumentEditorContent({
     }
   };
 
+  const flow = useFormSteps((step) => {
+    const message = step === 2
+      ? !customer ? "Choose a customer first." : !issueDate || !secondDate ? "Choose both dates." : secondDate < issueDate ? "The second date must be on or after the issue date." : ""
+      : step === 1 && !lines.length ? "Add at least one line item." : "";
+    if (message) toast.danger(message);
+    return !message;
+  });
+
   const saveAction = useMutation({
-    mutationFn: async (targetStatus: "draft" | "sent" | "finalized") => {
+    mutationFn: async (targetStatus: "draft" | "sent") => {
       if (!customer) throw new Error("Choose a customer first.");
       if (lines.length === 0) throw new Error("Add at least one line item.");
 
       const commonOptions = {
         use_sections: useSections,
         customer_view: customerView,
-        deposit_type: depositMode === "none" ? "" : depositMode,
-        deposit_value: depositMode === "none" ? "" : depositValue.trim(),
+        ...(kind === "estimate" ? {
+          deposit_type: depositMode === "none" ? "" : depositMode,
+          deposit_value: depositMode === "none" ? "" : depositValue.trim(),
+        } : {}),
         notes: notes.trim(),
         terms: terms.trim(),
         ...(jobIdParam > 0 ? { job_id: jobIdParam } : {}),
@@ -316,7 +346,7 @@ function DocumentEditorContent({
         const itemsPayload = lines.map((l, idx) => {
           const qtyInt = Math.max(1, Math.round(Number(l.quantity || "1")));
           return {
-            section: useSections ? l.section : "items",
+            section: l.section === "customer_funded" ? l.section : "items",
             description: l.description,
             quantity: qtyInt,
             unit_price: l.unit_price,
@@ -345,8 +375,9 @@ function DocumentEditorContent({
             issue_date: issueDate,
             due_date: secondDate,
             currency,
-            status: targetStatus === "finalized" ? "finalized" : "draft",
+            status: "draft",
             document_kind: "invoice",
+            defer_stock_issue: true,
             ...commonOptions,
             items: itemsPayload,
           },
@@ -354,21 +385,22 @@ function DocumentEditorContent({
         );
       }
     },
-    onSuccess: (_data, targetStatus) => {
+    onSuccess: (data, targetStatus) => {
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
-      toast.success(
-        kind === "estimate"
-          ? targetStatus === "sent"
-            ? "Quote saved and marked sent"
-            : "Quote saved"
-          : targetStatus === "finalized"
-            ? "Invoice saved and finalized"
-            : "Invoice draft saved",
-      );
-      router.push(jobIdParam > 0 ? `/jobs/${jobIdParam}` : kind === "estimate" ? "/quotes" : "/invoices");
+      if (kind === "invoice" && "invoice" in data) {
+        toast.success("Invoice draft saved");
+        router.push(`/invoices/${data.invoice.id}${targetStatus === "sent" ? "?action=send" : ""}`);
+        return;
+      }
+      toast.success(targetStatus === "sent" ? "Quote saved and marked sent" : "Quote saved");
+      router.push(jobIdParam > 0 ? `/jobs/${jobIdParam}` : "/quotes");
     },
     onError: (err: Error) => toast.danger(err.message),
   });
+
+  const submit = (status: "draft" | "sent") => {
+    if (flow.validateAll(DOCUMENT_STEPS.length)) saveAction.mutate(status);
+  };
 
   if (isEdit && existingQuery.isPending) {
     return <p className="py-12 text-center text-[14px] text-muted">Loading document…</p>;
@@ -391,19 +423,47 @@ function DocumentEditorContent({
       ? "New quote"
       : "New invoice";
 
-  const summaryRows = useSections
-    ? DOCUMENT_SECTIONS.filter((sec) => lines.some((l) => l.section === sec.key)).map((sec) => ({
-        label: sec.label,
-        value: fmt(totals.sectionTotals[sec.key] ?? BigInt(0)),
-      }))
-    : [{ label: "Subtotal", value: fmt(totals.subtotalMinor) }];
+  const discount = BigInt(savedHeader?.discount_minor ?? 0);
+  const delivery = BigInt(savedHeader?.delivery_fee_minor ?? 0);
+  const tax = BigInt(savedHeader?.tax_amount_minor ?? 0);
+  const documentTotal = totals.subtotalMinor - discount + delivery + tax;
+  const previewTotal = documentTotal > BigInt(0) ? documentTotal : BigInt(0);
+  const summaryRows = [
+    ...(customer ? [{ label: "Customer", value: customer.name }] : []),
+    ...(useSections
+      ? DOCUMENT_SECTIONS.filter((sec) => lines.some((line) => line.section === sec.key)).map((sec) => ({
+          label: sec.label,
+          value: fmt(totals.sectionTotals[sec.key] ?? BigInt(0)),
+        }))
+      : [{ label: "Subtotal", value: fmt(totals.subtotalMinor) }]),
+    ...(discount > BigInt(0) ? [{ label: "Discount", value: fmt(-discount) }] : []),
+    ...(delivery > BigInt(0) ? [{ label: "Delivery", value: fmt(delivery) }] : []),
+    ...(tax > BigInt(0) ? [{ label: "Tax", value: fmt(tax) }] : []),
+  ];
 
+  const invoiceRows: LineItem[] = lines.map((line) => ({
+    description: line.description,
+    quantity: line.quantity,
+    unit_price: line.unit_price,
+    discount_amount: line.discount_amount,
+    product_id: line.product_id ?? undefined,
+    variant_id: line.variant_id ?? undefined,
+  }));
+  const invoiceSummary = <SummaryPanel
+    rows={[
+      { label: "Customer", value: customer?.name ?? "—" },
+      { label: "Issue date", value: issueDate ? formatDate(issueDate) : "—" },
+      { label: "Due date", value: secondDate ? formatDate(secondDate) : "—" },
+      ...summaryRows.filter(({ label }) => ["Discount", "Delivery", "Tax"].includes(label)),
+    ]}
+    total={{ label: "Total", value: fmt(previewTotal) }}
+  />;
   const aside = (
     <div className="space-y-4">
       <SummaryPanel
         title="Summary"
         rows={summaryRows}
-        total={{ label: "Total", value: fmt(totals.subtotalMinor) }}
+        total={{ label: "Total", value: fmt(previewTotal) }}
         note={
           totals.customerFundedMinor > BigInt(0)
             ? `Includes ${fmt(totals.customerFundedMinor)} in customer-funded items (not counted as your income).`
@@ -434,19 +494,13 @@ function DocumentEditorContent({
 
       {/* Customer view selector + live mini preview */}
       <section className="space-y-3 rounded-2xl border border-border/70 bg-surface p-4">
-        <ChoiceCards
-          label="Customer view"
-          layout="list"
-          options={CUSTOMER_VIEW_OPTIONS}
-          value={customerView}
-          onChange={setCustomerView}
-        />
+        <h2 className="text-sm font-semibold">Customer preview</h2>
         <CustomerViewPreview
           customerView={customerView}
           useSections={useSections}
           lines={lines}
           sectionTotals={totals.sectionTotals}
-          subtotalMinor={totals.subtotalMinor}
+          subtotalMinor={customerView === "total_only" ? previewTotal : totals.subtotalMinor}
           currency={currency}
           exponent={exponent}
         />
@@ -461,13 +515,15 @@ function DocumentEditorContent({
         description={
           kind === "estimate"
             ? "Build a clear price quote with optional sections and private cost tracking."
-            : "Create an invoice with optional sections, private costs, and customer-funded items."
+            : "What was sold, who to bill, and when payment is due."
         }
         back={kind === "estimate" ? { href: "/quotes", label: "Quotations" } : { href: "/invoices", label: "Invoices" }}
-        aside={aside}
+        aside={isQuote ? aside : invoiceSummary}
         actions={
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+            <FormStepBack href={kind === "estimate" ? "/quotes" : "/invoices"}
+              onBack={flow.step > 1 ? () => flow.goTo(flow.step - 1) : undefined} disabled={saveAction.isPending} />
+            {isQuote && <div className="flex flex-wrap items-center gap-2">
               <AppButton
                 size="sm"
                 variant="ghost"
@@ -483,78 +539,46 @@ function DocumentEditorContent({
                 isDisabled={lines.length === 0}
                 onPress={() => setTemplateSheetMode("save")}
               />
-            </div>
+            </div>}
             <div className="flex flex-wrap items-center gap-2">
-              <AppButton
-                variant="ghost"
-                label="Save draft"
-                isLoading={saveAction.isPending}
-                onPress={() => saveAction.mutate("draft")}
-              />
-              <AppButton
-                variant="primary"
-                label={kind === "estimate" ? (isEdit ? "Save changes" : "Save and send") : isEdit ? "Save changes" : "Save"}
-                isLoading={saveAction.isPending}
-                onPress={() => saveAction.mutate(kind === "estimate" ? (isEdit ? "draft" : "sent") : "draft")}
-              />
+              {flow.step < DOCUMENT_STEPS.length ? <FormStepNext onNext={() => flow.goTo(flow.step + 1)} /> : <>
+                <AppButton variant="secondary" label="Save draft" isDisabled={saveAction.isPending} onPress={() => submit("draft")} />
+                {(kind === "estimate" || canSendInvoice) && <AppButton
+                  label={kind === "estimate" && isEdit ? "Save changes" : "Save and send"}
+                  isLoading={saveAction.isPending}
+                  onPress={() => submit(kind === "estimate" && isEdit ? "draft" : "sent")}
+                />}
+              </>}
+
             </div>
           </div>
         }
       >
-        {/* 1. Customer */}
-        <FormSection step={1} title="Customer" description="Who is this document for?">
-          <ContactPicker
-            workspaceId={workspaceId}
-            kind="customers"
-            value={customer}
-            onChange={setCustomer}
-            clearable={false}
-          />
-        </FormSection>
-
-        {/* 2. Dates */}
-        <FormSection step={2} title="Dates" description={kind === "estimate" ? "When was this quote issued and when does it expire?" : "When is this invoice issued and due?"}>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <AppInput label="Issue date" type="date" isRequired value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
-            <AppInput
-              label={kind === "estimate" ? "Valid until" : "Due date"}
-              type="date"
-              isRequired
-              value={secondDate}
-              onChange={(e) => setSecondDate(e.target.value)}
-            />
-          </div>
-        </FormSection>
-
-        {/* 3. Lines */}
+        <StepNav steps={DOCUMENT_STEPS} current={flow.step} onStep={flow.goTo} canJump={isEdit && !saveAction.isPending} />
+        {flow.step === 1 &&
         <FormSection
-          step={3}
-          title="Lines"
-          description="Tap any line to edit price, quantity, or your private cost."
-          action={
+          title={isQuote ? "Lines" : "What was sold"}
+          description={isQuote ? "Tap a line to edit its price, quantity, or private cost." : "Pick products or services, or add a custom item."}
+          action={isQuote ? (
             <AppSwitch
               isSelected={useSections}
               onChange={setUseSections}
               label="Use sections"
             />
-          }
+          ) : <AppButton size="sm" variant="ghost" label="Use template" onPress={() => setTemplateSheetMode("pick")} />}
         >
-          {!useSections ? (
-            <div className="space-y-2">
-              {lines.map((line, index) => {
-                const lineTotal = editorLineTotal(line, exponent);
-                return (
-                  <ListItemRow
-                    key={line.localId}
-                    title={line.description}
-                    description={`${line.quantity || "1"} × ${formatMinorAmount(majorToMinorBigInt(line.unit_price, exponent).toString(), currency, exponent)}${line.cost ? ` · Your cost ${formatMinorAmount(majorToMinorBigInt(line.cost, exponent).toString(), currency, exponent)}` : ""}`}
-                    trailing={fmt(lineTotal)}
-                    onPress={() => openEditLine(index)}
-                  />
-                );
-              })}
-              <ListAddRow label="Add item" onPress={() => openNewLine("items")} />
-            </div>
+          {!isQuote ? (
+            <LineItemsField workspaceId={workspaceId} currency={currency} exponent={exponent} context="invoice"
+              items={invoiceRows}
+              onAdd={(line) => setLines((current) => [...current, {
+                ...line, section: "items", cost: "", localId: crypto.randomUUID(),
+              }])}
+              onUpdate={(index, line) => setLines((current) => current.map((existing, at) =>
+                at === index ? { ...existing, ...line } : existing))}
+              onRemove={(index) => setLines((current) => current.filter((_, at) => at !== index))} />
+          ) : !useSections ? (
+            <FlatLineItems lines={lines} currency={currency} exponent={exponent}
+              onAdd={() => openNewLine("items")} onEdit={openEditLine} />
           ) : (
             <div className="space-y-4">
               {DOCUMENT_SECTIONS.filter((sec) => activeSections.includes(sec.key)).map((sec) => {
@@ -636,9 +660,42 @@ function DocumentEditorContent({
           )}
         </FormSection>
 
+        }
+
+        {flow.step === 2 && <>
+        {/* 1. Customer */}
+        <FormSection title="Customer" description="Who is this document for?">
+          <ContactPicker
+            workspaceId={workspaceId}
+            kind="customers"
+            value={customer}
+            onChange={setCustomer}
+            clearable={false}
+          />
+        </FormSection>
+
+        {/* 2. Dates */}
+        <FormSection title="Dates" description={kind === "estimate" ? "When was this quote issued and when does it expire?" : "When is this invoice issued and due?"}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <AppInput label="Issue date" type="date" isRequired value={issueDate} onChange={(e) => setIssueDate(e.target.value)} />
+            <AppInput
+              label={kind === "estimate" ? "Valid until" : "Due date"}
+              type="date"
+              isRequired
+              value={secondDate}
+              onChange={(e) => setSecondDate(e.target.value)}
+            />
+          </div>
+        </FormSection>
+
+        </>}
+
+        {flow.step === 3 && <>
+          {isQuote && <FormSection title="What should the customer see?">
+            <ChoiceCards label="Customer view" options={CUSTOMER_VIEW_OPTIONS} value={customerView} onChange={setCustomerView} />
+          </FormSection>}
         {/* 4. Notes & terms (collapsed by default) */}
         <FormSection
-          step={4}
           title="Notes & terms"
           description="Optional message or payment instructions for the customer."
           collapsible
@@ -660,10 +717,14 @@ function DocumentEditorContent({
           </div>
         </FormSection>
 
+        {!isQuote && <FormSection title="Templates" collapsible defaultOpen={false}>
+          <div className="flex flex-wrap gap-2">
+            <AppButton variant="ghost" label="Save as template" onPress={() => setTemplateSheetMode("save")} />
+          </div>
+        </FormSection>}
         {/* 5. Deposit (quotes only) */}
         {kind === "estimate" ? (
           <FormSection
-            step={5}
             title="Deposit request"
             description="Optional upfront deposit to start the work."
             collapsible
@@ -698,10 +759,10 @@ function DocumentEditorContent({
             </div>
           </FormSection>
         ) : null}
+        </>}
       </FormPage>
 
-      <LineItemSheet
-        wholeQuantity={kind === "invoice"}
+      {isQuote && <LineItemSheet
         isOpen={sheetOpen}
         onOpenChange={setSheetOpen}
         workspaceId={workspaceId}
@@ -729,7 +790,7 @@ function DocumentEditorContent({
             setLines((prev) => prev.filter((_, idx) => idx !== editingIndex));
           }
         }}
-      />
+      />}
 
       <TemplatesSheet
         isOpen={templateSheetMode !== null}

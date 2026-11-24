@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
+
 import { CheckCircle, Clock, HandCoins, Plus, Receipt } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +20,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { SideSheet } from "@/components/ui/side-sheet";
-import { StatusBadge, today, useAccountOptions, WorkspaceGate } from "@/components/features/finance/shared";
+import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
 import { minorToMajorInput } from "@/lib/documents-editor";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount, moneyKeys } from "@/lib/money";
@@ -35,7 +37,6 @@ const STATUS_TABS = [
 function GigsContent({ workspaceId, currency }: { workspaceId: number; currency: string }) {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const accounts = useAccountOptions(workspaceId);
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [drawerOpen, setDrawerOpen] = useState(searchParams.get("new") === "1");
@@ -91,7 +92,7 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
   const markPaidAction = useMutation({
     mutationFn: () => {
       if (!payingGig) throw new Error("Choose a gig");
-      const acc = Number(paidAccountId || accounts.data?.[0]?.id || 0);
+      const acc = Number(paidAccountId || 0);
       if (!acc) throw new Error("Choose an account");
       return peopleApi.markGigPaid(workspaceId, payingGig.id, {
         money_account_id: acc,
@@ -121,7 +122,7 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
             setPayingGig(row);
             setPaidDate(today());
             setPaidFee(minorToMajorInput(row.platform_fee_minor, row.currency_exponent || 2));
-            setPaidAccountId(String(accounts.data?.[0]?.id ?? ""));
+            setPaidAccountId("");
           },
         },
       ]}
@@ -261,13 +262,8 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
       >
         <div className="space-y-4">
           <AppInput label="Date paid" type="date" isRequired value={paidDate} onChange={(e) => setPaidDate(e.target.value)} />
-          <AppSelect
-            label="Paid into account"
-            isRequired
-            options={accounts.options}
-            selectedKey={paidAccountId || accounts.options[0]?.key}
-            onSelectionChange={setPaidAccountId}
-          />
+          <PaymentAccountPicker workspaceId={workspaceId} currency={payingGig?.currency || currency} label="Paid into account"
+              value={paidAccountId} onChange={setPaidAccountId} isRequired />
           <MoneyInput
             label="Platform fee deducted (optional)"
             description="e.g. Upwork or Fiverr fee. Logged separately as Platform fees."

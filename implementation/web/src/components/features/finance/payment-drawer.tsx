@@ -3,13 +3,14 @@
 import { SplitHorizontal } from "@phosphor-icons/react";
 import { useState } from "react";
 
-import { AccountPicker, ContactPicker, toMinor, type ContactValue } from "@/components/pickers";
+import { ContactPicker, toMinor, type ContactValue } from "@/components/pickers";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
+import { SideSheet } from "@/components/ui/side-sheet";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { PickerDrawer, type PickerItem } from "@/components/ui/form-kit";
+import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
 import { PaymentAllocationList } from "@/components/ui/payment-allocation-list";
 import { MoneyInput } from "@/components/ui/money-input";
 import { financeApi, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
@@ -199,12 +200,6 @@ function PaymentDrawerForm({
   };
 
   const editingLeg = legDrawer?.editIndex !== undefined ? legs[legDrawer.editIndex] : undefined;
-  const accountItems: PickerItem[] = accounts.map((a) => ({
-    id: String(a.id),
-    label: a.name,
-    description: `${a.account_type.replace(/_/g, " ")} · ${a.currency}`,
-  }));
-
   return (
     <FormDrawer
       isOpen={isOpen}
@@ -256,7 +251,7 @@ function PaymentDrawerForm({
             }}
             errorMessage={errors.amount}
           />
-          <AccountPicker
+          <PaymentAccountPicker
             workspaceId={workspaceId}
             label={ (preset?.direction ?? direction) === "incoming" ? "Paid into" : "Paid from" }
             currency={currency}
@@ -311,104 +306,41 @@ function PaymentDrawerForm({
       <AppInput label="Reference" placeholder="Optional" value={reference} onChange={(e) => setReference(e.target.value)} />
       <AppTextarea label="Notes" placeholder="Optional notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
 
-      {legDrawer ? (
-        <PickerDrawer
-          isOpen
-          onOpenChange={(open) => !open && setLegDrawer(null)}
-          title={editingLeg ? `Edit ${editingLeg.accountName}` : "Choose account"}
-          items={accountItems}
-          onSelect={() => undefined}
-          searchPlaceholder="Search accounts"
-          emptyText="No accounts found."
-          editOnSelect
-          formTitle="Account amount"
-          startInForm={
-            editingLeg
-              ? { item: { id: editingLeg.accountId, label: editingLeg.accountName } }
-              : undefined
-          }
-          renderCreate={({ item, done, cancel }) => (
-            <SplitLegForm
-              currency={currency}
-              accountName={item?.label ?? editingLeg?.accountName ?? "Account"}
-              initialAmount={editingLeg ? editingLeg.amount : ""}
-              isEditing={Boolean(editingLeg)}
-              onCancel={editingLeg ? () => setLegDrawer(null) : cancel}
-              onSave={(legAmt) => {
-                const acctId = item?.id ?? editingLeg?.accountId ?? "";
-                const acctName = item?.label ?? editingLeg?.accountName ?? "Account";
-                if (editingLeg && legDrawer.editIndex !== undefined) {
-                  updateLegs(
-                    legs.map((l, i) =>
-                      i === legDrawer.editIndex ? { ...l, accountId: acctId, accountName: acctName, amount: legAmt } : l,
-                    ),
-                  );
-                } else {
-                  updateLegs([
-                    ...legs,
-                    { key: crypto.randomUUID(), accountId: acctId, accountName: acctName, amount: legAmt },
-                  ]);
-                }
-                done({ id: acctId, label: acctName });
-              }}
-            />
-          )}
-        />
-      ) : null}
+      {legDrawer && <SplitLegForm currency={currency} workspaceId={workspaceId}
+        initialAccount={editingLeg?.accountId ?? ""} initialAmount={editingLeg?.amount ?? ""}
+        isEditing={Boolean(editingLeg)} onCancel={() => setLegDrawer(null)}
+        onSave={(accountId, amount) => {
+          const account = accounts.find((a) => String(a.id) === accountId);
+          if (!account) return;
+          const leg = { key: editingLeg?.key ?? crypto.randomUUID(), accountId, accountName: account.name, amount };
+          updateLegs(editingLeg ? legs.map((entry) => entry.key === editingLeg.key ? leg : entry) : [...legs, leg]);
+          setLegDrawer(null);
+        }} />}
+
     </FormDrawer>
   );
 }
 
-function SplitLegForm({
-  currency,
-  accountName,
-  initialAmount,
-  isEditing,
-  onSave,
-  onCancel,
-}: {
+function SplitLegForm({ workspaceId, currency, initialAccount, initialAmount, isEditing, onSave, onCancel }: {
+  workspaceId: number;
   currency: string;
-  accountName: string;
+  initialAccount: string;
   initialAmount: string;
   isEditing: boolean;
-  onSave: (amount: string) => void;
+  onSave: (account: string, amount: string) => void;
   onCancel: () => void;
 }) {
-  const [legAmount, setLegAmount] = useState(initialAmount);
-  const [error, setError] = useState<string | undefined>();
-
-  const submit = () => {
-    if (toMinor(legAmount) <= BigInt(0)) {
-      setError("Enter an amount for this account");
-      return;
-    }
-    onSave(legAmount);
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-border bg-surface-secondary px-3.5 py-2.5 text-[13px]">
-        <span className="text-muted">Account: </span>
-        <span className="font-semibold text-foreground">{accountName}</span>
-      </div>
-      <MoneyInput
-        label="Amount from this account"
-        isRequired
-        autoFocus
-        currency={currency}
-        exponent={EXPONENT}
-        placeholder="0.00"
-        value={legAmount}
-        onValueChange={(v) => {
-          setLegAmount(v);
-          if (error) setError(undefined);
-        }}
-        errorMessage={error}
-      />
-      <div className="flex gap-2 pt-2">
-        <AppButton variant="ghost" label="Back" className="flex-1" onPress={onCancel} />
-        <AppButton label={isEditing ? "Update" : "Add account"} className="flex-[2]" onPress={submit} />
-      </div>
+  const [account, setAccount] = useState(initialAccount);
+  const [amount, setAmount] = useState(initialAmount);
+  return <SideSheet isOpen onClose={onCancel} title={isEditing ? "Edit payment" : "Add payment"}
+    footer={<>
+      <AppButton variant="ghost" label="Cancel" onPress={onCancel} />
+      <AppButton label="Save payment" isDisabled={!account || toMinor(amount) <= BigInt(0)} onPress={() => onSave(account, amount)} />
+    </>}>
+    <div className="grid gap-4">
+      <PaymentAccountPicker workspaceId={workspaceId} currency={currency} value={account} onChange={setAccount}
+        label="Bank account" isRequired />
+      <MoneyInput label="Amount" currency={currency} exponent={EXPONENT} value={amount} onValueChange={setAmount} isRequired />
     </div>
-  );
+  </SideSheet>;
 }

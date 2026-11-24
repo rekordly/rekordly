@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -26,6 +27,11 @@ type CreateEmployerInput struct {
 }
 
 type CreateSalarySlipInput struct {
+	Items                 []PayItem `json:"items"`
+	DifferenceReason      string    `json:"difference_reason"`
+	ExistingTransactionID int64     `json:"existing_transaction_id"`
+	SaveSetup             bool      `json:"save_setup"`
+
 	EmployerID           int64  `json:"employer_id"`
 	EmployerName         string `json:"employer_name"`
 	PeriodStart          string `json:"period_start"`
@@ -70,6 +76,9 @@ func toEmployerViews(items []db.Employer) []EmployerView {
 }
 
 type SalarySlipView struct {
+	Items            []PayItem `json:"items,omitempty"`
+	DifferenceReason string    `json:"difference_reason,omitempty"`
+
 	db.SalarySlip
 	GrossMinor           int64 `json:"gross_minor,string"`
 	TaxMinor             int64 `json:"tax_minor,string"`
@@ -217,6 +226,9 @@ func (s *Service) CreateSalarySlip(ctx context.Context, workspaceID, userID int6
 	if currency == "" {
 		currency = acc.Currency
 	}
+	if currency != acc.Currency {
+		return db.SalarySlip{}, errors.New("the receiving account must use the salary currency")
+	}
 	exponent := CurrencyExponent(currency)
 
 	gross, err := parseMinorOrMajor(in.GrossMinor, in.Gross, exponent)
@@ -239,20 +251,52 @@ func (s *Service) CreateSalarySlip(ctx context.Context, workspaceID, userID int6
 	if err != nil {
 		return db.SalarySlip{}, err
 	}
+	setup := PaySetup{
+		BasePay: FormatMinorToMajor(gross, exponent), WithholdPAYE: tax > 0, PAYE: FormatMinorToMajor(tax, exponent),
+		EmployerName: employerName, MoneyAccountID: acc.ID, Items: in.Items, Pension: FormatMinorToMajor(pension, exponent), NHF: FormatMinorToMajor(nhf, exponent), OtherDeductions: FormatMinorToMajor(otherDed, exponent),
+	}
+	earnings, deductions, err := payItemTotals(in.Items, exponent)
+	if err != nil {
+		return db.SalarySlip{}, err
+	}
+	if gross > math.MaxInt64-earnings || otherDed > math.MaxInt64-deductions {
+		return db.SalarySlip{}, ErrPayRunInvalidAmounts
+	}
+	gross += earnings
+	otherDed += deductions
+	if tax > math.MaxInt64-pension || tax+pension > math.MaxInt64-nhf || tax+pension+nhf > math.MaxInt64-otherDed {
+		return db.SalarySlip{}, ErrPayRunInvalidAmounts
+	}
+	totalDeductions := tax + pension + nhf + otherDed
 	net, err := parseMinorOrMajor(in.NetMinor, in.Net, exponent)
 	if err != nil {
 		return db.SalarySlip{}, err
 	}
 	if net == 0 && gross > 0 {
-		net = gross - tax - pension - nhf - otherDed
+		net = gross - totalDeductions
 	}
 	if net <= 0 {
 		return db.SalarySlip{}, errors.New("net salary must be greater than zero")
 	}
 	if gross == 0 {
-		gross = net + tax + pension + nhf + otherDed
+		if net > math.MaxInt64-totalDeductions {
+			return db.SalarySlip{}, ErrPayRunInvalidAmounts
+		}
+		gross = net + totalDeductions
 	}
 
+	if totalDeductions > gross {
+		return db.SalarySlip{}, ErrPayRunInvalidAmounts
+	}
+	reason := strings.TrimSpace(in.DifferenceReason)
+	if len(reason) > 1000 {
+		return db.SalarySlip{}, errors.New("the difference reason must be 1000 characters or fewer")
+	}
+	if in.SaveSetup {
+		if err := setup.validate(exponent, true); err != nil {
+			return db.SalarySlip{}, err
+		}
+	}
 	payDate, err := time.Parse("2006-01-02", strings.TrimSpace(in.PayDate))
 	if err != nil {
 		return db.SalarySlip{}, fmt.Errorf("invalid pay_date: %w", err)
@@ -273,61 +317,87 @@ func (s *Service) CreateSalarySlip(ctx context.Context, workspaceID, userID int6
 	defer func() { _ = tx.Rollback(ctx) }()
 	qtx := s.queries.WithTx(tx)
 
-	// 1. Update money account balance by NET only
-	if _, err := qtx.UpdateMoneyAccountBalance(ctx, db.UpdateMoneyAccountBalanceParams{
-		ID:                  acc.ID,
-		WorkspaceID:         workspaceID,
-		CurrentBalanceMinor: net,
-	}); err != nil {
-		return db.SalarySlip{}, err
-	}
+	var transactionID, ledgerID pgtype.Int8
+	if in.ExistingTransactionID > 0 {
+		var matchedID int64
+		err := tx.QueryRow(ctx, `SELECT m.id FROM money_transactions m
+  WHERE m.workspace_id=$1 AND m.id=$2 AND m.status='posted' AND m.direction='money_in' AND NOT m.is_void
+  AND m.money_account_id=$3 AND m.amount_minor=$4 AND m.currency=$5 AND m.effective_date=$6 FOR UPDATE`,
+			workspaceID, in.ExistingTransactionID, acc.ID, net, currency, pgtype.Date{Time: payDate, Valid: true}).Scan(&matchedID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return db.SalarySlip{}, errors.New("choose an existing deposit with the same account, amount and date")
+		}
+		if err != nil {
+			return db.SalarySlip{}, err
+		}
+		var claimed bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM salary_slips WHERE workspace_id=$1 AND money_transaction_id=$2)`, workspaceID, matchedID).Scan(&claimed)
+		if err != nil {
+			return db.SalarySlip{}, err
+		}
+		if claimed {
+			return db.SalarySlip{}, errors.New("this deposit is already linked to a salary slip")
+		}
+		transactionID = pgtype.Int8{Int64: matchedID, Valid: true}
+	} else {
+		// 1. Update money account balance by NET only
+		if _, err := qtx.UpdateMoneyAccountBalance(ctx, db.UpdateMoneyAccountBalanceParams{
+			ID:                  acc.ID,
+			WorkspaceID:         workspaceID,
+			CurrentBalanceMinor: net,
+		}); err != nil {
+			return db.SalarySlip{}, err
+		}
 
-	// 2. Create money_transaction for Activity (NET only)
-	mTx, err := qtx.CreateMoneyTransaction(ctx, db.CreateMoneyTransactionParams{
-		WorkspaceID:      workspaceID,
-		Direction:        "money_in",
-		Status:           "posted",
-		AmountMinor:      net,
-		Currency:         currency,
-		CurrencyExponent: int32(exponent),
-		EffectiveDate:    pgtype.Date{Time: payDate, Valid: true},
-		MoneyAccountID:   pgtype.Int8{Int64: acc.ID, Valid: true},
-		CounterpartyName: pgtype.Text{String: employerName, Valid: true},
-		Purpose:          "Salary from " + employerName,
-		Notes:            optionalPgText(in.Notes),
-		CreatedByUserID:  pgtype.Int8{Int64: userID, Valid: userID > 0},
-		PostedAt:         pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
-	})
-	if err != nil {
-		return db.SalarySlip{}, err
-	}
+		// 2. Create money_transaction for Activity (NET only)
+		mTx, err := qtx.CreateMoneyTransaction(ctx, db.CreateMoneyTransactionParams{
+			WorkspaceID:      workspaceID,
+			Direction:        "money_in",
+			Status:           "posted",
+			AmountMinor:      net,
+			Currency:         currency,
+			CurrencyExponent: int32(exponent),
+			EffectiveDate:    pgtype.Date{Time: payDate, Valid: true},
+			MoneyAccountID:   pgtype.Int8{Int64: acc.ID, Valid: true},
+			CounterpartyName: pgtype.Text{String: employerName, Valid: true},
+			Purpose:          "Salary from " + employerName,
+			Notes:            optionalPgText(in.Notes),
+			CreatedByUserID:  pgtype.Int8{Int64: userID, Valid: userID > 0},
+			PostedAt:         pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},
+		})
+		if err != nil {
+			return db.SalarySlip{}, err
+		}
 
-	// 3. Post balanced ledger entry for NET only (deductions are NOT posted as expenses)
-	entry, err := qtx.CreateLedgerEntry(ctx, db.CreateLedgerEntryParams{
-		WorkspaceID:      workspaceID,
-		SourceType:       "salary_slip",
-		SourceID:         mTx.ID,
-		EntryDate:        pgtype.Date{Time: payDate, Valid: true},
-		Currency:         currency,
-		CurrencyExponent: int32(exponent),
-		Description:      pgtype.Text{String: "Salary from " + employerName, Valid: true},
-	})
-	if err != nil {
-		return db.SalarySlip{}, err
-	}
-	if _, err := qtx.CreateLedgerLine(ctx, db.CreateLedgerLineParams{
-		LedgerEntryID: entry.ID, WorkspaceID: workspaceID, AccountID: pgtype.Int8{Int64: acc.ID, Valid: true},
-		AccountClass: "asset", DebitMinor: net, Description: pgtype.Text{String: "Salary into " + acc.Name, Valid: true},
-	}); err != nil {
-		return db.SalarySlip{}, err
-	}
-	if _, err := qtx.CreateLedgerLine(ctx, db.CreateLedgerLineParams{
-		LedgerEntryID: entry.ID, WorkspaceID: workspaceID, AccountClass: "revenue",
-		CreditMinor: net, Description: pgtype.Text{String: "Salary", Valid: true},
-	}); err != nil {
-		return db.SalarySlip{}, err
-	}
+		// 3. Post balanced ledger entry for NET only (deductions are NOT posted as expenses)
+		entry, err := qtx.CreateLedgerEntry(ctx, db.CreateLedgerEntryParams{
+			WorkspaceID:      workspaceID,
+			SourceType:       "salary_slip",
+			SourceID:         mTx.ID,
+			EntryDate:        pgtype.Date{Time: payDate, Valid: true},
+			Currency:         currency,
+			CurrencyExponent: int32(exponent),
+			Description:      pgtype.Text{String: "Salary from " + employerName, Valid: true},
+		})
+		if err != nil {
+			return db.SalarySlip{}, err
+		}
+		if _, err := qtx.CreateLedgerLine(ctx, db.CreateLedgerLineParams{
+			LedgerEntryID: entry.ID, WorkspaceID: workspaceID, AccountID: pgtype.Int8{Int64: acc.ID, Valid: true},
+			AccountClass: "asset", DebitMinor: net, Description: pgtype.Text{String: "Salary into " + acc.Name, Valid: true},
+		}); err != nil {
+			return db.SalarySlip{}, err
+		}
+		if _, err := qtx.CreateLedgerLine(ctx, db.CreateLedgerLineParams{
+			LedgerEntryID: entry.ID, WorkspaceID: workspaceID, AccountClass: "revenue",
+			CreditMinor: net, Description: pgtype.Text{String: "Salary", Valid: true},
+		}); err != nil {
+			return db.SalarySlip{}, err
+		}
 
+		transactionID = pgtype.Int8{Int64: mTx.ID, Valid: true}
+		ledgerID = pgtype.Int8{Int64: entry.ID, Valid: true}
+	}
 	slip, err := qtx.CreateSalarySlip(ctx, db.CreateSalarySlipParams{
 		WorkspaceID:          workspaceID,
 		EmployerID:           empID,
@@ -344,8 +414,8 @@ func (s *Service) CreateSalarySlip(ctx context.Context, workspaceID, userID int6
 		Currency:             currency,
 		CurrencyExponent:     int16(exponent),
 		MoneyAccountID:       acc.ID,
-		MoneyTransactionID:   pgtype.Int8{Int64: mTx.ID, Valid: true},
-		LedgerEntryID:        pgtype.Int8{Int64: entry.ID, Valid: true},
+		MoneyTransactionID:   transactionID,
+		LedgerEntryID:        ledgerID,
 		Notes:                optionalPgText(in.Notes),
 		IdempotencyKey:       pgtype.Text{String: idempKey, Valid: idempKey != ""},
 		CreatedByUserID:      pgtype.Int8{Int64: userID, Valid: userID > 0},
@@ -354,6 +424,17 @@ func (s *Service) CreateSalarySlip(ctx context.Context, workspaceID, userID int6
 		return db.SalarySlip{}, err
 	}
 
+	if len(in.Items) > 0 || reason != "" {
+		items := append([]PayItem{}, in.Items...)
+		if _, err := tx.Exec(ctx, `INSERT INTO salary_slip_details (salary_slip_id,items,difference_reason) VALUES ($1,$2,$3)`, slip.ID, items, reason); err != nil {
+			return db.SalarySlip{}, err
+		}
+	}
+	if in.SaveSetup {
+		if _, err := tx.Exec(ctx, `INSERT INTO salary_setups (workspace_id,setup) VALUES ($1,$2) ON CONFLICT (workspace_id) DO UPDATE SET setup=excluded.setup`, workspaceID, setup); err != nil {
+			return db.SalarySlip{}, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return db.SalarySlip{}, err
 	}

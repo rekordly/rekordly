@@ -126,7 +126,7 @@ export function useFinanceAction<TVariables>(
     mutationFn: (variables: TVariables) => run(variables, idempotencyKey.current),
     onSuccess: (data) => {
       idempotencyKey.current = createIdempotencyKey();
-      toast.success(options.success);
+      if (options.success) toast.success(options.success);
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
       options.onDone?.(data);
     },

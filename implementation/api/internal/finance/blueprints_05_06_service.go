@@ -172,6 +172,11 @@ func (s *Service) ConvertProformaToInvoice(ctx context.Context, workspaceID, use
 			Quantity:       it.Quantity,
 			UnitPriceMinor: it.UnitPriceMinor,
 			DiscountMinor:  it.DiscountMinor,
+			ProductID:      int8Ptr(it.ProductID),
+			VariantID:      int8Ptr(it.VariantID),
+			Section:        it.Section,
+			Position:       it.Position,
+			CostMinor:      int8Ptr(it.CostMinor),
 		})
 	}
 	var taxInputs []TaxLineInput
@@ -200,6 +205,13 @@ func (s *Service) ConvertProformaToInvoice(ctx context.Context, workspaceID, use
 		Currency:                orig.Invoice.Currency,
 		Status:                  status,
 		DocumentKind:            "invoice",
+		DeferStockIssue:         true,
+		OutletID:                orig.Invoice.OutletID.Int64,
+		UseSections:             &orig.Invoice.UseSections,
+		CustomerView:            orig.Invoice.CustomerView,
+		DepositType:             orig.Invoice.DepositType.String,
+		DepositValue:            orig.Invoice.DepositValue.String,
+		JobID:                   orig.Invoice.JobID.Int64,
 		ConvertedFromProformaID: orig.Invoice.ID,
 		Items:                   items,
 		Notes:                   orig.Invoice.Notes.String,
@@ -337,6 +349,23 @@ func (s *Service) CreateDebitNote(ctx context.Context, workspaceID, userID int64
 	defer func() { _ = tx.Rollback(ctx) }()
 	qtx := s.queries.WithTx(tx)
 
+	applied := status == "issued" && invParam.Valid && totalMinor > 0
+	if applied {
+		invoice, err := qtx.GetInvoiceByIDForUpdate(ctx, db.GetInvoiceByIDForUpdateParams{ID: invParam.Int64, WorkspaceID: workspaceID})
+		if err != nil {
+			return DebitNoteDetail{}, err
+		}
+		if invoice.DocumentKind != "invoice" || invoice.Status == "draft" || invoice.Status == "voided" ||
+			invoice.CustomerID != custID || invoice.Currency != currency {
+			return DebitNoteDetail{}, errors.New("choose an issued invoice for this customer and currency")
+		}
+		if _, err := tx.Exec(ctx, `UPDATE invoices SET total_amount_minor = total_amount_minor + $3,
+			status = CASE WHEN paid_amount_minor > 0 THEN 'partially_paid' ELSE 'finalized' END, updated_at = now()
+			WHERE workspace_id = $1 AND id = $2`, workspaceID, invoice.ID, totalMinor); err != nil {
+			return DebitNoteDetail{}, err
+		}
+	}
+
 	dn, err := qtx.CreateDebitNote(ctx, db.CreateDebitNoteParams{
 		WorkspaceID:      workspaceID,
 		DebitNoteNumber:  dnNumber,
@@ -357,6 +386,12 @@ func (s *Service) CreateDebitNote(ctx context.Context, workspaceID, userID int64
 	})
 	if err != nil {
 		return DebitNoteDetail{}, err
+	}
+
+	if applied {
+		if _, err := tx.Exec(ctx, "INSERT INTO invoice_applied_debit_notes (workspace_id, debit_note_id) VALUES ($1, $2)", workspaceID, dn.ID); err != nil {
+			return DebitNoteDetail{}, err
+		}
 	}
 
 	var saved []db.DebitNoteItem
@@ -447,6 +482,29 @@ func (s *Service) VoidDebitNote(ctx context.Context, workspaceID, userID, dnID i
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	qtx := s.queries.WithTx(tx)
+
+	var status string
+	var applied bool
+	if err := tx.QueryRow(ctx, "SELECT status, EXISTS (SELECT 1 FROM invoice_applied_debit_notes WHERE workspace_id = $1 AND debit_note_id = $2) FROM debit_notes WHERE workspace_id = $1 AND id = $2 FOR UPDATE", workspaceID, dnID).Scan(&status, &applied); err != nil {
+		return db.DebitNote{}, err
+	}
+	if status == "voided" {
+		return db.DebitNote{}, errors.New("debit note is already voided")
+	}
+	if applied {
+		command, err := tx.Exec(ctx, `UPDATE invoices SET total_amount_minor = total_amount_minor - $3,
+			status = CASE WHEN paid_amount_minor = total_amount_minor - $3 THEN 'paid'
+				WHEN paid_amount_minor > 0 THEN 'partially_paid' ELSE 'finalized' END, updated_at = now()
+			WHERE workspace_id = $1 AND id = $2 AND status <> 'voided'
+				AND total_amount_minor > $3 AND total_amount_minor - $3 >= paid_amount_minor`,
+			workspaceID, orig.InvoiceID.Int64, orig.TotalAmountMinor)
+		if err != nil {
+			return db.DebitNote{}, err
+		}
+		if command.RowsAffected() == 0 {
+			return db.DebitNote{}, errors.New("this note cannot be voided while the invoice is voided or its balance has been paid")
+		}
+	}
 
 	voided, err := qtx.VoidDebitNote(ctx, db.VoidDebitNoteParams{
 		ID: orig.ID, WorkspaceID: workspaceID, VoidReason: pgtype.Text{String: reason, Valid: true},

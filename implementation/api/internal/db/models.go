@@ -1677,6 +1677,18 @@ type Invoice struct {
 	JobID                   pgtype.Int8        `json:"job_id"`
 }
 
+type InvoiceAppliedDebitNote struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	DebitNoteID int64 `json:"debit_note_id"`
+}
+
+type InvoiceCreditSettlement struct {
+	WorkspaceID        int64 `json:"workspace_id"`
+	SalesReturnID      int64 `json:"sales_return_id"`
+	CreditMinor        int64 `json:"credit_minor"`
+	OwedReductionMinor int64 `json:"owed_reduction_minor"`
+}
+
 type InvoiceItem struct {
 	ID             int64              `json:"id"`
 	InvoiceID      int64              `json:"invoice_id"`
@@ -1694,6 +1706,12 @@ type InvoiceItem struct {
 	Position       int32              `json:"position"`
 }
 
+type InvoiceSale struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	InvoiceID   int64 `json:"invoice_id"`
+	SaleID      int64 `json:"sale_id"`
+}
+
 type InvoiceShare struct {
 	ID             int64              `json:"id"`
 	WorkspaceID    int64              `json:"workspace_id"`
@@ -1704,6 +1722,12 @@ type InvoiceShare struct {
 	AccessCount    int32              `json:"access_count"`
 	LastAccessedAt pgtype.Timestamptz `json:"last_accessed_at"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type InvoiceStockFulfillment struct {
+	WorkspaceID int64              `json:"workspace_id"`
+	InvoiceID   int64              `json:"invoice_id"`
+	FulfilledAt pgtype.Timestamptz `json:"fulfilled_at"`
 }
 
 type InvoiceTaxLine struct {

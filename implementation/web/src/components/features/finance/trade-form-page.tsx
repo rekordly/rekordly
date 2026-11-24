@@ -1,21 +1,22 @@
 "use client";
 
+import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
+
 // Full-page form for recording a sale or a purchase.
-// 1. Who and when  2. Items (or just the total)  3. Payment  (+ More options, collapsed)
+// 1. Items and total  2. Contact and dates  3. Payment
 // Stock products in the items move stock: a sale takes them out, a purchase adds them.
 // A live summary sits on the right; the action bar sticks to the bottom.
 // Customers and suppliers are chosen in a drawer that can add a new one in place.
 
 import { CalendarBlank, CheckCircle, Clock, HandCoins } from "@phosphor-icons/react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppTextarea } from "@/components/ui/app-textarea";
-import { ChoiceCards, FormGrid, FormPage, FormSection, SuccessPanel, SummaryPanel } from "@/components/ui/form-kit";
-import { AccountPicker, CategoryPicker, ContactPicker, LineItemsField, lineTotal, useOutlets, type ContactValue, type LineItem } from "@/components/pickers";
+import { ChoiceCards, FormGrid, FormPage, FormSection, FormStepBack, FormStepNext, StepNav, SuccessPanel, SummaryPanel, useFormSteps } from "@/components/ui/form-kit";
+import { CategoryPicker, ContactPicker, LineItemsField, lineTotal, useOutlets, type ContactValue, type LineItem } from "@/components/pickers";
 import { AppSelect } from "@/components/ui/app-select";
 import { MoneyInput } from "@/components/ui/money-input";
 import { formatDate } from "@/lib/format";
@@ -73,6 +74,12 @@ const COPY = {
   },
 } as const;
 
+const TRADE_STEPS = [
+  { label: "Items & total", description: "Items, prices and stock" },
+  { label: "Contact & date", description: "Who and when" },
+  { label: "Payment", description: "How much was paid" },
+];
+
 const EXPONENT = 2;
 
 /** "2,500.50" or "2500.5" → 250050 minor units, without floating point. */
@@ -115,18 +122,21 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
   const balance = total - paidNow > BigInt(0) ? total - paidNow : BigInt(0);
   const show = (minor: bigint) => formatMinorAmount(minor.toString(), currency, EXPONENT);
 
-  const validate = (): Errors => {
+  const validate = (step: number) => {
     const next: Errors = {};
-    if (total <= BigInt(0)) next.amount = items.length ? "Give your items a price" : "Add items, or enter an amount greater than zero";
-    if (!date) next.date = "Choose a date";
-    if (status !== "unpaid" && !accountId) next.account = `Choose where the money was ${kind === "sale" ? "paid into" : "paid from"}`;
-    if (status === "part") {
+    if (step === 1 && total <= BigInt(0)) next.amount = items.length ? "Give your items a price" : "Add items, or enter an amount greater than zero";
+    if (step === 2 && !date) next.date = "Choose a date";
+    if (step === 3 && status !== "unpaid" && !accountId) next.account = `Choose where the money was ${kind === "sale" ? "paid into" : "paid from"}`;
+    if (step === 3 && status === "part") {
       const part = toMinor(paidAmount);
       if (part <= BigInt(0)) next.paid = "Enter how much was paid";
       else if (part >= total) next.paid = "For the full amount, choose “Paid in full”";
     }
-    return next;
+    setErrors(next);
+    return Object.keys(next).length === 0;
   };
+
+  const flow = useFormSteps(validate);
 
   const create = useFinanceAction(
     workspaceId,
@@ -138,6 +148,7 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
         description: line.description,
         quantity: line.quantity,
         unit_price: line.unit_price.replace(/,/g, ""),
+        discount_amount: kind === "sale" ? line.discount_amount : undefined,
         product_id: line.product_id,
         variant_id: line.variant_id,
       }));
@@ -165,13 +176,15 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
   );
 
   const submit = () => {
-    const next = validate();
-    setErrors(next);
-    if (Object.keys(next).length === 0) create.mutate();
+    if (flow.validateAll(TRADE_STEPS.length)) create.mutate();
   };
 
   const reset = () => {
     setSaved(null);
+    flow.openStep(1);
+    setAccountId("");
+    setCategoryId("");
+    setOutletId("");
     setParty(null);
     setDate(today());
     setAmount("");
@@ -220,14 +233,49 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
       }
       actions={
         <>
-          <Link href={copy.back.href} className="inline-flex h-10 items-center rounded-full px-5 text-[14px] font-medium text-muted transition-colors hover:bg-surface-secondary hover:text-foreground">
-            Cancel
-          </Link>
-          <AppButton label={copy.save} isLoading={create.isPending} onPress={submit} className="min-w-36" />
+          <FormStepBack href={copy.back.href} onBack={flow.step > 1 ? () => flow.goTo(flow.step - 1) : undefined} disabled={create.isPending} />
+          {flow.step < TRADE_STEPS.length
+            ? <FormStepNext onNext={() => flow.goTo(flow.step + 1)} />
+            : <AppButton label={copy.save} isLoading={create.isPending} onPress={submit} className="min-w-36" />}
+
         </>
       }
     >
-      <FormSection step={1} title="Who and when" description={copy.partyHint}>
+      <StepNav steps={TRADE_STEPS} current={flow.step} onStep={flow.goTo} />
+      {flow.step === 1 && <FormSection title={copy.itemsTitle} description={copy.itemsHint}>
+        <LineItemsField
+          workspaceId={workspaceId}
+          currency={currency}
+          context={kind}
+          items={items}
+          onAdd={(line) => {
+            setItems([...items, line]);
+            if (errors.amount) setErrors({ ...errors, amount: undefined });
+          }}
+          onUpdate={(index, line) => setItems(items.map((current, at) => (at === index ? line : current)))}
+          onRemove={(index) => setItems(items.filter((_, at) => at !== index))}
+          error={items.length ? errors.amount : undefined}
+        />
+        {items.length === 0 ? (
+          <MoneyInput
+            label={`Or enter the ${copy.amountLabel.toLowerCase()}`}
+            size="lg"
+            currency={currency}
+            exponent={EXPONENT}
+            placeholder="0.00"
+            value={amount}
+            onValueChange={(value) => {
+              setAmount(value);
+              if (errors.amount) setErrors({ ...errors, amount: undefined });
+            }}
+            errorMessage={errors.amount}
+            description="The full value, even if only part was paid. Stock does not change without items."
+          />
+        ) : null}
+      </FormSection>}
+
+      {flow.step === 2 && <>
+      <FormSection title="Who and when" description={copy.partyHint}>
         <ContactPicker workspaceId={workspaceId} kind={kind === "sale" ? "customers" : "suppliers"} value={party} onChange={setParty} />
         <FormGrid>
           <AppInput
@@ -246,51 +294,25 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
         </FormGrid>
       </FormSection>
 
-      <FormSection step={2} title={copy.itemsTitle} description={copy.itemsHint}>
-        <LineItemsField
-          workspaceId={workspaceId}
-          currency={currency}
-          context={kind}
-          items={items}
-          onAdd={(line) => {
-            setItems([...items, line]);
-            if (errors.amount) setErrors({ ...errors, amount: undefined });
-          }}
-          onUpdate={(index, line) => setItems(items.map((current, at) => (at === index ? line : current)))}
-          onRemove={(index) => setItems(items.filter((_, at) => at !== index))}
-          error={items.length ? errors.amount : undefined}
-        />
         {movesStock && activeOutlets.length > 1 ? (
-          <div className="animate-fade-up">
+          <FormSection title={copy.outletLabel} description={kind === "sale" ? "Stock is taken from this outlet." : "Stock is added to this outlet."}>
             <AppSelect
-              label={copy.outletLabel}
+              label="Outlet"
               placeholder="Main outlet"
               options={activeOutlets.map((outlet) => ({ key: String(outlet.id), label: outlet.is_default ? `${outlet.name} (main)` : outlet.name }))}
               selectedKey={outletId || String(activeOutlets.find((outlet) => outlet.is_default)?.id ?? "")}
               onSelectionChange={setOutletId}
-              description={kind === "sale" ? "Stock is taken from this outlet." : "Stock is added to this outlet."}
             />
-          </div>
+          </FormSection>
         ) : null}
-        {items.length === 0 ? (
-          <MoneyInput
-            label={`Or enter the ${copy.amountLabel.toLowerCase()}`}
-            size="lg"
-            currency={currency}
-            exponent={EXPONENT}
-            placeholder="0.00"
-            value={amount}
-            onValueChange={(value) => {
-              setAmount(value);
-              if (errors.amount) setErrors({ ...errors, amount: undefined });
-            }}
-            errorMessage={errors.amount}
-            description="The full value, even if only part was paid. Stock does not change without items."
-          />
-        ) : null}
-      </FormSection>
 
-      <FormSection step={3} title="Payment" description="How much has been paid so far.">
+      <FormSection title="More options" description="Reference and notes, if you need them." collapsible defaultOpen={false}>
+        <AppInput label="Reference" placeholder={kind === "sale" ? "Receipt or order number" : "Supplier invoice number"} value={reference} onChange={(event) => setReference(event.target.value)} />
+        <AppTextarea label="Notes" placeholder="Anything worth remembering" value={notes} onChange={(event) => setNotes(event.target.value)} />
+      </FormSection>
+      </>}
+
+      {flow.step === 3 && <FormSection title="Payment" description="How much has been paid so far.">
         <ChoiceCards<PaymentStatus>
           label="Payment status"
           value={status}
@@ -307,7 +329,7 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
         {status !== "unpaid" ? (
           <div className="animate-fade-up">
             <FormGrid>
-              <AccountPicker
+              <PaymentAccountPicker
                 workspaceId={workspaceId}
                 label={copy.accountLabel}
                 currency={currency}
@@ -325,25 +347,22 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
                   isRequired
                   currency={currency}
                   exponent={EXPONENT}
-                  placeholder="0.00"
+                  placeholder={total > BigInt(0) ? `Of ${show(total)}` : "0.00"}
+                  startContent={paidAmount || total <= BigInt(0) ? undefined : false}
                   value={paidAmount}
                   onValueChange={(value) => {
                     setPaidAmount(value);
                     if (errors.paid) setErrors({ ...errors, paid: undefined });
                   }}
                   errorMessage={errors.paid}
-                  description={total > BigInt(0) ? `Of ${show(total)}` : undefined}
                 />
               ) : null}
             </FormGrid>
           </div>
         ) : null}
-      </FormSection>
+      </FormSection>}
 
-      <FormSection title="More options" description="Reference and notes, if you need them." collapsible defaultOpen={false}>
-        <AppInput label="Reference" placeholder={kind === "sale" ? "Receipt or order number" : "Supplier invoice number"} value={reference} onChange={(event) => setReference(event.target.value)} />
-        <AppTextarea label="Notes" placeholder="Anything worth remembering" value={notes} onChange={(event) => setNotes(event.target.value)} />
-      </FormSection>
+
 
     </FormPage>
   );

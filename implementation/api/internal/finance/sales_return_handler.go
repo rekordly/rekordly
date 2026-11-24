@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/rekordly/rekordly-api/internal/db"
 )
 
@@ -36,6 +37,14 @@ func (h *Handler) createSalesReturn(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_REQUEST", "message": err.Error()}})
 		return
 	}
+	if in.SaleID > 0 {
+		sale, err := h.service.queries.GetSaleByID(c.Request.Context(), db.GetSaleByIDParams{WorkspaceID: wsCtx.WorkspaceID, ID: in.SaleID})
+		if err == nil && sale.LocationID.Valid && !wsCtx.IsOutletAllowed(sale.LocationID.Int64) {
+			c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN_OUTLET", "message": "You do not have access to the sale outlet"}})
+			return
+		}
+	}
+
 	for _, it := range in.Items {
 		if it.OutletID > 0 && !wsCtx.IsOutletAllowed(it.OutletID) {
 			c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN_OUTLET", "message": "You do not have access to the specified outlet"}})
@@ -125,7 +134,14 @@ func (h *Handler) listSalesReturns(c *gin.Context) {
 	}
 
 	var params db.ListSalesReturnsParams
-	params.Limit = int32(limit)
+	params.Limit = int32(min(limit, 200))
+	if id, err := strconv.ParseInt(c.Query("customer_id"), 10, 64); err == nil && id > 0 {
+		params.CustomerID = pgtype.Int8{Int64: id, Valid: true}
+	}
+
+	if id, err := strconv.ParseInt(c.Query("invoice_id"), 10, 64); err == nil && id > 0 {
+		params.InvoiceID = pgtype.Int8{Int64: id, Valid: true}
+	}
 
 	returns, err := h.service.ListSalesReturns(c.Request.Context(), wsCtx.WorkspaceID, params)
 	if err != nil {
@@ -133,7 +149,22 @@ func (h *Handler) listSalesReturns(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"sales_returns": returns}})
+	data := gin.H{"sales_returns": returns}
+	if c.Query("summary") == "true" {
+		var total, refunded, pending, credited int64
+		err := h.service.pool.QueryRow(c.Request.Context(), `
+			SELECT COUNT(*), COUNT(*) FILTER (WHERE status = 'refunded'),
+				COUNT(*) FILTER (WHERE status = 'issued' AND action_taken = 'refund_later'),
+				COUNT(*) FILTER (WHERE status = 'issued' AND action_taken = 'customer_credit')
+			FROM sales_returns WHERE workspace_id = $1 AND status NOT IN ('draft', 'voided')
+		`, wsCtx.WorkspaceID).Scan(&total, &refunded, &pending, &credited)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "RETURNS_SUMMARY_FAILED", "message": "Could not load return statistics"}})
+			return
+		}
+		data["summary"] = gin.H{"total": total, "refunded": refunded, "pending": pending, "credited": credited}
+	}
+	c.JSON(http.StatusOK, gin.H{"data": data})
 }
 
 // @Summary Get customer credit balance

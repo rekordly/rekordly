@@ -211,6 +211,18 @@ func (s *Service) CreateRecurringBill(ctx context.Context, workspaceID, userID i
 		return db.RecurringBill{}, err
 	}
 	currency := workspace.BaseCurrency
+	if in.CategoryID == 0 {
+		if err := s.ensureDefaultCategories(ctx, workspaceID, workspace.Kind); err != nil {
+			return db.RecurringBill{}, err
+		}
+		category, err := s.queries.GetCategoryByNameAndDirection(ctx, db.GetCategoryByNameAndDirectionParams{
+			WorkspaceID: workspaceID, Lower: "Bills & subscriptions", Direction: "money_out",
+		})
+		if err != nil {
+			return db.RecurringBill{}, err
+		}
+		in.CategoryID = category.ID
+	}
 	f, err := validateRecurringBill(ctx, s.queries, workspaceID, currency, in)
 	if err != nil {
 		return db.RecurringBill{}, err
@@ -265,6 +277,9 @@ func (s *Service) UpdateRecurringBill(ctx context.Context, workspaceID, id int64
 		return bill, tx.Commit(ctx)
 	}
 
+	if in.CategoryID == 0 {
+		in.CategoryID = bill.CategoryID
+	}
 	fields, err := validateRecurringBill(ctx, q, workspaceID, bill.Currency, in)
 	if err != nil {
 		return db.RecurringBill{}, err

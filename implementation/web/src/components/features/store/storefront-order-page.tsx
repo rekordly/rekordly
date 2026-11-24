@@ -6,7 +6,7 @@ import { CheckCircle, Package, CreditCard, CurrencyDollar, Truck, User, Phone, E
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
-import { AppSelect } from "@/components/ui/app-select";
+import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { OrderReasonModal } from "./order-reason-modal";
 import Link from "next/link";
@@ -95,7 +95,7 @@ function OrderContent({ workspaceId, id }: WorkspaceInfo & { id: number }) {
     : canFulfil && isPickup && status === "confirmed" && order.fulfilment_status === "reserved"
       ? <AppButton startContent={<Package />} label="Ready for pickup" isLoading={readyPickup.isPending} onPress={() => readyPickup.mutate(order.version)} />
       : canFulfil && isPickup && status === "confirmed" && ["packed", "partially_fulfilled"].includes(order.fulfilment_status)
-      ? <AppButton startContent={<QrCode />} label="Collected (code)" onPress={() => { setPickupCodeInput(""); setSelectedAccountId(moneyAccountOptions[0]?.key ?? ""); setCollectOpen(true); }} />
+      ? <AppButton startContent={<QrCode />} label="Collected (code)" onPress={() => { setPickupCodeInput(""); setSelectedAccountId(""); setCollectOpen(true); }} />
     : canFulfil && status === "confirmed" && order.fulfilment_status === "reserved"
       ? <AppButton startContent={<Package />} label="Mark packed" isLoading={pack.isPending} onPress={() => pack.mutate({ expected_version: order.version })} />
       : canFulfil && status === "confirmed" && ["packed", "partially_fulfilled"].includes(order.fulfilment_status)
@@ -107,8 +107,8 @@ function OrderContent({ workspaceId, id }: WorkspaceInfo & { id: number }) {
   };
   return <><DocumentShell stickyColumns back={{ href: "/store/orders", label: "Store orders" }} title={order.order_reference} subtitle={"Order from " + order.customer_name + " · " + formatDate(order.created_at)} status={statusNode} actions={<><DocumentChat label="Messages" workspaceId={workspaceId} docType="storefront_order" docId={id} partyName={order.customer_name} senderName="Store" fetchMessages={loadMessages} sendMessage={async (message) => { await financeApi.postMerchantOrderMessage(workspaceId, id, message, true); }} /><DocumentActions primary={primary} more={[
     canFulfil && isPickup && status === "confirmed" && order.fulfilment_status === "reserved" && {key:"ready_pickup",label:"Ready for pickup",onClick:()=>readyPickup.mutate(order.version)},
-    canFulfil && isPickup && status === "confirmed" && ["packed","partially_fulfilled"].includes(order.fulfilment_status) && {key:"collect_pickup",label:"Collected (code)",onClick:()=>{setPickupCodeInput("");setSelectedAccountId((cur)=>cur||moneyAccountOptions[0]?.key||"");setCollectOpen(true);}},
-    order.payment_status !== "paid" && !["declined","cancelled"].includes(status) && {key:"mark_paid",label:"Mark paid",onClick:()=>{setSelectedAccountId((cur)=>cur||moneyAccountOptions[0]?.key||"");setPaidNote("");setMarkPaidOpen(true);}},
+    canFulfil && isPickup && status === "confirmed" && ["packed","partially_fulfilled"].includes(order.fulfilment_status) && {key:"collect_pickup",label:"Collected (code)",onClick:()=>{setPickupCodeInput("");setSelectedAccountId("");setCollectOpen(true);}},
+    order.payment_status !== "paid" && !["declined","cancelled"].includes(status) && {key:"mark_paid",label:"Mark paid",onClick:()=>{setSelectedAccountId("");setPaidNote("");setMarkPaidOpen(true);}},
     canConfirm && ["request_received", "needs_review", "quote_changes_requested"].includes(status) && {key:"revision",label:"Request change",onClick:()=>setAction("revision")},
     canConfirm && ["request_received", "needs_review", "quote_changes_requested"].includes(status) && {key:"decline",label:"Decline request",onClick:()=>setAction("decline")},
     canFulfil && ["fulfilled","partially_fulfilled"].includes(order.fulfilment_status) && {key:"return",label:"Record return",onClick:()=>setAction("return")},
@@ -191,13 +191,13 @@ function OrderContent({ workspaceId, id }: WorkspaceInfo & { id: number }) {
     <div className="space-y-4">
       <p className="text-sm text-muted">Enter the 6-character pickup code shown on the customer&apos;s order status page.</p>
       <AppInput label="Pickup code" isRequired value={pickupCodeInput} onChange={(e) => setPickupCodeInput(e.target.value.toUpperCase())} placeholder="e.g. A7K9M2" maxLength={12} />
-      {order.payment_status !== "paid" && moneyAccountOptions.length > 0 ? <AppSelect label="Account receiving payment (if paying at pickup)" placeholder="Optional" selectedKey={selectedAccountId || undefined} onSelectionChange={(key) => setSelectedAccountId(key)} options={moneyAccountOptions} /> : null}
+      {order.payment_status !== "paid" && moneyAccountOptions.length > 0 ? <PaymentAccountPicker workspaceId={workspaceId} currency={order.currency} label="Bank account receiving payment (optional)" value={selectedAccountId} onChange={setSelectedAccountId} /> : null}
     </div>
   </SideSheet>
   <SideSheet isOpen={markPaidOpen} onClose={() => setMarkPaidOpen(false)} title="Mark order as paid" footer={<div className="flex w-full justify-end gap-2"><AppButton variant="secondary" label="Cancel" onPress={() => setMarkPaidOpen(false)} /><AppButton label={markPaid.isPending ? "Saving..." : "Confirm payment"} isLoading={markPaid.isPending} isDisabled={!selectedAccountId} onPress={() => markPaid.mutate({ money_account_id: Number(selectedAccountId), notes: paidNote.trim() || undefined })} /></div>}>
     <div className="space-y-4">
       <p className="text-sm text-muted">Choose the cash or bank account where you received payment for this order.</p>
-      <AppSelect label="Money account" placeholder="Select account" isRequired selectedKey={selectedAccountId || undefined} onSelectionChange={(key) => setSelectedAccountId(key)} options={moneyAccountOptions} />
+      <PaymentAccountPicker workspaceId={workspaceId} currency={order.currency} label="Bank account receiving payment" value={selectedAccountId} onChange={setSelectedAccountId} isRequired />
       <AppInput label="Note (optional)" value={paidNote} onChange={(e) => setPaidNote(e.target.value)} placeholder="e.g. Bank transfer ref or cash receipt" maxLength={240} />
     </div>
   </SideSheet>

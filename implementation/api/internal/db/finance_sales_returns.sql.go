@@ -364,8 +364,9 @@ const listSalesReturns = `-- name: ListSalesReturns :many
 SELECT id, workspace_id, return_number, sale_id, invoice_id, customer_id, customer_name, return_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, reason, status, action_taken, created_by_user_id, idempotency_key, created_at, updated_at FROM sales_returns
 WHERE workspace_id = $1
   AND ($3::bigint IS NULL OR customer_id = $3)
-  AND ($4::text IS NULL OR status = $4)
-  AND ($5::bigint IS NULL OR id < $5)
+  AND ($4::bigint IS NULL OR invoice_id = $4)
+  AND ($5::text IS NULL OR status = $5)
+  AND ($6::bigint IS NULL OR id < $6)
 ORDER BY return_date DESC, id DESC
 LIMIT $2
 `
@@ -374,6 +375,7 @@ type ListSalesReturnsParams struct {
 	WorkspaceID int64       `json:"workspace_id"`
 	Limit       int32       `json:"limit"`
 	CustomerID  pgtype.Int8 `json:"customer_id"`
+	InvoiceID   pgtype.Int8 `json:"invoice_id"`
 	Status      pgtype.Text `json:"status"`
 	BeforeID    pgtype.Int8 `json:"before_id"`
 }
@@ -383,6 +385,7 @@ func (q *Queries) ListSalesReturns(ctx context.Context, arg ListSalesReturnsPara
 		arg.WorkspaceID,
 		arg.Limit,
 		arg.CustomerID,
+		arg.InvoiceID,
 		arg.Status,
 		arg.BeforeID,
 	)

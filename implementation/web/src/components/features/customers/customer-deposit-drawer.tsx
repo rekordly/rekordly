@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
-import { AccountField } from "@/components/pickers";
+import { PaymentAccountField } from "@/components/pickers/payment-account-picker";
 import { FormDrawer } from "@/components/ui/form-drawer";
 import { financeApi } from "@/lib/money";
 import { walletDepositSchema, type WalletDepositValues } from "@/lib/schemas/finance.schemas";
@@ -64,7 +64,7 @@ export function CustomerDepositDrawer({
       onSubmit={form.handleSubmit((values) => deposit.mutate(values))}
     >
       <MoneyField control={form.control} name="amount" label="Amount" currency={currency} isRequired />
-      <AccountField control={form.control} name="account_id" label="Received into" workspaceId={workspaceId} isRequired />
+      <PaymentAccountField currency={currency} control={form.control} name="account_id" label="Received into" workspaceId={workspaceId} isRequired />
       <TextInputField control={form.control} name="reference" label="Reference" placeholder="Optional" />
       <NotesField control={form.control} name="notes" label="Notes" />
     </FormDrawer>

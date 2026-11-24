@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
+
 import { toast } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowRight, ArrowsLeftRight, Money } from "@phosphor-icons/react";
@@ -19,7 +21,7 @@ import { chargesForSubmit, PaymentChargesField, type FormCharge } from "@/compon
 import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/page";
-import { moneyApi, moneyKeys } from "@/lib/money";
+import { formatDraftAmount, moneyApi, moneyKeys } from "@/lib/money";
 import { moneyCaptureSchema, type MoneyCaptureValues } from "@/lib/schemas/money.schemas";
 import { createIdempotencyKey } from "@/lib/utils";
 import { useActiveWorkspace } from "@/stores/workspace-store";
@@ -220,11 +222,10 @@ function CaptureForm({
           />
         )}
       />
-      {isExpensePage && counterpartyField}
     </div>
   ) : null;
 
-  const paymentFields = <>
+  const recordTypeField = <>
     {!recordPage && <Controller
       control={form.control}
       name="direction"
@@ -236,6 +237,9 @@ function CaptureForm({
       )}
     />}
 
+  </>;
+
+  const amountFields = <>
     <div className="grid gap-4 sm:grid-cols-2">
       <Controller
         control={form.control}
@@ -254,31 +258,20 @@ function CaptureForm({
           />
         )}
       />
-      <Controller
-        control={form.control}
-        name="effective_date"
-        render={({ field, fieldState }) => (
-          <AppInput
-            label="Date"
-            type="date"
-            isRequired
-            max={today()}
-            value={field.value}
-            onChange={(event) => field.onChange(event.target.value)}
-            onBlur={field.onBlur}
-            errorMessage={fieldState.error?.message}
-          />
-        )}
-      />
     </div>
 
+  </>;
+
+  const paymentFields = <>
     <div className="grid gap-4 sm:grid-cols-2">
       <Controller
         control={form.control}
         name="money_account_id"
         render={({ field, fieldState }) => (
-          <AppSelect
-            label={direction === "transfer" ? "From account" : direction === "money_in" ? "Money arrived in" : "Paid from"}
+          direction !== "transfer" ? <PaymentAccountPicker workspaceId={workspaceId}
+            value={field.value} onChange={field.onChange} error={fieldState.error?.message}
+            label={direction === "money_in" ? "Money arrived in" : "Paid from"} isRequired /> : <AppSelect
+            label="From account"
             placeholder={accounts.isPending ? "Loading accounts…" : "Choose account"}
             options={accountOptions}
             selectedKey={field.value || undefined}
@@ -324,12 +317,29 @@ function CaptureForm({
     <div className="grid gap-4 sm:grid-cols-2">
       <Controller
         control={form.control}
+        name="effective_date"
+        render={({ field, fieldState }) => (
+          <AppInput
+            label="Date"
+            type="date"
+            isRequired
+            max={today()}
+            value={field.value}
+            onChange={(event) => field.onChange(event.target.value)}
+            onBlur={field.onBlur}
+            errorMessage={fieldState.error?.message}
+          />
+        )}
+      />
+
+      <Controller
+        control={form.control}
         name="purpose"
         render={({ field }) => (
           <AppInput label="Purpose" placeholder="What was this for?" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
         )}
       />
-      {!isExpensePage && counterpartyField}
+      {counterpartyField}
     </div>
 
     <Controller
@@ -349,27 +359,24 @@ function CaptureForm({
           ...(isExpensePage ? [{ label: "Supplier", value: supplierName || "—" }] : []),
           { label: "Account", value: selectedAccount?.name ?? "—" },
         ]}
-          total={{ label: isExpensePage ? "Amount paid" : "Amount", value: amount ? `${currency} ${amount}` : "—" }} />}
+          total={{ label: isExpensePage ? "Amount paid" : "Amount", value: formatDraftAmount(amount, currency, exponent) }} />}
         submitLabel="Confirm and save"
         onSubmit={form.handleSubmit((values) => mutation.mutate(values), () => {
           setError("Review the amount, date and account before saving.");
         })}
         steps={[
           {
-            label: isExpensePage ? "Expense details" : direction === "transfer" ? "Amount and account" : "Category and amount",
-            validate: isExpensePage ? undefined : () => form.trigger(["amount", "effective_date", "money_account_id"]),
-            sections: isExpensePage ? [
-              { title: "Item and supplier", fields: categoryFields },
-              { title: "Record details", fields: recordDetails },
-            ] : direction === "transfer"
-              ? [{ title: "Amount and account", fields: paymentFields }]
-              : [
-                  { title: isExpensePage ? "Item and supplier" : "Category and item", fields: categoryFields },
-                  { title: isExpensePage ? "Payment" : "Amount and account", fields: paymentFields },
-                ],
+            label: "Item & amount",
+            validate: () => form.trigger(["amount"]),
+            sections: [
+              ...(direction !== "transfer" ? [{ title: isExpensePage ? "Expense item" : "Category and item", fields: categoryFields }] : []),
+              { title: "Amount", fields: amountFields },
+            ],
           },
-          { label: isExpensePage ? "Payment" : "Record details", fields: <>{errorAlert}{isExpensePage ? paymentFields : recordDetails}</> },
+          { label: "Contact & details", validate: () => form.trigger(["effective_date"]), fields: recordDetails },
+          { label: "Payment", fields: <>{errorAlert}{paymentFields}</> },
         ]}
+
       />
     );
   }
@@ -380,7 +387,7 @@ function CaptureForm({
       {errorAlert}
       <form id={formId} noValidate className={bare ? "grid gap-5" : "mt-6 grid gap-5"}
         onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
-        {paymentFields}
+        {recordTypeField}{amountFields}{paymentFields}
         {recordDetails}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">{actions}</div>
       </form>

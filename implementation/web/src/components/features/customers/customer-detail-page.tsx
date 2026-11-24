@@ -31,6 +31,7 @@ import { AppRowActions } from "@/components/ui/app-row-actions";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { CardFrame, CardHeader, KpiCard, KpiRow } from "@/components/ui/cards";
 import { FormDrawer } from "@/components/ui/form-drawer";
+import { AdjustmentHistory } from "@/components/features/finance/adjustment-history";
 import { DataView } from "@/components/ui/data-view";
 import { RecordCard } from "@/components/ui/record-card";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -235,6 +236,7 @@ function CustomerDetailContent({ workspaceId, currency: workspaceCurrency, custo
               id: entry.id, name: capitalise(entry.transaction_type.replace(/_/g, " ")),
               date: formatDate(entry.created_at), amount: money(entry.amount_minor, walletExponent, wallet?.currency || currency),
             }))} />
+          <AdjustmentHistory workspaceId={workspaceId} customerId={customerId} />
           <CustomerStoreOrders workspaceId={workspaceId} customer={customer} />
         </div>
       </div>

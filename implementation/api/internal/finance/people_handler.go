@@ -4,20 +4,25 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 )
 
 func (h *Handler) RegisterPeopleRoutes(protected *gin.RouterGroup) {
 	// Business: Staff & Payroll
 	protected.GET("/staff", h.listStaffMembers)
 	protected.POST("/staff", h.createStaffMember)
+	protected.GET("/staff/:id", h.staffDetail)
+	protected.PUT("/staff/:id/pay-setup", h.staffDetail)
 	protected.PATCH("/staff/:id", h.updateStaffMember)
 	protected.POST("/staff/:id/leave", h.markStaffMemberLeft)
 
 	protected.GET("/pay-runs", h.listPayRuns)
 	protected.POST("/pay-runs", h.createPayRun)
 	protected.GET("/pay-runs/:id", h.getPayRun)
+	protected.GET("/pay-runs/:id/bank-export", h.payRunBankExport)
 	protected.PATCH("/pay-runs/:id/lines", h.updatePayRunLines)
 	protected.POST("/pay-runs/:id/pay", h.payPayRun)
 	protected.POST("/pay-runs/:id/void", h.voidPayRun)
@@ -30,6 +35,9 @@ func (h *Handler) RegisterPeopleRoutes(protected *gin.RouterGroup) {
 	// Personal: Employers & Salary Slips
 	protected.GET("/employers", h.listEmployers)
 	protected.POST("/employers", h.createEmployer)
+	protected.GET("/salary-setup", h.salarySetup)
+	protected.PUT("/salary-setup", h.salarySetup)
+	protected.GET("/salary-deposits", h.salaryDepositMatches)
 	protected.GET("/salary-slips", h.listSalarySlips)
 	protected.POST("/salary-slips", h.createSalarySlip)
 
@@ -51,6 +59,20 @@ func (h *Handler) listStaffMembers(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "LIST_STAFF_FAILED", "message": err.Error()}})
 		return
+	}
+	if raw := c.Query("effective_on"); raw != "" {
+		date, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			peopleResponse(c, "", nil, err)
+			return
+		}
+		for i := range staff {
+			staff[i].PaySetup, err = h.service.staffPaySetup(c.Request.Context(), staff[i].ID, date)
+			if err != nil {
+				peopleResponse(c, "", nil, err)
+				return
+			}
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"staff": staff}})
 }
@@ -196,13 +218,15 @@ func (h *Handler) updatePayRunLines(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Lines []PayRunLineInput `json:"lines" binding:"required"`
+		Lines          []PayRunLineInput `json:"lines" binding:"required"`
+		PayDate        string            `json:"pay_date"`
+		MoneyAccountID *int64            `json:"money_account_id"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_REQUEST", "message": err.Error()}})
 		return
 	}
-	detail, err := h.service.UpdatePayRunLines(c.Request.Context(), wsCtx.WorkspaceID, id, body.Lines)
+	detail, err := h.service.updatePayRunDraft(c.Request.Context(), wsCtx.WorkspaceID, id, body.Lines, body.PayDate, body.MoneyAccountID)
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, ErrNotFound) {
@@ -383,7 +407,15 @@ func (h *Handler) listSalarySlips(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "LIST_SALARY_SLIPS_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"salary_slips": toSalarySlipViews(items)}})
+	views := toSalarySlipViews(items)
+	for i := range views {
+		err := h.service.pool.QueryRow(c.Request.Context(), `SELECT items,difference_reason FROM salary_slip_details WHERE salary_slip_id=$1`, views[i].ID).Scan(&views[i].Items, &views[i].DifferenceReason)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			peopleResponse(c, "", nil, err)
+			return
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"salary_slips": views}})
 }
 
 func (h *Handler) createSalarySlip(c *gin.Context) {

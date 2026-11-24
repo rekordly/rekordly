@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -20,53 +21,55 @@ var (
 )
 
 type CreateStaffMemberInput struct {
-	FullName          string `json:"full_name" binding:"required"`
-	Role              string `json:"role"`
-	Phone             string `json:"phone"`
-	Email             string `json:"email"`
-	PayType           string `json:"pay_type"`
-	BasePayMinor      int64  `json:"base_pay_minor"`
-	BasePay           string `json:"base_pay"`
-	Currency          string `json:"currency"`
-	BankName          string `json:"bank_name"`
-	BankAccountNumber string `json:"bank_account_number"`
-	BankAccountName   string `json:"bank_account_name"`
-	StartDate         string `json:"start_date"`
-	IdempotencyKey    string `json:"idempotency_key"`
+	PaySetup          *PaySetup `json:"pay_setup"`
+	FullName          string    `json:"full_name" binding:"required"`
+	Role              string    `json:"role"`
+	Phone             string    `json:"phone"`
+	Email             string    `json:"email"`
+	PayType           string    `json:"pay_type"`
+	BasePayMinor      int64     `json:"base_pay_minor"`
+	BasePay           string    `json:"base_pay"`
+	Currency          string    `json:"currency"`
+	BankName          string    `json:"bank_name"`
+	BankAccountNumber string    `json:"bank_account_number"`
+	BankAccountName   string    `json:"bank_account_name"`
+	StartDate         string    `json:"start_date"`
+	IdempotencyKey    string    `json:"idempotency_key"`
 }
 
 type UpdateStaffMemberInput struct {
-	FullName          string `json:"full_name"`
-	Role              string `json:"role"`
-	Phone             string `json:"phone"`
-	Email             string `json:"email"`
-	PayType           string `json:"pay_type"`
-	BasePayMinor      *int64 `json:"base_pay_minor"`
-	BasePay           string `json:"base_pay"`
-	BankName          string `json:"bank_name"`
-	BankAccountNumber string `json:"bank_account_number"`
-	BankAccountName   string `json:"bank_account_name"`
-	StartDate         string `json:"start_date"`
+	FullName          string  `json:"full_name"`
+	Role              *string `json:"role"`
+	Phone             *string `json:"phone"`
+	Email             *string `json:"email"`
+	PayType           string  `json:"pay_type"`
+	BasePayMinor      *int64  `json:"base_pay_minor"`
+	BasePay           string  `json:"base_pay"`
+	BankName          *string `json:"bank_name"`
+	BankAccountNumber string  `json:"bank_account_number"`
+	BankAccountName   *string `json:"bank_account_name"`
+	StartDate         *string `json:"start_date"`
 }
 
 // StaffMemberView masks bank_account_number to the last 4 digits in list/detail responses.
 type StaffMemberView struct {
-	ID                      int64  `json:"id"`
-	WorkspaceID             int64  `json:"workspace_id"`
-	FullName                string `json:"full_name"`
-	Role                    string `json:"role"`
-	Phone                   string `json:"phone,omitempty"`
-	Email                   string `json:"email,omitempty"`
-	PayType                 string `json:"pay_type"`
-	BasePayMinor            int64  `json:"base_pay_minor,string"`
-	Currency                string `json:"currency"`
-	CurrencyExponent        int16  `json:"currency_exponent"`
-	BankName                string `json:"bank_name,omitempty"`
-	BankAccountNumberMasked string `json:"bank_account_number_masked,omitempty"`
-	BankAccountName         string `json:"bank_account_name,omitempty"`
-	StartDate               string `json:"start_date,omitempty"`
-	EndDate                 string `json:"end_date,omitempty"`
-	Status                  string `json:"status"`
+	PaySetup                *PaySetup `json:"pay_setup,omitempty"`
+	ID                      int64     `json:"id"`
+	WorkspaceID             int64     `json:"workspace_id"`
+	FullName                string    `json:"full_name"`
+	Role                    string    `json:"role"`
+	Phone                   string    `json:"phone,omitempty"`
+	Email                   string    `json:"email,omitempty"`
+	PayType                 string    `json:"pay_type"`
+	BasePayMinor            int64     `json:"base_pay_minor,string"`
+	Currency                string    `json:"currency"`
+	CurrencyExponent        int16     `json:"currency_exponent"`
+	BankName                string    `json:"bank_name,omitempty"`
+	BankAccountNumberMasked string    `json:"bank_account_number_masked,omitempty"`
+	BankAccountName         string    `json:"bank_account_name,omitempty"`
+	StartDate               string    `json:"start_date,omitempty"`
+	EndDate                 string    `json:"end_date,omitempty"`
+	Status                  string    `json:"status"`
 }
 
 func maskBankAccountNumber(raw string) string {
@@ -148,7 +151,7 @@ func (s *Service) CreateStaffMember(ctx context.Context, workspaceID int64, in C
 	exponent := CurrencyExponent(currency)
 	basePay := in.BasePayMinor
 	if basePay == 0 && strings.TrimSpace(in.BasePay) != "" {
-		parsed, err := ParseMajorToMinor(in.BasePay, exponent)
+		parsed, err := parseMinorOrMajor(0, in.BasePay, exponent)
 		if err != nil {
 			return StaffMemberView{}, fmt.Errorf("invalid base_pay: %w", err)
 		}
@@ -162,7 +165,12 @@ func (s *Service) CreateStaffMember(ctx context.Context, workspaceID int64, in C
 		return StaffMemberView{}, err
 	}
 
-	rec, err := s.queries.CreateStaffMember(ctx, db.CreateStaffMemberParams{
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return StaffMemberView{}, err
+	}
+	defer tx.Rollback(ctx)
+	rec, err := s.queries.WithTx(tx).CreateStaffMember(ctx, db.CreateStaffMemberParams{
 		WorkspaceID:       workspaceID,
 		FullName:          fullName,
 		Role:              strings.TrimSpace(in.Role),
@@ -179,6 +187,14 @@ func (s *Service) CreateStaffMember(ctx context.Context, workspaceID int64, in C
 		IdempotencyKey:    pgtype.Text{String: idempKey, Valid: idempKey != ""},
 	})
 	if err != nil {
+		return StaffMemberView{}, err
+	}
+	if in.PaySetup != nil {
+		if err := saveStaffPaySetup(ctx, tx, rec, *in.PaySetup); err != nil {
+			return StaffMemberView{}, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return StaffMemberView{}, err
 	}
 	return toStaffMemberView(rec), nil
@@ -223,8 +239,8 @@ func (s *Service) UpdateStaffMember(ctx context.Context, workspaceID, staffID in
 		fullName = strings.TrimSpace(in.FullName)
 	}
 	role := orig.Role
-	if strings.TrimSpace(in.Role) != "" {
-		role = strings.TrimSpace(in.Role)
+	if in.Role != nil {
+		role = strings.TrimSpace(*in.Role)
 	}
 	payType := orig.PayType
 	if strings.TrimSpace(in.PayType) != "" {
@@ -238,35 +254,35 @@ func (s *Service) UpdateStaffMember(ctx context.Context, workspaceID, staffID in
 	if in.BasePayMinor != nil {
 		basePay = *in.BasePayMinor
 	} else if strings.TrimSpace(in.BasePay) != "" {
-		parsed, err := ParseMajorToMinor(in.BasePay, int(orig.CurrencyExponent))
+		parsed, err := parseMinorOrMajor(0, in.BasePay, int(orig.CurrencyExponent))
 		if err != nil {
 			return StaffMemberView{}, err
 		}
 		basePay = parsed
 	}
 	phone := orig.Phone
-	if in.Phone != "" {
-		phone = pgtype.Text{String: strings.TrimSpace(in.Phone), Valid: true}
+	if in.Phone != nil {
+		phone = optionalPgText(*in.Phone)
 	}
 	email := orig.Email
-	if in.Email != "" {
-		email = pgtype.Text{String: strings.TrimSpace(in.Email), Valid: true}
+	if in.Email != nil {
+		email = optionalPgText(*in.Email)
 	}
 	bankName := orig.BankName
-	if in.BankName != "" {
-		bankName = pgtype.Text{String: strings.TrimSpace(in.BankName), Valid: true}
+	if in.BankName != nil {
+		bankName = optionalPgText(*in.BankName)
 	}
 	bankAccNum := orig.BankAccountNumber
 	if in.BankAccountNumber != "" {
 		bankAccNum = pgtype.Text{String: strings.TrimSpace(in.BankAccountNumber), Valid: true}
 	}
 	bankAccName := orig.BankAccountName
-	if in.BankAccountName != "" {
-		bankAccName = pgtype.Text{String: strings.TrimSpace(in.BankAccountName), Valid: true}
+	if in.BankAccountName != nil {
+		bankAccName = optionalPgText(*in.BankAccountName)
 	}
 	startDate := orig.StartDate
-	if in.StartDate != "" {
-		parsed, err := parseOptionalDate(in.StartDate)
+	if in.StartDate != nil {
+		parsed, err := parseOptionalDate(*in.StartDate)
 		if err != nil {
 			return StaffMemberView{}, err
 		}
@@ -318,20 +334,21 @@ func (s *Service) MarkStaffMemberLeft(ctx context.Context, workspaceID, staffID 
 // ─── Pay Runs ─────────────────────────────────────────────────────────────────
 
 type PayRunLineInput struct {
-	StaffMemberID        int64  `json:"staff_member_id" binding:"required"`
-	BasePayMinor         int64  `json:"base_pay_minor"`
-	BasePay              string `json:"base_pay"`
-	BonusMinor           int64  `json:"bonus_minor"`
-	Bonus                string `json:"bonus"`
-	PayeMinor            int64  `json:"paye_minor"`
-	Paye                 string `json:"paye"`
-	PensionMinor         int64  `json:"pension_minor"`
-	Pension              string `json:"pension"`
-	NhfMinor             int64  `json:"nhf_minor"`
-	Nhf                  string `json:"nhf"`
-	OtherDeductionsMinor int64  `json:"other_deductions_minor"`
-	OtherDeductions      string `json:"other_deductions"`
-	Notes                string `json:"notes"`
+	Items                []PayItem `json:"items"`
+	StaffMemberID        int64     `json:"staff_member_id" binding:"required"`
+	BasePayMinor         int64     `json:"base_pay_minor"`
+	BasePay              string    `json:"base_pay"`
+	BonusMinor           int64     `json:"bonus_minor"`
+	Bonus                string    `json:"bonus"`
+	PayeMinor            int64     `json:"paye_minor"`
+	Paye                 string    `json:"paye"`
+	PensionMinor         int64     `json:"pension_minor"`
+	Pension              string    `json:"pension"`
+	NhfMinor             int64     `json:"nhf_minor"`
+	Nhf                  string    `json:"nhf"`
+	OtherDeductionsMinor int64     `json:"other_deductions_minor"`
+	OtherDeductions      string    `json:"other_deductions"`
+	Notes                string    `json:"notes"`
 }
 
 type CreatePayRunInput struct {
@@ -345,8 +362,9 @@ type CreatePayRunInput struct {
 }
 
 type PayPayRunInput struct {
-	MoneyAccountID int64  `json:"money_account_id" binding:"required"`
-	PayDate        string `json:"pay_date"`
+	StaffIDs       []int64 `json:"staff_ids"`
+	MoneyAccountID int64   `json:"money_account_id" binding:"required"`
+	PayDate        string  `json:"pay_date"`
 }
 
 type PayRunView struct {
@@ -366,6 +384,7 @@ func toPayRunView(r db.PayRun) PayRunView {
 }
 
 type PayRunLineView struct {
+	Items []PayItem `json:"items,omitempty"`
 	db.PayRunLine
 	BasePayMinor         int64 `json:"base_pay_minor,string"`
 	BonusMinor           int64 `json:"bonus_minor,string"`
@@ -398,11 +417,15 @@ func toPayRunLineViews(lines []db.PayRunLine) []PayRunLineView {
 }
 
 type PayRunDetail struct {
-	PayRun PayRunView       `json:"pay_run"`
-	Lines  []PayRunLineView `json:"lines"`
+	RemainingRunID int64            `json:"remaining_run_id,omitempty"`
+	PayRun         PayRunView       `json:"pay_run"`
+	Lines          []PayRunLineView `json:"lines"`
 }
 
 func parseMinorOrMajor(minor int64, major string, exponent int) (int64, error) {
+	if minor < 0 {
+		return 0, ErrNegativeAmount
+	}
 	if minor > 0 {
 		return minor, nil
 	}
@@ -410,13 +433,12 @@ func parseMinorOrMajor(minor int64, major string, exponent int) (int64, error) {
 		return 0, nil
 	}
 	parsed, err := ParseMajorToMinor(major, exponent)
-	if err != nil {
-		return 0, err
+	// The general money parser requires a positive amount. Optional payroll
+	// components also allow zero, while a leading minus remains invalid.
+	if errors.Is(err, ErrNegativeAmount) {
+		return 0, nil
 	}
-	if parsed < 0 {
-		return 0, errors.New("amount cannot be negative")
-	}
-	return parsed, nil
+	return parsed, err
 }
 
 func (s *Service) CreatePayRun(ctx context.Context, workspaceID, userID int64, in CreatePayRunInput) (PayRunDetail, error) {
@@ -452,6 +474,15 @@ func (s *Service) CreatePayRun(ctx context.Context, workspaceID, userID int64, i
 	}
 	exponent := CurrencyExponent(currency)
 
+	if pEnd.Before(pStart) {
+		return PayRunDetail{}, errors.New("period end must be on or after the start date")
+	}
+	if in.MoneyAccountID > 0 {
+		acc, err := s.queries.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{ID: in.MoneyAccountID, WorkspaceID: workspaceID})
+		if err != nil || acc.Currency != currency {
+			return PayRunDetail{}, errors.New("choose an account in the payroll currency")
+		}
+	}
 	lineInputs := in.Lines
 	if len(lineInputs) == 0 {
 		activeStaff, err := s.queries.ListStaffMembers(ctx, db.ListStaffMembersParams{
@@ -463,10 +494,23 @@ func (s *Service) CreatePayRun(ctx context.Context, workspaceID, userID int64, i
 			return PayRunDetail{}, err
 		}
 		for _, st := range activeStaff {
-			lineInputs = append(lineInputs, PayRunLineInput{
-				StaffMemberID: st.ID,
-				BasePayMinor:  st.BasePayMinor,
-			})
+			line := PayRunLineInput{StaffMemberID: st.ID, BasePayMinor: st.BasePayMinor}
+			setup, err := s.staffPaySetup(ctx, st.ID, pEnd)
+			if err != nil {
+				return PayRunDetail{}, err
+			}
+			if setup != nil {
+				line.BasePayMinor = 0
+				line.BasePay = setup.BasePay
+				line.Items = setup.Items
+				line.Pension = setup.Pension
+				line.Nhf = setup.NHF
+				line.OtherDeductions = setup.OtherDeductions
+				if setup.WithholdPAYE {
+					line.Paye = setup.PAYE
+				}
+			}
+			lineInputs = append(lineInputs, line)
 		}
 	}
 	if len(lineInputs) == 0 {
@@ -474,6 +518,7 @@ func (s *Service) CreatePayRun(ctx context.Context, workspaceID, userID int64, i
 	}
 
 	type preparedLine struct {
+		items     []PayItem
 		staffID   int64
 		staffName string
 		basePay   int64
@@ -488,7 +533,12 @@ func (s *Service) CreatePayRun(ctx context.Context, workspaceID, userID int64, i
 	var prepared []preparedLine
 	var grossTotal, dedTotal, netTotal int64
 
+	seenStaff := make(map[int64]bool, len(lineInputs))
 	for _, li := range lineInputs {
+		if seenStaff[li.StaffMemberID] {
+			return PayRunDetail{}, errors.New("include each staff member only once per pay run")
+		}
+		seenStaff[li.StaffMemberID] = true
 		st, err := s.queries.GetStaffMemberByID(ctx, db.GetStaffMemberByIDParams{
 			ID:          li.StaffMemberID,
 			WorkspaceID: workspaceID,
@@ -520,17 +570,33 @@ func (s *Service) CreatePayRun(ctx context.Context, workspaceID, userID int64, i
 		if err != nil {
 			return PayRunDetail{}, err
 		}
+		earnings, deductions, err := payItemTotals(li.Items, exponent)
+		if err != nil {
+			return PayRunDetail{}, err
+		}
+		if bonus > math.MaxInt64-earnings || other > math.MaxInt64-deductions {
+			return PayRunDetail{}, ErrPayRunInvalidAmounts
+		}
+		bonus += earnings
+		other += deductions
+		if basePay > math.MaxInt64-bonus || paye > math.MaxInt64-pension || paye+pension > math.MaxInt64-nhf || paye+pension+nhf > math.MaxInt64-other {
+			return PayRunDetail{}, ErrPayRunInvalidAmounts
+		}
 		gross := basePay + bonus
 		ded := paye + pension + nhf + other
 		if ded > gross {
 			return PayRunDetail{}, ErrPayRunInvalidAmounts
 		}
 		net := gross - ded
+		if grossTotal > math.MaxInt64-gross {
+			return PayRunDetail{}, ErrPayRunInvalidAmounts
+		}
 		grossTotal += gross
 		dedTotal += ded
 		netTotal += net
 		prepared = append(prepared, preparedLine{
 			staffID:   st.ID,
+			items:     li.Items,
 			staffName: st.FullName,
 			basePay:   basePay,
 			bonus:     bonus,
@@ -568,7 +634,7 @@ func (s *Service) CreatePayRun(ctx context.Context, workspaceID, userID int64, i
 		return PayRunDetail{}, err
 	}
 
-	savedLines := make([]db.PayRunLine, 0, len(prepared))
+	savedLines := make([]PayRunLineView, 0, len(prepared))
 	for _, pl := range prepared {
 		rec, err := qtx.CreatePayRunLine(ctx, db.CreatePayRunLineParams{
 			WorkspaceID:          workspaceID,
@@ -587,13 +653,20 @@ func (s *Service) CreatePayRun(ctx context.Context, workspaceID, userID int64, i
 		if err != nil {
 			return PayRunDetail{}, err
 		}
-		savedLines = append(savedLines, rec)
+		if len(pl.items) > 0 {
+			if _, err := tx.Exec(ctx, `INSERT INTO pay_run_line_items (pay_run_line_id,items) VALUES ($1,$2)`, rec.ID, pl.items); err != nil {
+				return PayRunDetail{}, err
+			}
+		}
+		view := toPayRunLineView(rec)
+		view.Items = pl.items
+		savedLines = append(savedLines, view)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return PayRunDetail{}, err
 	}
-	return PayRunDetail{PayRun: toPayRunView(run), Lines: toPayRunLineViews(savedLines)}, nil
+	return PayRunDetail{PayRun: toPayRunView(run), Lines: savedLines}, nil
 }
 
 func (s *Service) ListPayRuns(ctx context.Context, workspaceID int64, limit int32) ([]PayRunView, error) {
@@ -622,10 +695,21 @@ func (s *Service) GetPayRun(ctx context.Context, workspaceID, payRunID int64) (P
 	if err != nil {
 		return PayRunDetail{}, err
 	}
-	return PayRunDetail{PayRun: toPayRunView(run), Lines: toPayRunLineViews(lines)}, nil
+	views := toPayRunLineViews(lines)
+	for i := range views {
+		err := s.pool.QueryRow(ctx, `SELECT items FROM pay_run_line_items WHERE pay_run_line_id=$1`, views[i].ID).Scan(&views[i].Items)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return PayRunDetail{}, err
+		}
+	}
+	return PayRunDetail{PayRun: toPayRunView(run), Lines: views}, nil
 }
 
 func (s *Service) UpdatePayRunLines(ctx context.Context, workspaceID, payRunID int64, lineInputs []PayRunLineInput) (PayRunDetail, error) {
+	return s.updatePayRunDraft(ctx, workspaceID, payRunID, lineInputs, "", nil)
+}
+
+func (s *Service) updatePayRunDraft(ctx context.Context, workspaceID, payRunID int64, lineInputs []PayRunLineInput, payDate string, moneyAccountID *int64) (PayRunDetail, error) {
 	if len(lineInputs) == 0 {
 		return PayRunDetail{}, ErrPayRunHasNoLines
 	}
@@ -647,14 +731,41 @@ func (s *Service) UpdatePayRunLines(ctx context.Context, workspaceID, payRunID i
 		return PayRunDetail{}, ErrPayRunNotDraft
 	}
 
+	if payDate != "" {
+		date, err := time.Parse(time.DateOnly, payDate)
+		if err != nil {
+			return PayRunDetail{}, fmt.Errorf("invalid pay_date: %w", err)
+		}
+		run.PayDate = pgtype.Date{Time: date, Valid: true}
+	}
+	if moneyAccountID != nil {
+		run.MoneyAccountID = pgtype.Int8{}
+		if *moneyAccountID > 0 {
+			acc, err := qtx.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{ID: *moneyAccountID, WorkspaceID: workspaceID})
+			if err != nil || acc.Currency != run.Currency {
+				return PayRunDetail{}, errors.New("choose an account in the payroll currency")
+			}
+			run.MoneyAccountID = pgtype.Int8{Int64: acc.ID, Valid: true}
+		}
+	}
+	if payDate != "" || moneyAccountID != nil {
+		if _, err := tx.Exec(ctx, `UPDATE pay_runs SET pay_date=$1,money_account_id=$2 WHERE workspace_id=$3 AND id=$4`, run.PayDate, run.MoneyAccountID, workspaceID, run.ID); err != nil {
+			return PayRunDetail{}, err
+		}
+	}
 	exponent := int(run.CurrencyExponent)
 	if err := qtx.DeletePayRunLines(ctx, db.DeletePayRunLinesParams{WorkspaceID: workspaceID, PayRunID: run.ID}); err != nil {
 		return PayRunDetail{}, err
 	}
 
 	var grossTotal, dedTotal, netTotal int64
-	savedLines := make([]db.PayRunLine, 0, len(lineInputs))
+	savedLines := make([]PayRunLineView, 0, len(lineInputs))
+	seenStaff := make(map[int64]bool, len(lineInputs))
 	for _, li := range lineInputs {
+		if seenStaff[li.StaffMemberID] {
+			return PayRunDetail{}, errors.New("include each staff member only once per pay run")
+		}
+		seenStaff[li.StaffMemberID] = true
 		st, err := qtx.GetStaffMemberByID(ctx, db.GetStaffMemberByIDParams{ID: li.StaffMemberID, WorkspaceID: workspaceID})
 		if err != nil {
 			return PayRunDetail{}, fmt.Errorf("staff member %d not found in workspace", li.StaffMemberID)
@@ -683,12 +794,27 @@ func (s *Service) UpdatePayRunLines(ctx context.Context, workspaceID, payRunID i
 		if err != nil {
 			return PayRunDetail{}, err
 		}
+		earnings, deductions, err := payItemTotals(li.Items, exponent)
+		if err != nil {
+			return PayRunDetail{}, err
+		}
+		if bonus > math.MaxInt64-earnings || other > math.MaxInt64-deductions {
+			return PayRunDetail{}, ErrPayRunInvalidAmounts
+		}
+		bonus += earnings
+		other += deductions
+		if basePay > math.MaxInt64-bonus || paye > math.MaxInt64-pension || paye+pension > math.MaxInt64-nhf || paye+pension+nhf > math.MaxInt64-other {
+			return PayRunDetail{}, ErrPayRunInvalidAmounts
+		}
 		gross := basePay + bonus
 		ded := paye + pension + nhf + other
 		if ded > gross {
 			return PayRunDetail{}, ErrPayRunInvalidAmounts
 		}
 		net := gross - ded
+		if grossTotal > math.MaxInt64-gross {
+			return PayRunDetail{}, ErrPayRunInvalidAmounts
+		}
 		grossTotal += gross
 		dedTotal += ded
 		netTotal += net
@@ -710,7 +836,14 @@ func (s *Service) UpdatePayRunLines(ctx context.Context, workspaceID, payRunID i
 		if err != nil {
 			return PayRunDetail{}, err
 		}
-		savedLines = append(savedLines, rec)
+		if len(li.Items) > 0 {
+			if _, err := tx.Exec(ctx, `INSERT INTO pay_run_line_items (pay_run_line_id,items) VALUES ($1,$2)`, rec.ID, li.Items); err != nil {
+				return PayRunDetail{}, err
+			}
+		}
+		view := toPayRunLineView(rec)
+		view.Items = li.Items
+		savedLines = append(savedLines, view)
 	}
 
 	updated, err := qtx.UpdatePayRunTotals(ctx, db.UpdatePayRunTotalsParams{
@@ -727,7 +860,7 @@ func (s *Service) UpdatePayRunLines(ctx context.Context, workspaceID, payRunID i
 	if err := tx.Commit(ctx); err != nil {
 		return PayRunDetail{}, err
 	}
-	return PayRunDetail{PayRun: toPayRunView(updated), Lines: toPayRunLineViews(savedLines)}, nil
+	return PayRunDetail{PayRun: toPayRunView(updated), Lines: savedLines}, nil
 }
 
 func (s *Service) PayPayRun(ctx context.Context, workspaceID, userID, payRunID int64, in PayPayRunInput) (PayRunDetail, error) {
@@ -759,6 +892,62 @@ func (s *Service) PayPayRun(ctx context.Context, workspaceID, userID, payRunID i
 	}
 	if len(lines) == 0 {
 		return PayRunDetail{}, ErrPayRunHasNoLines
+	}
+
+	if acc.Currency != run.Currency {
+		return PayRunDetail{}, errors.New("the payment account must use the payroll currency")
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('payroll:' || $1::bigint::text,0))`, workspaceID); err != nil {
+		return PayRunDetail{}, err
+	}
+	var remainderID int64
+	if in.StaffIDs != nil {
+		selected := make(map[int64]bool, len(in.StaffIDs))
+		for _, id := range in.StaffIDs {
+			selected[id] = true
+		}
+		var paidLines, unpaidLines []db.PayRunLine
+		var unpaidGross, unpaidNet int64
+		for _, l := range lines {
+			if selected[l.StaffMemberID] {
+				paidLines = append(paidLines, l)
+				continue
+			}
+			unpaidLines = append(unpaidLines, l)
+			unpaidGross += l.BasePayMinor + l.BonusMinor
+			unpaidNet += l.NetPayMinor
+		}
+		if len(paidLines) == 0 || len(paidLines) != len(selected) {
+			return PayRunDetail{}, errors.New("select the staff whose payments cleared")
+		}
+		if len(unpaidLines) > 0 {
+			remainder, err := qtx.CreatePayRun(ctx, db.CreatePayRunParams{
+				WorkspaceID: workspaceID, PeriodStart: run.PeriodStart, PeriodEnd: run.PeriodEnd, PayDate: run.PayDate,
+				Currency: run.Currency, CurrencyExponent: run.CurrencyExponent, MoneyAccountID: run.MoneyAccountID,
+				GrossTotalMinor: unpaidGross, DeductionsTotalMinor: unpaidGross - unpaidNet, NetTotalMinor: unpaidNet, CreatedByUserID: run.CreatedByUserID,
+			})
+			if err != nil {
+				return PayRunDetail{}, err
+			}
+			remainderID = remainder.ID
+			for _, l := range unpaidLines {
+				if _, err := tx.Exec(ctx, `UPDATE pay_run_lines SET pay_run_id=$1 WHERE id=$2 AND workspace_id=$3`, remainderID, l.ID, workspaceID); err != nil {
+					return PayRunDetail{}, err
+				}
+			}
+			lines = paidLines
+		}
+	}
+	for _, l := range lines {
+		var duplicate bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pay_runs r JOIN pay_run_lines l ON l.pay_run_id=r.id AND l.workspace_id=r.workspace_id
+  WHERE r.workspace_id=$1 AND r.status='paid' AND r.period_start=$2 AND r.period_end=$3 AND l.staff_member_id=$4)`, workspaceID, run.PeriodStart, run.PeriodEnd, l.StaffMemberID).Scan(&duplicate)
+		if err != nil {
+			return PayRunDetail{}, err
+		}
+		if duplicate {
+			return PayRunDetail{}, fmt.Errorf("%s has already been paid for this period", l.StaffName)
+		}
 	}
 
 	var grossTotal, payeTotal, pensionTotal, nhfTotal, otherTotal, netTotal int64
@@ -848,6 +1037,13 @@ func (s *Service) PayPayRun(ctx context.Context, workspaceID, userID, payRunID i
 		return PayRunDetail{}, err
 	}
 
+	if remainderID != 0 {
+		if _, err := qtx.UpdatePayRunTotals(ctx, db.UpdatePayRunTotalsParams{
+			ID: run.ID, WorkspaceID: workspaceID, GrossTotalMinor: grossTotal, DeductionsTotalMinor: grossTotal - netTotal, NetTotalMinor: netTotal,
+		}); err != nil {
+			return PayRunDetail{}, err
+		}
+	}
 	paid, err := qtx.MarkPayRunPaid(ctx, db.MarkPayRunPaidParams{
 		ID:             run.ID,
 		WorkspaceID:    workspaceID,
@@ -862,7 +1058,7 @@ func (s *Service) PayPayRun(ctx context.Context, workspaceID, userID, payRunID i
 	if err := tx.Commit(ctx); err != nil {
 		return PayRunDetail{}, err
 	}
-	return PayRunDetail{PayRun: toPayRunView(paid), Lines: toPayRunLineViews(lines)}, nil
+	return PayRunDetail{PayRun: toPayRunView(paid), Lines: toPayRunLineViews(lines), RemainingRunID: remainderID}, nil
 }
 
 func (s *Service) VoidPayRun(ctx context.Context, workspaceID, payRunID int64, reason string) (PayRunDetail, error) {

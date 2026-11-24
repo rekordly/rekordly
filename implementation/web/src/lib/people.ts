@@ -2,7 +2,33 @@ import { apiClient, workspaceHeaders } from "./api";
 import { buildQueryString } from "./utils";
 import type { MinorAmount } from "@/types/finance";
 
+export interface PayItem {
+  name: string;
+  kind: "earning" | "deduction";
+  amount: string;
+}
+
+export interface PaySetup {
+  effective_on?: string;
+  base_pay: string;
+  withhold_paye: boolean;
+  paye: string;
+  items: PayItem[] | null;
+  employer_name?: string;
+  money_account_id?: number;
+  pension?: string;
+  nhf?: string;
+  other_deductions?: string;
+}
+
+export interface StaffDetail {
+  staff: StaffMember;
+  setups: PaySetup[];
+  payments: { id: number; date: string; status: string; currency: string; net_minor: string }[];
+}
+
 export interface StaffMember {
+  pay_setup?: PaySetup;
   id: number;
   workspace_id: number;
   full_name: string;
@@ -39,6 +65,7 @@ export interface PayRun {
 }
 
 export interface PayRunLine {
+  items?: PayItem[];
   id: number;
   pay_run_id: number;
   staff_member_id: number;
@@ -54,6 +81,7 @@ export interface PayRunLine {
 }
 
 export interface PayRunDetail {
+  remaining_run_id?: number;
   pay_run: PayRun;
   lines: PayRunLine[];
 }
@@ -88,6 +116,8 @@ export interface Employer {
 }
 
 export interface SalarySlip {
+  items?: PayItem[];
+  difference_reason?: string;
   id: number;
   employer_id?: number | null;
   employer_name: string;
@@ -132,6 +162,8 @@ export interface Gig {
 
 export const peopleKeys = {
   staff: (ws: number) => ["people", ws, "staff"] as const,
+  staffDetail: (ws: number, id: number) => ["people", ws, "staff-detail", id] as const,
+  salarySetup: (ws: number) => ["people", ws, "salary-setup"] as const,
   payRuns: (ws: number) => ["people", ws, "pay-runs"] as const,
   payRun: (ws: number, id: number) => ["people", ws, "pay-run", id] as const,
   contractors: (ws: number) => ["people", ws, "contractors"] as const,
@@ -142,9 +174,35 @@ export const peopleKeys = {
 };
 
 export const peopleApi = {
-  async listStaff(ws: number, status?: string): Promise<StaffMember[]> {
-    const res = await apiClient.get<{ staff: StaffMember[] }>(`/api/v1/staff${buildQueryString({ status })}`, { headers: workspaceHeaders(ws) });
+  async listStaff(ws: number, status?: string, effective_on?: string): Promise<StaffMember[]> {
+    const res = await apiClient.get<{ staff: StaffMember[] }>(`/api/v1/staff${buildQueryString({ status, effective_on })}`, { headers: workspaceHeaders(ws) });
     return res.staff ?? [];
+  },
+  async staffDetail(ws: number, id: number) {
+    const res = await apiClient.get<{ detail: StaffDetail }>(`/api/v1/staff/${id}`, { headers: workspaceHeaders(ws) });
+    return res.detail;
+  },
+  async saveStaffSetup(ws: number, id: number, setup: PaySetup) {
+    return apiClient.put<PaySetup, { setup: PaySetup }>(`/api/v1/staff/${id}/pay-setup`, setup, { headers: workspaceHeaders(ws) });
+  },
+  async salarySetup(ws: number) {
+    const res = await apiClient.get<{ setup: PaySetup | null }>("/api/v1/salary-setup", { headers: workspaceHeaders(ws) });
+    return res.setup;
+  },
+  async salaryDeposits(ws: number, account_id: number, amount_minor: string, date: string) {
+    const res = await apiClient.get<{ deposits: { id: number; purpose: string; reference: string }[] }>(
+      `/api/v1/salary-deposits${buildQueryString({ account_id, amount_minor, date })}`, { headers: workspaceHeaders(ws) },
+    );
+    return res.deposits;
+  },
+  async saveSalarySetup(ws: number, setup: PaySetup) {
+    return apiClient.put<PaySetup, { setup: PaySetup }>("/api/v1/salary-setup", setup, { headers: workspaceHeaders(ws) });
+  },
+  async bankExport(ws: number, id: number) {
+    const res = await apiClient.get<{ rows: { name: string; bank: string; account_number: string; account_name: string; net_minor: string; currency: string }[] }>(
+      `/api/v1/pay-runs/${id}/bank-export`, { headers: workspaceHeaders(ws) },
+    );
+    return res.rows;
   },
   async createStaff(ws: number, body: Record<string, unknown>, idempotencyKey: string): Promise<StaffMember> {
     const res = await apiClient.post<unknown, { staff: StaffMember }>("/api/v1/staff", body, {
@@ -175,11 +233,11 @@ export const peopleApi = {
     });
     return res.pay_run;
   },
-  async updatePayRunLines(ws: number, id: number, lines: Record<string, unknown>[]): Promise<PayRunDetail> {
-    const res = await apiClient.patch<unknown, { pay_run: PayRunDetail }>(`/api/v1/pay-runs/${id}/lines`, { lines }, { headers: workspaceHeaders(ws) });
+  async updatePayRunLines(ws: number, id: number, lines: Record<string, unknown>[], settings?: { pay_date: string; money_account_id: number }): Promise<PayRunDetail> {
+    const res = await apiClient.patch<unknown, { pay_run: PayRunDetail }>(`/api/v1/pay-runs/${id}/lines`, { lines, ...settings }, { headers: workspaceHeaders(ws) });
     return res.pay_run;
   },
-  async payPayRun(ws: number, id: number, body: { money_account_id: number; pay_date?: string }): Promise<PayRunDetail> {
+  async payPayRun(ws: number, id: number, body: { money_account_id: number; pay_date?: string; staff_ids?: number[] }): Promise<PayRunDetail> {
     const res = await apiClient.post<unknown, { pay_run: PayRunDetail }>(`/api/v1/pay-runs/${id}/pay`, body, { headers: workspaceHeaders(ws) });
     return res.pay_run;
   },

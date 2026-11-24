@@ -1,10 +1,11 @@
 "use client";
 
+import { PaymentAccountField } from "@/components/pickers/payment-account-picker";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
-import { AccountField } from "@/components/pickers";
 import { AppButton } from "@/components/ui/app-button";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { formatDate } from "@/lib/format";
@@ -58,7 +59,7 @@ export function BillPaySheet({ workspaceId, bill, onClose }: {
       <form id="recurring-bill-pay" className="grid gap-4" onSubmit={form.handleSubmit((values) => submit.mutate(values))}>
         <MoneyField control={form.control} name="amount" label="Amount paid" currency={bill.currency} exponent={bill.currency_exponent} isRequired />
         <TextInputField control={form.control} name="paid_date" label="Payment date" type="date" isRequired />
-        <AccountField control={form.control} name="account_id" workspaceId={workspaceId} currency={bill.currency} label="Paid from" isRequired />
+        <PaymentAccountField control={form.control} name="account_id" workspaceId={workspaceId} currency={bill.currency} label="Paid from" isRequired />
         <NotesField control={form.control} name="note" label="Note (optional)" />
       </form>
     </SideSheet>

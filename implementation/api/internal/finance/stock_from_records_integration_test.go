@@ -47,9 +47,12 @@ func TestStockFollowsSalesPurchasesAndInvoices(t *testing.T) {
 	require.Equal(t, int64(120000), value) // average 60.00
 
 	// A sale takes stock out at the average cost.
-	s1, err := svc.CreateSale(ctx, ws, user, finance.CreateSaleInput{SaleDate: "2026-11-03", Currency: "NGN", Items: line("5", "100.00"), IdempotencyKey: "sell-1"})
+	discounted := line("5", "100.00")
+	discounted[0].DiscountAmount = "25.00"
+	s1, err := svc.CreateSale(ctx, ws, user, finance.CreateSaleInput{SaleDate: "2026-11-03", Currency: "NGN", Items: discounted, IdempotencyKey: "sell-1"})
 	require.NoError(t, err)
-	require.Equal(t, int64(50000), s1.Sale.TotalAmountMinor)
+	require.Equal(t, int64(47500), s1.Sale.TotalAmountMinor)
+	require.Equal(t, int64(47500), s1.Items[0].AmountMinor)
 	qty, value = balance()
 	require.Equal(t, "15.0000", qty)
 	require.Equal(t, int64(90000), value)

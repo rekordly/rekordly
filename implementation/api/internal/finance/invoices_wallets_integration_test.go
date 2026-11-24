@@ -39,15 +39,20 @@ func TestInvoiceLifecycle_DraftUpdateAndFinalize(t *testing.T) {
 	require.Equal(t, int64(1612500), invDetail.Invoice.TotalAmountMinor)
 
 	// 2. Update Draft Invoice (PATCH)
+	tax := int64(150000)
 	updated, err := svc.UpdateDraftInvoice(ctx, wsID, userID, invDetail.Invoice.ID, finance.UpdateDraftInvoiceInput{
 		Items: []finance.InvoiceItemInput{
 			{Description: "Design System V2", Quantity: 2, UnitPriceMinor: 1000000}, // ₦20,000.00
 		},
-		TaxAmountMinor: 150000,
+		TaxAmountMinor: &tax,
 	})
 	require.NoError(t, err)
 	require.Equal(t, int64(2000000), updated.Invoice.SubtotalMinor)
 	require.Equal(t, int64(2150000), updated.Invoice.TotalAmountMinor)
+
+	updated, err = svc.UpdateDraftInvoice(ctx, wsID, userID, invDetail.Invoice.ID, finance.UpdateDraftInvoiceInput{Notes: "Review complete"})
+	require.NoError(t, err)
+	require.Equal(t, int64(2150000), updated.Invoice.TotalAmountMinor, "saving text must preserve tax")
 
 	// 3. Finalize Invoice
 	finalized, err := svc.FinalizeInvoice(ctx, wsID, userID, invDetail.Invoice.ID)

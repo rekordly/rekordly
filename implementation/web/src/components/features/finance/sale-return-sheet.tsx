@@ -8,17 +8,19 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
+import { MoneyInput } from "@/components/ui/money-input";
 import { AppInput } from "@/components/ui/app-input";
-import { AppSelect } from "@/components/ui/app-select";
+import { availablePaymentAccounts, PaymentMethodAccount } from "@/components/pickers/payment-account-picker";
 import { AppSwitch } from "@/components/ui/app-switch";
 import { Segmented } from "@/components/ui/page";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { financeApi, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
-import { PAYMENT_METHOD_LABELS, type PosPaymentMethod, type SaleReturnable } from "@/lib/pos";
+import { type PosPaymentMethod, type SaleReturnable } from "@/lib/pos";
 
+import { minorToInput } from "./document-page";
 import { today, useFinanceAction } from "./shared";
 
-type Refund = "refund" | "customer_credit";
+type Refund = "refund" | "customer_credit" | "refund_later";
 
 function trimQty(value: string) {
   return value.includes(".") ? value.replace(/\.?0+$/, "") : value;
@@ -35,12 +37,14 @@ function qtyUnits(value: string): bigint {
 export function SaleReturnSheet({
   workspaceId,
   returnable,
+  balanceDue,
   isOpen,
   onClose,
   onDone,
 }: {
   workspaceId: number;
   returnable: SaleReturnable;
+  balanceDue: bigint;
   isOpen: boolean;
   onClose: () => void;
   onDone: () => void;
@@ -54,14 +58,13 @@ export function SaleReturnSheet({
   const [reason, setReason] = useState("");
   const canCredit = returnable.customer_id !== null;
   const [action, setAction] = useState<Refund>("refund");
+  const [refundAmount, setRefundAmount] = useState("");
   const [accountId, setAccountId] = useState("");
-  const [method, setMethod] = useState<PosPaymentMethod | "">("");
+  const [method, setMethod] = useState<PosPaymentMethod>("cash");
 
   const accounts = useQuery({ queryKey: moneyKeys.accounts(workspaceId), queryFn: () => moneyApi.listAccounts({ workspaceId }) });
-  const usable = (accounts.data ?? []).filter((a) => a.is_active && a.currency === currency);
-  const chosenAccount = accountId || (usable.find((a) => a.account_type === "cash") ?? usable[0])?.id?.toString() || "";
-  const account = usable.find((a) => String(a.id) === chosenAccount);
-  const chosenMethod: PosPaymentMethod = method || (account?.account_type === "cash" ? "cash" : "transfer");
+  const usable = availablePaymentAccounts(accounts.data, method, currency);
+  const chosenAccount = method === "cash" ? String(usable[0]?.id ?? "") : accountId;
 
   const picked = lines.filter((l) => qtyUnits(quantities[l.sale_item_id] ?? "0") > BigInt(0));
   // An estimate for display; the API works out the exact refund from the sale lines.
@@ -72,8 +75,9 @@ export function SaleReturnSheet({
   }, BigInt(0));
   // Only money actually paid comes back; the rest comes off what the customer still owes.
   const refundable = BigInt(returnable.refundable_minor);
-  const moneyBack = estimate > refundable ? refundable : estimate;
-  const owedLess = estimate - moneyBack;
+  const outstanding = BigInt(returnable.outstanding_minor ?? balanceDue);
+  const owedLess = estimate < outstanding ? estimate : outstanding;
+  const moneyBack = estimate - owedLess;
 
   const save = useFinanceAction(
     workspaceId,
@@ -87,18 +91,19 @@ export function SaleReturnSheet({
           reason: reason.trim(),
           action_taken: action,
           refund_money_account_id: action === "refund" ? Number(chosenAccount) : undefined,
-          refund_method: action === "refund" ? chosenMethod : undefined,
+          refund_method: action === "refund" ? method : undefined,
+          refund_amount: action === "refund" && moneyBack > BigInt(0) && canCredit ? refundAmount.trim() || undefined : undefined,
           idempotency_key: key,
           items: picked.map((l) => ({
             sale_item_id: l.sale_item_id,
             description: l.description,
             quantity: quantities[l.sale_item_id],
-            restock_inventory: l.tracks_stock && (restock[l.sale_item_id] ?? true),
+            restock_inventory: l.tracks_stock && (restock[l.sale_item_id] ?? false),
           })),
         },
         key,
       ),
-    { success: action === "refund" ? "Return saved and refund recorded" : "Return saved and customer credited", onDone },
+    { success: "Return saved", onDone },
   );
 
   const setQty = (id: number, value: string) => setQuantities((q) => ({ ...q, [id]: value }));
@@ -109,7 +114,7 @@ export function SaleReturnSheet({
     setQty(id, String(next > cap ? cap : next));
   };
 
-  const ready = picked.length > 0 && reason.trim() !== "" && (action === "customer_credit" || moneyBack === BigInt(0) || Boolean(chosenAccount));
+  const ready = moneyBack <= refundable && picked.length > 0 && reason.trim() !== "" && (action !== "refund" || moneyBack === BigInt(0) || Boolean(chosenAccount));
 
   return (
     <SideSheet
@@ -161,7 +166,7 @@ export function SaleReturnSheet({
                     <AppSwitch
                       label="Put back in stock"
                       description={returnable.outlet_name ? `At ${returnable.outlet_name}` : undefined}
-                      isSelected={restock[line.sale_item_id] ?? true}
+                      isSelected={restock[line.sale_item_id] ?? false}
                       onChange={(on) => setRestock((r) => ({ ...r, [line.sale_item_id]: on }))}
                     />
                   </div>
@@ -174,36 +179,35 @@ export function SaleReturnSheet({
         <AppInput label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Damaged, wrong size…" isRequired />
 
         <div className="grid gap-3">
-          {canCredit ? (
+          {moneyBack > BigInt(0) ? (
             <Segmented<Refund>
               aria-label="Refund or credit"
               value={action}
               onChange={setAction}
               options={[
                 { key: "refund", label: "Refund money" },
-                { key: "customer_credit", label: "Credit customer" },
+                { key: "refund_later", label: "Refund later" },
+                ...(canCredit ? [{ key: "customer_credit" as const, label: "Credit customer" }] : []),
               ]}
             />
           ) : null}
-          {action === "refund" ? (
+          {action === "refund" && moneyBack > BigInt(0) ? (
             <>
-              <AppSelect label="Pay back from" options={usable.map((a) => ({ key: String(a.id), label: a.name }))} selectedKey={chosenAccount} onSelectionChange={setAccountId} placeholder="Choose an account" />
-              <AppSelect
-                label="Refund method"
-                options={(["cash", "transfer", "card", "other"] as const).map((m) => ({ key: m, label: PAYMENT_METHOD_LABELS[m] }))}
-                selectedKey={chosenMethod}
-                onSelectionChange={(key) => setMethod(key as PosPaymentMethod)}
-              />
+              {canCredit && <MoneyInput label="Refund amount" currency={currency} exponent={exp} value={refundAmount}
+                onValueChange={setRefundAmount} placeholder={minorToInput(moneyBack, exp)} />}
+              {canCredit && <p className="text-xs text-muted">Leave blank to refund the full amount. If you refund less, the rest becomes store credit.</p>}
+              <PaymentMethodAccount accounts={accounts.data} currency={currency} method={method} accountId={chosenAccount}
+                onChange={(next, account) => { setMethod(next); setAccountId(account); }} label="Refund from" isRequired />
               <p className="text-[12px] text-muted">
                 Up to {money(returnable.refundable_minor)} can be refunded. A cash refund while your till is open comes out of that till.
               </p>
             </>
-          ) : (
+          ) : action === "customer_credit" && moneyBack > BigInt(0) ? (
             <p className="text-[13px] text-muted">The amount is added to {returnable.customer_name}&apos;s credit to use on a later invoice.</p>
-          )}
+          ) : null}
           {owedLess > BigInt(0) ? (
             <p className="text-[13px] text-muted">
-              {moneyBack > BigInt(0) ? `${money(moneyBack)} comes back${action === "refund" ? "" : " as credit"}. ` : "Nothing was paid yet, so no money goes back. "}
+              {moneyBack > BigInt(0) ? `${money(moneyBack)} comes back${action === "refund" ? "" : action === "refund_later" ? " later" : " as credit"}. ` : ""}
               {money(owedLess)} comes off what {returnable.customer_name || "the customer"} still owes.
             </p>
           ) : null}

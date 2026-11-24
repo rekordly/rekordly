@@ -80,8 +80,40 @@ export function FormStepNext({ form, onNext, disabled }: { form?: string; onNext
     type={form ? "submit" : "button"} form={form} onPress={onNext} isDisabled={disabled} />;
 }
 
+/** Reveal a step at the top of the main scroll area. */
+export function scrollFormToTop() {
+  document.querySelector("main")?.parentElement?.scrollTo({ top: 0 });
+}
+
+export function useFormSteps(validate: (step: number) => boolean) {
+  const [step, setStep] = useState(1);
+  const openStep = (next: number) => {
+    setStep(next);
+    scrollFormToTop();
+  };
+  const goTo = (next: number) => {
+    for (let index = step; index < next; index++) {
+      if (!validate(index)) {
+        openStep(index);
+        return;
+      }
+    }
+    openStep(next);
+  };
+  const validateAll = (count: number) => {
+    for (let index = 1; index <= count; index++) {
+      if (!validate(index)) {
+        openStep(index);
+        return false;
+      }
+    }
+    return true;
+  };
+  return { step, goTo, openStep, validateAll };
+}
+
 export function RecordFormFlow({
-  title, back, aside, steps, pending, blocked, submitLabel, onSubmit,
+  title, back, aside, steps, pending, blocked, submitLabel, onSubmit, canJump,
 }: {
   title: string;
   back: { href: string; label: string };
@@ -95,6 +127,7 @@ export function RecordFormFlow({
   ))[];
   pending: boolean;
   blocked?: boolean;
+  canJump?: boolean;
   submitLabel: string;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
 }) {
@@ -103,22 +136,36 @@ export function RecordFormFlow({
   const current = steps[step - 1];
   const last = step === steps.length;
   const busy = pending || blocked;
+  const openStep = (next: number) => { setStep(next); scrollFormToTop(); };
 
   return (
     <FormPage title={title} back={back} aside={aside} actions={
       <>
-        <FormStepBack href={back.href} onBack={step > 1 ? () => setStep(step - 1) : undefined} disabled={busy} />
+        <FormStepBack href={back.href} onBack={step > 1 ? () => openStep(step - 1) : undefined} disabled={busy} />
         {last
           ? <AppButton type="submit" form={formId} label={submitLabel} isLoading={pending} isDisabled={blocked} className="min-w-32" />
           : <FormStepNext form={formId} disabled={busy} />}
       </>
     }>
-      <StepNav steps={steps} current={step} onStep={(next) => { if (!busy) setStep(next); }} />
+      <StepNav steps={steps} current={step} canJump={canJump}
+        onStep={async (next) => {
+          if (busy) return;
+          for (let index = step; index < next; index++) {
+            const validate = steps[index - 1].validate;
+            if (validate && !await validate()) { openStep(index); return; }
+          }
+          openStep(next);
+        }} />
       <form id={formId} noValidate className="grid gap-5" onSubmit={async (event) => {
         event.preventDefault();
         if (busy) return;
-        if (last) await onSubmit(event);
-        else if (!current.validate || await current.validate()) setStep(step + 1);
+        if (last) {
+          for (let index = 0; index < steps.length - 1; index++) {
+            const validate = steps[index].validate;
+            if (validate && !await validate()) { openStep(index + 1); return; }
+          }
+          await onSubmit(event);
+        } else if (!current.validate || await current.validate()) openStep(step + 1);
       }}>
         {current.sections
           ? current.sections.map(({ title, fields }) => <FormSection key={title} title={title}>{fields}</FormSection>)

@@ -383,6 +383,7 @@ export function ItemsTable<T>({
   card,
   total,
   empty = "No items.",
+  minHeight = false,
 }: {
   rows: T[];
   rowKey: (row: T) => string | number;
@@ -391,12 +392,13 @@ export function ItemsTable<T>({
   card: (row: T) => Omit<LineRow, "key">;
   total?: { label: string; amount: ReactNode };
   empty?: string;
+  minHeight?: boolean;
 }) {
-  if (!rows.length) return <p className="py-2 text-[13px] text-muted">{empty}</p>;
   return (
-    <>
+    <div className={minHeight ? "flex min-h-64 flex-col" : undefined}>
+      {rows.length ? <>
       <div className="md:hidden">
-        <LineList rows={rows.map((row) => ({ key: rowKey(row), ...card(row) }))} total={total} />
+        <LineList rows={rows.map((row) => ({ key: rowKey(row), ...card(row) }))} />
       </div>
       <table className="hidden w-full text-[13px] md:table">
         <thead>
@@ -419,18 +421,13 @@ export function ItemsTable<T>({
             </tr>
           ))}
         </tbody>
-        {total ? (
-          <tfoot>
-            <tr className="border-t border-separator">
-              <td colSpan={columns.length - 1} className="pt-3 text-[14px] font-semibold">
-                {total.label}
-              </td>
-              <td className="pt-3 text-right text-[16px] font-bold tabular">{total.amount}</td>
-            </tr>
-          </tfoot>
-        ) : null}
       </table>
-    </>
+      </> : <p className="py-2 text-[13px] text-muted">{empty}</p>}
+      {total && <div className="mt-auto flex justify-between gap-3 border-t border-separator pt-3">
+        <span className="text-sm font-semibold">{total.label}</span>
+        <span className="tabular font-bold">{total.amount}</span>
+      </div>}
+    </div>
   );
 }
 

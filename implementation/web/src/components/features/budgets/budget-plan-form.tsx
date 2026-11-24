@@ -13,7 +13,7 @@ import { CategoryField, useOutlets } from "@/components/pickers";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppSwitch } from "@/components/ui/app-switch";
-import { ChoiceCards, FormGrid, FormPage, FormSection, FormStepBack, FormStepNext, StepNav, SummaryPanel } from "@/components/ui/form-kit";
+import { ChoiceCards, FormGrid, FormPage, FormSection, FormStepBack, FormStepNext, StepNav, SummaryPanel, scrollFormToTop } from "@/components/ui/form-kit";
 import { ListAddRow, ListItemRow, ListRowIconButton } from "@/components/ui/list-rows";
 import { Page, PageHeader } from "@/components/ui/page";
 import { SideSheet } from "@/components/ui/side-sheet";
@@ -178,18 +178,32 @@ function PlanEditor({ workspaceId, currency, isBusiness, plan }: WorkspaceInfo &
     },
   });
 
+  const openStep = (next: number) => {
+    setStep(next);
+    scrollFormToTop();
+  };
+  const goTo = async (next: number) => {
+    if (save.isPending || quickStart.isPending) return;
+    for (let current = step; current < next; current++) {
+      if (!await form.trigger(current === 1 ? "name" : ["start_date", "end_date"])) {
+        openStep(current);
+        return;
+      }
+    }
+    openStep(next);
+  };
+
   const submitPlan = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (save.isPending || quickStart.isPending) return;
     if (step === planSteps.length) {
       await form.handleSubmit((values) => save.mutate(values), (errors) => {
-        if (errors.name) setStep(1);
-        else if (errors.start_date || errors.end_date) setStep(2);
+        if (errors.name) openStep(1);
+        else if (errors.start_date || errors.end_date) openStep(2);
       })(event);
       return;
     }
-    const valid = await form.trigger(step === 1 ? "name" : ["start_date", "end_date"]);
-    if (valid) setStep(step + 1);
+    await goTo(step + 1);
   };
 
   return (
@@ -200,13 +214,13 @@ function PlanEditor({ workspaceId, currency, isBusiness, plan }: WorkspaceInfo &
         total={{ label: "Total limit", value: formatMinorAmount(total.toString(), currencyCode, exponent) }} />}
       actions={<>
         <FormStepBack href="/budgets" disabled={save.isPending || quickStart.isPending}
-          onBack={step > 1 ? () => setStep(step - 1) : undefined} />
+          onBack={step > 1 ? () => openStep(step - 1) : undefined} />
         {step === planSteps.length
           ? <AppButton label="Save plan" type="submit" form="budget-plan-form" isLoading={save.isPending} isDisabled={quickStart.isPending} className="min-w-32" />
           : <FormStepNext form="budget-plan-form" disabled={quickStart.isPending} />}
       </>}
     >
-      <StepNav steps={planSteps} current={step} onStep={setStep} />
+      <StepNav steps={planSteps} current={step} onStep={goTo} canJump={Boolean(plan)} />
       <form id="budget-plan-form" noValidate onSubmit={submitPlan}>
         {step === 1 && <FormSection step={1} title="Plan details" action={!plan ? <AppButton variant="ghost" size="sm" label="Start from last month’s spending"
           isLoading={quickStart.isPending} isDisabled={save.isPending}

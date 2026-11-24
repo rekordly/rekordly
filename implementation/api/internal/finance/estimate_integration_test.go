@@ -2,7 +2,11 @@ package finance_test
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 
 	"github.com/rekordly/rekordly-api/internal/finance"
 	"github.com/stretchr/testify/require"
@@ -19,6 +23,26 @@ func TestEstimateLifecycle_CreateStatusAndConvertToInvoice(t *testing.T) {
 		PartyType: "customer",
 	})
 	require.NoError(t, err)
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set(finance.ContextWorkspaceKey, finance.WorkspaceContext{WorkspaceID: wsID, UserID: userID, IsOwner: true})
+	})
+	finance.NewHandler(svc, nil).RegisterEstimateRoutes(router.Group("/api/v1"))
+	checkCounts := func(draft, accepted, converted int) {
+		response := doJSONRequest(t, router, http.MethodGet, "/api/v1/estimates?limit=1&summary=true", nil)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		var result struct {
+			Data struct {
+				Summary map[string]int `json:"summary"`
+			}
+		}
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
+		require.Equal(t, draft, result.Data.Summary["draft"])
+		require.Equal(t, accepted, result.Data.Summary["accepted"])
+		require.Equal(t, converted, result.Data.Summary["converted"])
+	}
 
 	// 1. Create Draft Estimate
 	estDetail, err := svc.CreateEstimate(ctx, wsID, userID, finance.CreateEstimateInput{
@@ -39,6 +63,7 @@ func TestEstimateLifecycle_CreateStatusAndConvertToInvoice(t *testing.T) {
 	require.Equal(t, int64(12500000), estDetail.Estimate.SubtotalMinor)
 	require.Equal(t, int64(13437500), estDetail.Estimate.TotalAmountMinor)
 	require.Len(t, estDetail.Items, 2)
+	checkCounts(1, 0, 0)
 
 	// 2. Update Status to Sent and then Accepted
 	updated, err := svc.UpdateEstimateStatus(ctx, wsID, estDetail.Estimate.ID, "sent")
@@ -48,6 +73,7 @@ func TestEstimateLifecycle_CreateStatusAndConvertToInvoice(t *testing.T) {
 	accepted, err := svc.UpdateEstimateStatus(ctx, wsID, estDetail.Estimate.ID, "accepted")
 	require.NoError(t, err)
 	require.Equal(t, "accepted", accepted.Estimate.Status)
+	checkCounts(0, 1, 0)
 
 	// 3. Convert Estimate to Invoice
 	invDetail, err := svc.ConvertEstimateToInvoice(ctx, wsID, userID, estDetail.Estimate.ID, "idemp-convert-est-1")
@@ -61,6 +87,7 @@ func TestEstimateLifecycle_CreateStatusAndConvertToInvoice(t *testing.T) {
 	afterConvert, err := svc.GetEstimate(ctx, wsID, estDetail.Estimate.ID)
 	require.NoError(t, err)
 	require.Equal(t, "converted", afterConvert.Estimate.Status)
+	checkCounts(0, 0, 1)
 	require.True(t, afterConvert.Estimate.ConvertedInvoiceID.Valid)
 	require.Equal(t, invDetail.Invoice.ID, afterConvert.Estimate.ConvertedInvoiceID.Int64)
 

@@ -17,6 +17,7 @@ WHERE id = $1 AND workspace_id = $2;
 SELECT * FROM sales_returns
 WHERE workspace_id = $1
   AND (sqlc.narg('customer_id')::bigint IS NULL OR customer_id = sqlc.narg('customer_id'))
+  AND (sqlc.narg('invoice_id')::bigint IS NULL OR invoice_id = sqlc.narg('invoice_id'))
   AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
   AND (sqlc.narg('before_id')::bigint IS NULL OR id < sqlc.narg('before_id'))
 ORDER BY return_date DESC, id DESC

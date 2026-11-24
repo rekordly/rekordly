@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowsClockwise,
-  ArrowUUpLeft,
   ChatCircleDots,
   CheckCircle,
   ClockCounterClockwise,
@@ -33,6 +32,7 @@ import { useMemo, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 
 import { AppButton } from "@/components/ui/app-button";
+import { KpiCard, KpiRow } from "@/components/ui/cards";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataView } from "@/components/ui/data-view";
@@ -45,27 +45,22 @@ import { financeApi, formatMinorAmount } from "@/lib/money";
 import { jobsApi } from "@/lib/jobs";
 import {
   invoiceSchema,
-  salesReturnSchema,
   walletPaymentSchema,
   type InvoiceValues,
-  type SalesReturnValues,
   type WalletPaymentValues,
 } from "@/lib/schemas/finance.schemas";
-import type { DebitNote, DocumentVersion, Estimate, ExternalMessage, ExternalPaymentEvidence, Invoice, InvoiceLineItem, SalesReturn } from "@/types/finance";
+import type { DebitNote, DocumentVersion, Estimate, ExternalMessage, ExternalPaymentEvidence, Invoice } from "@/types/finance";
 
 import { MoneyField, NotesField, TextInputField } from "./fields";
-import { PaymentDrawer, type PaymentPreset } from "./payment-drawer";
 import { money, StatusBadge, today, daysFromToday, useContacts, useFinanceAction, useRecords, WorkspaceGate, type WorkspaceInfo } from "./shared";
 import { DocumentReview } from "./document-review";
 import { ContactField, LineItemsField } from "@/components/pickers";
 import { PageStats } from "./page-stats";
 
 type PendingAction =
-  | { kind: "finalize"; invoice: Invoice }
   | { kind: "void"; invoice: Invoice }
   | { kind: "wallet"; invoice: Invoice }
   | { kind: "apply_credit"; invoice: Invoice; availableMinor: number }
-  | { kind: "convert_proforma"; invoice: Invoice }
   | { kind: "convert_estimate"; estimate: Estimate };
 
 
@@ -103,7 +98,7 @@ const INVOICE_STEPS = [
 ] as const;
 
 function InvoicesContent({ workspaceId, currency, startOpen, quotations }: WorkspaceInfo & { startOpen: boolean; quotations: boolean }) {
-  const [invoiceTab, setActiveTab] = useState<"invoices" | "returns" | "debit-notes">("invoices");
+  const [invoiceTab, setActiveTab] = useState<"invoices" | "debit-notes">("invoices");
   const activeTab = quotations ? "estimates" : invoiceTab;
 
   // Invoices state
@@ -114,11 +109,10 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
   // Estimates state
   const estimates = useRecords<Estimate>("estimates", workspaceId, {}, quotations);
 
-  // Sales Returns / Credit Notes list
-  const salesReturns = useQuery({
-    queryKey: ["money", workspaceId, "sales-returns"],
-    queryFn: () => financeApi.listSalesReturns(workspaceId),
-    enabled: !quotations,
+  const quotationStats = useQuery({
+    queryKey: ["money", workspaceId, "quotation-summary"],
+    queryFn: async () => (await financeApi.quotationSummary(workspaceId)) ?? null,
+    enabled: quotations,
   });
 
   // Debit Notes state
@@ -127,15 +121,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
     queryFn: () => financeApi.listDebitNotes(workspaceId),
     enabled: !quotations,
   });
-  const [isDebitNoteOpen, setIsDebitNoteOpen] = useState(false);
-  const [dnCustomerId, setDnCustomerId] = useState("");
-  const [dnInvoiceId, setDnInvoiceId] = useState("");
-  const [dnDate, setDnDate] = useState(today());
-  const [dnReason, setDnReason] = useState("");
-  const [dnDesc, setDnDesc] = useState("");
-  const [dnAmount, setDnAmount] = useState("");
-  const [dnSaving, setDnSaving] = useState(false);
-
   // Version history + Portal Evidence & Messages drawer
   const [inspectTarget, setInspectTarget] = useState<{ kind: "invoice" | "estimate"; id: number; number: string; currency: string; exp: number } | null>(null);
   const [inspectVersions, setInspectVersions] = useState<DocumentVersion[]>([]);
@@ -159,7 +144,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
   };
 
   const [pending, setPending] = useState<PendingAction | null>(null);
-  const [payment, setPayment] = useState<PaymentPreset | undefined>();
   const customers = useContacts(workspaceId, "customers");
 
   // Share state (Invoice or Estimate)
@@ -174,10 +158,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
   const router = useRouter();
   const [shareData, setShareData] = useState<{ share_url: string; token: string; expires_at: string } | null>(null);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
-
-  // Sales Return / Credit Note state
-  const [returnInvoice, setReturnInvoice] = useState<Invoice | null>(null);
-  const [isReturnOpen, setIsReturnOpen] = useState(false);
 
   const handleOpenShare = async (inv: Invoice) => {
     try {
@@ -251,20 +231,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
   const invoiceItems = useFieldArray({ control: invoiceForm.control, name: "items" });
   const invoiceTaxLines = useFieldArray({ control: invoiceForm.control, name: "tax_lines" });
 
-  // Sales Return Form
-  const returnForm = useForm<SalesReturnValues>({
-    resolver: zodResolver(salesReturnSchema),
-    defaultValues: {
-      return_date: today(),
-      reason: "",
-      action_taken: "customer_credit",
-      tax_amount: "",
-      items: [],
-    },
-    mode: "onChange",
-  });
-  const returnItems = useFieldArray({ control: returnForm.control, name: "items" });
-
   const walletForm = useForm<WalletPaymentValues>({ resolver: zodResolver(walletPaymentSchema), defaultValues: { amount: "" } });
 
   // Watched invoice values
@@ -277,7 +243,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
   const watchedInvIssueDate = invoiceForm.watch("issue_date");
   const watchedInvDueDate = invoiceForm.watch("due_date");
   const watchedInvTerms = invoiceForm.watch("terms");
-  const watchedInvKind = invoiceForm.watch("document_kind") ?? "invoice";
 
   const invSubtotal = useMemo(() => {
     return (watchedInvItems ?? []).reduce((acc, it) => {
@@ -297,45 +262,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
     setInvoiceStep(1);
     resetInlineCustomer();
     invoiceForm.reset();
-  };
-
-  const closeReturnDrawer = () => {
-    setIsReturnOpen(false);
-    setReturnInvoice(null);
-    returnForm.reset();
-  };
-
-  const openReturnForInvoice = async (inv: Invoice) => {
-    setReturnInvoice(inv);
-    try {
-      const full = await financeApi.getInvoice(workspaceId, inv.id);
-      const exponent = full.invoice?.currency_exponent ?? inv.currency_exponent ?? 2;
-      const itemsList = (full.items || []) as InvoiceLineItem[];
-      returnForm.reset({
-        return_date: today(),
-        reason: "Customer return / dispute",
-        action_taken: "customer_credit",
-        tax_amount: "0",
-        items:
-          itemsList.length > 0
-            ? itemsList.map((it) => ({
-                description: it.description,
-                quantity: String(it.quantity ?? "1"),
-                unit_price: (Number(it.unit_price_minor) / Math.pow(10, exponent)).toFixed(2),
-                restock_inventory: false,
-              }))
-            : [{ description: `Return on ${inv.invoice_number}`, quantity: "1", unit_price: "0", restock_inventory: false }],
-      });
-    } catch {
-      returnForm.reset({
-        return_date: today(),
-        reason: "Customer return / dispute",
-        action_taken: "customer_credit",
-        tax_amount: "0",
-        items: [{ description: `Return on ${inv.invoice_number}`, quantity: "1", unit_price: "0", restock_inventory: false }],
-      });
-    }
-    setIsReturnOpen(true);
   };
 
   const resetInlineCustomer = () => {
@@ -385,7 +311,8 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
         {
           customer_id: Number(resolvedCustomerId) || undefined,
           customer_name: resolvedCustomerName,
-          document_kind: values.document_kind || "invoice",
+          document_kind: "invoice",
+          defer_stock_issue: true,
           issue_date: values.issue_date,
           due_date: values.due_date,
           currency,
@@ -418,15 +345,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
     { success: "Invoice saved as draft", onDone: closeInvoiceDrawer },
   );
 
-  const convertProformaAction = useFinanceAction(
-    workspaceId,
-    (invoice: Invoice, key: string) => financeApi.convertProformaToInvoice(workspaceId, invoice.id, false, key),
-    {
-      success: "Proforma converted to standard draft invoice",
-      onDone: closePending,
-    },
-  );
-
   const convertEstimateAction = useFinanceAction(
     workspaceId,
     (estimate: Estimate, key: string) => financeApi.convertEstimateToInvoice(workspaceId, estimate.id, key),
@@ -449,49 +367,10 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
     },
   );
 
-  const finalizeInvoiceAction = useFinanceAction(
-    workspaceId,
-    (invoice: Invoice, key: string) => financeApi.finalizeInvoice(workspaceId, invoice.id, key),
-    { success: "Invoice finalized", onDone: closePending },
-  );
-
   const voidInvoiceAction = useFinanceAction(
     workspaceId,
     (invoice: Invoice, key: string) => financeApi.voidInvoice(workspaceId, invoice.id, "Voided from invoice list", key),
     { success: "Invoice voided", onDone: closePending },
-  );
-
-  const createSalesReturnAction = useFinanceAction(
-    workspaceId,
-    (values: SalesReturnValues, key: string) => {
-      if (!returnInvoice) throw new Error("No invoice selected for return");
-      return financeApi.createSalesReturn(
-        workspaceId,
-        {
-          invoice_id: returnInvoice.id,
-          customer_id: returnInvoice.customer_id,
-          return_date: values.return_date,
-          reason: values.reason,
-          action_taken: values.action_taken,
-          tax_amount: values.tax_amount || "0",
-          items: values.items.map((it) => ({
-            description: it.description,
-            quantity: it.quantity,
-            unit_price: it.unit_price,
-            restock_inventory: it.restock_inventory,
-          })),
-        },
-        key,
-      );
-    },
-    {
-      success: "Credit note & sales return issued successfully",
-      onDone: () => {
-        closeReturnDrawer();
-        invoices.refetch();
-        salesReturns.refetch();
-      },
-    },
   );
 
   const applyCreditAction = useFinanceAction(
@@ -530,15 +409,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
     { success: "Paid from customer wallet", onDone: closePending },
   );
 
-  const openDirectPayment = (invoice: Invoice) =>
-    setPayment({
-      direction: "incoming",
-      linkedType: "invoice",
-      linkedId: invoice.id,
-      partyName: invoice.customer_name,
-      summary: `${invoice.invoice_number}: ${money(invoice.paid_amount_minor, invoice)} paid of ${money(invoice.total_amount_minor, invoice)}. This clears the invoice receivable; it does not create sales revenue again.`,
-    });
-
   // Selected customer for review steps
   const selectedInvoiceCustomer = useMemo(() => {
     if (isCreatingCustomerInline && newCustomerName) {
@@ -571,6 +441,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
           key: "share",
           label: "Share / WhatsApp",
           icon: <ShareNetwork size={16} aria-hidden="true" />,
+          disabled: row.status === "draft" || row.status === "voided",
           onClick: () => handleOpenShare(row),
         },
         {
@@ -583,10 +454,10 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
           ? [
               {
                 key: "convert_proforma",
-                label: "Convert to Final Invoice",
+                label: "Create invoice from proforma",
                 icon: <ArrowsClockwise size={16} aria-hidden="true" />,
                 disabled: row.status === "voided",
-                onClick: () => setPending({ kind: "convert_proforma", invoice: row }),
+                onClick: () => router.push(`/invoices/${row.id}`),
               },
             ]
           : []),
@@ -601,18 +472,18 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
             ]
           : []),
         {
-          key: "finalize",
-          label: "Finalize",
+          key: "send",
+          label: "Send invoice",
           icon: <CheckCircle size={16} aria-hidden="true" />,
-          disabled: row.status !== "draft",
-          onClick: () => setPending({ kind: "finalize", invoice: row }),
+          disabled: row.document_kind === "proforma" || row.status === "voided",
+          onClick: () => router.push(`/invoices/${row.id}?action=send`),
         },
         {
           key: "payment",
-          label: "Record payment",
+          label: "Make a payment",
           icon: <HandCoins size={16} aria-hidden="true" />,
           disabled: row.document_kind === "proforma" || (row.status !== "finalized" && row.status !== "partially_paid"),
-          onClick: () => openDirectPayment(row),
+          onClick: () => router.push(`/invoices/${row.id}?action=payment`),
         },
         {
           key: "wallet",
@@ -627,13 +498,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
           icon: <CreditCard size={16} aria-hidden="true" />,
           disabled: row.document_kind === "proforma" || (row.status !== "finalized" && row.status !== "partially_paid"),
           onClick: () => handleCheckAndApplyCredit(row),
-        },
-        {
-          key: "credit_note",
-          label: "Issue Credit Note / Return",
-          icon: <ArrowUUpLeft size={16} aria-hidden="true" />,
-          disabled: row.document_kind === "proforma" || row.status === "draft" || row.status === "voided",
-          onClick: () => openReturnForInvoice(row),
         },
         {
           key: "void",
@@ -734,19 +598,22 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
           <div className="flex items-center gap-2">
             {activeTab === "estimates" ? (
               <AppButton startContent={<Plus weight="bold" />} label="New quotation" onPress={() => router.push("/quotes/new")} />
-            ) : activeTab === "debit-notes" ? (
-              <AppButton startContent={<FilePlus weight="bold" />} label="New debit note" onPress={() => setIsDebitNoteOpen(true)} />
             ) : (
               <AppButton startContent={<Plus weight="bold" />} label="New invoice" onPress={() => router.push("/invoices/new")} />
             )}
           </div>
         }
       />
+      {quotations && <KpiRow>
+        <KpiCard tone="accent" icon={PaperPlaneTilt} label="Awaiting response" loading={quotationStats.isPending} value={quotationStats.data?.awaiting.toString() ?? "—"} />
+        <KpiCard icon={PencilSimple} label="Drafts" loading={quotationStats.isPending} value={quotationStats.data?.draft.toString() ?? "—"} />
+        <KpiCard icon={CheckCircle} label="Accepted" loading={quotationStats.isPending} value={quotationStats.data?.accepted.toString() ?? "—"} />
+        <KpiCard icon={FileText} label="Converted to invoice" loading={quotationStats.isPending} value={quotationStats.data?.converted.toString() ?? "—"} />
+      </KpiRow>}
       {!quotations && <>
         <PageStats kind="invoices" workspaceId={workspaceId} currency={currency} />
         <Segmented aria-label="Invoice sections" value={invoiceTab} onChange={setActiveTab} options={[
-          { key: "invoices", label: "Invoices & proformas" },
-          { key: "returns", label: "Credit notes & returns" },
+          { key: "invoices", label: "Invoices" },
           { key: "debit-notes", label: "Debit notes" },
         ]} />
       </>}
@@ -858,59 +725,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
         />
       )}
 
-      {/* TAB 3: CREDIT NOTES & SALES RETURNS */}
-      {activeTab === "returns" && (
-        <DataView<SalesReturn>
-          selectable={false}
-          title="Credit Notes & Sales Returns"
-          rows={salesReturns.data ?? []}
-          rowKey={(row) => row.id}
-          isLoading={salesReturns.isPending}
-          isError={salesReturns.isError}
-          searchPlaceholder="Search return # or reason"
-          getSearchText={(row) => `${row.return_number} ${row.reason} ${row.action_taken}`}
-          empty={
-            <EmptyState
-              icon={ArrowUUpLeft}
-              title="No credit notes yet"
-              description="Open an issued invoice's action menu and choose Issue Credit Note / Return."
-              action={<AppButton variant="secondary" label="Go to Invoices" onPress={() => setActiveTab("invoices")} />}
-            />
-          }
-          columns={[
-            { key: "number", label: "Credit Note #", render: (row) => <span className="font-medium text-foreground">{row.return_number}</span> },
-            { key: "reason", label: "Reason", render: (row) => row.reason },
-            { key: "action", label: "Resolution", render: (row) => <span className="capitalize">{row.action_taken.replace(/_/g, " ")}</span> },
-            { key: "date", label: "Return Date", render: (row) => formatDate(row.return_date) },
-            { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
-            {
-              key: "total",
-              label: "Amount",
-              align: "right",
-              render: (row) => (
-                <span className="tabular font-semibold">
-                  {formatMinorAmount(row.total_amount_minor, row.currency, row.currency_exponent || 2)}
-                </span>
-              ),
-            },
-          ]}
-          renderCard={(row) => (
-            <RecordCard
-              icon={<ArrowUUpLeft size={18} aria-hidden="true" />}
-              iconClassName="bg-secondary-soft text-secondary"
-              reference={row.return_number}
-              title={row.reason}
-              amount={formatMinorAmount(row.total_amount_minor, row.currency, row.currency_exponent || 2)}
-              status={<StatusBadge status={row.status} />}
-              meta={[
-                { label: "Resolution", value: row.action_taken.replace(/_/g, " ") },
-                { label: "Date", value: formatDate(row.return_date) },
-              ]}
-            />
-          )}
-        />
-      )}
-
       {/* TAB 4: DEBIT NOTES */}
       {activeTab === "debit-notes" && (
         <DataView<DebitNote>
@@ -927,7 +741,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
               icon={FilePlus}
               title="No debit notes yet"
               description="Issue a debit note to add a post-invoice surcharge or adjustment."
-              action={<AppButton startContent={<Plus weight="bold" />} label="New debit note" onPress={() => setIsDebitNoteOpen(true)} />}
+              action={<AppButton variant="secondary" label="Open invoices" onPress={() => setActiveTab("invoices")} />}
             />
           }
           columns={[
@@ -1028,34 +842,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
                 <TextInputField control={invoiceForm.control} name="due_date" label="Due date" type="date" isRequired />
               </div>
 
-              <div className="space-y-1.5">
-                <span className="text-xs font-semibold text-foreground block">Document Type</span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => invoiceForm.setValue("document_kind", "invoice")}
-                    className={`h-10 rounded-xl border text-xs font-semibold transition-all ${
-                      watchedInvKind === "invoice"
-                        ? "border-primary bg-primary-soft text-primary"
-                        : "border-border bg-background text-muted"
-                    }`}
-                  >
-                    Standard Invoice
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => invoiceForm.setValue("document_kind", "proforma")}
-                    className={`h-10 rounded-xl border text-xs font-semibold transition-all ${
-                      watchedInvKind === "proforma"
-                        ? "border-primary bg-primary-soft text-primary"
-                        : "border-border bg-background text-muted"
-                    }`}
-                  >
-                    Proforma Invoice
-                  </button>
-                </div>
-              </div>
-
               <div className="grid gap-4 sm:grid-cols-3">
                 <MoneyField control={invoiceForm.control} name="tax_amount" label="Flat Tax (or add lines below)" currency={currency} />
                 <MoneyField control={invoiceForm.control} name="discount_amount" label="Doc Discount" currency={currency} />
@@ -1135,17 +921,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
 
       {/* CONFIRM DIALOGS */}
       <ConfirmDialog
-        isOpen={pending?.kind === "convert_proforma"}
-        onOpenChange={(open) => !open && closePending()}
-        title="Convert proforma to final invoice?"
-        description="Creates a standard invoice linked to this proforma without disturbing non-posting proforma history."
-        confirmLabel="Convert proforma"
-        isDanger={false}
-        isLoading={convertProformaAction.isPending}
-        onConfirm={() => pending?.kind === "convert_proforma" && convertProformaAction.mutate(pending.invoice)}
-      />
-
-      <ConfirmDialog
         isOpen={pending?.kind === "convert_estimate"}
         onOpenChange={(open) => !open && closePending()}
         title="Convert quotation to draft invoice?"
@@ -1156,16 +931,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
         onConfirm={() => pending?.kind === "convert_estimate" && convertEstimateAction.mutate(pending.estimate)}
       />
 
-      <ConfirmDialog
-        isOpen={pending?.kind === "finalize"}
-        onOpenChange={(open) => !open && closePending()}
-        title="Finalize this invoice?"
-        description="It will post to your books and can no longer be edited. To correct it later you would void it."
-        confirmLabel="Finalize"
-        isDanger={false}
-        isLoading={finalizeInvoiceAction.isPending}
-        onConfirm={() => pending?.kind === "finalize" && finalizeInvoiceAction.mutate(pending.invoice)}
-      />
       <ConfirmDialog
         isOpen={pending?.kind === "apply_credit"}
         onOpenChange={(open) => !open && closePending()}
@@ -1288,188 +1053,6 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
             </div>
           </div>
         )}
-      </FormDrawer>
-
-      {/* CREDIT NOTE / SALES RETURN DRAWER */}
-      <FormDrawer
-        isOpen={isReturnOpen}
-        onOpenChange={(open) => !open && closeReturnDrawer()}
-        title="Credit note or sales return"
-        size="lg"
-        description={returnInvoice ? `Return goods or issue credit against ${returnInvoice.invoice_number}` : undefined}
-        onSubmit={returnForm.handleSubmit((values: SalesReturnValues) => createSalesReturnAction.mutate(values))}
-        submitLabel="Issue Credit Note"
-        isSubmitting={createSalesReturnAction.isPending}
-      >
-        {returnInvoice && (
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-border/60 bg-surface-secondary/40 p-3 text-xs space-y-1">
-              <div className="flex justify-between text-muted">
-                <span>Original Invoice:</span>
-                <span className="font-semibold text-foreground">{returnInvoice.invoice_number}</span>
-              </div>
-              <div className="flex justify-between text-muted">
-                <span>Customer:</span>
-                <span className="font-semibold text-foreground">{returnInvoice.customer_name}</span>
-              </div>
-              <div className="flex justify-between text-muted">
-                <span>Invoice Total:</span>
-                <span className="font-semibold text-foreground">{money(returnInvoice.total_amount_minor, returnInvoice)}</span>
-              </div>
-            </div>
-
-            <TextInputField
-              control={returnForm.control}
-              name="reason"
-              label="Return Reason"
-              placeholder="e.g. Defective items, customer cancellation, incorrect size"
-              isRequired
-            />
-
-            <TextInputField
-              control={returnForm.control}
-              name="return_date"
-              label="Return Date"
-              type="date"
-              isRequired
-            />
-
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Action Taken / Compensation</label>
-              <AppSelect aria-label="Resolution" selectedKey={returnForm.watch("action_taken")} onSelectionChange={(value) => returnForm.setValue("action_taken", value as SalesReturnValues["action_taken"], { shouldDirty: true, shouldValidate: true })}
-                options={[{ key: "customer_credit", label: "Credit to Customer Wallet / Balance" }, { key: "invoice_reduction", label: "Direct Invoice Balance Reduction" }, { key: "refund", label: "Direct Cash / Bank Refund" }]} />
-              <p className="text-[11px] text-muted">
-                Customer credit holds credit in their account for future purchases.
-              </p>
-            </div>
-
-            <div className="space-y-3 pt-2 border-t border-border/40">
-              <label className="text-xs font-semibold text-foreground block">Returned Items</label>
-              {returnItems.fields.map((field, index) => (
-                <div key={field.id} className="p-3 rounded-2xl border border-border/60 bg-surface-secondary/20 space-y-2">
-                  <TextInputField
-                    control={returnForm.control}
-                    name={`items.${index}.description`}
-                    label="Item Description"
-                    placeholder="Item name"
-                    isRequired
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <TextInputField
-                      control={returnForm.control}
-                      name={`items.${index}.quantity`}
-                      label="Qty Returned"
-                      isRequired
-                    />
-                    <MoneyField
-                      control={returnForm.control}
-                      name={`items.${index}.unit_price`}
-                      label="Unit Price"
-                      currency={returnInvoice.currency}
-                      isRequired
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer pt-1">
-                    <input
-                      type="checkbox"
-                      {...returnForm.register(`items.${index}.restock_inventory`)}
-                      className="rounded border-border text-primary focus:ring-primary/20"
-                    />
-                    <span>Restock items back into inventory</span>
-                  </label>
-                </div>
-              ))}
-            </div>
-
-            <MoneyField
-              control={returnForm.control}
-              name="tax_amount"
-              label="Tax Adjustment (Optional)"
-              currency={returnInvoice.currency}
-              placeholder="0.00"
-            />
-          </div>
-        )}
-      </FormDrawer>
-
-      <PaymentDrawer
-        workspaceId={workspaceId}
-        currency={currency}
-        isOpen={payment !== undefined}
-        onClose={() => setPayment(undefined)}
-        preset={payment}
-      />
-
-      {/* CREATE DEBIT NOTE DRAWER */}
-      <FormDrawer
-        isOpen={isDebitNoteOpen}
-        onOpenChange={(open) => !open && setIsDebitNoteOpen(false)}
-        title="New debit note"
-        size="lg"
-        description="Issue a positive billing adjustment or post-invoice surcharge."
-        submitLabel="Issue Debit Note"
-        isSubmitting={dnSaving}
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!dnCustomerId || !dnDesc.trim() || !dnAmount.trim()) return;
-          setDnSaving(true);
-          try {
-            await financeApi.createDebitNote(
-              workspaceId,
-              {
-                customer_id: Number(dnCustomerId),
-                invoice_id: dnInvoiceId ? Number(dnInvoiceId) : undefined,
-                issue_date: dnDate,
-                currency,
-                status: "issued",
-                reason: dnReason.trim() || "Billing adjustment",
-                items: [{ description: dnDesc.trim(), quantity: 1, unit_price: dnAmount.trim() }],
-              },
-              `dn-${Date.now()}`,
-            );
-            toast.success("Debit note issued");
-            setIsDebitNoteOpen(false);
-            setDnDesc("");
-            setDnAmount("");
-            setDnReason("");
-            debitNotesQuery.refetch();
-          } catch (err: unknown) {
-            toast.danger(err instanceof Error ? err.message : "Failed to issue debit note");
-          } finally {
-            setDnSaving(false);
-          }
-        }}
-      >
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-foreground">Customer</label>
-            <AppSelect aria-label="Customer" selectedKey={dnCustomerId || undefined} onSelectionChange={setDnCustomerId}
-              options={(customers.data ?? []).map((customer) => ({ key: String(customer.id), label: customer.name }))} placeholder="Choose customer…" isRequired />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-foreground">Related Invoice (Optional)</label>
-            <AppSelect aria-label="Invoice" selectedKey={dnInvoiceId || "none"} onSelectionChange={(value) => setDnInvoiceId(value === "none" ? "" : value)}
-              options={[{ key: "none", label: "None (standalone adjustment)" }, ...invoices.rows.map((invoice) => ({ key: String(invoice.id), label: `${invoice.invoice_number} — ${invoice.customer_name}` }))]} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Issue Date</label>
-              <input type="date" required value={dnDate} onChange={(e) => setDnDate(e.target.value)} className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground" />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Amount ({currency})</label>
-              <input type="text" required placeholder="0.00" value={dnAmount} onChange={(e) => setDnAmount(e.target.value)} className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm font-mono text-foreground" />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-foreground">Adjustment Item</label>
-            <input type="text" required placeholder="e.g. Late freight surcharge" value={dnDesc} onChange={(e) => setDnDesc(e.target.value)} className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground" />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-foreground">Reason</label>
-            <input type="text" placeholder="Optional explanation" value={dnReason} onChange={(e) => setDnReason(e.target.value)} className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground" />
-          </div>
-        </div>
       </FormDrawer>
 
       {/* HISTORY & PORTAL INBOX DRAWER */}

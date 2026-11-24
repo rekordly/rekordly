@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentAccountField } from "@/components/pickers/payment-account-picker";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { MagicWand, X } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
@@ -15,7 +17,7 @@ import type { Invoice } from "@/types/finance";
 
 import { MoneyField, NotesField, TextInputField } from "./fields";
 import { today, useFinanceAction } from "./shared";
-import { AccountField, ContactField } from "@/components/pickers";
+import { ContactField } from "@/components/pickers";
 
 const ZERO = BigInt(0);
 const TEN = BigInt(10);
@@ -144,7 +146,7 @@ export function InvoiceAllocationDrawer({
       <ContactField control={form.control} name="customer_id" label="Customer" workspaceId={workspaceId} kind="customers" clearable={false} />
       <MoneyField control={form.control} name="amount" label="Receipt total" currency={currency} isRequired />
       <TextInputField control={form.control} name="date" label="Date" type="date" isRequired />
-      <AccountField control={form.control} name="account_id" label="Received into" workspaceId={workspaceId} isRequired />
+      <PaymentAccountField control={form.control} name="account_id" label="Received into" workspaceId={workspaceId} isRequired />
 
       {customerID ? (
         <section className="space-y-3 border-t border-divider pt-4" aria-label="Invoice allocations">

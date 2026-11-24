@@ -123,7 +123,24 @@ func (h *Handler) listEstimates(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"estimates": estimates}})
+	data := gin.H{"estimates": estimates}
+	if c.Query("summary") == "true" {
+		var draft, awaiting, accepted, converted int64
+		err := h.service.pool.QueryRow(c.Request.Context(), `
+			SELECT COUNT(*) FILTER (WHERE status = 'draft'),
+				COUNT(*) FILTER (WHERE status = 'sent' AND expiry_date >= CURRENT_DATE),
+				COUNT(*) FILTER (WHERE status = 'accepted'),
+				COUNT(*) FILTER (WHERE status = 'converted')
+			FROM estimates
+			WHERE workspace_id = $1
+		`, wsCtx.WorkspaceID).Scan(&draft, &awaiting, &accepted, &converted)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "ESTIMATE_SUMMARY_FAILED", "message": "Could not load quotation totals"}})
+			return
+		}
+		data["summary"] = gin.H{"draft": draft, "awaiting": awaiting, "accepted": accepted, "converted": converted}
+	}
+	c.JSON(http.StatusOK, gin.H{"data": data})
 }
 
 type UpdateEstimateStatusInput struct {

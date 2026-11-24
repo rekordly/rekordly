@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
+
 import { ArrowLeft, ChartLineUp, HandCoins, LinkSimple, Plus, Receipt, Trash } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +17,7 @@ import { DataView } from "@/components/ui/data-view";
 import { MoneyInput } from "@/components/ui/money-input";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { SideSheet } from "@/components/ui/side-sheet";
-import { StatusBadge, today, useAccountOptions, WorkspaceGate } from "@/components/features/finance/shared";
+import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
 import { formatDate } from "@/lib/format";
 import { jobsApi, jobsKeys, type JobStatus } from "@/lib/jobs";
 import { formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
@@ -53,7 +55,6 @@ function JobDetailContent({
   jobId: number;
 }) {
   const queryClient = useQueryClient();
-  const accounts = useAccountOptions(workspaceId);
 
   const [depositOpen, setDepositOpen] = useState(false);
   const [depAmount, setDepAmount] = useState("");
@@ -91,7 +92,7 @@ function JobDetailContent({
 
   const recordDepositAction = useMutation({
     mutationFn: () => {
-      const accountId = Number(depAccountId || accounts.data?.[0]?.id || 0);
+      const accountId = Number(depAccountId || 0);
       if (!accountId) throw new Error("Choose an account");
       if (!depAmount.trim()) throw new Error("Enter a deposit amount");
       return jobsApi.recordDeposit(
@@ -328,13 +329,8 @@ function JobDetailContent({
         <div className="space-y-4">
           <MoneyInput label="Deposit amount" isRequired currency={currency} value={depAmount} onValueChange={setDepAmount} placeholder="0.00" />
           <AppInput label="Date received" type="date" isRequired value={depDate} onChange={(e) => setDepDate(e.target.value)} />
-          <AppSelect
-            label="Paid into account"
-            isRequired
-            options={accounts.options}
-            selectedKey={depAccountId || accounts.options[0]?.key}
-            onSelectionChange={setDepAccountId}
-          />
+          <PaymentAccountPicker workspaceId={workspaceId} currency={currency} label="Paid into account"
+            value={depAccountId} onChange={setDepAccountId} isRequired />
           <AppInput label="Note (optional)" placeholder="e.g. 50% mobilisation deposit" value={depNotes} onChange={(e) => setDepNotes(e.target.value)} />
         </div>
       </SideSheet>

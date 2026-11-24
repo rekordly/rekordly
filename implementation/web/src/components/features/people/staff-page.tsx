@@ -1,8 +1,9 @@
 "use client";
 
-import { Bank, HandCoins, Plus, UserMinus, UsersFour } from "@phosphor-icons/react";
+import { ArrowSquareOut, Bank, HandCoins, Plus, UserMinus, UsersFour } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
@@ -20,9 +21,15 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
-import { formatMinorAmount } from "@/lib/money";
-import { peopleApi, peopleKeys, type StaffMember } from "@/lib/people";
+import { majorToMinorBigInt } from "@/lib/documents-editor";
+import { formatDraftAmount, formatMinorAmount } from "@/lib/money";
+import { PAYEField, PayItemsFields } from "./pay-items-fields";
+import { peopleApi, peopleKeys, type PayItem, type StaffMember } from "@/lib/people";
 import { createIdempotencyKey } from "@/lib/utils";
+
+function currentBasePay(staff: StaffMember) {
+  return staff.pay_setup ? majorToMinorBigInt(staff.pay_setup.base_pay, staff.currency_exponent).toString() : staff.base_pay_minor;
+}
 
 function StaffContent({ workspaceId }: { workspaceId: number }) {
   const router = useRouter();
@@ -32,7 +39,7 @@ function StaffContent({ workspaceId }: { workspaceId: number }) {
 
   const staffQuery = useQuery({
     queryKey: peopleKeys.staff(workspaceId),
-    queryFn: () => peopleApi.listStaff(workspaceId),
+    queryFn: () => peopleApi.listStaff(workspaceId, undefined, today()),
   });
 
   const leaveAction = useMutation({
@@ -49,12 +56,13 @@ function StaffContent({ workspaceId }: { workspaceId: number }) {
     <AppRowActions
       ariaLabel="Staff actions"
       items={[
+        { key: "view", label: "View staff", icon: <ArrowSquareOut size={16} />, onClick: () => router.push(`/people/staff/${row.id}`) },
         {
           key: "leave",
           label: "Mark as left",
           icon: <UserMinus size={16} />,
           danger: true,
-          disabled: row.status === "left",
+          disabled: !canWrite || row.status === "left",
           onClick: () => setLeaving(row),
         },
       ]}
@@ -77,7 +85,7 @@ function StaffContent({ workspaceId }: { workspaceId: number }) {
         <KpiCard icon={UsersFour} label="Staff on record" loading={staffQuery.isPending}
           value={staffQuery.data?.length.toString() ?? "—"} />
         <KpiCard icon={HandCoins} label="Monthly base pay" loading={staffQuery.isPending}
-          value={formatMinorAmount(sumMinor(activeStaff.filter((row) => row.pay_type === "monthly").map((row) => row.base_pay_minor)), activeStaff[0]?.currency ?? "NGN", activeStaff[0]?.currency_exponent || 2)}
+          value={formatMinorAmount(sumMinor(activeStaff.filter((row) => row.pay_type === "monthly").map(currentBasePay)), activeStaff[0]?.currency ?? "NGN", activeStaff[0]?.currency_exponent ?? 2)}
           hint="Active monthly staff" />
         <KpiCard icon={Bank} label="Missing bank details" loading={staffQuery.isPending}
           value={String(activeStaff.filter((row) => !row.bank_account_number_masked).length)}
@@ -102,14 +110,14 @@ function StaffContent({ workspaceId }: { workspaceId: number }) {
           />
         }
         columns={[
-          { key: "name", label: "Name", render: (row) => <span className="font-semibold text-foreground">{row.full_name}</span> },
+          { key: "name", label: "Name", render: (row) => <Link className="font-semibold text-foreground hover:underline" href={`/people/staff/${row.id}`}>{row.full_name}</Link> },
           { key: "role", label: "Role", render: (row) => row.role || "—" },
           { key: "pay_type", label: "Pay cycle", render: (row) => <span className="capitalize">{row.pay_type}</span> },
           {
             key: "base_pay",
             label: "Base pay",
             align: "right",
-            render: (row) => <span className="tabular font-semibold">{formatMinorAmount(row.base_pay_minor, row.currency, row.currency_exponent || 2)}</span>,
+            render: (row) => <span className="tabular font-semibold">{formatMinorAmount(currentBasePay(row), row.currency, row.currency_exponent)}</span>,
           },
           {
             key: "bank",
@@ -125,12 +133,13 @@ function StaffContent({ workspaceId }: { workspaceId: number }) {
             iconClassName="bg-primary-soft text-primary"
             reference={row.role || row.pay_type}
             title={row.full_name}
-            amount={formatMinorAmount(row.base_pay_minor, row.currency, row.currency_exponent || 2)}
+            amount={formatMinorAmount(currentBasePay(row), row.currency, row.currency_exponent)}
             status={<StatusBadge status={row.status} />}
             meta={[
               { label: "Cycle", value: row.pay_type },
               { label: "Bank", value: row.bank_name ? `${row.bank_name} ${row.bank_account_number_masked ?? ""}` : "Not set" },
             ]}
+            onView={() => router.push(`/people/staff/${row.id}`)}
             actions={rowActions(row)}
           />
         )}
@@ -168,6 +177,9 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
   const [phone, setPhone] = useState("");
   const [payType, setPayType] = useState<"monthly" | "weekly" | "daily">("monthly");
   const [basePay, setBasePay] = useState("");
+  const [items, setItems] = useState<PayItem[]>([]);
+  const [withhold, setWithhold] = useState(false);
+  const [paye, setPaye] = useState("");
   const [bankName, setBankName] = useState("");
   const [bankAccountNumber, setBankAccountNumber] = useState("");
   const [bankAccountName, setBankAccountName] = useState("");
@@ -183,6 +195,7 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
           phone: phone.trim() || undefined,
           pay_type: payType,
           base_pay: basePay.trim() || "0",
+          pay_setup: { effective_on: startDate || today(), base_pay: basePay || "0", withhold_paye: withhold, paye, items },
           currency,
           bank_name: bankName.trim() || undefined,
           bank_account_number: bankAccountNumber.trim() || undefined,
@@ -191,9 +204,9 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
         },
         requestKey.current,
       ),
-    onSuccess: () => {
+    onSuccess: (staff) => {
       toast.success("Staff member added");
-      router.push("/people/staff");
+      router.push(`/people/staff/${staff.id}`);
       void queryClient.invalidateQueries({ queryKey: peopleKeys.staff(workspaceId) });
     },
     onError: (err: Error) => toast.danger(err.message),
@@ -202,7 +215,7 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
   return (
     <RecordFormFlow title="Add staff member" back={{ href: "/people/staff", label: "Staff" }}
       aside={<SummaryPanel rows={[{ label: "Staff member", value: fullName || "—" }]}
-        total={{ label: "Base pay", value: basePay ? `${currency} ${basePay}` : "—" }} />}
+        total={{ label: "Base pay", value: basePay ? formatDraftAmount(basePay, currency) : "—" }} />}
       pending={createAction.isPending} submitLabel="Add staff"
       onSubmit={() => createAction.mutate()}
       steps={[
@@ -217,7 +230,7 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
             <AppInput label="Phone" type="tel" placeholder="Optional" value={phone} onChange={(e) => setPhone(e.target.value)} />
           </div>
         </> },
-        { label: "Pay and bank details", fields: <>
+        { label: "Pay setup", fields: <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <AppSelect
               label="Pay cycle"
@@ -232,8 +245,11 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
             <MoneyInput label="Base pay" currency={currency} value={basePay} onValueChange={setBasePay} placeholder="0.00" />
           </div>
           <AppInput label="Start date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-          <div className="space-y-3 border-t border-border/50 pt-3">
-            <p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Bank details (optional)</p>
+          <PAYEField currency={currency} enabled={withhold} amount={paye} onToggle={setWithhold} onAmountChange={setPaye} />
+          <PayItemsFields currency={currency} items={items} onChange={setItems} />
+        </> },
+        { label: "Bank details", fields: <>
+          <div className="space-y-3">
             <AppInput label="Bank name" placeholder="e.g. GTBank, OPay" value={bankName} onChange={(e) => setBankName(e.target.value)} />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <AppInput label="Account number" placeholder="10 digits" value={bankAccountNumber} onChange={(e) => setBankAccountNumber(e.target.value)} />

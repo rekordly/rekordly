@@ -1,12 +1,14 @@
 "use client";
 
+import { formatDraftAmount } from "@/lib/money";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
-import { AccountField, CategoryField, ContactField } from "@/components/pickers";
+import { AccountField, ContactField } from "@/components/pickers";
 import { AppSwitch } from "@/components/ui/app-switch";
 import { PermissionGuard } from "@/components/auth/can";
 import { Alert } from "@/components/ui/alert";
@@ -19,14 +21,12 @@ import { billAmountInput, useBillAction } from "./bill-action";
 
 const schema = z.object({
   name: z.string().trim().min(1, "Enter the bill name.").max(120),
-  payee_name: z.string().trim().max(120),
   party: z.object({ id: z.string().regex(/^\d+$/), name: z.string() }).nullable(),
   amount: z.string().regex(/^(\d+(\.\d+)?)?$/, "Enter a valid amount."),
   amount_varies: z.boolean(),
   frequency: z.enum(["weekly", "monthly", "quarterly", "yearly", "custom_days"]),
   interval: z.string(),
   next_due_date: z.iso.date(),
-  category_id: z.string().regex(/^\d+$/, "Choose an expense category."),
   default_money_account_id: z.string(),
   reminder_days: z.string().regex(/^\d{1,2}$/, "Enter a number from 0 to 90.").refine((value) => Number(value) <= 90, "Enter a number from 0 to 90."),
   end_date: z.union([z.literal(""), z.iso.date()]),
@@ -52,14 +52,12 @@ function BillEditor({ workspaceId, currency, isBusiness, bill }: WorkspaceInfo &
     resolver: zodResolver(schema),
     defaultValues: {
       name: bill?.name ?? "",
-      payee_name: bill?.payee_name ?? "",
       party: bill?.party_id ? { id: String(bill.party_id), name: bill.payee_name ?? "Supplier" } : null,
       amount: bill && bill.amount_minor !== "0" ? billAmountInput(bill.amount_minor, bill.currency_exponent) : "",
       amount_varies: bill?.amount_varies ?? false,
       frequency: bill?.frequency ?? "monthly",
       interval: bill?.interval_days ? String(bill.interval_days) : "",
       next_due_date: bill?.next_due_date ?? today(),
-      category_id: bill ? String(bill.category_id) : "",
       default_money_account_id: bill?.default_money_account_id ? String(bill.default_money_account_id) : "",
       reminder_days: String(bill?.remind_days_before ?? 3),
       end_date: bill?.end_date ?? "",
@@ -71,9 +69,8 @@ function BillEditor({ workspaceId, currency, isBusiness, bill }: WorkspaceInfo &
   const submit = useBillAction(workspaceId, (values: Values, key) => {
     const fields: BillFields = {
       name: values.name,
-      payee_name: values.party?.name || values.payee_name,
+      payee_name: values.party?.name ?? (bill?.party_id ? undefined : bill?.payee_name ?? undefined),
       party_id: values.party ? Number(values.party.id) : undefined,
-      category_id: Number(values.category_id),
       amount: values.amount,
       amount_varies: values.amount_varies,
       frequency: values.frequency,
@@ -94,15 +91,13 @@ function BillEditor({ workspaceId, currency, isBusiness, bill }: WorkspaceInfo &
   return (
     <RecordFormFlow title={bill ? "Edit bill" : "Add bill"} back={{ href: "/subscriptions", label: "Bills & subscriptions" }}
       aside={<SummaryPanel rows={[{ label: "Bill", value: name || "—" }, { label: "Next due", value: dueDate || "—" }]}
-        total={{ label: "Amount", value: amount ? `${currencyCode} ${amount}` : amountVaries ? "Varies" : "—" }} />}
-      pending={submit.isPending} submitLabel={bill ? "Save changes" : "Add bill"}
+        total={{ label: "Amount", value: amount ? formatDraftAmount(amount, currencyCode, bill?.currency_exponent) : amountVaries ? "Varies" : "—" }} />}
+      pending={submit.isPending} canJump={Boolean(bill)} submitLabel={bill ? "Save changes" : "Add bill"}
       onSubmit={form.handleSubmit((values) => submit.mutate(values))}
       steps={[
-        { label: "Bill and amount", validate: () => form.trigger(["name", "payee_name", "party", "category_id", "amount"]), fields: <>
+        { label: "Bill and amount", validate: () => form.trigger(["name", "party", "amount"]), fields: <>
           <TextInputField control={form.control} name="name" label="Bill name" placeholder="e.g. Internet" isRequired />
-          <TextInputField control={form.control} name="payee_name" label="Payee (optional)" />
-          {isBusiness && <ContactField control={form.control} name="party" workspaceId={workspaceId} kind="suppliers" label="Link supplier (optional)" />}
-          <CategoryField control={form.control} name="category_id" workspaceId={workspaceId} direction="money_out" isRequired />
+          {isBusiness && <ContactField control={form.control} name="party" workspaceId={workspaceId} kind="suppliers" label="Supplier (optional)" />}
           <MoneyField control={form.control} name="amount" label={amountVaries ? "Estimated amount (optional)" : "Amount"} currency={bill?.currency ?? currency} exponent={bill?.currency_exponent} isRequired={!amountVaries} />
           <Controller control={form.control} name="amount_varies" render={({ field }) => (
             <AppSwitch label="Amount changes each time" isSelected={field.value} onChange={field.onChange} />

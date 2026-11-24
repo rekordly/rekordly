@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
+
 import { toast } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowsLeftRight, CheckCircle, Info } from "@phosphor-icons/react";
@@ -202,15 +204,9 @@ function MixedExpenseFormFields({
             control={form.control}
             name="paying_money_account_id"
             render={({ field, fieldState }) => (
-              <AppSelect
+              <PaymentAccountPicker key={payerKind} workspaceId={payerKind === "personal" ? personalWorkspaceId : businessWorkspaceId}
                 label="Paid from"
-                isRequired
-                placeholder={personalAccounts.isPending || businessAccounts.isPending ? "Loading accounts…" : "Choose account"}
-                options={accounts.map((account) => ({ key: String(account.id), label: `${account.name} · ${account.currency}` }))}
-                selectedKey={field.value || undefined}
-                onSelectionChange={field.onChange}
-                error={fieldState.error?.message}
-              />
+                value={field.value} onChange={field.onChange} error={fieldState.error?.message} isRequired />
             )}
           />
 

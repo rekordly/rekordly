@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/rekordly/rekordly-api/internal/db"
 	"github.com/shopspring/decimal"
@@ -31,23 +32,26 @@ type SalesReturnItemInput struct {
 }
 
 type CreateSalesReturnInput struct {
-	ReturnNumber   string                 `json:"return_number"` // optional
-	SaleID         int64                  `json:"sale_id"`       // optional linked sale
-	InvoiceID      int64                  `json:"invoice_id"`    // optional linked invoice
-	CustomerID     int64                  `json:"customer_id"`
-	CustomerName   string                 `json:"customer_name"`
-	ReturnDate     string                 `json:"return_date" binding:"required"` // YYYY-MM-DD
-	Currency       string                 `json:"currency"`
-	TaxAmountMinor int64                  `json:"tax_amount_minor"`
-	TaxAmount      string                 `json:"tax_amount"`
-	Reason         string                 `json:"reason" binding:"required"`
-	ActionTaken    string                 `json:"action_taken"` // customer_credit, refund, invoice_reduction
-	Items          []SalesReturnItemInput `json:"items" binding:"required"`
-	IdempotencyKey string                 `json:"idempotency_key"`
+	SettleReturnID   int64                  `json:"settle_return_id"`
+	AdjustmentAmount string                 `json:"adjustment_amount"` // price adjustment without an item return
+	ReturnNumber     string                 `json:"return_number"`     // optional
+	SaleID           int64                  `json:"sale_id"`           // optional linked sale
+	InvoiceID        int64                  `json:"invoice_id"`        // optional linked invoice
+	CustomerID       int64                  `json:"customer_id"`
+	CustomerName     string                 `json:"customer_name"`
+	ReturnDate       string                 `json:"return_date" binding:"required"` // YYYY-MM-DD
+	Currency         string                 `json:"currency"`
+	TaxAmountMinor   int64                  `json:"tax_amount_minor"`
+	TaxAmount        string                 `json:"tax_amount"`
+	Reason           string                 `json:"reason" binding:"required"`
+	ActionTaken      string                 `json:"action_taken"` // customer_credit, refund, invoice_reduction
+	Items            []SalesReturnItemInput `json:"items" binding:"required"`
+	IdempotencyKey   string                 `json:"idempotency_key"`
 	// Refunds for a sale return: the account the money is paid from, how it was
 	// paid (cash, transfer, card, other) and, optionally, the till it came out of.
 	RefundMoneyAccountID int64  `json:"refund_money_account_id"`
 	RefundMethod         string `json:"refund_method"`
+	RefundAmount         string `json:"refund_amount"`
 	PosSessionID         int64  `json:"pos_session_id"`
 }
 
@@ -62,6 +66,15 @@ type CustomerCreditDetail struct {
 }
 
 func (s *Service) CreateSalesReturn(ctx context.Context, workspaceID, userID int64, in CreateSalesReturnInput) (SalesReturnDetail, error) {
+	if in.SettleReturnID > 0 {
+		return s.settleDeferredReturn(ctx, workspaceID, userID, in)
+	}
+	if in.AdjustmentAmount != "" && in.SaleID > 0 {
+		return s.createReturnForSale(ctx, workspaceID, userID, in)
+	}
+	if in.AdjustmentAmount != "" && in.InvoiceID > 0 && in.ActionTaken == "customer_credit" && len(in.Items) == 0 {
+		return s.issueInvoiceCredit(ctx, workspaceID, userID, in)
+	}
 	if len(in.Items) == 0 {
 		return SalesReturnDetail{}, ErrNoReturnItems
 	}
@@ -193,6 +206,17 @@ func (s *Service) CreateSalesReturn(ctx context.Context, workspaceID, userID int
 	}
 	defer tx.Rollback(ctx)
 	qtx := s.queries.WithTx(tx)
+
+	if in.InvoiceID > 0 {
+		if _, err := qtx.GetInvoiceByIDForUpdate(ctx, db.GetInvoiceByIDForUpdateParams{WorkspaceID: workspaceID, ID: in.InvoiceID}); err != nil {
+			return SalesReturnDetail{}, ErrForbiddenRecord
+		}
+		if _, err := qtx.SaleIDForInvoice(ctx, workspaceID, in.InvoiceID); err == nil {
+			return SalesReturnDetail{}, errors.New("open the linked sale or invoice to record this adjustment")
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return SalesReturnDetail{}, err
+		}
+	}
 
 	var saleID pgtype.Int8
 	if in.SaleID > 0 {

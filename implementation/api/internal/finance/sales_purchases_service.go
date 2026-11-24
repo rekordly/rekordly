@@ -222,9 +222,12 @@ type CreateSaleInput struct {
 }
 
 type SaleDetail struct {
-	Sale     db.Sale         `json:"sale"`
-	Items    []db.SaleItem   `json:"items"`
-	Payments []PaymentDetail `json:"payments,omitempty"`
+	BalanceReductionMinor int64           `json:"balance_reduction_minor,string"`
+	StockPending          bool            `json:"stock_pending,omitempty"`
+	InvoiceID             int64           `json:"invoice_id,omitempty"`
+	Sale                  db.Sale         `json:"sale"`
+	Items                 []db.SaleItem   `json:"items"`
+	Payments              []PaymentDetail `json:"payments,omitempty"`
 }
 
 func (s *Service) CreateSale(ctx context.Context, workspaceID, userID int64, in CreateSaleInput) (SaleDetail, error) {
@@ -384,10 +387,27 @@ func (s *Service) GetSale(ctx context.Context, workspaceID, saleID int64) (SaleD
 		return SaleDetail{}, err
 	}
 
+	invoiceID, err := s.queries.InvoiceIDForSale(ctx, workspaceID, saleID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return SaleDetail{}, err
+	}
+	var pending bool
+	if invoiceID > 0 {
+		pending, err = s.queries.InvoiceStockPending(ctx, workspaceID, invoiceID)
+		if err != nil {
+			return SaleDetail{}, err
+		}
+	}
+
+	paymentType, paymentID := "sale", saleID
+	if invoiceID > 0 {
+		paymentType, paymentID = "invoice", invoiceID
+	}
+
 	paymentsList, err := s.queries.ListPayments(ctx, db.ListPaymentsParams{
 		WorkspaceID:      workspaceID,
-		LinkedRecordType: pgtype.Text{String: "sale", Valid: true},
-		LinkedRecordID:   pgtype.Int8{Int64: saleID, Valid: true},
+		LinkedRecordType: pgtype.Text{String: paymentType, Valid: true},
+		LinkedRecordID:   pgtype.Int8{Int64: paymentID, Valid: true},
 		Limit:            100,
 	})
 	if err != nil {
@@ -410,10 +430,18 @@ func (s *Service) GetSale(ctx context.Context, workspaceID, saleID int64) (SaleD
 	if err != nil {
 		return SaleDetail{}, err
 	}
+	settlements, err := s.queries.GetSaleReturnSettlementTotals(ctx, db.GetSaleReturnSettlementTotalsParams{WorkspaceID: workspaceID, SaleID: saleID})
+	if err != nil {
+		return SaleDetail{}, err
+	}
+
 	return SaleDetail{
-		Sale:     sale,
-		Items:    items,
-		Payments: payments,
+		BalanceReductionMinor: settlements.OwedReductionMinor,
+		StockPending:          pending,
+		InvoiceID:             invoiceID,
+		Sale:                  sale,
+		Items:                 items,
+		Payments:              payments,
 	}, nil
 }
 
@@ -451,7 +479,8 @@ func (s *Service) ListSales(ctx context.Context, workspaceID int64, f ListSalesF
 		statusParam = pgtype.Text{String: f.Status, Valid: true}
 	}
 	var sourceParam pgtype.Text
-	if f.Source == "in_person" || f.Source == "online_store" || f.Source == "pos" {
+	switch f.Source {
+	case "in_person", "online_store", "pos", "invoice":
 		sourceParam = pgtype.Text{String: f.Source, Valid: true}
 	}
 
@@ -987,6 +1016,16 @@ func (s *Service) createPaymentInternal(ctx context.Context, qtx *db.Queries, wo
 	}
 
 	linkedType := strings.ToLower(strings.TrimSpace(in.LinkedRecordType))
+	if linkedType == "sale" && in.LinkedRecordID != nil && *in.LinkedRecordID > 0 {
+		invoiceID, err := qtx.InvoiceIDForSale(ctx, workspaceID, *in.LinkedRecordID)
+		if err == nil {
+			linkedType = "invoice"
+			in.LinkedRecordID = &invoiceID
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return PaymentDetail{}, err
+		}
+	}
+
 	if len(in.Allocations) > 0 && (linkedType != "" || in.LinkedRecordID != nil) {
 		return PaymentDetail{}, fmt.Errorf("%w: use either a linked record or allocations, not both", ErrInvalidAllocation)
 	}

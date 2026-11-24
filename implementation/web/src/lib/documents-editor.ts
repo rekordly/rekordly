@@ -176,22 +176,22 @@ export const documentEditorApi = {
     return res.estimate;
   },
   async getInvoice(workspaceId: number, id: number): Promise<InvoiceDetail> {
-    const res = await apiClient.get<{ invoice: InvoiceDetail }>(`/api/v1/invoices/${id}`, {
+    const res = await apiClient.get<InvoiceDetail>(`/api/v1/invoices/${id}`, {
       headers: workspaceHeaders(workspaceId),
     });
-    return res.invoice;
+    return res;
   },
   async createInvoice(workspaceId: number, body: Record<string, unknown>, idempotencyKey: string): Promise<InvoiceDetail> {
-    const res = await apiClient.post<unknown, { invoice: InvoiceDetail }>("/api/v1/invoices", body, {
+    const res = await apiClient.post<unknown, InvoiceDetail>("/api/v1/invoices", body, {
       headers: { ...workspaceHeaders(workspaceId), "Idempotency-Key": idempotencyKey },
     });
-    return res.invoice;
+    return res;
   },
   async updateDraftInvoice(workspaceId: number, id: number, body: Record<string, unknown>): Promise<InvoiceDetail> {
-    const res = await apiClient.patch<unknown, { invoice: InvoiceDetail }>(`/api/v1/invoices/${id}`, body, {
+    const res = await apiClient.patch<unknown, InvoiceDetail>(`/api/v1/invoices/${id}`, body, {
       headers: workspaceHeaders(workspaceId),
     });
-    return res.invoice;
+    return res;
   },
   async listTemplates(workspaceId: number, kind?: "estimate" | "invoice"): Promise<DocumentTemplate[]> {
     const res = await apiClient.get<{ templates: DocumentTemplate[] }>(

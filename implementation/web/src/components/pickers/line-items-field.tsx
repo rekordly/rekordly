@@ -46,11 +46,11 @@ const WORDS: Record<LineItemsContext, { add: string; price: string; placeholder:
 };
 
 /** Major decimal string → minor units as bigint, never via floating point. */
-export function toMinor(major?: string): bigint {
+export function toMinor(major?: string, exponent = EXPONENT): bigint {
   const clean = (major ?? "").replace(/,/g, "").trim();
   if (!/^\d*\.?\d*$/.test(clean) || clean === "" || clean === ".") return BigInt(0);
   const [whole = "0", fraction = ""] = clean.split(".");
-  return BigInt(whole || "0") * BigInt(10 ** EXPONENT) + BigInt((fraction + "0".repeat(EXPONENT)).slice(0, EXPONENT));
+  return BigInt(whole || "0") * BigInt(10 ** exponent) + BigInt((fraction + "0".repeat(exponent)).slice(0, exponent));
 }
 
 function minorToMajor(minor: string | number, exponent: number): string {
@@ -62,10 +62,10 @@ function minorToMajor(minor: string | number, exponent: number): string {
 }
 
 /** quantity × price − discount, in minor units. Whole quantities only. */
-export function lineTotal(line: LineItem): bigint {
+export function lineTotal(line: LineItem, exponent = EXPONENT): bigint {
   const quantity = BigInt(/^\d+$/.test(line.quantity) ? line.quantity : "0");
-  const gross = quantity * toMinor(line.unit_price);
-  const net = gross - toMinor(line.discount_amount);
+  const gross = quantity * toMinor(line.unit_price, exponent);
+  const net = gross - toMinor(line.discount_amount, exponent);
   return net > BigInt(0) ? net : BigInt(0);
 }
 
@@ -87,6 +87,7 @@ function ItemForm({
   workspaceId,
   currency,
   context,
+  exponent,
   initial,
   product,
   variant,
@@ -97,6 +98,7 @@ function ItemForm({
   workspaceId: number;
   currency: string;
   context: LineItemsContext;
+  exponent: number;
   initial: LineItem;
   product?: Product;
   variant?: ProductVariant;
@@ -112,10 +114,10 @@ function ItemForm({
   const [kind, setKind] = useState<"non_stock" | "service">("non_stock");
   const [errors, setErrors] = useState<{ description?: string; price?: string; quantity?: string; discount?: string; save?: string }>({});
   const [saving, setSaving] = useState(false);
-  const show = (minor: bigint) => formatMinorAmount(minor.toString(), currency, EXPONENT);
+  const show = (minor: bigint) => formatMinorAmount(minor.toString(), currency, exponent);
   const quantity = Number(/^\d+$/.test(line.quantity) ? line.quantity : "0");
-  const grossMinor = BigInt(/^\d{1,6}$/.test(line.quantity) ? line.quantity : "0") * toMinor(line.unit_price);
-  const discountMinor = discountInMinor(discount, grossMinor, EXPONENT);
+  const grossMinor = BigInt(/^\d{1,6}$/.test(line.quantity) ? line.quantity : "0") * toMinor(line.unit_price, exponent);
+  const discountMinor = discountInMinor(discount, grossMinor, exponent);
   const canSaveToProducts = !line.product_id && !isEditing;
   const stockQuantity = variant?.quantity_on_hand ?? product?.quantity_on_hand;
   const inStock = product?.kind === "stock_tracked" ? Number(stockQuantity) : null;
@@ -127,7 +129,7 @@ function ItemForm({
     const next: typeof errors = {};
     if (!line.description.trim()) next.description = "Name this item";
     if (!/^[1-9]\d{0,5}$/.test(line.quantity)) next.quantity = "Enter a whole quantity";
-    if (toMinor(line.unit_price) <= BigInt(0)) next.price = "Enter a price";
+    if (!line.unit_price.trim() || (context !== "invoice" && toMinor(line.unit_price, exponent) <= BigInt(0))) next.price = "Enter a price";
     if (discountMinor > grossMinor) next.discount = "Discount cannot exceed the item total";
     setErrors(next);
     if (Object.keys(next).length) return;
@@ -149,7 +151,7 @@ function ItemForm({
         return;
       }
     }
-    onSave({ ...line, description: line.description.trim(), product_id: productId, discount_amount: discount.amount ? minorToMajor(discountMinor.toString(), EXPONENT) : "" });
+    onSave({ ...line, description: line.description.trim(), product_id: productId, discount_amount: discount.amount ? minorToMajor(discountMinor.toString(), exponent) : "" });
   };
 
   return (
@@ -187,7 +189,7 @@ function ItemForm({
           label={words.price}
           isRequired
           currency={currency}
-          exponent={EXPONENT}
+          exponent={exponent}
           placeholder="0.00"
           value={line.unit_price}
           onValueChange={(value) => setLine({ ...line, unit_price: value })}
@@ -202,17 +204,18 @@ function ItemForm({
             ? `${stockNumber(stockQuantity)} ${unitWord(product?.unit_name ?? "")} in stock now. This purchase adds ${quantity || 0}.`
             : short
               ? `Only ${stockNumber(stockQuantity)} ${variant?.name ?? product?.name} left in stock. Add stock first, or lower the quantity.`
-              : `${stockNumber(stockQuantity)} ${unitWord(product?.unit_name ?? "")} in stock. Saving takes ${quantity || 0} out.`}
+              : context === "invoice" ? `${stockNumber(stockQuantity)} ${unitWord(product?.unit_name ?? "")} in stock.`
+                : `${stockNumber(stockQuantity)} ${unitWord(product?.unit_name ?? "")} in stock. Saving takes ${quantity || 0} out.`}
         </p>
       ) : null}
 
-      {context === "invoice" ? (
+      {context !== "purchase" ? (
         showDiscount ? (
           <div className="animate-fade-up">
             <DiscountInput
               label="Discount on this item"
               currency={currency}
-              exponent={EXPONENT}
+              exponent={exponent}
               baseMinor={grossMinor}
               placeholder="0.00"
               value={discount}
@@ -271,8 +274,8 @@ function ItemForm({
 
       <div className="flex items-center justify-between rounded-xl bg-surface-secondary px-4 py-3">
         <span className="text-[13px] text-muted">Line total</span>
-        <span key={lineTotal(line).toString()} className="animate-fade-up text-[18px] font-bold tabular">
-          {show(lineTotal(line))}
+        <span key={lineTotal(line, exponent).toString()} className="animate-fade-up text-[18px] font-bold tabular">
+          {show(lineTotal(line, exponent))}
         </span>
       </div>
 
@@ -309,9 +312,10 @@ function VariantLineForm(props: ComponentProps<typeof ItemForm> & { product: Pro
     </div>;
   }
   const price = props.context === "purchase" ? selected.cost_price_minor : selected.selling_price_minor;
+  const alreadySelected = props.initial.variant_id === selected.id;
   return <ItemForm key={selected.id} {...props} variant={selected}
-    initial={{ ...props.initial, variant_id: selected.id, description: `${props.product.name} · ${selected.name}`,
-      unit_price: minorToMajor(price, selected.currency_exponent) }}
+    initial={{ ...props.initial, variant_id: selected.id, description: alreadySelected ? props.initial.description : `${props.product.name} · ${selected.name}`,
+      unit_price: alreadySelected ? props.initial.unit_price : minorToMajor(price, selected.currency_exponent) }}
     onCancel={() => setChosen(undefined)} />;
 }
 
@@ -328,6 +332,7 @@ export function LineItemsEditor({
   onRemove,
   error,
   context = "invoice",
+  exponent = EXPONENT,
 }: {
   workspaceId: number;
   currency: string;
@@ -337,6 +342,7 @@ export function LineItemsEditor({
   onRemove: (index: number) => void;
   error?: string;
   context?: LineItemsContext;
+  exponent?: number;
 }) {
   const filter = { status: "active" };
   const catalogue = useQuery({
@@ -345,8 +351,8 @@ export function LineItemsEditor({
   });
   const [drawer, setDrawer] = useState<{ key: number; editIndex?: number } | null>(null);
   const [openCount, setOpenCount] = useState(0);
-  const show = (minor: bigint) => formatMinorAmount(minor.toString(), currency, EXPONENT);
-  const subtotal = items.reduce((sum, line) => sum + lineTotal(line), BigInt(0));
+  const show = (minor: bigint) => formatMinorAmount(minor.toString(), currency, exponent);
+  const subtotal = items.reduce((sum, line) => sum + lineTotal(line, exponent), BigInt(0));
 
   const products: Product[] = catalogue.data ?? [];
   const priceOf = (product: Product) => (context === "purchase" && BigInt(product.cost_price_minor) > BigInt(0) ? product.cost_price_minor : product.selling_price_minor);
@@ -396,11 +402,11 @@ export function LineItemsEditor({
                   {line.tracks_stock ? <span className="rounded-full bg-primary-soft px-1.5 py-0.5 text-[10px] font-semibold text-primary-soft-foreground">Stock</span> : null}
                 </span>
                 <span className="block text-[12px] text-muted tabular">
-                  {line.quantity} × {show(toMinor(line.unit_price))}
-                  {toMinor(line.discount_amount) > BigInt(0) ? ` − ${show(toMinor(line.discount_amount))}` : ""}
+                  {line.quantity} × {show(toMinor(line.unit_price, exponent))}
+                  {toMinor(line.discount_amount, exponent) > BigInt(0) ? ` − ${show(toMinor(line.discount_amount, exponent))}` : ""}
                 </span>
               </span>
-              <span className="shrink-0 text-[14px] font-bold tabular">{show(lineTotal(line))}</span>
+              <span className="shrink-0 text-[14px] font-bold tabular">{show(lineTotal(line, exponent))}</span>
               <button type="button" aria-label={`Edit ${line.description}`} onClick={() => open(index)} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-surface-secondary hover:text-foreground">
                 <PencilSimple size={15} aria-hidden="true" />
               </button>
@@ -458,6 +464,7 @@ export function LineItemsEditor({
                 workspaceId={workspaceId}
                 currency={currency}
                 context={context}
+                exponent={exponent}
                 initial={initial}
                 product={product}
                 isEditing={Boolean(editing)}
@@ -469,7 +476,7 @@ export function LineItemsEditor({
                   done({ id: "done", label: line.description });
                 }}
               /> : <ItemForm
-                workspaceId={workspaceId} currency={currency} context={context} initial={initial}
+                workspaceId={workspaceId} currency={currency} context={context} exponent={exponent} initial={initial}
                 isEditing={Boolean(editing)} onCancel={editing ? () => setDrawer(null) : cancel}
                 onSave={(line) => {
                   if (editing && drawer.editIndex !== undefined) onUpdate(drawer.editIndex, line);

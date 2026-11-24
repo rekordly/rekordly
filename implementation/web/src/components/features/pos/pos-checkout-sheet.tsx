@@ -6,6 +6,7 @@
 import { Bank, CreditCard, DotsThreeCircle, Money, SplitHorizontal } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 
+import { availablePaymentAccounts, PaymentMethodAccount } from "@/components/pickers/payment-account-picker";
 import { AppButton } from "@/components/ui/app-button";
 import { AppSelect } from "@/components/ui/app-select";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -69,10 +70,10 @@ export function CheckoutSheet({
   const usable = useMemo(() => accounts.filter((a) => a.is_active && a.currency === currency), [accounts, currency]);
   const defaultFor = (method: PosPaymentMethod) => {
     if (method === "cash") return String(cashAccountId);
-    const nonCash = usable.find((a) => a.account_type !== "cash");
-    return String((nonCash ?? usable[0])?.id ?? cashAccountId);
+    return String(availablePaymentAccounts(usable, method, currency)[0]?.id ?? "");
   };
   const accountOptions = usable.map((a) => ({ key: String(a.id), label: a.name }));
+  const bankOptions = accountOptions.filter((option) => availablePaymentAccounts(usable, "transfer", currency).some((account) => String(account.id) === option.key));
 
   const [mode, setMode] = useState<Mode>("cash");
   const [tendered, setTendered] = useState("");
@@ -89,7 +90,7 @@ export function CheckoutSheet({
   const splitLeft = totalMinor - splitSum;
   const splitChange = splitSum > totalMinor ? splitSum - totalMinor : BigInt(0);
   const validEdit = editing && majorToMinor(editing.amount, exponent) > BigInt(0) &&
-    (editing.method === "cash" || accountOptions.some((account) => account.key === editing.accountId));
+    (editing.method === "cash" || bankOptions.some((account) => account.key === editing.accountId));
 
   const saveAllocation = () => {
     if (!validEdit || !editing) return;
@@ -101,7 +102,7 @@ export function CheckoutSheet({
 
   const canConfirm =
     mode === "split"
-      ? !editing && rows.length > 0 && splitLeft <= BigInt(0) && splitNonCash <= totalMinor && rows.every((row) => row.method === "cash" || accountOptions.some((account) => account.key === row.accountId))
+      ? !editing && rows.length > 0 && splitLeft <= BigInt(0) && splitNonCash <= totalMinor && rows.every((row) => row.method === "cash" || bankOptions.some((account) => account.key === row.accountId))
       : mode === "cash"
         ? tenderedMinor >= totalMinor
         : Boolean(chosenAccount);
@@ -183,7 +184,7 @@ export function CheckoutSheet({
         ) : null}
 
         {mode === "transfer" || mode === "card" || mode === "other" ? (
-          <AppSelect label={`${PAYMENT_METHOD_LABELS[mode]} goes into`} options={accountOptions} selectedKey={chosenAccount} onSelectionChange={setAccountId} />
+          <AppSelect label={`${PAYMENT_METHOD_LABELS[mode]} goes into`} options={bankOptions} selectedKey={chosenAccount} onSelectionChange={setAccountId} />
         ) : null}
 
         {mode === "split" ? (
@@ -208,15 +209,9 @@ export function CheckoutSheet({
               }}
             />
             {editing && <div className="grid gap-3 rounded-xl border border-border p-3">
-              <div className="grid grid-cols-2 gap-2">
-                <AppSelect label="Method" options={MODES.filter(({ key }) => key !== "split").map(({ key, label }) => ({ key, label }))} selectedKey={editing.method}
-                  onSelectionChange={(key) => {
-                    const method = key as PosPaymentMethod;
-                    setEditing({ ...editing, method, accountId: defaultFor(method) });
-                  }} />
-                <AppSelect label="Account" options={accountOptions} selectedKey={editing.accountId}
-                  isDisabled={editing.method === "cash"} onSelectionChange={(accountId) => setEditing({ ...editing, accountId })} />
-              </div>
+              <PaymentMethodAccount accounts={usable} currency={currency} method={editing.method} accountId={editing.accountId}
+                cashAccountId={String(cashAccountId)} label="Bank account" isRequired
+                onChange={(method, accountId) => setEditing({ ...editing, method, accountId: method === "cash" ? String(cashAccountId) : accountId })} />
               <MoneyInput label="Amount" value={editing.amount} onValueChange={(amount) => setEditing({ ...editing, amount })}
                 currency={currency} exponent={exponent} placeholder="0.00" />
               <div className="flex justify-end gap-2">

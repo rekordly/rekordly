@@ -67,7 +67,6 @@ export interface BillFields {
   name: string;
   payee_name?: string;
   party_id?: number;
-  category_id: number;
   amount?: string;
   amount_varies: boolean;
   frequency: BillFrequency;

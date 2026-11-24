@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
+
 import { toast } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle, FileArrowUp, LinkSimple, Paperclip, PencilSimple, ShieldCheck } from "@phosphor-icons/react";
@@ -368,7 +370,9 @@ function MoneyRecordWorkflowForm({ workspaceId, workspaceKind, initialDraftId }:
             <Controller control={form.control} name="effective_date" render={({ field, fieldState }) => <AppInput label="Date" type="date" isRequired max={today()} value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} errorMessage={fieldState.error?.message} />} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Controller control={form.control} name="money_account_id" render={({ field, fieldState }) => <AppSelect label={direction === "money_in" ? "Money arrived in" : direction === "transfer" ? "From account" : "Paid from"} isRequired placeholder={accounts.isPending ? "Loading accounts…" : "Choose account"} options={accountOptions} selectedKey={field.value || undefined} onSelectionChange={field.onChange} error={fieldState.error?.message} />} />
+            <Controller control={form.control} name="money_account_id" render={({ field, fieldState }) => direction !== "transfer" ? <PaymentAccountPicker workspaceId={workspaceId}
+              value={field.value} onChange={field.onChange} error={fieldState.error?.message}
+              label={direction === "money_in" ? "Money arrived in" : "Paid from"} isRequired /> : <AppSelect label="From account" isRequired placeholder={accounts.isPending ? "Loading accounts…" : "Choose account"} options={accountOptions} selectedKey={field.value || undefined} onSelectionChange={field.onChange} error={fieldState.error?.message} />} />
             {direction === "transfer" ? <Controller control={form.control} name="destination_account_id" render={({ field, fieldState }) => <AppSelect label="To account" isRequired placeholder="Choose destination" options={accountOptions.filter((item) => item.key !== accountId)} selectedKey={field.value || undefined} onSelectionChange={field.onChange} error={fieldState.error?.message} />} /> : <Controller control={form.control} name="purpose" render={({ field, fieldState }) => <AppSelect label="What is this for?" isRequired placeholder="Choose what this money represents" options={purposeOptions} selectedKey={field.value || undefined} onSelectionChange={(value) => { field.onChange(value); form.setValue("category_id", ""); setCategoryEntry(null); }} error={fieldState.error?.message} />} />}
           </div>
           {direction !== "transfer" ? <>

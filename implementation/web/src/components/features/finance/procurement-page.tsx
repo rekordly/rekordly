@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentAccountField } from "@/components/pickers/payment-account-picker";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowUUpLeft,
@@ -54,7 +56,7 @@ import {
 } from "./procurement-drawers";
 import { StatusBadge, useContacts, useFinanceAction, WorkspaceGate, type WorkspaceInfo } from "./shared";
 import { ProcurementStats } from "./section-stats";
-import { AccountField, ContactField } from "@/components/pickers";
+import { ContactField } from "@/components/pickers";
 
 const EMPTY_LINE = { product_id: "", description: "", quantity: "1", unit_name: "each", estimated_unit_price: "" };
 const PROCUREMENT_TABS = [
@@ -704,7 +706,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
 
       <FormDrawer isOpen={isAdvanceOpen} onOpenChange={(open) => !open && setIsAdvanceOpen(false)} title="Record supplier advance" description="This records a real cash/bank prepayment as a Supplier Advances asset. It does not create an expense, stock, or payable." submitLabel="Record advance" isSubmitting={createAdvance.isPending} onSubmit={advanceForm.handleSubmit((values) => createAdvance.mutate(values))}>
         <ContactField control={advanceForm.control} name="supplier_id" label="Supplier" workspaceId={workspaceId} kind="suppliers" clearable={false} />
-        <AccountField control={advanceForm.control} name="money_account_id" label="Paid from" workspaceId={workspaceId} isRequired />
+        <PaymentAccountField control={advanceForm.control} name="money_account_id" label="Paid from" workspaceId={workspaceId} isRequired />
         <MoneyField control={advanceForm.control} name="amount" label="Advance amount" currency={currency} isRequired />
         <TextInputField control={advanceForm.control} name="payment_date" label="Payment date" type="date" isRequired />
         <NotesField control={advanceForm.control} name="notes" label="Note" placeholder="Optional PO, pro-forma, or agreement reference" />
@@ -727,7 +729,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
       </FormDrawer>
 
       <FormDrawer isOpen={Boolean(refundTarget)} onOpenChange={(open) => !open && setRefundTarget(null)} title="Record supplier cash refund" description="Record cash/bank refunded back into the business for an unapplied credit." submitLabel="Record refund" isSubmitting={createRefund.isPending} onSubmit={refundForm.handleSubmit((values) => createRefund.mutate(values))}>
-        <AccountField control={refundForm.control} name="money_account_id" label="Received into account" workspaceId={workspaceId} isRequired />
+        <PaymentAccountField control={refundForm.control} name="money_account_id" label="Received into account" workspaceId={workspaceId} isRequired />
         <MoneyField control={refundForm.control} name="amount" label="Refund amount" currency={refundTarget?.currency || currency} isRequired />
         <TextInputField control={refundForm.control} name="refund_date" label="Refund date" type="date" isRequired />
         <NotesField control={refundForm.control} name="reason" label="Reason" placeholder="Cash refund settlement" isRequired />

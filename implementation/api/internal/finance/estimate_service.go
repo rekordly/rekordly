@@ -843,12 +843,16 @@ func (s *Service) ConvertEstimateToInvoice(ctx context.Context, workspaceID, use
 			v := it.VariantID.Int64
 			varPtr = &v
 		}
+		section := DocumentSectionItems
+		if it.Section == DocumentSectionCustomerFunded {
+			section = it.Section
+		}
 		invoiceItems = append(invoiceItems, InvoiceItemInput{
 			Description:    it.Description,
 			Quantity:       qtyInt,
 			UnitPriceMinor: it.UnitPriceMinor,
 			DiscountMinor:  it.DiscountMinor,
-			Section:        it.Section,
+			Section:        section,
 			CostMinor:      costPtr,
 			Position:       it.Position,
 			ProductID:      prodPtr,
@@ -885,7 +889,11 @@ func (s *Service) ConvertEstimateToInvoice(ctx context.Context, workspaceID, use
 	todayStr := time.Now().Format("2006-01-02")
 	dueStr := time.Now().AddDate(0, 0, 14).Format("2006-01-02")
 
-	useSectionsCopy := est.UseSections
+	useSections := false
+	customerView := est.CustomerView
+	if customerView == CustomerViewSectionTotals {
+		customerView = CustomerViewFull
+	}
 	invoiceIn := CreateInvoiceInput{
 		CustomerID:       custID,
 		CustomerName:     est.CustomerName,
@@ -897,8 +905,9 @@ func (s *Service) ConvertEstimateToInvoice(ctx context.Context, workspaceID, use
 		DeliveryFeeMinor: est.DeliveryFeeMinor,
 		Currency:         est.Currency,
 		Status:           "draft",
-		UseSections:      &useSectionsCopy,
-		CustomerView:     est.CustomerView,
+		UseSections:      &useSections,
+		CustomerView:     customerView,
+		DeferStockIssue:  true,
 		DepositType:      est.DepositType.String,
 		DepositValue:     est.DepositValue.String,
 		JobID:            est.JobID.Int64,

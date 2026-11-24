@@ -72,7 +72,7 @@ export function BillDetailSheet({ workspaceId, id, name, canWrite, onClose, onPa
         : (
           <div className="grid gap-5">
             <DetailList items={[
-              { label: "Payee", value: bill.payee_name, hidden: !bill.payee_name },
+              { label: "Supplier", value: bill.payee_name, hidden: !bill.payee_name },
               { label: "Status", value: <StatusPill tone={bill.status === "active" ? "success" : "neutral"}>{bill.status === "active" ? "Active" : bill.status === "paused" ? "Paused" : "Ended"}</StatusPill> },
               { label: "Amount", value: bill.amount_minor === "0" ? "Varies" : formatMinorAmount(bill.amount_minor, bill.currency, bill.currency_exponent) },
               { label: "Frequency", value: bill.frequency === "custom_days" ? `Every ${bill.interval_days} days` : billFrequencies.find((item) => item.key === bill.frequency)?.label },

@@ -131,7 +131,7 @@ export interface SaleReturnSummary {
   return_date: string;
   total_minor: string;
   reason: string;
-  action_taken: "customer_credit" | "refund" | "invoice_reduction";
+  action_taken: "customer_credit" | "refund" | "invoice_reduction" | "refund_later";
   status: string;
   refunded_minor: string;
   refund_method: string;
@@ -150,6 +150,7 @@ export interface SaleReturnable {
   paid_minor: string;
   refunded_minor: string;
   refundable_minor: string;
+  outstanding_minor?: string;
   lines: ReturnableSaleLine[];
   returns: SaleReturnSummary[];
 }

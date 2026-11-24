@@ -51,6 +51,13 @@ function toRow(record: Sale | Purchase): TradeRow {
   };
 }
 
+const SALE_SOURCES = [
+  { key: "in_person", label: "In person" },
+  { key: "online_store", label: "Online store" },
+  { key: "pos", label: "Point of sale" },
+  { key: "invoice", label: "Invoice" },
+];
+
 const COPY = {
   sale: {
     title: "Sales",
@@ -104,6 +111,11 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
           icon: <Receipt size={16} aria-hidden="true" />,
           onClick: () => router.push(detailHref(row)),
         },
+        ...(kind === "sale" && row.status !== "voided" ? [{
+          key: "return",
+          label: "Return items",
+          onClick: () => router.push(`/sales/${row.id}?action=return`),
+        }] : []),
         {
           key: "payment",
           label: kind === "sale" ? "Record payment" : "Pay supplier",
@@ -144,13 +156,13 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
         onRowClick={(row) => router.push(detailHref(row))}
         searchPlaceholder={`Search ${copy.party.toLowerCase()} or reference`}
         filters={kind === "sale" ? <FilterDropdown label="Source" value={source} onChange={setSource}
-          options={[{ key: "", label: "All" }, { key: "in_person", label: "In person" }, { key: "online_store", label: "Online store" }, { key: "pos", label: "Point of sale" }]} /> : undefined}
+          options={[{ key: "", label: "All" }, ...SALE_SOURCES]} /> : undefined}
         empty={<EmptyState icon={kind === "sale" ? ShoppingCart : Receipt} title={copy.emptyTitle} description={copy.emptyBody} action={addButton} />}
         columns={[
           { key: "date", label: "Date", render: (row) => formatDate(row.date), sortValue: (row) => row.date },
           { key: "party", label: copy.party, render: (row) => <span className="font-medium text-foreground">{row.party}</span>, sortValue: (row) => row.party },
           { key: "ref", label: "Reference", render: (row) => row.reference ?? "—" },
-          ...(kind === "sale" ? [{ key: "source", label: "Source", render: (row: TradeRow) => (row.source === "online_store" ? "Online store" : row.source === "pos" ? "Point of sale" : "In person") }] : []),
+          ...(kind === "sale" ? [{ key: "source", label: "Source", render: (row: TradeRow) => SALE_SOURCES.find(({ key }) => key === row.source)?.label ?? "In person" }] : []),
           { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
           { key: "paid", label: "Paid", align: "right", render: (row) => <span className="tabular">{money(row.paid, row)}</span>, sortValue: (row) => Number(row.paid) },
           { key: "total", label: "Total", align: "right", render: (row) => <span className="tabular font-semibold">{money(row.total, row)}</span>, sortValue: (row) => Number(row.total) },

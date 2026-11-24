@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
+
 import { Bank, Coins, HandCoins, Plus, Prohibit } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,7 +11,6 @@ import { useDeferredValue, useRef, useState } from "react";
 import { ContactPicker, type ContactValue } from "@/components/pickers/contact-picker";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
-import { AppSelect } from "@/components/ui/app-select";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataView } from "@/components/ui/data-view";
@@ -20,10 +21,10 @@ import { KpiRow, sumMinor } from "../finance/dashboard-parts";
 import { MoneyInput } from "@/components/ui/money-input";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
-import { StatusBadge, today, useAccountOptions, WorkspaceGate } from "@/components/features/finance/shared";
+import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
 import { formatDate } from "@/lib/format";
 import { jobsApi, jobsKeys } from "@/lib/jobs";
-import { formatMinorAmount, moneyKeys } from "@/lib/money";
+import { formatDraftAmount, formatMinorAmount, moneyKeys } from "@/lib/money";
 import { peopleApi, peopleKeys, type ContractorPayout } from "@/lib/people";
 import { createIdempotencyKey } from "@/lib/utils";
 
@@ -169,7 +170,6 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
   const queryClient = useQueryClient();
   const requestKey = useRef(createIdempotencyKey());
   const searchParams = useSearchParams();
-  const accounts = useAccountOptions(workspaceId);
   const [payee, setPayee] = useState<ContactValue | null>(null);
   const [workDesc, setWorkDesc] = useState("");
   const [payoutDate, setPayoutDate] = useState(today());
@@ -195,7 +195,7 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
 
   const createAction = useMutation({
     mutationFn: () => {
-      const acc = Number(accountId || accounts.data?.[0]?.id || 0);
+      const acc = Number(accountId || 0);
       if (!acc) throw new Error("Choose an account");
       if (!payee || !workDesc.trim() || !gross.trim()) {
         throw new Error("Fill in person, work done, and amount");
@@ -229,7 +229,7 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
   return (
     <RecordFormFlow title="Pay a helper" back={{ href: "/people/contractors", label: "Contractors & helpers" }}
       aside={<SummaryPanel rows={[{ label: "Payee", value: payee?.name ?? "—" }]}
-        total={{ label: "Gross amount", value: gross ? `${currency} ${gross}` : "—" }} />}
+        total={{ label: "Gross amount", value: formatDraftAmount(gross, currency) }} />}
       pending={createAction.isPending} submitLabel="Record payout"
       onSubmit={() => createAction.mutate()}
       steps={[
@@ -265,13 +265,8 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
         </> },
         { label: "Payment", fields: <>
           <AppInput label="Date paid" type="date" isRequired value={payoutDate} onChange={(e) => setPayoutDate(e.target.value)} />
-          <AppSelect
-            label="Paid from account"
-            isRequired
-            options={accounts.options}
-            selectedKey={accountId || accounts.options[0]?.key}
-            onSelectionChange={setAccountId}
-          />
+          <PaymentAccountPicker workspaceId={workspaceId} currency={currency} label="Paid from account"
+              value={accountId} onChange={setAccountId} isRequired />
         </> },
       ]}
     />

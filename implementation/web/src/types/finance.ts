@@ -727,7 +727,7 @@ export interface Sale extends TradeRecord {
   customer_id?: number | null;
   customer_name: string;
   sale_date: string;
-  source: "in_person" | "online_store" | "pos";
+  source: "in_person" | "online_store" | "pos" | "invoice";
   storefront_order_id?: number | null;
 }
 
@@ -817,6 +817,9 @@ export interface Invoice extends TradeRecord {
 }
 
 export interface InvoiceDetail {
+  balance_reduction_minor?: string;
+  stock_pending?: boolean;
+  sale_id?: number;
   invoice: Invoice;
   items: InvoiceLineItem[];
   tax_lines?: DocumentTaxLine[];
@@ -1019,7 +1022,7 @@ export interface SalesReturn {
   total_amount_minor: MinorAmount;
   reason: string;
   status: "draft" | "issued" | "applied" | "refunded" | "voided";
-  action_taken: "customer_credit" | "refund" | "invoice_reduction";
+  action_taken: "customer_credit" | "refund" | "invoice_reduction" | "refund_later";
   created_at: string;
 }
 

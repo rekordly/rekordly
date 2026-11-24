@@ -107,6 +107,15 @@ export function formatMinorAmount(amount: number | string, currency: string, exp
   return `${negative ? "-" : ""}${currency} ${groupDigitString(whole)}${fraction}`;
 }
 
+/** Render an unfinished major-unit field in a form preview. */
+export function formatDraftAmount(value: string, currency: string, exponent?: number): string {
+  const digits = exponent ?? new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  const match = /^(\d+)(?:\.(\d*))?$/.exec(value.trim().replace(/,/g, ""));
+  if (!match) return "—";
+  const fraction = (match[2] ?? "").slice(0, digits).padEnd(digits, "0");
+  return formatMinorAmount((match[1] + fraction).replace(/^0+(?=\d)/, ""), currency, digits);
+}
+
 /** Allowed typing pattern for a major-unit amount in a currency with this exponent. */
 export function moneyInputPattern(exponent: number): RegExp {
   return exponent > 0 ? new RegExp(`^\\d*(\\.\\d{0,${exponent}})?$`) : /^\d*$/;
@@ -653,6 +662,9 @@ export const financeApi = {
   createSale: (workspaceId: number, body: unknown, key: string) => scopedPost(workspaceId, "/api/v1/sales", body, key),
   getSale: (workspaceId: number, id: number) =>
     scopedGet<{
+      invoice_id?: number;
+      stock_pending?: boolean;
+      balance_reduction_minor?: string;
       sale: Sale & { location_id?: number | null };
       items?: Array<{ id: number; product_id?: number | null; variant_id?: number | null; description: string; quantity: string; unit_price_minor: MinorAmount; amount_minor: MinorAmount }>;
       payments?: PaymentDetail[];
@@ -670,6 +682,12 @@ export const financeApi = {
     scopedPost(workspaceId, "/api/v1/invoices", body, key),
   getInvoice: (workspaceId: number, id: number) =>
     scopedGet<InvoiceDetail>(workspaceId, `/api/v1/invoices/${id}`),
+  fulfillInvoice: (workspaceId: number, id: number) =>
+    scopedPost<{ fulfilled: boolean }>(workspaceId, `/api/v1/invoices/${id}/fulfill`, {}),
+  confirmInvoiceSale: (workspaceId: number, id: number, body: {
+    payment_date: string;
+    payment_legs: Array<{ money_account_id: number; amount: string }>;
+  }, key?: string) => scopedPost<{ sale_id: number }>(workspaceId, `/api/v1/invoices/${id}/confirm-sale`, body, key),
   finalizeInvoice: (workspaceId: number, id: number, key: string) =>
     scopedPost(workspaceId, `/api/v1/invoices/${id}/finalize`, {}, key),
   voidInvoice: (workspaceId: number, id: number, reason: string, key: string) =>
@@ -702,6 +720,10 @@ export const financeApi = {
     const result = await scopedGet<{ estimates: Estimate[] }>(workspaceId, "/api/v1/estimates", { limit: 50, ...params });
     return result.estimates ?? [];
   },
+  quotationSummary: (workspaceId: number) =>
+    scopedGet<{ summary?: { draft: number; awaiting: number; accepted: number; converted: number } }>(
+      workspaceId, "/api/v1/estimates", { limit: 1, summary: "true" },
+    ).then(({ summary }) => summary),
   getEstimate: (workspaceId: number, id: number) =>
     scopedGet<{ estimate: EstimateDetail }>(workspaceId, `/api/v1/estimates/${id}`).then((r) => r.estimate),
   createEstimate: (workspaceId: number, body: unknown, key: string) =>
@@ -715,6 +737,10 @@ export const financeApi = {
     const result = await scopedGet<{ sales_returns: SalesReturn[] }>(workspaceId, "/api/v1/sales-returns", { limit: 50, ...params });
     return result.sales_returns ?? [];
   },
+  listSalesReturnsWithSummary: (workspaceId: number) =>
+    scopedGet<{ sales_returns: SalesReturn[] | null; summary?: { total: number; refunded: number; pending: number; credited: number } }>(
+      workspaceId, "/api/v1/sales-returns", { limit: 200, summary: "true" },
+    ),
   getSalesReturn: (workspaceId: number, id: number) =>
     scopedGet<{ sales_return: SalesReturn }>(workspaceId, `/api/v1/sales-returns/${id}`).then((r) => r.sales_return),
   createSalesReturn: (workspaceId: number, body: unknown, key: string) =>

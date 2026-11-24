@@ -173,9 +173,11 @@ func (q *Queries) GetMonthlyIncomeExpense(ctx context.Context, arg GetMonthlyInc
 const getOpenBalances = `-- name: GetOpenBalances :one
 SELECT
     (SELECT COALESCE(SUM(s.total_amount_minor - s.paid_amount_minor), 0) FROM sales s
-      WHERE s.workspace_id = $1 AND s.currency = $2::text AND s.status IN ('unpaid', 'partially_paid'))::bigint AS sales_unpaid_minor,
+      WHERE s.workspace_id = $1 AND s.currency = $2::text AND s.status IN ('unpaid', 'partially_paid')
+        AND NOT EXISTS (SELECT 1 FROM invoice_sales l WHERE l.workspace_id = s.workspace_id AND l.sale_id = s.id))::bigint AS sales_unpaid_minor,
     (SELECT COUNT(*) FROM sales s
-      WHERE s.workspace_id = $1 AND s.currency = $2::text AND s.status IN ('unpaid', 'partially_paid'))::bigint AS sales_unpaid_count,
+      WHERE s.workspace_id = $1 AND s.currency = $2::text AND s.status IN ('unpaid', 'partially_paid')
+        AND NOT EXISTS (SELECT 1 FROM invoice_sales l WHERE l.workspace_id = s.workspace_id AND l.sale_id = s.id))::bigint AS sales_unpaid_count,
     (SELECT COALESCE(SUM(i.total_amount_minor - i.paid_amount_minor), 0) FROM invoices i
       WHERE i.workspace_id = $1 AND i.currency = $2::text AND i.document_kind = 'invoice'
         AND i.status IN ('finalized', 'partially_paid'))::bigint AS invoices_unpaid_minor,
@@ -212,7 +214,7 @@ type GetOpenBalancesRow struct {
 }
 
 // What customers still owe and what is still owed to suppliers, right now.
-// Sales and invoices are separate records, so they are reported separately.
+// Invoice-linked sales are reported in invoice balances.
 func (q *Queries) GetOpenBalances(ctx context.Context, arg GetOpenBalancesParams) (GetOpenBalancesRow, error) {
 	row := q.db.QueryRow(ctx, getOpenBalances, arg.WorkspaceID, arg.Currency, arg.Today)
 	var i GetOpenBalancesRow

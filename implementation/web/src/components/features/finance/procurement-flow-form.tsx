@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
+
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,7 +28,6 @@ import { PaymentStatusField, type PaymentStatus } from "@/components/ui/payment-
 import { ChoiceCards, FormGrid, FormPage, FormSection, PickerDrawer, StepNav, SummaryPanel, type PickerItem } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
 import {
-  AccountPicker,
   CategoryPicker,
   ContactPicker,
   LineItemsField,
@@ -365,8 +366,8 @@ const MODE_CONFIG: Record<
     description: "Record what you bought and paid.",
     back: { href: "/purchases", label: "Purchases" },
     steps: [
-      { label: "Supplier & items" },
-      { label: "Costs" },
+      { label: "Items & total" },
+      { label: "Supplier & costs" },
       { label: "Payment" },
     ],
     submitLabel: "Save purchase",
@@ -376,8 +377,8 @@ const MODE_CONFIG: Record<
     description: "Receive goods and update your stock.",
     back: { href: "/procurement", label: "Stock receipts" },
     steps: [
-      { label: "Goods & supplier" },
-      { label: "Costs" },
+      { label: "Items & total" },
+      { label: "Supplier & costs" },
       { label: "Payment" },
     ],
     submitLabel: "Save receipt",
@@ -387,8 +388,8 @@ const MODE_CONFIG: Record<
     description: "Send an order to your supplier.",
     back: { href: "/purchase-orders", label: "Purchase orders" },
     steps: [
-      { label: "Supplier & items" },
-      { label: "Delivery & terms" },
+      { label: "Items & total" },
+      { label: "Supplier & terms" },
     ],
     submitLabel: "Create purchase order",
   },
@@ -397,8 +398,8 @@ const MODE_CONFIG: Record<
     description: "Ask for items to be bought.",
     back: { href: "/purchase-requests", label: "Requests" },
     steps: [
-      { label: "Items & supplier" },
-      { label: "Priority & reason" },
+      { label: "Items & total" },
+      { label: "Supplier & priority" },
     ],
     submitLabel: "Save request",
   },
@@ -407,8 +408,8 @@ const MODE_CONFIG: Record<
     description: "Record an invoice from your supplier.",
     back: { href: "/bills", label: "Supplier bills" },
     steps: [
-      { label: "Supplier & bill items" },
-      { label: "Costs" },
+      { label: "Items & total" },
+      { label: "Supplier & costs" },
       { label: "Payment" },
     ],
     submitLabel: "Save supplier bill",
@@ -420,7 +421,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
     title: "Record expense",
     description: "Record what you bought and how much you paid.",
     back: { href: "/expenses", label: "Expenses" },
-    steps: [{ label: "Expense details" }, { label: "Costs" }, { label: "Payment" }],
+    steps: [{ label: "Items & total" }, { label: "Supplier & details" }, { label: "Payment" }],
     submitLabel: "Save expense",
   } : MODE_CONFIG[mode];
   const router = useRouter();
@@ -597,9 +598,6 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
   const validateStep = (which: number): Record<string, string> => {
     const next: Record<string, string> = {};
     if (which === 1) {
-      if ((mode === "order" || mode === "bill") && !party) {
-        next.party = "Choose or add a supplier";
-      }
       if (mode === "purchase" || mode === "bill") {
         if (itemsSubtotalMinor <= BigInt(0)) {
           next.items = items.length ? "Give your items a price" : "Add items, or enter an amount greater than zero";
@@ -607,6 +605,11 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
       } else {
         if (items.length === 0) next.items = "Add at least one item";
         else if (itemsSubtotalMinor <= BigInt(0)) next.items = "Give each item a unit price";
+      }
+    }
+    if (which === 2) {
+      if ((mode === "order" || mode === "bill") && !party) {
+        next.party = "Choose or add a supplier";
       }
       if ((mode === "purchase" || mode === "receipt" || mode === "bill") && !date) {
         next.date = "Choose a date";
@@ -627,7 +630,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
           else if (part >= totalMinor) next.paid = "For the full amount, choose “Paid in full”";
         }
         if (mode === "receipt" && paymentStatus !== "receipt_only" && !party) {
-          next.party = "Choose a supplier in Step 1 to record a bill or payment, or select “Receipt only”";
+          next.party = "Choose a supplier in step two to record a bill or payment, or select “Receipt only”";
         }
       }
     }
@@ -635,11 +638,11 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
   };
 
   const goTo = (target: number) => {
-    if (target > step) {
-      const found = validateStep(1);
+    for (let current = step; current < target; current++) {
+      const found = validateStep(current);
       if (Object.keys(found).length) {
         setErrors(found);
-        setStep(1);
+        setStep(current);
         return;
       }
     }
@@ -908,11 +911,11 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
   );
 
   const submit = () => {
-    for (const s of [1, config.steps.length]) {
+    for (let s = 1; s <= config.steps.length; s++) {
       const found = validateStep(s);
       if (Object.keys(found).length) {
         setErrors(found);
-        setStep(s);
+        setStep(s === 3 && found.party ? 2 : s);
         return;
       }
     }
@@ -987,6 +990,53 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
       <StepNav steps={config.steps} current={step} onStep={goTo} />
 
       {step === 1 ? (
+        <div className="animate-fade-up space-y-4">
+          <FormSection
+            title={
+              mode === "request"
+                ? "Items needed"
+                : mode === "order"
+                  ? "Order items"
+                  : mode === "receipt"
+                    ? "Goods received"
+                    : "Items bought"
+            }
+            description={expense ? "Add the items or services you paid for or owe." : "Pick products or add custom items."}
+          >
+            <LineItemsField
+              workspaceId={workspaceId}
+              currency={currency}
+              context="purchase"
+              items={items}
+              onAdd={(line) => {
+                setItems([...items, line]);
+                if (errors.items) setErrors({ ...errors, items: undefined });
+              }}
+              onUpdate={(index, line) => setItems(items.map((cur, at) => (at === index ? line : cur)))}
+              onRemove={(index) => setItems(items.filter((_, at) => at !== index))}
+              error={errors.items}
+            />
+
+            {(mode === "purchase" || mode === "bill") && items.length === 0 ? (
+              <MoneyInput
+                label="Or enter the total amount directly"
+                size="lg"
+                currency={currency}
+                exponent={EXPONENT}
+                placeholder="0.00"
+                value={amount}
+                onValueChange={(value) => {
+                  setAmount(value);
+                  if (errors.items) setErrors({ ...errors, items: undefined });
+                }}
+                errorMessage={errors.items}
+              />
+            ) : null}
+          </FormSection>
+        </div>
+      ) : null}
+
+      {step === 2 ? (
         <div className="animate-fade-up space-y-4">
           <FormSection
             title={mode === "request" ? "Suggested supplier" : "Supplier & details"}
@@ -1079,53 +1129,6 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
             </FormSection>
           )}
 
-          <FormSection
-            title={
-              mode === "request"
-                ? "Items needed"
-                : mode === "order"
-                  ? "Order items"
-                  : mode === "receipt"
-                    ? "Goods received"
-                    : "Items bought"
-            }
-            description={expense ? "Add the items or services you paid for or owe." : "Pick products or add custom items."}
-          >
-            <LineItemsField
-              workspaceId={workspaceId}
-              currency={currency}
-              context="purchase"
-              items={items}
-              onAdd={(line) => {
-                setItems([...items, line]);
-                if (errors.items) setErrors({ ...errors, items: undefined });
-              }}
-              onUpdate={(index, line) => setItems(items.map((cur, at) => (at === index ? line : cur)))}
-              onRemove={(index) => setItems(items.filter((_, at) => at !== index))}
-              error={errors.items}
-            />
-
-            {(mode === "purchase" || mode === "bill") && items.length === 0 ? (
-              <MoneyInput
-                label="Or enter the total amount directly"
-                size="lg"
-                currency={currency}
-                exponent={EXPONENT}
-                placeholder="0.00"
-                value={amount}
-                onValueChange={(value) => {
-                  setAmount(value);
-                  if (errors.items) setErrors({ ...errors, items: undefined });
-                }}
-                errorMessage={errors.items}
-              />
-            ) : null}
-          </FormSection>
-        </div>
-      ) : null}
-
-      {step === 2 ? (
-        <div className="animate-fade-up space-y-4">
           {mode === "request" ? (
             <FormSection
               title="Priority & reason"
@@ -1251,7 +1254,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
                   <FormGrid>
                     {expense && <AppInput label="Payment date" type="date" isRequired value={paymentDate}
                       onChange={(event) => setPaymentDate(event.target.value)} errorMessage={errors.paymentDate} />}
-                    <AccountPicker
+                    <PaymentAccountPicker
                       workspaceId={workspaceId}
                       label="Paid from"
                       currency={currency}

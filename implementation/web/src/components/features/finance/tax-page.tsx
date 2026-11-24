@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentAccountField } from "@/components/pickers/payment-account-picker";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@heroui/react";
 import { ArrowDownLeft, ArrowUpRight, GearSix, Percent, Plus, Receipt, Scales } from "@phosphor-icons/react";
@@ -18,7 +20,7 @@ import { RecordCard } from "@/components/ui/record-card";
 import { KpiCard } from "@/components/ui/cards";
 import { KpiRow } from "./dashboard-parts";
 import { ledgerApi, ledgerKeys } from "@/lib/ledger";
-import { financeApi, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
+import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
 import { PERMISSIONS } from "@/lib/permissions-catalog";
 import { taxSettingsSchema, type TaxSettingsValues } from "@/lib/schemas/finance.schemas";
 import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-store";
@@ -116,11 +118,6 @@ function TaxContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
     queryKey: ledgerKeys.taxSchedules(workspaceId),
     queryFn: () => ledgerApi.listTaxSchedules(workspaceId),
     enabled: canViewTax,
-  });
-  const accounts = useQuery({
-    queryKey: moneyKeys.accounts(workspaceId),
-    queryFn: () => moneyApi.listAccounts({ workspaceId }),
-    enabled: paymentDrawerOpen,
   });
 
   const codeForm = useForm<z.infer<typeof taxCodeSchema>>({
@@ -359,13 +356,8 @@ function TaxContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
           options={TAX_TYPE_OPTIONS.filter((o) => o.key !== "other")}
           isRequired
         />
-        <SelectField
-          control={paymentForm.control}
-          name="money_account_id"
-          label="Paid from account"
-          options={(accounts.data ?? []).map((a) => ({ key: String(a.id), label: `${a.name} (${a.currency})` }))}
-          isRequired
-        />
+        <PaymentAccountField control={paymentForm.control} name="money_account_id" workspaceId={workspaceId}
+          currency={currency} label="Paid from account" isRequired />
         <TextInputField control={paymentForm.control} name="amount" label={`Amount (${currency})`} placeholder="0.00" isRequired />
         <TextInputField control={paymentForm.control} name="payment_date" label="Payment date (YYYY-MM-DD)" isRequired />
         <TextInputField control={paymentForm.control} name="reference" label="Reference / receipt #" placeholder="Optional" />

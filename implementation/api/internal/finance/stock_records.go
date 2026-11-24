@@ -98,8 +98,8 @@ func invoiceItemProduct(ctx context.Context, q *db.Queries, workspaceID int64, i
 	return productID, selected, err
 }
 
-// issueInvoiceStock takes an invoice's stock products out of stock when it is finalized.
-func issueInvoiceStock(ctx context.Context, q *db.Queries, workspaceID int64, inv db.Invoice) error {
+// issueInvoiceStock takes an invoice's stock products out of stock on the supplied issue date.
+func issueInvoiceStock(ctx context.Context, q *db.Queries, workspaceID int64, inv db.Invoice, date time.Time) error {
 	items, err := q.ListInvoiceItemsByInvoiceID(ctx, db.ListInvoiceItemsByInvoiceIDParams{InvoiceID: inv.ID, WorkspaceID: workspaceID})
 	if err != nil {
 		return err
@@ -122,10 +122,6 @@ func issueInvoiceStock(ctx context.Context, q *db.Queries, workspaceID int64, in
 				return err
 			}
 			location = &found
-		}
-		date := time.Now().UTC()
-		if inv.IssueDate.Valid {
-			date = inv.IssueDate.Time
 		}
 		if err := issueStockTx(ctx, q, workspaceID, product, item.VariantID, *location, decimal.NewFromInt32(item.Quantity), date, "invoice", inv.ID, inv.Currency); err != nil {
 			return err

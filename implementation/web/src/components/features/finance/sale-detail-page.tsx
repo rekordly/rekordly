@@ -3,7 +3,7 @@
 // One sale: items, payments, returns, and the Return items action.
 //   SaleDetailPage  /sales/[id]
 
-import { ArrowUUpLeft, HandCoins, Printer, ShoppingCart, Wallet } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowSquareOut, MinusCircle, PlusCircle, Truck, ArrowUUpLeft, HandCoins, Printer, ShoppingCart, Wallet } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -29,34 +29,41 @@ import {
   SummaryRow,
   trimQty,
 } from "./document-page";
+import { AdjustmentHistory } from "./adjustment-history";
+import { FulfillSaleDialog } from "./fulfill-sale-dialog";
 import { PaymentDrawer } from "./payment-drawer";
+import { SaleAdjustmentModal, type SaleAdjustment } from "./sale-adjustment-modal";
 import { SaleReturnSheet } from "./sale-return-sheet";
 import { StatusBadge, WorkspaceGate, type WorkspaceInfo } from "./shared";
 
 const ZERO = BigInt(0);
-const SOURCE_LABELS: Record<string, string> = { in_person: "In person", online_store: "Online store", pos: "Point of sale" };
+const SOURCE_LABELS: Record<string, string> = { in_person: "In person", online_store: "Online store", pos: "Point of sale", invoice: "Invoice" };
 
-export function SaleDetailPage({ id }: { id: number }) {
-  return <WorkspaceGate businessOnly>{(ws) => <SaleDetailContent {...ws} id={id} />}</WorkspaceGate>;
+export function SaleDetailPage({ id, openReturn = false }: { id: number; openReturn?: boolean }) {
+  return <WorkspaceGate businessOnly>{(ws) => <SaleDetailContent key={id} {...ws} id={id} openReturn={openReturn} />}</WorkspaceGate>;
 }
 
-function SaleDetailContent({ workspaceId, currency, id }: WorkspaceInfo & { id: number }) {
+function SaleDetailContent({ workspaceId, currency, id, openReturn }: WorkspaceInfo & { id: number; openReturn: boolean }) {
   const back = { href: "/sales", label: "Sales" };
   const router = useRouter();
   const canSell = usePermission("sales.create");
+  const canPay = usePermission(["payments.create", "sales.create"]);
+  const [adjustment, setAdjustment] = useState<SaleAdjustment>();
+  const [fulfilling, setFulfilling] = useState(false);
   const [paying, setPaying] = useState(false);
-  const [returning, setReturning] = useState(false);
+  const [returning, setReturning] = useState(openReturn);
   const saleQuery = useQuery({ queryKey: [...moneyKeys.workspace(workspaceId), "sale", id], queryFn: () => financeApi.getSale(workspaceId, id) });
   const returnableQuery = useQuery({ queryKey: [...moneyKeys.workspace(workspaceId), "sale", id, "returnable"], queryFn: () => posApi.returnable(workspaceId, id) });
 
   if (saleQuery.isPending) return <DocumentSkeleton />;
   if (saleQuery.isError || !saleQuery.data) return <DocumentError back={back} message="This sale could not be loaded." />;
 
-  const { sale, items = [], payments = [] } = saleQuery.data;
+  const { sale, items = [], payments = [], invoice_id: invoiceId, stock_pending: stockPending, balance_reduction_minor: reduction = "0" } = saleQuery.data;
   const cur = sale.currency || currency;
   const exp = sale.currency_exponent ?? 2;
   const money = (minor?: string | number | bigint) => formatMinorAmount((minor ?? 0).toString(), cur, exp);
   const remaining = BigInt(sale.total_amount_minor) - BigInt(sale.paid_amount_minor);
+  const received = BigInt(sale.paid_amount_minor) - BigInt(reduction);
   const voided = sale.status === "voided";
   const returnable = returnableQuery.data;
   const returns = returnable?.returns ?? [];
@@ -64,6 +71,7 @@ function SaleDetailContent({ workspaceId, currency, id }: WorkspaceInfo & { id: 
   const returnedTotal = returns.reduce((sum, r) => sum + BigInt(r.total_minor), ZERO);
   const lastPayment = payments.map(({ payment }) => payment.payment_date).sort().pop();
 
+  const canRecordPayment = canPay && remaining > ZERO && !voided;
   const returnButton = <AppButton startContent={<ArrowUUpLeft weight="duotone" />} label="Return items" onPress={() => setReturning(true)} />;
   const payButton = <AppButton startContent={<HandCoins weight="duotone" />} label="Record payment" onPress={() => setPaying(true)} />;
 
@@ -75,9 +83,14 @@ function SaleDetailContent({ workspaceId, currency, id }: WorkspaceInfo & { id: 
       status={<StatusBadge status={sale.status} />}
       actions={
         <DocumentActions
-          primary={remaining > ZERO && !voided ? payButton : canReturn ? returnButton : null}
+          primary={canRecordPayment ? payButton : canReturn ? returnButton : null}
           more={[
-            remaining > ZERO && canReturn && { key: "return", label: "Return items", icon: <ArrowUUpLeft size={16} aria-hidden="true" />, onClick: () => setReturning(true) },
+            canRecordPayment && canReturn && { key: "return", label: "Return items", icon: <ArrowUUpLeft size={16} aria-hidden="true" />, onClick: () => setReturning(true) },
+            canSell && !voided && returnable && BigInt(returnable.refundable_minor) > ZERO && { key: "refund", label: "Refund payment", icon: <ArrowCounterClockwise size={16} aria-hidden="true" />, onClick: () => setAdjustment("refund") },
+            canSell && !voided && Boolean(invoiceId) && { key: "credit-note", label: "Issue credit note", icon: <MinusCircle size={16} aria-hidden="true" />, onClick: () => setAdjustment("customer_credit") },
+            canSell && !voided && Boolean(invoiceId) && { key: "debit-note", label: "Issue debit note", icon: <PlusCircle size={16} aria-hidden="true" />, onClick: () => setAdjustment("debit_note") },
+            stockPending && canSell && !voided && { key: "fulfill", label: "Mark goods delivered", icon: <Truck size={16} aria-hidden="true" />, onClick: () => setFulfilling(true) },
+            Boolean(invoiceId) && { key: "invoice", label: "View invoice", icon: <ArrowSquareOut size={16} aria-hidden="true" />, onClick: () => router.push(`/invoices/${invoiceId}`) },
             sale.source === "pos" && { key: "receipt", label: "Print receipt", icon: <Printer size={16} aria-hidden="true" />, onClick: () => router.push(`/sales/${sale.id}/receipt`) },
           ]}
         />
@@ -85,7 +98,7 @@ function SaleDetailContent({ workspaceId, currency, id }: WorkspaceInfo & { id: 
       kpis={
         <>
           <KpiCard tone="accent" icon={ShoppingCart} label="Total" value={money(sale.total_amount_minor)} hint={`${items.length} ${items.length === 1 ? "item" : "items"}`} />
-          <KpiCard icon={HandCoins} label="Paid" value={money(sale.paid_amount_minor)} hint={`${payments.length} ${payments.length === 1 ? "payment" : "payments"}`} />
+          <KpiCard icon={HandCoins} label="Paid" value={money(received)} hint={`${payments.length} ${payments.length === 1 ? "payment" : "payments"}`} />
           <KpiCard icon={ArrowUUpLeft} label="Returned" value={money(returnedTotal)} hint={returns.length ? `${returns.length} ${returns.length === 1 ? "return" : "returns"}` : "Nothing returned"} />
           <KpiCard icon={Wallet} label="Still to pay" value={money(remaining > ZERO ? remaining : ZERO)} hint={remaining > ZERO ? "Owed by the customer" : "Fully paid"} />
         </>
@@ -97,10 +110,10 @@ function SaleDetailContent({ workspaceId, currency, id }: WorkspaceInfo & { id: 
               { key: "recorded", label: "Sold", state: "done", date: sale.sale_date },
               {
                 key: "paid",
-                label: "Paid",
+                label: "Settled",
                 state: voided ? "skipped" : remaining <= ZERO ? "done" : "current",
                 date: remaining <= ZERO ? lastPayment : undefined,
-                hint: remaining > ZERO ? `${money(sale.paid_amount_minor)} of ${money(sale.total_amount_minor)}` : undefined,
+                hint: remaining > ZERO ? `${money(received)} of ${money(sale.total_amount_minor)}` : undefined,
               },
             ]}
           />
@@ -123,6 +136,7 @@ function SaleDetailContent({ workspaceId, currency, id }: WorkspaceInfo & { id: 
             count: items.length,
             content: (
               <ItemsTable
+                minHeight
                 rows={items}
                 rowKey={(item) => item.id}
                 columns={[
@@ -172,9 +186,9 @@ function SaleDetailContent({ workspaceId, currency, id }: WorkspaceInfo & { id: 
                   key: r.id,
                   title: `${r.return_number} · ${formatDate(r.return_date)}`,
                   sub:
-                    r.action_taken === "refund"
+                    (r.action_taken === "refund" || r.status === "refunded")
                       ? `Refunded${r.refund_method ? ` by ${PAYMENT_METHOD_LABELS[r.refund_method as PosPaymentMethod]?.toLowerCase() ?? r.refund_method}` : ""}${r.refund_account_name ? ` from ${r.refund_account_name}` : ""} · ${r.reason}`
-                      : `Credited to the customer · ${r.reason}`,
+                      : r.status === "applied" ? `Reduced balance · ${r.reason}` : r.action_taken === "refund_later" ? `Refund pending · ${r.reason}` : `Credited to the customer · ${r.reason}`,
                   amount: <span className="text-danger">-{money(r.total_minor)}</span>,
                 }))}
                 empty="Nothing has been returned."
@@ -184,6 +198,12 @@ function SaleDetailContent({ workspaceId, currency, id }: WorkspaceInfo & { id: 
         ]}
       />
 
+      {invoiceId && fulfilling && <FulfillSaleDialog workspaceId={workspaceId} invoiceId={invoiceId} onClose={() => setFulfilling(false)} />}
+      {invoiceId ? <AdjustmentHistory workspaceId={workspaceId} invoiceId={invoiceId} /> : null}
+      {adjustment && <SaleAdjustmentModal mode={adjustment} workspaceId={workspaceId} saleId={sale.id} invoiceId={invoiceId}
+        currency={cur} exponent={exp} returnable={returnable} onClose={() => setAdjustment(undefined)} />}
+      {canSell && returns.filter((row) => row.action_taken === "refund_later" && row.status === "issued").map((row) =>
+        <AppButton key={row.id} label={`Pay refund for ${row.return_number}`} onPress={() => setAdjustment({ returnId: row.id })} />)}
       <PaymentDrawer
         workspaceId={workspaceId}
         currency={cur}
@@ -198,13 +218,13 @@ function SaleDetailContent({ workspaceId, currency, id }: WorkspaceInfo & { id: 
           linkedId: sale.id,
           partyName: sale.customer_name,
           defaultAmount: remaining > ZERO ? minorToInput(remaining, exp) : undefined,
-          summary: `${sale.customer_name}: ${money(sale.paid_amount_minor)} paid of ${money(sale.total_amount_minor)}.`,
+          summary: `${sale.customer_name}: ${money(received)} paid of ${money(sale.total_amount_minor)}.`,
         }}
       />
-      {returnable && returning ? (
+      {returnable && returning && canReturn ? (
         <SaleReturnSheet
           workspaceId={workspaceId}
-          returnable={returnable}
+          returnable={returnable} balanceDue={remaining}
           isOpen
           onClose={() => setReturning(false)}
           onDone={() => {

@@ -92,7 +92,7 @@ function SubscriptionsContent({ payMode, ...workspace }: WorkspaceInfo & { payMo
           description={!payMode ? "Add a recurring cost like rent or internet." : undefined} />}
         columns={[
           { key: "name", label: "Bill", render: ({ bill }) => <button type="button" className="cursor-pointer text-left font-semibold hover:underline" onClick={() => onDetail(bill)}>{bill.name}</button> },
-          { key: "payee", label: "Payee", render: ({ bill }) => bill.payee_name || "—" },
+          { key: "payee", label: "Supplier", render: ({ bill }) => bill.payee_name || "—" },
           { key: "due", label: "Due date", render: ({ bill }) => bill.status === "ended" ? "—" : formatDate(bill.next_due_date) },
           { key: "status", label: "Status", render: ({ bill, label }) => <StatusPill tone={label === "Overdue" ? "danger" : "neutral"}>{bill.status === "paused" ? "Paused" : bill.status === "ended" ? "Ended" : label}</StatusPill> },
           { key: "amount", label: "Amount", align: "right", render: ({ bill }) => amount(bill) },

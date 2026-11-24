@@ -20,7 +20,8 @@ import { FormDrawer } from "@/components/ui/form-drawer";
 import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { formatDate } from "@/lib/format";
-import { formatMinorAmount } from "@/lib/money";
+import { PaymentAccountField } from "@/components/pickers/payment-account-picker";
+import { formatDraftAmount, formatMinorAmount } from "@/lib/money";
 import { personalApi, personalKeys } from "@/lib/personal-finance";
 import {
   loanCreateSchema,
@@ -405,7 +406,7 @@ function LoanEditor({ workspaceId, currency }: WorkspaceInfo) {
   return (
     <RecordFormFlow title="Record loan" back={{ href: "/loans", label: "Loans" }}
       aside={<SummaryPanel rows={[{ label: "Direction", value: direction === "borrowed" ? "Borrowed" : "Lent" }]}
-        total={{ label: "Principal", value: principal ? `${currency} ${principal}` : "—" }} />}
+        total={{ label: "Principal", value: formatDraftAmount(principal, currency) }} />}
       pending={createLoan.isPending} submitLabel="Save loan"
       onSubmit={createForm.handleSubmit((values) => createLoan.mutate(values))}
       steps={[
@@ -414,19 +415,21 @@ function LoanEditor({ workspaceId, currency }: WorkspaceInfo) {
         <TextInputField control={createForm.control} name="counterparty_name" label="Counterparty" placeholder="e.g. Chidi or Access Bank" />
         <MoneyField control={createForm.control} name="principal" label="Principal amount" currency={currency} exponent={2} />
         </> },
-        { label: "Dates and account", fields: <>
+        { label: "Dates & notes", fields: <>
         <div className="grid grid-cols-2 gap-3">
           <TextInputField control={createForm.control} name="start_date" label="Start date" type="date" />
           <TextInputField control={createForm.control} name="due_date" label="Due date (optional)" type="date" />
         </div>
+        <NotesField control={createForm.control} name="notes" label="Notes" />
+        </> },
+        { label: "Money movement", fields: <>
         <label className="flex items-center gap-2 text-xs text-foreground">
           <input type="checkbox" {...createForm.register("is_opening_balance")} />
           Opening loan balance (already existed before Rekordly — no current cash movement)
         </label>
         {!isOpening ? (
-          <AccountField control={createForm.control} name="money_account_id" label="Receiving / paying account" workspaceId={workspaceId} />
+          <PaymentAccountField currency={currency} control={createForm.control} name="money_account_id" label="Receiving / paying account" workspaceId={workspaceId} />
         ) : null}
-        <NotesField control={createForm.control} name="notes" label="Notes" />
         </> },
       ]}
     />

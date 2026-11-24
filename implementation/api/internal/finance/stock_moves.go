@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -16,11 +17,12 @@ import (
 // StockLineInput is one product line on a sale or purchase.
 // For a sale UnitPrice is the selling price; for a purchase it is what was paid per unit.
 type StockLineInput struct {
-	ProductID   *int64 `json:"product_id"`
-	VariantID   *int64 `json:"variant_id"`
-	Description string `json:"description"`
-	Quantity    string `json:"quantity"`
-	UnitPrice   string `json:"unit_price"`
+	ProductID      *int64 `json:"product_id"`
+	VariantID      *int64 `json:"variant_id"`
+	Description    string `json:"description"`
+	Quantity       string `json:"quantity"`
+	UnitPrice      string `json:"unit_price"`
+	DiscountAmount string `json:"discount_amount"`
 }
 
 type preparedStockLine struct {
@@ -124,6 +126,16 @@ func prepareStockLines(ctx context.Context, q *db.Queries, workspaceID int64, li
 		amount, err := requestLineTotal(unit, qty)
 		if err != nil {
 			return nil, 0, fmt.Errorf("item %d: %w", index+1, err)
+		}
+		if strings.TrimSpace(line.DiscountAmount) != "" {
+			discount, err := ParseMajorToMinor(strings.TrimSpace(line.DiscountAmount), exponent)
+			if err != nil || discount < 0 || discount > amount {
+				return nil, 0, fmt.Errorf("item %d: discount cannot exceed the line total", index+1)
+			}
+			amount -= discount
+		}
+		if amount > math.MaxInt64-total {
+			return nil, 0, fmt.Errorf("the total amount is too large")
 		}
 		prepared.amountMinor = amount
 		total += amount

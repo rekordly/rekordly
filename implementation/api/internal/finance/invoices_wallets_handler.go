@@ -15,6 +15,8 @@ func (h *Handler) RegisterInvoicesWalletsRoutes(protected *gin.RouterGroup) {
 	protected.GET("/invoices", h.listInvoices)
 	protected.GET("/invoices/:id", h.getInvoice)
 	protected.PATCH("/invoices/:id", h.updateDraftInvoice)
+	protected.POST("/invoices/:id/confirm-sale", h.confirmInvoiceSale)
+	protected.POST("/invoices/:id/fulfill", h.fulfillInvoice)
 	protected.POST("/invoices/:id/finalize", h.finalizeInvoice)
 	protected.POST("/invoices/:id/void", h.voidInvoice)
 	protected.POST("/invoices/:id/wallet-payment", h.payInvoiceWithWallet)

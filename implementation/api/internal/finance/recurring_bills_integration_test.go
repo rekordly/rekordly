@@ -31,6 +31,17 @@ func TestRecurringBillPaymentsPostOnceAndKeepMonthEnd(t *testing.T) {
 	}
 	bill, err := service.CreateRecurringBill(ctx, workspace, owner, "monthly-rent", in)
 	require.NoError(t, err)
+	supplier, err := service.CreateCounterparty(ctx, workspace, finance.CreateCounterpartyInput{Name: "Internet provider", PartyType: "supplier"})
+	require.NoError(t, err)
+	automaticallyCategorized, err := service.CreateRecurringBill(ctx, workspace, owner, "internet-subscription", finance.RecurringBillInput{
+		Name: "Internet", PartyID: &supplier.ID, Amount: "1500", Frequency: "monthly", NextDueDate: "2024-02-01",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "Internet provider", automaticallyCategorized.PayeeName.String)
+	var categoryName string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT name FROM categories WHERE workspace_id = $1 AND id = $2`, workspace, automaticallyCategorized.CategoryID).Scan(&categoryName))
+	require.Equal(t, "Bills & subscriptions", categoryName)
+
 	_, err = service.GetRecurringBillDetail(ctx, otherWorkspace, bill.ID, 0)
 	require.ErrorIs(t, err, finance.ErrNotFound)
 

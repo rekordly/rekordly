@@ -1,5 +1,7 @@
 "use client";
 
+import { PaymentAccountField } from "@/components/pickers/payment-account-picker";
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@heroui/react";
 import { Armchair, HandCoins, Wallet } from "@phosphor-icons/react";
@@ -10,12 +12,12 @@ import { Controller, useForm, useWatch, type Control } from "react-hook-form";
 import { z } from "zod";
 
 import { PermissionGuard } from "@/components/auth/can";
-import { AccountField, ContactField, useOutlets } from "@/components/pickers";
+import { ContactField, useOutlets } from "@/components/pickers";
 import { AppButton } from "@/components/ui/app-button";
 import { AppSelect } from "@/components/ui/app-select";
 import { ChoiceCards, FormGrid, FormSection, RecordFormFlow, SummaryPanel, type Choice } from "@/components/ui/form-kit";
 import { assetsApi, assetsKeys, assetTypes, uploadAssetReceipt } from "@/lib/assets";
-import { moneyKeys } from "@/lib/money";
+import { formatDraftAmount, moneyKeys } from "@/lib/money";
 import { createIdempotencyKey } from "@/lib/utils";
 import { MoneyField, NotesField, SelectField, TextInputField } from "../finance/fields";
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
@@ -121,7 +123,7 @@ function AssetEditor({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
   return (
     <RecordFormFlow title="Add asset" back={{ href: "/assets", label: "Assets" }}
       aside={<SummaryPanel rows={[{ label: "Asset", value: name || "—" }]}
-        total={{ label: "Cost", value: cost ? `${currency} ${cost}` : "—" }} />}
+        total={{ label: "Cost", value: formatDraftAmount(cost, currency) }} />}
       submitLabel="Add asset" pending={submit.isPending} blocked={upload.isPending}
       onSubmit={form.handleSubmit((values) => submit.mutate(values))}
       steps={[
@@ -139,13 +141,8 @@ function AssetEditor({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
           {isBusiness && <AssetOutletField workspaceId={workspaceId} control={form.control} />}
           <TextInputField control={form.control} name="serial_number" label="Serial number (optional)" />
         </> },
-        { label: "Cost and payment", fields: <>
+        { label: "Cost & details", validate: () => form.trigger(["cost", "useful_life_months", "residual_value"]), fields: <>
           <MoneyField control={form.control} name="cost" currency={currency} label="Cost" isRequired />
-          <Controller control={form.control} name="paid_how" render={({ field }) => (
-            <ChoiceCards label="Paid how?" options={choices} value={field.value} onChange={field.onChange} />
-          )} />
-          {payment === "paid_now" && <AccountField control={form.control} name="money_account_id" workspaceId={workspaceId} currency={currency} label="Paid from" isRequired />}
-          {isBusiness && <ContactField control={form.control} name="supplier" workspaceId={workspaceId} kind="suppliers" label={payment === "owed" ? "Supplier" : "Supplier (optional)"} clearable={payment !== "owed"} />}
 
         {type !== "land" && (
           <FormSection title="Depreciation" collapsible defaultOpen>
@@ -180,6 +177,13 @@ function AssetEditor({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
             )}
           </div>
         </FormSection>
+        </> },
+        { label: "Payment", fields: <>
+          <Controller control={form.control} name="paid_how" render={({ field }) => (
+            <ChoiceCards label="Paid how?" options={choices} value={field.value} onChange={field.onChange} />
+          )} />
+          {payment === "paid_now" && <PaymentAccountField control={form.control} name="money_account_id" workspaceId={workspaceId} currency={currency} label="Paid from" isRequired />}
+          {isBusiness && <ContactField control={form.control} name="supplier" workspaceId={workspaceId} kind="suppliers" label={payment === "owed" ? "Supplier" : "Supplier (optional)"} clearable={payment !== "owed"} />}
         </> },
       ]}
     />

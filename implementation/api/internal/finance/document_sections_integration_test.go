@@ -150,15 +150,15 @@ func TestDocumentSections_CustomerFundedPostsToLiabilityAndPublicHidesCosts(t *t
 	require.NotContains(t, string(pubEstJSON), "Cement bags")
 	require.Len(t, pubEst.Items, 3)
 
-	// 3. Convert quote to invoice: sections, costs, positions, use_sections, customer_view, deposit all copy.
+	// 3. Convert to a flat invoice while keeping costs, deposit terms and customer-funded accounting.
 	invDetail, err := svc.ConvertEstimateToInvoice(ctx, wsID, userID, estDetail.Estimate.ID, "idemp-sec-convert-1")
 	require.NoError(t, err)
-	require.True(t, invDetail.Invoice.UseSections)
-	require.Equal(t, finance.CustomerViewSectionTotals, invDetail.Invoice.CustomerView)
+	require.False(t, invDetail.Invoice.UseSections)
+	require.Equal(t, finance.CustomerViewFull, invDetail.Invoice.CustomerView)
 	require.Equal(t, "percent", invDetail.Invoice.DepositType.String)
 	require.Equal(t, "50", invDetail.Invoice.DepositValue.String)
 	require.Len(t, invDetail.Items, 3)
-	require.Equal(t, finance.DocumentSectionMaterials, invDetail.Items[0].Section)
+	require.Equal(t, finance.DocumentSectionItems, invDetail.Items[0].Section)
 	require.True(t, invDetail.Items[0].CostMinor.Valid)
 	require.Equal(t, int64(300000), invDetail.Items[0].CostMinor.Int64)
 	require.Equal(t, finance.DocumentSectionCustomerFunded, invDetail.Items[2].Section)

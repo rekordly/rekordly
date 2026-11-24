@@ -57,6 +57,7 @@ var defaultCategoryTree = []defaultCategory{
 	{"Benefits in kind", "money_out", "business", []string{"Company car", "Staff accommodation", "Staff meals", "Club membership", "Other perks"}},
 	{"Non-approved pension", "money_out", "business", []string{"Unapproved pension scheme", "Over-contributions"}},
 	{"Personal living expenses", "money_out", "personal", []string{"Groceries", "Clothing", "Personal care", "Hobbies", "Vacations"}},
+	{"Bills & subscriptions", "money_out", "both", nil},
 	{"Other expenses", "money_out", "both", []string{"Miscellaneous", "Unclassified"}},
 }
 
