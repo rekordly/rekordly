@@ -13,12 +13,12 @@ import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { KpiCard } from "@/components/ui/cards";
 import { FormDrawer } from "@/components/ui/form-drawer";
-import { MoneyInput } from "@/components/ui/money-input";
 import { minorToMajorInput, majorToMinorBigInt } from "@/lib/documents-editor";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
 import { peopleApi, peopleKeys, type PaySetup, type StaffDetail } from "@/lib/people";
-import { PAYEField, PayItemsFields, sumPayItems } from "./pay-items-fields";
+import { PayBreakdownSheet } from "./pay-breakdown-sheet";
+import { sumPayItems } from "./pay-items-fields";
 
 function StaffDetailContent({ workspaceId, id }: { workspaceId: number; id: number }) {
   const query = useQuery({
@@ -66,7 +66,7 @@ function StaffProfile({ workspaceId, detail }: { workspaceId: number; detail: St
     onError: (error: Error) => toast.danger(error.message),
   });
   const payAction = useMutation({
-    mutationFn: () => peopleApi.saveStaffSetup(workspaceId, staff.id, setup),
+    mutationFn: (next: PaySetup) => peopleApi.saveStaffSetup(workspaceId, staff.id, next),
     onSuccess: () => { toast.success("Pay setup saved"); setEditingPay(false); refresh(); },
     onError: (error: Error) => toast.danger(error.message),
   });
@@ -181,17 +181,44 @@ function StaffProfile({ workspaceId, detail }: { workspaceId: number; detail: St
         </div>
       </FormDrawer>
 
-      <FormDrawer isOpen={editingPay} onOpenChange={setEditingPay} title="Edit pay setup"
-        submitLabel="Save pay setup" isSubmitting={payAction.isPending}
-        onSubmit={(event) => { event.preventDefault(); payAction.mutate(); }}>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <MoneyInput label="Base pay" currency={currency} value={setup.base_pay} onValueChange={(base_pay) => updateSetup({ base_pay })} />
+      {editingPay ? (
+        <PayBreakdownSheet
+          isOpen
+          onClose={() => setEditingPay(false)}
+          title="Pay setup"
+          currency={currency}
+          exponent={exp}
+          saveLabel="Save pay setup"
+          isSaving={payAction.isPending}
+          initial={{
+            base: setup.base_pay,
+            fixed: [
+              { key: "paye", label: "PAYE", kind: "deduction", value: setup.withhold_paye ? setup.paye : "" },
+              { key: "pension", label: "Pension", kind: "deduction", value: setup.pension ?? "" },
+              { key: "nhf", label: "NHF", kind: "deduction", value: setup.nhf ?? "" },
+              { key: "other", label: "Other deductions", kind: "deduction", value: setup.other_deductions ?? "" },
+            ],
+            items: setup.items ?? [],
+          }}
+          onSave={(pay) => {
+            const field = (key: string) => pay.fixed.find((entry) => entry.key === key)?.value ?? "";
+            const next: PaySetup = {
+              ...setup,
+              base_pay: pay.base,
+              paye: field("paye"),
+              withhold_paye: /[1-9]/.test(field("paye")),
+              pension: field("pension"),
+              nhf: field("nhf"),
+              other_deductions: field("other"),
+              items: pay.items,
+            };
+            setSetup(next);
+            payAction.mutate(next);
+          }}
+        >
           <AppInput label="Starts on" type="date" isRequired value={setup.effective_on} onChange={(e) => updateSetup({ effective_on: e.target.value })} />
-        </div>
-        <PAYEField currency={currency} enabled={setup.withhold_paye} amount={setup.paye}
-          onToggle={(withhold_paye) => updateSetup({ withhold_paye })} onAmountChange={(paye) => updateSetup({ paye })} />
-        <PayItemsFields currency={currency} items={setup.items ?? []} onChange={(items) => updateSetup({ items })} />
-      </FormDrawer>
+        </PayBreakdownSheet>
+      ) : null}
     </>
   );
 }

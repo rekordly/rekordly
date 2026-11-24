@@ -14,13 +14,12 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { FormPage, FormSection, FormStepBack, FormStepNext, StepNav, useFormSteps, SummaryPanel } from "@/components/ui/form-kit";
 import { ListItemRow } from "@/components/ui/list-rows";
-import { MoneyInput } from "@/components/ui/money-input";
-import { SideSheet } from "@/components/ui/side-sheet";
 import { StatusBadge, today, useAccountOptions, WorkspaceGate } from "@/components/features/finance/shared";
 import { majorToMinorBigInt, minorToMajorInput } from "@/lib/documents-editor";
 import { formatMinorAmount, moneyKeys } from "@/lib/money";
 import { peopleApi, peopleKeys, type PayItem } from "@/lib/people";
-import { PayItemsFields, sumPayItems } from "./pay-items-fields";
+import { PayBreakdownSheet } from "./pay-breakdown-sheet";
+import { sumPayItems } from "./pay-items-fields";
 import { downloadTransferList } from "./payroll-export";
 import { createIdempotencyKey } from "@/lib/utils";
 
@@ -263,10 +262,6 @@ function PayRunFormContent({
   const openLine = (index: number) => { setEditingIdx(index); setEditDraft(lines[index]); };
   const closeLine = () => { setEditingIdx(null); setEditDraft(null); };
   const updateEditingLine = (patch: Partial<DraftPayLine>) => setEditDraft((current) => (current ? { ...current, ...patch } : current));
-  const saveLine = () => {
-    if (editingIdx !== null && editDraft) setLines((prev) => prev.map((line, index) => (index === editingIdx ? editDraft : line)));
-    closeLine();
-  };
 
   return (
     <>
@@ -372,44 +367,48 @@ function PayRunFormContent({
 
       </FormPage>
 
-      <SideSheet
-        isOpen={editingLine !== null}
-        onClose={closeLine}
-        title={editingLine ? editingLine.staff_name : "Staff pay"}
-        footer={
-          isDraft ? (
-            <div className="flex justify-end gap-2">
-              <AppButton variant="ghost" label="Cancel" onPress={closeLine} />
-              <AppButton label="Save" onPress={saveLine} />
-            </div>
-          ) : (
-            <div className="flex justify-end">
-              <AppButton variant="ghost" label="Close" onPress={closeLine} />
-            </div>
-          )
-        }
-      >
-        {editingLine && !isDraft && <div className="space-y-2">
-          {editingLine.items.map((item, index) => <p key={index} className="text-sm">{item.name} · {item.kind} · {fmt(majorToMinorBigInt(item.amount, exponent))}</p>)}
-          {editingLine.notes && <p className="text-sm">{editingLine.notes}</p>}
-          <p className="font-medium">Net pay {fmt(payLineAmounts(editingLine, exponent).net)}</p>
-        </div>}
-        {editingLine && isDraft ? (
-          <div className="space-y-3">
-            <MoneyInput label="Base pay" currency={currency} value={editingLine.base_pay} onValueChange={(v) => updateEditingLine({ base_pay: v })} />
-            <PayItemsFields currency={currency} items={editingLine.items} onChange={(items) => updateEditingLine({ items })} />
+      {editingLine && editingIdx !== null ? (
+        <PayBreakdownSheet
+          key={editingIdx}
+          isOpen
+          onClose={closeLine}
+          title={editingLine.staff_name}
+          currency={currency}
+          exponent={exponent}
+          readOnly={!isDraft}
+          saveLabel="Save"
+          initial={{
+            base: editingLine.base_pay,
+            fixed: [
+              { key: "bonus", label: "Bonus / overtime", kind: "earning", value: editingLine.bonus },
+              { key: "paye", label: "PAYE", kind: "deduction", value: editingLine.paye },
+              { key: "pension", label: "Pension", kind: "deduction", value: editingLine.pension },
+              { key: "nhf", label: "NHF", kind: "deduction", value: editingLine.nhf },
+              { key: "other", label: "Other deductions", kind: "deduction", value: editingLine.other_deductions },
+            ],
+            items: editingLine.items,
+          }}
+          onSave={(pay) => {
+            const field = (key: string) => pay.fixed.find((entry) => entry.key === key)?.value ?? "";
+            const next: DraftPayLine = {
+              ...editingLine,
+              base_pay: pay.base,
+              bonus: field("bonus"),
+              paye: field("paye"),
+              pension: field("pension"),
+              nhf: field("nhf"),
+              other_deductions: field("other"),
+              items: pay.items,
+            };
+            setLines((prev) => prev.map((line, index) => (index === editingIdx ? next : line)));
+            closeLine();
+          }}
+        >
+          {isDraft ? (
             <AppInput label="Note" placeholder="Optional" value={editingLine.notes} onChange={(e) => updateEditingLine({ notes: e.target.value })} />
-            <MoneyInput label="Bonus / overtime" currency={currency} value={editingLine.bonus} onValueChange={(v) => updateEditingLine({ bonus: v })} placeholder="0.00" />
-            <div className="border-t border-border/50 pt-3 space-y-3">
-              <p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Deductions</p>
-              <MoneyInput label="PAYE tax" currency={currency} value={editingLine.paye} onValueChange={(v) => updateEditingLine({ paye: v })} placeholder="0.00" />
-              <MoneyInput label="Pension" currency={currency} value={editingLine.pension} onValueChange={(v) => updateEditingLine({ pension: v })} placeholder="0.00" />
-              <MoneyInput label="NHF" currency={currency} value={editingLine.nhf} onValueChange={(v) => updateEditingLine({ nhf: v })} placeholder="0.00" />
-              <MoneyInput label="Other deductions" currency={currency} value={editingLine.other_deductions} onValueChange={(v) => updateEditingLine({ other_deductions: v })} placeholder="0.00" />
-            </div>
-          </div>
-        ) : null}
-      </SideSheet>
+          ) : editingLine.notes ? <p className="text-[13px] text-muted">{editingLine.notes}</p> : null}
+        </PayBreakdownSheet>
+      ) : null}
 
     </>
   );
