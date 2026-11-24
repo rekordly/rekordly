@@ -723,7 +723,12 @@ interface TradeRecord {
   reference?: string | null;
 }
 
-export interface Sale extends TradeRecord {
+export interface RecordStatusFields {
+  display_status?: string;
+  status_tags?: string[];
+}
+
+export interface Sale extends TradeRecord, RecordStatusFields {
   customer_id?: number | null;
   customer_name: string;
   sale_date: string;
@@ -794,7 +799,7 @@ export interface DocumentFinancialSummary {
   section_totals: DocumentSectionSummary[];
 }
 
-export interface Invoice extends TradeRecord {
+export interface Invoice extends TradeRecord, RecordStatusFields {
   customer_id: number;
   customer_name: string;
   invoice_number: string;
@@ -827,7 +832,7 @@ export interface InvoiceDetail {
   summary?: DocumentFinancialSummary;
 }
 
-export interface Estimate {
+export interface Estimate extends RecordStatusFields {
   id: number;
   workspace_id: number;
   estimate_number: string;

@@ -741,6 +741,30 @@ type CustomerCreditTransaction struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type CustomerDocumentStatus struct {
+	DocumentType  string      `json:"document_type"`
+	WorkspaceID   int64       `json:"workspace_id"`
+	ID            int64       `json:"id"`
+	DisplayStatus interface{} `json:"display_status"`
+	StatusTags    []string    `json:"status_tags"`
+}
+
+type CustomerDocumentStatusFact struct {
+	DocumentType     string      `json:"document_type"`
+	WorkspaceID      int64       `json:"workspace_id"`
+	ID               int64       `json:"id"`
+	Stage            string      `json:"stage"`
+	TotalAmountMinor int64       `json:"total_amount_minor"`
+	PaidAmountMinor  int64       `json:"paid_amount_minor"`
+	DueDate          pgtype.Date `json:"due_date"`
+	Refunded         int64       `json:"refunded"`
+	Reduction        int64       `json:"reduction"`
+	Returned         int64       `json:"returned"`
+	ConvertedToSale  interface{} `json:"converted_to_sale"`
+	AwaitingDelivery interface{} `json:"awaiting_delivery"`
+	HasDebitNote     bool        `json:"has_debit_note"`
+}
+
 type CustomerStatementShare struct {
 	ID              int64              `json:"id"`
 	WorkspaceID     int64              `json:"workspace_id"`
@@ -1687,6 +1711,11 @@ type InvoiceCreditSettlement struct {
 	SalesReturnID      int64 `json:"sales_return_id"`
 	CreditMinor        int64 `json:"credit_minor"`
 	OwedReductionMinor int64 `json:"owed_reduction_minor"`
+}
+
+type InvoiceDeliveryPending struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	InvoiceID   int64 `json:"invoice_id"`
 }
 
 type InvoiceItem struct {
@@ -2641,6 +2670,13 @@ type PosSession struct {
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
 }
 
+type PostedJobCostLink struct {
+	WorkspaceID int64  `json:"workspace_id"`
+	JobID       int64  `json:"job_id"`
+	SourceType  string `json:"source_type"`
+	AmountMinor int64  `json:"amount_minor"`
+}
+
 type PostingTemplateVersion struct {
 	ID          int64              `json:"id"`
 	TemplateKey string             `json:"template_key"`
@@ -3407,6 +3443,7 @@ type ServiceJob struct {
 	CreatedByUserID pgtype.Int8        `json:"created_by_user_id"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	CompletedAt     pgtype.Timestamptz `json:"completed_at"`
 }
 
 type ServiceJobSequence struct {

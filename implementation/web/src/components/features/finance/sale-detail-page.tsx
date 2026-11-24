@@ -21,7 +21,8 @@ import { FulfillSaleDialog } from "./fulfill-sale-dialog";
 import { PaymentDrawer } from "./payment-drawer";
 import { SaleAdjustmentModal, type SaleAdjustment } from "./sale-adjustment-modal";
 import { SaleReturnSheet } from "./sale-return-sheet";
-import { StatusBadge, WorkspaceGate, type WorkspaceInfo } from "./shared";
+import { RecordStatus } from "./record-status";
+import {  WorkspaceGate, type WorkspaceInfo } from "./shared";
 
 const ZERO = BigInt(0);
 const SOURCE_LABELS: Record<string, string> = { in_person: "In person", online_store: "Online store", pos: "Point of sale", invoice: "Invoice" };
@@ -68,7 +69,7 @@ function SaleDetailContent({ workspaceId, currency, id, openReturn }: WorkspaceI
       back={back}
       title={sale.customer_name}
       subtitle={`Sale #${sale.id} · ${formatDate(sale.sale_date)}`}
-      status={<StatusBadge status={sale.status} />}
+      status={<RecordStatus record={sale} />}
       actions={
         <DocumentActions
           primary={canRecordPayment ? payButton : canReturn ? returnButton : null}
@@ -106,6 +107,7 @@ function SaleDetailContent({ workspaceId, currency, id, openReturn }: WorkspaceI
             ]}
           />
           <DetailsPanel>
+            <SummaryRow label="Status"><RecordStatus record={sale} /></SummaryRow>
             <SummaryRow label="Customer">{sale.customer_name}</SummaryRow>
             <SummaryRow label="Date">{formatDate(sale.sale_date)}</SummaryRow>
             <SummaryRow label="Source">{SOURCE_LABELS[sale.source] ?? capitalise(sale.source)}</SummaryRow>

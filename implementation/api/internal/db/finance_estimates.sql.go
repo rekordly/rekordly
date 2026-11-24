@@ -384,15 +384,20 @@ func (q *Queries) ListEstimateItems(ctx context.Context, arg ListEstimateItemsPa
 }
 
 const listEstimates = `-- name: ListEstimates :many
-SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id FROM estimates
-WHERE workspace_id = $1
-  AND ($3::date IS NULL OR issue_date >= $3)
-  AND ($4::date IS NULL OR issue_date <= $4)
-  AND ($5::text IS NULL OR status = $5)
-  AND ($6::bigint IS NULL OR customer_id = $6)
-  AND ($7::bigint IS NULL OR id < $7)
-  AND ($8::text IS NULL OR estimate_number ILIKE '%' || $8::text || '%' OR customer_name ILIKE '%' || $8::text || '%')
-ORDER BY issue_date DESC, id DESC
+SELECT estimates.id, estimates.workspace_id, estimates.estimate_number, estimates.customer_id, estimates.customer_name, estimates.issue_date, estimates.expiry_date, estimates.currency, estimates.currency_exponent, estimates.subtotal_minor, estimates.tax_amount_minor, estimates.total_amount_minor, estimates.status, estimates.notes, estimates.terms, estimates.converted_invoice_id, estimates.created_by_user_id, estimates.idempotency_key, estimates.created_at, estimates.updated_at, estimates.discount_minor, estimates.delivery_fee_minor, estimates.use_sections, estimates.customer_view, estimates.deposit_type, estimates.deposit_value, estimates.job_id FROM estimates
+WHERE estimates.workspace_id = $1
+  AND ($3::date IS NULL OR estimates.issue_date >= $3)
+  AND ($4::date IS NULL OR estimates.issue_date <= $4)
+  AND ($5::text IS NULL OR EXISTS (
+      SELECT 1 FROM customer_document_statuses ds
+      WHERE ds.workspace_id = estimates.workspace_id AND ds.id = estimates.id AND ds.document_type = 'quote'
+        AND (ds.display_status = $5 OR $5 = ANY(ds.status_tags)
+             OR ($5 IN ('voided', 'finalized', 'partially_paid') AND estimates.status = $5))
+  ))
+  AND ($6::bigint IS NULL OR estimates.customer_id = $6)
+  AND ($7::bigint IS NULL OR estimates.id < $7)
+  AND ($8::text IS NULL OR estimates.estimate_number ILIKE '%' || $8::text || '%' OR estimates.customer_name ILIKE '%' || $8::text || '%')
+ORDER BY estimates.issue_date DESC, estimates.id DESC
 LIMIT $2
 `
 

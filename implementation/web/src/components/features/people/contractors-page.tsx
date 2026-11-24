@@ -6,7 +6,7 @@ import { Bank, Coins, HandCoins, Plus, Prohibit } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useDeferredValue, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { ContactPicker, type ContactValue } from "@/components/pickers/contact-picker";
 import { AppButton } from "@/components/ui/app-button";
@@ -16,14 +16,15 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataView } from "@/components/ui/data-view";
 import { PermissionGuard, usePermission } from "@/components/auth/can";
 import { KpiCard } from "@/components/ui/cards";
-import { EntityField, PickerDrawer, RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
+import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
 import { KpiRow, sumMinor } from "../finance/dashboard-parts";
 import { MoneyInput } from "@/components/ui/money-input";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
 import { formatDate } from "@/lib/format";
-import { jobsApi, jobsKeys } from "@/lib/jobs";
+import { useJobCost } from "../jobs/job-cost-field";
+import { jobsKeys } from "@/lib/jobs";
 import { formatDraftAmount, formatMinorAmount, moneyKeys } from "@/lib/money";
 import { peopleApi, peopleKeys, type ContractorPayout } from "@/lib/people";
 import { createIdempotencyKey } from "@/lib/utils";
@@ -176,25 +177,12 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
   const [gross, setGross] = useState("");
   const [wht, setWht] = useState("");
   const [accountId, setAccountId] = useState("");
-  const [jobId, setJobId] = useState(searchParams.get("job_id")?.match(/^\d+$/)?.[0] ?? "");
-
-  const [jobsOpen, setJobsOpen] = useState(false);
-  const [jobSearch, setJobSearch] = useState("");
-  const search = useDeferredValue(jobSearch.trim());
-  const jobsQuery = useQuery({
-    queryKey: jobsKeys.list(workspaceId, undefined, search),
-    queryFn: () => jobsApi.list(workspaceId, { search, limit: 100 }),
-    enabled: jobsOpen,
-  });
-  const selectedJob = useQuery({
-    queryKey: [...jobsKeys.all(workspaceId), "picker-job", jobId],
-    queryFn: () => jobsApi.get(workspaceId, Number(jobId)),
-    enabled: Boolean(jobId),
-  });
-  const job = selectedJob.data?.job;
+  const jobCost = useJobCost(workspaceId, searchParams.get("job_id"));
+  const jobId = jobCost.id;
 
   const createAction = useMutation({
     mutationFn: () => {
+      jobCost.check();
       const acc = Number(accountId || 0);
       if (!acc) throw new Error("Choose an account");
       if (!payee || !workDesc.trim() || !gross.trim()) {
@@ -218,7 +206,7 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
     },
     onSuccess: () => {
       toast.success("Helper payout recorded");
-      router.push("/people/contractors");
+      router.push(jobId ? `/jobs/${jobId}` : "/people/contractors");
       void queryClient.invalidateQueries({ queryKey: peopleKeys.contractors(workspaceId) });
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
       void queryClient.invalidateQueries({ queryKey: jobsKeys.all(workspaceId) });
@@ -239,18 +227,7 @@ function NewRecord({ workspaceId, currency }: { workspaceId: number; currency: s
           return false;
         }, fields: <>
           <ContactPicker workspaceId={workspaceId} kind="suppliers" label="Payee" value={payee} onChange={setPayee} />
-          <EntityField label="Linked job (optional)" placeholder="Choose a job"
-            value={jobId ? (job ? `${job.job_number} · ${job.title}` : `Job #${jobId}`) : undefined}
-            meta={job?.customer_name || undefined} onOpen={() => setJobsOpen(true)} onClear={() => setJobId("")} />
-          <PickerDrawer title="Link a job" isOpen={jobsOpen} onOpenChange={setJobsOpen}
-            searchPlaceholder="Search job number or title" onSearchChange={setJobSearch}
-            items={(jobsQuery.data ?? []).map((item) => ({
-              id: String(item.id),
-              label: `${item.job_number} · ${item.title}`,
-              description: item.customer_name || undefined,
-            }))}
-            selectedId={jobId} onSelect={(item) => setJobId(item.id)}
-            isLoading={jobsQuery.isFetching} emptyText={jobsQuery.isError ? "Jobs could not be loaded." : "No jobs found."} />
+          {jobCost.field}
           <AppInput label="What work did they do?" isRequired placeholder="e.g. Roof framing, shop painting" value={workDesc} onChange={(e) => setWorkDesc(e.target.value)} />
         </> },
         { label: "Amount", validate: () => {

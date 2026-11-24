@@ -2,6 +2,7 @@
 
 // Sales and purchases lists. Recording happens on its own page (/sales/new, /purchases/new).
 
+import { RecordStatus, recordStatusOptions } from "./record-status";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { ArrowUUpLeft, CashRegister, Eye, HandCoins, Plus, Receipt, ShoppingCart } from "@phosphor-icons/react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -32,6 +33,8 @@ interface TradeRow {
   currency_exponent: number;
   status: string;
   source?: string;
+  display_status?: string;
+  status_tags?: string[];
   reference?: string | null;
 }
 
@@ -46,6 +49,8 @@ function toRow(record: Sale | Purchase): TradeRow {
     currency: record.currency,
     currency_exponent: record.currency_exponent,
     status: record.status,
+    display_status: isSale ? record.display_status : undefined,
+    status_tags: isSale ? record.status_tags : undefined,
     source: isSale ? record.source : undefined,
     reference: record.reference,
   };
@@ -85,7 +90,8 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
   const searchParams = useSearchParams();
   const [payment, setPayment] = useState<PaymentPreset | undefined>();
   const [source, setSource] = useState(searchParams.get("source") ?? "");
-  const records = useRecords<Sale | Purchase>(kind === "sale" ? "sales" : "purchases", workspaceId, source ? { source } : {});
+  const [status, setStatus] = useState("");
+  const records = useRecords<Sale | Purchase>(kind === "sale" ? "sales" : "purchases", workspaceId, { source: source || undefined, status: status || undefined });
 
   // Old links that asked for the form to open now go to the form page.
   useEffect(() => {
@@ -155,15 +161,15 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
         server={records.controls}
         onRowClick={(row) => router.push(detailHref(row))}
         searchPlaceholder={`Search ${copy.party.toLowerCase()} or reference`}
-        filters={kind === "sale" ? <FilterDropdown label="Source" value={source} onChange={setSource}
-          options={[{ key: "", label: "All" }, ...SALE_SOURCES]} /> : undefined}
+        filters={kind === "sale" ? <> <FilterDropdown label="Status" value={status} onChange={setStatus} options={recordStatusOptions("sale")} /><FilterDropdown label="Source" value={source} onChange={setSource}
+          options={[{ key: "", label: "All" }, ...SALE_SOURCES]} /></> : undefined}
         empty={<EmptyState icon={kind === "sale" ? ShoppingCart : Receipt} title={copy.emptyTitle} description={copy.emptyBody} action={addButton} />}
         columns={[
           { key: "date", label: "Date", render: (row) => formatDate(row.date), sortValue: (row) => row.date },
           { key: "party", label: copy.party, render: (row) => <span className="font-medium text-foreground">{row.party}</span>, sortValue: (row) => row.party },
           { key: "ref", label: "Reference", render: (row) => row.reference ?? "—" },
           ...(kind === "sale" ? [{ key: "source", label: "Source", render: (row: TradeRow) => SALE_SOURCES.find(({ key }) => key === row.source)?.label ?? "In person" }] : []),
-          { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
+          { key: "status", label: "Status", render: (row) => kind === "sale" ? <RecordStatus record={row} /> : <StatusBadge status={row.status} /> },
           { key: "paid", label: "Paid", align: "right", render: (row) => <span className="tabular">{money(row.paid, row)}</span>, sortValue: (row) => Number(row.paid) },
           { key: "total", label: "Total", align: "right", render: (row) => <span className="tabular font-semibold">{money(row.total, row)}</span>, sortValue: (row) => Number(row.total) },
           { key: "actions", label: "", align: "right", render: actions },
@@ -175,7 +181,7 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
             reference={row.reference ?? undefined}
             title={row.party}
             amount={money(row.total, row)}
-            status={<StatusBadge status={row.status} />}
+            status={kind === "sale" ? <RecordStatus record={row} /> : <StatusBadge status={row.status} />}
             meta={[
               { label: "Date", value: formatDate(row.date) },
               { label: "Paid", value: money(row.paid, row) },

@@ -2,13 +2,16 @@
 
 import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
 
-import { ArrowCounterClockwise, ChartLineUp, CheckCircle, HandCoins, LinkSimple, Play, Plus, Receipt, Trash, XCircle } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ChartLineUp, CheckCircle, HandCoins, LinkSimple, Pause, Play, Plus, Receipt, Trash, XCircle } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useDeferredValue, useRef, useState } from "react";
 
+import { usePermission } from "@/components/auth/can";
+import { PickerDrawer } from "@/components/ui/form-kit";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
@@ -17,27 +20,20 @@ import { DetailsPanel, DocumentActions, DocumentError, DocumentShell, DocumentSk
 
 import { MoneyInput } from "@/components/ui/money-input";
 
-import { SideSheet } from "@/components/ui/side-sheet";
+import { FormDrawer } from "@/components/ui/form-drawer";
 import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
 import { formatDate } from "@/lib/format";
 import { jobsApi, jobsKeys, type JobStatus } from "@/lib/jobs";
-import { formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
+import { formatMinorAmount, moneyKeys } from "@/lib/money";
 import { createIdempotencyKey } from "@/lib/utils";
 import type { Invoice } from "@/types/finance";
-
-const JOB_STATUS_OPTIONS: Array<{ key: JobStatus; label: string }> = [
-  { key: "open", label: "Open" },
-  { key: "in_progress", label: "In progress" },
-  { key: "completed", label: "Completed" },
-  { key: "cancelled", label: "Cancelled" },
-];
 
 const COST_SOURCE_OPTIONS = [
   { key: "money_transaction", label: "Expense (money out)" },
   { key: "purchase", label: "Purchase" },
   { key: "contractor_payout", label: "Helper / contractor payout" },
   { key: "supplier_bill", label: "Supplier bill" },
-];
+] as const;
 
 const SOURCE_LABELS: Record<string, string> = {
   purchase: "Purchase",
@@ -56,8 +52,21 @@ function JobDetailContent({
   jobId: number;
 }) {
   const router = useRouter();
+  const params = useSearchParams();
+  const canManage = usePermission(["invoices.create", "sales.create"]);
+  const canExpense = usePermission("money.create");
+  const canPurchase = usePermission("purchases.create");
+  const canViewMoney = usePermission(["money.view", "money.create"]);
+  const canViewPurchases = usePermission(["purchases.view", "purchases.create", "purchases.create_bill"]);
+  const allowedSources = COST_SOURCE_OPTIONS.filter(({ key }) =>
+    key === "money_transaction" || key === "contractor_payout" ? canViewMoney : canViewPurchases);
+  const [addCostOpen, setAddCostOpen] = useState(params.get("add_cost") === "1" && canManage);
+  const [completionOpen, setCompletionOpen] = useState(false);
+  const [costSearch, setCostSearch] = useState("");
+  const search = useDeferredValue(costSearch.trim());
   const queryClient = useQueryClient();
 
+  const depositKey = useRef(createIdempotencyKey());
   const [depositOpen, setDepositOpen] = useState(false);
   const [depAmount, setDepAmount] = useState("");
   const [depDate, setDepDate] = useState(today());
@@ -69,25 +78,26 @@ function JobDetailContent({
   const [applyAmount, setApplyAmount] = useState("");
 
   const [costOpen, setCostOpen] = useState(false);
-  const [costSourceType, setCostSourceType] = useState<"money_transaction" | "purchase" | "contractor_payout" | "supplier_bill">("money_transaction");
-  const [costSourceId, setCostSourceId] = useState("");
+  const [costSourceType, setCostSourceType] = useState<"money_transaction" | "purchase" | "contractor_payout" | "supplier_bill">(canViewMoney ? "money_transaction" : "purchase");
 
   const jobQuery = useQuery({
     queryKey: jobsKeys.detail(workspaceId, jobId),
     queryFn: () => jobsApi.get(workspaceId, jobId),
   });
 
-  const recentExpenses = useQuery({
-    queryKey: [...moneyKeys.workspace(workspaceId), "job-linkable-expenses"],
-    queryFn: () => moneyApi.listTransactions({ workspaceId, direction: "money_out", status: "posted" }),
-    enabled: costOpen && costSourceType === "money_transaction",
+  const costsQuery = useQuery({
+    queryKey: [...jobsKeys.detail(workspaceId, jobId), "cost-candidates", costSourceType, search],
+    queryFn: () => jobsApi.costCandidates(workspaceId, jobId, costSourceType, search),
+    enabled: costOpen && canManage && allowedSources.some(({ key }) => key === costSourceType),
   });
 
   const statusAction = useMutation({
     mutationFn: (status: JobStatus) => jobsApi.update(workspaceId, jobId, { status }),
     onSuccess: () => {
       toast.success("Job status updated");
+      setCompletionOpen(false);
       void queryClient.invalidateQueries({ queryKey: jobsKeys.all(workspaceId) });
+      void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
     },
     onError: (err: Error) => toast.danger(err.message),
   });
@@ -107,15 +117,16 @@ function JobDetailContent({
           money_account_id: accountId,
           notes: depNotes.trim() || undefined,
         },
-        createIdempotencyKey(),
+        depositKey.current,
       );
     },
     onSuccess: () => {
       toast.success("Customer deposit recorded");
+      depositKey.current = createIdempotencyKey();
       setDepositOpen(false);
       setDepAmount("");
       setDepNotes("");
-      void queryClient.invalidateQueries({ queryKey: jobsKeys.detail(workspaceId, jobId) });
+      void queryClient.invalidateQueries({ queryKey: jobsKeys.all(workspaceId) });
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
     },
     onError: (err: Error) => toast.danger(err.message),
@@ -137,23 +148,20 @@ function JobDetailContent({
       toast.success("Deposit applied to invoice");
       setApplyInvoice(null);
       setApplyAmount("");
-      void queryClient.invalidateQueries({ queryKey: jobsKeys.detail(workspaceId, jobId) });
+      void queryClient.invalidateQueries({ queryKey: jobsKeys.all(workspaceId) });
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
     },
     onError: (err: Error) => toast.danger(err.message),
   });
 
   const linkCostAction = useMutation({
-    mutationFn: () => {
-      const id = Number(costSourceId);
-      if (!id) throw new Error("Choose or enter a record ID to link");
-      return jobsApi.linkCost(workspaceId, jobId, { source_type: costSourceType, source_id: id });
-    },
+    mutationFn: (sourceId: number) => jobsApi.linkCost(workspaceId, jobId, { source_type: costSourceType, source_id: sourceId }),
     onSuccess: () => {
       toast.success("Cost linked to job");
       setCostOpen(false);
-      setCostSourceId("");
-      void queryClient.invalidateQueries({ queryKey: jobsKeys.detail(workspaceId, jobId) });
+      setCostSearch("");
+      void queryClient.invalidateQueries({ queryKey: jobsKeys.all(workspaceId) });
+      void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
     },
     onError: (err: Error) => toast.danger(err.message),
   });
@@ -162,7 +170,8 @@ function JobDetailContent({
     mutationFn: (linkId: number) => jobsApi.unlinkCost(workspaceId, jobId, linkId),
     onSuccess: () => {
       toast.success("Cost unlinked");
-      void queryClient.invalidateQueries({ queryKey: jobsKeys.detail(workspaceId, jobId) });
+      void queryClient.invalidateQueries({ queryKey: jobsKeys.all(workspaceId) });
+      void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
     },
     onError: (err: Error) => toast.danger(err.message),
   });
@@ -179,6 +188,11 @@ function JobDetailContent({
     (d) => BigInt(String(d.amount_minor)) > BigInt(String(d.applied_minor)),
   );
   const status = detail.job.status;
+  const active = status === "open" || status === "in_progress" || status === "on_hold";
+  const newCostOptions = [
+    ...(canExpense ? [{ id: "/expenses/new", label: "Expense" }, { id: "/people/contractors/new", label: "Pay a helper" }] : []),
+    ...(canPurchase ? [{ id: "/purchases/new", label: "Purchase" }] : []),
+  ];
   const applyButton = (invoice: (typeof detail.invoices)[number]) =>
     availableDeposits.length > 0 && (invoice.status === "finalized" || invoice.status === "partially_paid")
       ? <AppButton size="sm" variant="secondary" label="Apply deposit" onPress={() => {
@@ -203,14 +217,19 @@ function JobDetailContent({
         status={<StatusBadge status={status} />}
         actions={
           <DocumentActions
-            primary={<AppButton startContent={<Plus weight="bold" />} label="New invoice" onPress={() => router.push(`/invoices/new?job_id=${detail.job.id}`)} />}
+            primary={canManage ? <AppButton startContent={<Plus weight="bold" />} label="New invoice" onPress={() => router.push(`/invoices/new?job_id=${detail.job.id}`)} /> : undefined}
             more={[
-              { key: "deposit", label: "Record deposit", icon: <HandCoins />, onClick: () => setDepositOpen(true) },
-              { key: "cost", label: "Link a cost", icon: <LinkSimple />, onClick: () => setCostOpen(true) },
-              status === "open" && { key: "start", label: "Mark in progress", icon: <Play />, onClick: () => statusAction.mutate("in_progress") },
-              (status === "open" || status === "in_progress") && { key: "complete", label: "Mark completed", icon: <CheckCircle />, onClick: () => statusAction.mutate("completed") },
-              (status === "completed" || status === "cancelled") && { key: "reopen", label: "Reopen job", icon: <ArrowCounterClockwise />, onClick: () => statusAction.mutate("open") },
-              (status === "open" || status === "in_progress") && { key: "cancel", label: "Cancel job", icon: <XCircle />, danger: true, onClick: () => statusAction.mutate("cancelled") },
+              canManage && newCostOptions.length > 0 && { key: "add-cost", label: "Add cost", icon: <Plus />, onClick: () => setAddCostOpen(true) },
+              canManage && { key: "deposit", label: "Record deposit", icon: <HandCoins />, onClick: () => setDepositOpen(true) },
+              canManage && allowedSources.length > 0 && { key: "cost", label: "Link an existing cost", icon: <LinkSimple />, onClick: () => setCostOpen(true) },
+              canManage && (status === "open" || status === "on_hold") && { key: "start", label: "Mark in progress", icon: <Play />, onClick: () => statusAction.mutate("in_progress") },
+              canManage && active && status !== "on_hold" && { key: "hold", label: "Put on hold", icon: <Pause />, onClick: () => statusAction.mutate("on_hold") },
+              canManage && active && { key: "complete", label: "Mark completed", icon: <CheckCircle />, onClick: () => {
+                if (BigInt(detail.deposits_left_minor) > BigInt(0)) setCompletionOpen(true);
+                else statusAction.mutate("completed");
+              } },
+              canManage && !active && { key: "reopen", label: "Reopen job", icon: <ArrowCounterClockwise />, onClick: () => statusAction.mutate("open") },
+              canManage && active && { key: "cancel", label: "Cancel job", icon: <XCircle />, danger: true, onClick: () => statusAction.mutate("cancelled") },
             ]}
           />
         }
@@ -235,6 +254,10 @@ function JobDetailContent({
                 <SummaryRow label="Costs">{fmt(evsa.actual_cost_minor)} <span className="text-muted">of {fmt(evsa.estimated_cost_minor)}</span></SummaryRow>
                 <SummaryRow label="Profit">{fmt(evsa.actual_profit_minor)} <span className="text-muted">of {fmt(evsa.estimated_profit_minor)}</span></SummaryRow>
               </> : <SummaryRow label="Estimate">—</SummaryRow>}
+              {detail.quote.cost_lines?.map((section) => (
+                <SummaryRow key={section.section} label={section.label}>{section.cost_minor === null ? "—" : fmt(section.cost_minor)}</SummaryRow>
+              ))}
+              <Link href={`/quotes/${detail.quote.id}`} className="text-sm font-medium hover:underline">View quotation</Link>
             </DetailsPanel>
           ) : null}
         </>}
@@ -295,18 +318,12 @@ function JobDetailContent({
         ]} />
       </DocumentShell>
 
-      {/* Record Deposit SideSheet */}
-      <SideSheet
+      <FormDrawer
         isOpen={depositOpen}
-        onClose={() => setDepositOpen(false)}
+        onOpenChange={setDepositOpen}
         title="Record customer deposit"
-        description="Held as a deposit until you invoice."
-        footer={
-          <div className="flex justify-end gap-2">
-            <AppButton variant="ghost" label="Cancel" onPress={() => setDepositOpen(false)} />
-            <AppButton variant="primary" label="Save deposit" isLoading={recordDepositAction.isPending} onPress={() => recordDepositAction.mutate()} />
-          </div>
-        }
+        submitLabel="Save deposit" isSubmitting={recordDepositAction.isPending}
+        onSubmit={() => recordDepositAction.mutate()}
       >
         <div className="space-y-4">
           <MoneyInput label="Deposit amount" isRequired currency={currency} value={depAmount} onValueChange={setDepAmount} placeholder="0.00" />
@@ -315,20 +332,14 @@ function JobDetailContent({
             value={depAccountId} onChange={setDepAccountId} isRequired />
           <AppInput label="Note (optional)" placeholder="e.g. 50% mobilisation deposit" value={depNotes} onChange={(e) => setDepNotes(e.target.value)} />
         </div>
-      </SideSheet>
+      </FormDrawer>
 
-      {/* Apply Deposit to Invoice SideSheet */}
-      <SideSheet
+      <FormDrawer
         isOpen={applyInvoice !== null}
-        onClose={() => setApplyInvoice(null)}
+        onOpenChange={(open) => { if (!open) setApplyInvoice(null); }}
         title="Apply customer deposit"
-        description={applyInvoice ? `Apply a deposit toward ${applyInvoice.invoice_number}.` : undefined}
-        footer={
-          <div className="flex justify-end gap-2">
-            <AppButton variant="ghost" label="Cancel" onPress={() => setApplyInvoice(null)} />
-            <AppButton variant="primary" label="Apply deposit" isLoading={applyDepositAction.isPending} onPress={() => applyDepositAction.mutate()} />
-          </div>
-        }
+        submitLabel="Apply deposit" isSubmitting={applyDepositAction.isPending}
+        onSubmit={() => applyDepositAction.mutate()}
       >
         <div className="space-y-4">
           <AppSelect
@@ -343,55 +354,28 @@ function JobDetailContent({
           />
           <MoneyInput label="Amount to apply" isRequired currency={currency} value={applyAmount} onValueChange={setApplyAmount} placeholder="0.00" />
         </div>
-      </SideSheet>
+      </FormDrawer>
 
-      {/* Link Cost SideSheet */}
-      <SideSheet
-        isOpen={costOpen}
-        onClose={() => setCostOpen(false)}
-        title="Link a cost to this job"
-        description="Tags an existing cost to this job."
-        footer={
-          <div className="flex justify-end gap-2">
-            <AppButton variant="ghost" label="Cancel" onPress={() => setCostOpen(false)} />
-            <AppButton variant="primary" label="Link cost" isLoading={linkCostAction.isPending} onPress={() => linkCostAction.mutate()} />
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <AppSelect
-            label="Cost type"
-            options={COST_SOURCE_OPTIONS}
-            selectedKey={costSourceType}
-            onSelectionChange={(key) => {
-              setCostSourceType(key as typeof costSourceType);
-              setCostSourceId("");
-            }}
-          />
+      <PickerDrawer title="Add cost" isOpen={addCostOpen} onOpenChange={setAddCostOpen}
+        items={newCostOptions} searchPlaceholder="Search cost type"
+        onSelect={(item) => router.push(`${item.id}?job_id=${jobId}`)} />
 
-          {costSourceType === "money_transaction" && (recentExpenses.data ?? []).length > 0 ? (
-            <AppSelect
-              label="Pick an expense"
-              placeholder="Choose an expense"
-              options={(recentExpenses.data ?? []).map((tx) => ({
-                key: String(tx.id),
-                label: `${tx.purpose || tx.counterparty_name || "Expense"} · ${formatMinorAmount(tx.amount_minor, tx.currency, tx.currency_exponent || 2)}`,
-                description: `#${tx.id}`,
-              }))}
-              selectedKey={costSourceId || undefined}
-              onSelectionChange={setCostSourceId}
-            />
-          ) : (
-            <AppInput
-              label="Record ID"
-              isRequired
-              placeholder="Enter the ID of the purchase, bill, or payout"
-              value={costSourceId}
-              onChange={(e) => setCostSourceId(e.target.value)}
-            />
-          )}
-        </div>
-      </SideSheet>
+      <PickerDrawer title="Link an existing cost" isOpen={costOpen} onOpenChange={setCostOpen}
+        searchPlaceholder="Search cost description or reference" onSearchChange={setCostSearch}
+        isLoading={costsQuery.isFetching || linkCostAction.isPending}
+        emptyText={costsQuery.isError ? "Could not load costs" : "No matching unlinked costs"}
+        items={(costsQuery.data ?? []).map((cost) => ({
+          id: String(cost.source_id), label: cost.label, description: formatDate(cost.date),
+          meta: formatMinorAmount(cost.amount_minor, cost.currency, cost.exponent),
+        }))}
+        onSelect={(item) => linkCostAction.mutate(Number(item.id))}
+        footer={<AppSelect label="Cost type" options={allowedSources} selectedKey={costSourceType}
+          onSelectionChange={(key) => setCostSourceType(key as typeof costSourceType)} />} />
+
+      <ConfirmDialog isOpen={completionOpen} onOpenChange={setCompletionOpen}
+        title="Complete this job?" description={`${fmt(detail.deposits_left_minor)} in customer deposits is still unapplied.`}
+        confirmLabel="Mark completed" isLoading={statusAction.isPending}
+        onConfirm={() => statusAction.mutate("completed")} />
     </>
   );
 }

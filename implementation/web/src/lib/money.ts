@@ -344,6 +344,7 @@ export const RECORD_PAGE_SIZE = 25;
 
 export type RecordResource =
   | "transactions"
+  | "jobs"
   | "sales"
   | "purchases"
   | "payments"
@@ -398,7 +399,7 @@ export const financeApi = {
       wallet: CustomerWallet | null;
       credit: CustomerCredit | null;
       invoices: Invoice[];
-      sales: Array<{ id: number; customer_name: string; total_amount_minor: number; paid_amount_minor: number; currency: string; currency_exponent: number; status: string; sale_date: string; reference?: string | null }>;
+      sales: import("@/types/finance").Sale[];
     }>(workspaceId, `/api/v1/customers/${id}`),
   getSupplierDetail: (workspaceId: number, id: number) =>
     scopedGet<{

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { useJobCost } from "../jobs/job-cost-field";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
@@ -403,6 +404,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
   } : MODE_CONFIG[mode];
   const router = useRouter();
   const searchParams = useSearchParams();
+  const jobCost = useJobCost(workspaceId, searchParams.get("job_id"), mode === "purchase" || mode === "bill");
 
   const sourceRequestId = expense ? 0 : Number(searchParams.get("requestId") || "0");
   const sourcePoId = expense ? 0 : Number(searchParams.get("poId") || "0");
@@ -631,6 +633,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
   const saveAction = useFinanceAction(
     workspaceId,
     async (submittedAt: string, key: string) => {
+      jobCost.check();
       const chosenOutletId = outletId ? Number(outletId) : defaultOutletId;
       const supplierId = party ? Number(party.id) : undefined;
       const allocations = allocateCostsAcrossLines(items, costTreatment === "divide" ? extraCostsMinor : BigInt(0));
@@ -814,7 +817,7 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
               },
           key,
         );
-        return { redirect: expense ? "/expenses?view=bills" : `/bills/${billRes.bill.id}` };
+        return { redirect: (await jobCost.finish("supplier_bill", billRes.bill.id)) ?? (expense ? "/expenses?view=bills" : `/bills/${billRes.bill.id}`) };
       }
 
       // Default: mode === "purchase"
@@ -866,10 +869,10 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
         },
         key || createIdempotencyKey("purchase"),
       );
-      return { redirect: `/purchases/${createdPurchase.purchase.id}` };
+      return { redirect: (await jobCost.finish("purchase", createdPurchase.purchase.id)) ?? `/purchases/${createdPurchase.purchase.id}` };
     },
     {
-      keepKeyOnError: expense,
+      keepKeyOnError: expense || Boolean(jobCost.id),
       success:
         mode === "request"
           ? "Purchase request saved"
@@ -1076,6 +1079,8 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
                 ) : null}
               </FormGrid>
             ) : null}
+
+            {jobCost.field}
 
             {(mode === "receipt" || mode === "bill") && !expense ? (
               <FormGrid>

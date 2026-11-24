@@ -380,6 +380,10 @@ func (s *Service) CreateInvoice(ctx context.Context, workspaceID, userID int64, 
 		invRecord = optInv
 	}
 	if in.JobID > 0 {
+		if err := validateDocumentJob(ctx, qtx, workspaceID, in.JobID, invRecord.CustomerID); err != nil {
+			return InvoiceDetail{}, err
+		}
+
 		jobInv, jErr := qtx.SetInvoiceJobID(ctx, db.SetInvoiceJobIDParams{
 			ID:          invRecord.ID,
 			WorkspaceID: workspaceID,

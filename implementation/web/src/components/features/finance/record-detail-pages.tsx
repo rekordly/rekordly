@@ -23,6 +23,7 @@ import { ConfirmSaleModal } from "./confirm-sale-modal";
 import { FulfillSaleDialog } from "./fulfill-sale-dialog";
 import { PaymentDrawer } from "./payment-drawer";
 import { ActivityCard, CollapsibleCard, DetailsPanel, DocumentActions, DocumentError, DocumentItemsCard, DocumentShell, DocumentSkeleton, ItemsTable, SummaryRow, minorToInput } from "./document-page";
+import { RecordStatus } from "./record-status";
 import { StatusBadge, useAccountOptions, useCategoryOptions, useFinanceAction, WorkspaceGate } from "./shared";
 
 export function MoneyRecordPage({ id, income }: { id: number; income: boolean }) {
@@ -145,7 +146,7 @@ function InvoiceRecord({ workspaceId, id, action }: { workspaceId: number; id: n
           ? <AppButton label="Convert to sale" startContent={<ShoppingCart />} onPress={() => setConfirming(true)} />
           : null;
   return <DocumentShell back={back} title={invoice.invoice_number} subtitle={invoice.customer_name}
-    status={<StatusBadge status={invoice.status} />}
+    status={<RecordStatus record={invoice} />}
     actions={<DocumentActions primary={primary} more={[
       draft && canEdit && { key: "edit", label: "Edit draft", icon: <PencilSimple size={16} />, onClick: () => router.push(`/invoices/${id}/edit`) },
       canConvert && canRecord && { key: "convert", label: "Convert to sale", icon: <ShoppingCart size={16} />, onClick: () => setConfirming(true) },
@@ -164,6 +165,8 @@ function InvoiceRecord({ workspaceId, id, action }: { workspaceId: number; id: n
       <KpiCard icon={Receipt} label="Tax" value={money(invoice.tax_amount_minor)} />
     </>}
     aside={<DetailsPanel title="Invoice details">
+      <SummaryRow label="Status"><RecordStatus record={invoice} /></SummaryRow>
+      {invoice.job_id ? <SummaryRow label="Job"><Link className="hover:underline" href={`/jobs/${invoice.job_id}`}>View job</Link></SummaryRow> : null}
       <SummaryRow label="Customer">{invoice.customer_id ? <Link href={`/customers/${invoice.customer_id}`} className="hover:underline">{invoice.customer_name}</Link> : invoice.customer_name}</SummaryRow>
       <SummaryRow label="Issue date">{formatDate(invoice.issue_date)}</SummaryRow>
       <SummaryRow label="Due date">{formatDate(invoice.due_date)}</SummaryRow>

@@ -26,15 +26,20 @@ SELECT * FROM estimates
 WHERE workspace_id = $1 AND lower(estimate_number) = lower($2);
 
 -- name: ListEstimates :many
-SELECT * FROM estimates
-WHERE workspace_id = $1
-  AND (sqlc.narg('from_date')::date IS NULL OR issue_date >= sqlc.narg('from_date'))
-  AND (sqlc.narg('to_date')::date IS NULL OR issue_date <= sqlc.narg('to_date'))
-  AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
-  AND (sqlc.narg('customer_id')::bigint IS NULL OR customer_id = sqlc.narg('customer_id'))
-  AND (sqlc.narg('before_id')::bigint IS NULL OR id < sqlc.narg('before_id'))
-  AND (sqlc.narg('search')::text IS NULL OR estimate_number ILIKE '%' || sqlc.narg('search')::text || '%' OR customer_name ILIKE '%' || sqlc.narg('search')::text || '%')
-ORDER BY issue_date DESC, id DESC
+SELECT estimates.* FROM estimates
+WHERE estimates.workspace_id = $1
+  AND (sqlc.narg('from_date')::date IS NULL OR estimates.issue_date >= sqlc.narg('from_date'))
+  AND (sqlc.narg('to_date')::date IS NULL OR estimates.issue_date <= sqlc.narg('to_date'))
+  AND (sqlc.narg('status')::text IS NULL OR EXISTS (
+      SELECT 1 FROM customer_document_statuses ds
+      WHERE ds.workspace_id = estimates.workspace_id AND ds.id = estimates.id AND ds.document_type = 'quote'
+        AND (ds.display_status = sqlc.narg('status') OR sqlc.narg('status') = ANY(ds.status_tags)
+             OR (sqlc.narg('status') IN ('voided', 'finalized', 'partially_paid') AND estimates.status = sqlc.narg('status')))
+  ))
+  AND (sqlc.narg('customer_id')::bigint IS NULL OR estimates.customer_id = sqlc.narg('customer_id'))
+  AND (sqlc.narg('before_id')::bigint IS NULL OR estimates.id < sqlc.narg('before_id'))
+  AND (sqlc.narg('search')::text IS NULL OR estimates.estimate_number ILIKE '%' || sqlc.narg('search')::text || '%' OR estimates.customer_name ILIKE '%' || sqlc.narg('search')::text || '%')
+ORDER BY estimates.issue_date DESC, estimates.id DESC
 LIMIT $2;
 
 -- name: UpdateDraftEstimate :one

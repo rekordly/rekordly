@@ -119,7 +119,7 @@ INSERT INTO service_jobs (
     idempotency_key, created_by_user_id
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
-) RETURNING id, workspace_id, job_number, title, customer_id, customer_name, status, start_date, due_date, notes, estimate_id, idempotency_key, created_by_user_id, created_at, updated_at
+) RETURNING id, workspace_id, job_number, title, customer_id, customer_name, status, start_date, due_date, notes, estimate_id, idempotency_key, created_by_user_id, created_at, updated_at, completed_at
 `
 
 type CreateServiceJobParams struct {
@@ -169,6 +169,7 @@ func (q *Queries) CreateServiceJob(ctx context.Context, arg CreateServiceJobPara
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -190,6 +191,33 @@ func (q *Queries) DeleteJobCostLink(ctx context.Context, arg DeleteJobCostLinkPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getJobCostLinkBySource = `-- name: GetJobCostLinkBySource :one
+SELECT id, workspace_id, job_id, source_type, source_id, amount_minor, linked_at, linked_by_user_id FROM job_cost_links
+WHERE workspace_id = $1 AND source_type = $2 AND source_id = $3
+`
+
+type GetJobCostLinkBySourceParams struct {
+	WorkspaceID int64  `json:"workspace_id"`
+	SourceType  string `json:"source_type"`
+	SourceID    int64  `json:"source_id"`
+}
+
+func (q *Queries) GetJobCostLinkBySource(ctx context.Context, arg GetJobCostLinkBySourceParams) (JobCostLink, error) {
+	row := q.db.QueryRow(ctx, getJobCostLinkBySource, arg.WorkspaceID, arg.SourceType, arg.SourceID)
+	var i JobCostLink
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.JobID,
+		&i.SourceType,
+		&i.SourceID,
+		&i.AmountMinor,
+		&i.LinkedAt,
+		&i.LinkedByUserID,
+	)
+	return i, err
 }
 
 const getJobDepositByIDForUpdate = `-- name: GetJobDepositByIDForUpdate :one
@@ -259,8 +287,133 @@ func (q *Queries) GetJobDepositByIdempotency(ctx context.Context, arg GetJobDepo
 	return i, err
 }
 
+const getJobEstimateForUpdate = `-- name: GetJobEstimateForUpdate :one
+SELECT id, workspace_id, estimate_number, customer_id, customer_name, issue_date, expiry_date, currency, currency_exponent, subtotal_minor, tax_amount_minor, total_amount_minor, status, notes, terms, converted_invoice_id, created_by_user_id, idempotency_key, created_at, updated_at, discount_minor, delivery_fee_minor, use_sections, customer_view, deposit_type, deposit_value, job_id FROM estimates WHERE workspace_id = $1 AND id = $2 FOR UPDATE
+`
+
+type GetJobEstimateForUpdateParams struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	ID          int64 `json:"id"`
+}
+
+func (q *Queries) GetJobEstimateForUpdate(ctx context.Context, arg GetJobEstimateForUpdateParams) (Estimate, error) {
+	row := q.db.QueryRow(ctx, getJobEstimateForUpdate, arg.WorkspaceID, arg.ID)
+	var i Estimate
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.EstimateNumber,
+		&i.CustomerID,
+		&i.CustomerName,
+		&i.IssueDate,
+		&i.ExpiryDate,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.SubtotalMinor,
+		&i.TaxAmountMinor,
+		&i.TotalAmountMinor,
+		&i.Status,
+		&i.Notes,
+		&i.Terms,
+		&i.ConvertedInvoiceID,
+		&i.CreatedByUserID,
+		&i.IdempotencyKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DiscountMinor,
+		&i.DeliveryFeeMinor,
+		&i.UseSections,
+		&i.CustomerView,
+		&i.DepositType,
+		&i.DepositValue,
+		&i.JobID,
+	)
+	return i, err
+}
+
+const getJobsSummary = `-- name: GetJobsSummary :one
+WITH completed AS (
+    SELECT j.id, j.workspace_id FROM service_jobs j
+    WHERE j.workspace_id = $1 AND j.status = 'completed'
+      AND j.completed_at >= date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos') AT TIME ZONE 'Africa/Lagos'
+), revenue AS (
+    SELECT SUM(GREATEST(i.subtotal_minor - COALESCE((
+        SELECT SUM(x.amount_minor) FROM invoice_items x
+        WHERE x.workspace_id = i.workspace_id AND x.invoice_id = i.id AND x.section = 'customer_funded'
+    ), 0), 0)) AS amount
+    FROM completed j JOIN invoices i ON i.workspace_id = j.workspace_id AND i.job_id = j.id
+    WHERE i.status NOT IN ('draft','voided') AND i.document_kind <> 'proforma'
+), costs AS (
+    SELECT SUM(l.amount_minor) AS amount FROM completed j
+    JOIN posted_job_cost_links l ON l.workspace_id = j.workspace_id AND l.job_id = j.id
+)
+SELECT COUNT(*) FILTER (WHERE j.status IN ('open','in_progress','on_hold'))::bigint AS open_jobs,
+       COUNT(*) FILTER (WHERE j.status IN ('open','in_progress','on_hold')
+          AND j.due_date < (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Lagos')::date)::bigint AS past_due,
+       (COALESCE((SELECT amount FROM revenue),0) - COALESCE((SELECT amount FROM costs),0))::text AS profit_minor,
+       COALESCE((SELECT SUM(d.amount_minor - d.applied_minor) FROM job_deposits d WHERE d.workspace_id = $1),0)::text AS deposits_minor
+FROM service_jobs j WHERE j.workspace_id = $1
+`
+
+type GetJobsSummaryRow struct {
+	OpenJobs      int64  `json:"open_jobs"`
+	PastDue       int64  `json:"past_due"`
+	ProfitMinor   string `json:"profit_minor"`
+	DepositsMinor string `json:"deposits_minor"`
+}
+
+func (q *Queries) GetJobsSummary(ctx context.Context, workspaceID int64) (GetJobsSummaryRow, error) {
+	row := q.db.QueryRow(ctx, getJobsSummary, workspaceID)
+	var i GetJobsSummaryRow
+	err := row.Scan(
+		&i.OpenJobs,
+		&i.PastDue,
+		&i.ProfitMinor,
+		&i.DepositsMinor,
+	)
+	return i, err
+}
+
+const getPostedJobCostTotals = `-- name: GetPostedJobCostTotals :many
+SELECT source_type, SUM(amount_minor)::bigint AS total_minor, COUNT(*)::integer AS count
+FROM posted_job_cost_links
+WHERE workspace_id = $1 AND job_id = $2
+GROUP BY source_type ORDER BY source_type
+`
+
+type GetPostedJobCostTotalsParams struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	JobID       int64 `json:"job_id"`
+}
+
+type GetPostedJobCostTotalsRow struct {
+	SourceType string `json:"source_type"`
+	TotalMinor int64  `json:"total_minor"`
+	Count      int32  `json:"count"`
+}
+
+func (q *Queries) GetPostedJobCostTotals(ctx context.Context, arg GetPostedJobCostTotalsParams) ([]GetPostedJobCostTotalsRow, error) {
+	rows, err := q.db.Query(ctx, getPostedJobCostTotals, arg.WorkspaceID, arg.JobID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetPostedJobCostTotalsRow{}
+	for rows.Next() {
+		var i GetPostedJobCostTotalsRow
+		if err := rows.Scan(&i.SourceType, &i.TotalMinor, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getServiceJobByID = `-- name: GetServiceJobByID :one
-SELECT id, workspace_id, job_number, title, customer_id, customer_name, status, start_date, due_date, notes, estimate_id, idempotency_key, created_by_user_id, created_at, updated_at FROM service_jobs
+SELECT id, workspace_id, job_number, title, customer_id, customer_name, status, start_date, due_date, notes, estimate_id, idempotency_key, created_by_user_id, created_at, updated_at, completed_at FROM service_jobs
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -288,12 +441,13 @@ func (q *Queries) GetServiceJobByID(ctx context.Context, arg GetServiceJobByIDPa
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
 
 const getServiceJobByIdempotency = `-- name: GetServiceJobByIdempotency :one
-SELECT id, workspace_id, job_number, title, customer_id, customer_name, status, start_date, due_date, notes, estimate_id, idempotency_key, created_by_user_id, created_at, updated_at FROM service_jobs
+SELECT id, workspace_id, job_number, title, customer_id, customer_name, status, start_date, due_date, notes, estimate_id, idempotency_key, created_by_user_id, created_at, updated_at, completed_at FROM service_jobs
 WHERE workspace_id = $1 AND idempotency_key = $2
 `
 
@@ -321,6 +475,7 @@ func (q *Queries) GetServiceJobByIdempotency(ctx context.Context, arg GetService
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -426,6 +581,89 @@ func (q *Queries) ListInvoicesByJobID(ctx context.Context, arg ListInvoicesByJob
 	return items, nil
 }
 
+const listJobCostCandidates = `-- name: ListJobCostCandidates :many
+WITH job AS (
+    SELECT j.id, j.workspace_id, j.customer_name FROM service_jobs j WHERE j.workspace_id = $1 AND j.id = $2
+), costs AS (
+    SELECT p.workspace_id, 'purchase'::text AS source_type, p.id AS source_id,
+           COALESCE(NULLIF(p.reference, ''), p.supplier_name) AS label, p.purchase_date AS date,
+           p.total_amount_minor AS amount, p.currency::text AS currency, p.currency_exponent::integer AS exponent
+    FROM purchases p WHERE p.workspace_id = $1 AND p.status <> 'voided'
+    UNION ALL
+    SELECT m.workspace_id, 'money_transaction', m.id,
+           COALESCE(NULLIF(m.purpose, ''), m.counterparty_name, 'Expense'), m.effective_date,
+           m.amount_minor, m.currency::text, m.currency_exponent::integer
+    FROM money_transactions m WHERE m.workspace_id = $1 AND m.direction = 'money_out' AND m.status = 'posted' AND NOT m.is_void
+    UNION ALL
+    SELECT c.workspace_id, 'contractor_payout', c.id, c.person_name || ' · ' || c.work_description,
+           c.payout_date, c.gross_minor, c.currency::text, c.currency_exponent::integer
+    FROM contractor_payouts c WHERE c.workspace_id = $1 AND c.status = 'paid' AND c.job_id IS NULL
+    UNION ALL
+    SELECT b.workspace_id, 'supplier_bill', b.id, b.supplier_invoice_number || COALESCE(' · ' || b.description, ''),
+           b.bill_date, b.total_minor, b.currency::text, b.currency_exponent::integer
+    FROM supplier_bills b WHERE b.workspace_id = $1 AND b.status NOT IN ('voided', 'reversed')
+)
+SELECT costs.source_type::text AS source_type, costs.source_id, costs.label::text AS label, costs.date,
+       costs.amount::text AS amount_minor, costs.currency::text AS currency, costs.exponent::integer AS exponent
+FROM job JOIN costs ON costs.workspace_id = job.workspace_id
+WHERE NOT EXISTS (SELECT 1 FROM job_cost_links l WHERE l.workspace_id = costs.workspace_id
+                  AND l.source_type = costs.source_type AND l.source_id = costs.source_id)
+  AND costs.label ILIKE '%' || $3::text || '%'
+  AND costs.source_type = $4::text
+ORDER BY (job.customer_name <> '' AND costs.label ILIKE '%' || job.customer_name || '%') DESC, costs.date DESC, costs.source_id DESC
+LIMIT 50
+`
+
+type ListJobCostCandidatesParams struct {
+	WorkspaceID int64  `json:"workspace_id"`
+	ID          int64  `json:"id"`
+	Search      string `json:"search"`
+	Kind        string `json:"kind"`
+}
+
+type ListJobCostCandidatesRow struct {
+	SourceType  string      `json:"source_type"`
+	SourceID    int64       `json:"source_id"`
+	Label       string      `json:"label"`
+	Date        pgtype.Date `json:"date"`
+	AmountMinor string      `json:"amount_minor"`
+	Currency    string      `json:"currency"`
+	Exponent    int32       `json:"exponent"`
+}
+
+func (q *Queries) ListJobCostCandidates(ctx context.Context, arg ListJobCostCandidatesParams) ([]ListJobCostCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listJobCostCandidates,
+		arg.WorkspaceID,
+		arg.ID,
+		arg.Search,
+		arg.Kind,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListJobCostCandidatesRow{}
+	for rows.Next() {
+		var i ListJobCostCandidatesRow
+		if err := rows.Scan(
+			&i.SourceType,
+			&i.SourceID,
+			&i.Label,
+			&i.Date,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.Exponent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listJobCostLinksByJobID = `-- name: ListJobCostLinksByJobID :many
 SELECT id, workspace_id, job_id, source_type, source_id, amount_minor, linked_at, linked_by_user_id FROM job_cost_links
 WHERE workspace_id = $1 AND job_id = $2
@@ -514,7 +752,7 @@ func (q *Queries) ListJobDepositsByJobID(ctx context.Context, arg ListJobDeposit
 }
 
 const listServiceJobs = `-- name: ListServiceJobs :many
-SELECT id, workspace_id, job_number, title, customer_id, customer_name, status, start_date, due_date, notes, estimate_id, idempotency_key, created_by_user_id, created_at, updated_at FROM service_jobs
+SELECT id, workspace_id, job_number, title, customer_id, customer_name, status, start_date, due_date, notes, estimate_id, idempotency_key, created_by_user_id, created_at, updated_at, completed_at FROM service_jobs
 WHERE workspace_id = $1
   AND ($3::text IS NULL OR status = $3)
   AND ($4::bigint IS NULL OR customer_id = $4)
@@ -565,6 +803,7 @@ func (q *Queries) ListServiceJobs(ctx context.Context, arg ListServiceJobsParams
 			&i.CreatedByUserID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CompletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -701,12 +940,13 @@ SET title = $3,
     customer_id = $4,
     customer_name = $5,
     status = $6,
+    completed_at = CASE WHEN $6 = 'completed' THEN COALESCE(completed_at, now()) ELSE NULL END,
     start_date = $7,
     due_date = $8,
     notes = $9,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, job_number, title, customer_id, customer_name, status, start_date, due_date, notes, estimate_id, idempotency_key, created_by_user_id, created_at, updated_at
+RETURNING id, workspace_id, job_number, title, customer_id, customer_name, status, start_date, due_date, notes, estimate_id, idempotency_key, created_by_user_id, created_at, updated_at, completed_at
 `
 
 type UpdateServiceJobParams struct {
@@ -750,6 +990,7 @@ func (q *Queries) UpdateServiceJob(ctx context.Context, arg UpdateServiceJobPara
 		&i.CreatedByUserID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }

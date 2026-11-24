@@ -2,6 +2,8 @@ package finance_test
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/rekordly/rekordly-api/internal/finance"
@@ -124,6 +126,11 @@ func TestJobs_DepositApplicationCostLinksAndProfit(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	router := newJobsPeopleTestRouter(svc, wsID, userID)
+	candidates := doJSONRequest(t, router, http.MethodGet, fmt.Sprintf("/api/v1/jobs/%d/cost-candidates?kind=money_transaction&search=Cables", jobID), nil)
+	require.Equal(t, http.StatusOK, candidates.Code, candidates.Body.String())
+	require.Contains(t, candidates.Body.String(), "Cables and sockets")
+
 	link, err := svc.LinkJobCost(ctx, wsID, userID, jobID, finance.LinkJobCostInput{
 		SourceType: "money_transaction",
 		SourceID:   expTx.Transaction.ID,
@@ -131,12 +138,13 @@ func TestJobs_DepositApplicationCostLinksAndProfit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(3000000), link.AmountMinor)
 
-	// 7. Linking the same expense twice fails.
-	_, err = svc.LinkJobCost(ctx, wsID, userID, jobID, finance.LinkJobCostInput{
+	// 7. Retrying the same link returns the original row.
+	retry, err := svc.LinkJobCost(ctx, wsID, userID, jobID, finance.LinkJobCostInput{
 		SourceType: "money_transaction",
 		SourceID:   expTx.Transaction.ID,
 	})
-	require.ErrorIs(t, err, finance.ErrCostAlreadyLinked)
+	require.NoError(t, err)
+	require.Equal(t, link.ID, retry.ID)
 
 	// 8. Job profit = invoiced income (excluding customer_funded: ₦100,000) - linked costs (₦30,000) = ₦70,000.
 	finalJob, err := svc.GetServiceJob(ctx, wsID, jobID)
@@ -148,4 +156,24 @@ func TestJobs_DepositApplicationCostLinksAndProfit(t *testing.T) {
 	require.Equal(t, "10000000", finalJob.InvoicedIncomeMinor)
 	require.Equal(t, "3000000", finalJob.CostsTotalMinor)
 	require.Equal(t, "7000000", finalJob.ProfitMinor)
+	_, err = svc.UpdateJob(ctx, wsID, jobID, finance.UpdateJobInput{Status: "on_hold"})
+	require.NoError(t, err)
+	_, err = svc.UpdateJob(ctx, wsID, jobID, finance.UpdateJobInput{Status: "completed"})
+	require.NoError(t, err)
+	totals := doJSONRequest(t, router, http.MethodGet, "/api/v1/jobs?summary=true", nil)
+	require.Equal(t, http.StatusOK, totals.Code, totals.Body.String())
+	require.Contains(t, totals.Body.String(), `"profit_minor":"7000000"`)
+
+	purchase, err := svc.CreatePurchase(ctx, wsID, userID, finance.CreatePurchaseInput{
+		SupplierName: "Materials supplier", PurchaseDate: "2026-11-18", TotalAmount: "5000", IdempotencyKey: "job-purchase-1",
+	})
+	require.NoError(t, err)
+	purchaseLink, err := svc.LinkJobCost(ctx, wsID, userID, jobID, finance.LinkJobCostInput{SourceType: "purchase", SourceID: purchase.Purchase.ID})
+	require.NoError(t, err)
+	require.EqualValues(t, 500000, purchaseLink.AmountMinor)
+	updated, err := svc.GetServiceJob(ctx, wsID, jobID)
+	require.NoError(t, err)
+	require.Equal(t, "6500000", updated.ProfitMinor)
+	requireLedgerBalanced(t, pool, wsID)
+
 }

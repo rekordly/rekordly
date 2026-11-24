@@ -60,16 +60,21 @@ SELECT * FROM sales
 WHERE workspace_id = $1 AND idempotency_key = $2 AND status <> 'voided';
 
 -- name: ListSales :many
-SELECT * FROM sales
-WHERE workspace_id = $1
-  AND (sqlc.narg('from_date')::date IS NULL OR sale_date >= sqlc.narg('from_date'))
-  AND (sqlc.narg('to_date')::date IS NULL OR sale_date <= sqlc.narg('to_date'))
-  AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
-  AND (sqlc.narg('source')::text IS NULL OR source = sqlc.narg('source'))
-  AND (sqlc.narg('customer_id')::bigint IS NULL OR customer_id = sqlc.narg('customer_id'))
-  AND (sqlc.narg('before_id')::bigint IS NULL OR id < sqlc.narg('before_id'))
-  AND (sqlc.narg('search')::text IS NULL OR customer_name ILIKE '%' || sqlc.narg('search')::text || '%' OR reference ILIKE '%' || sqlc.narg('search')::text || '%')
-ORDER BY sale_date DESC, id DESC
+SELECT sales.* FROM sales
+WHERE sales.workspace_id = $1
+  AND (sqlc.narg('from_date')::date IS NULL OR sales.sale_date >= sqlc.narg('from_date'))
+  AND (sqlc.narg('to_date')::date IS NULL OR sales.sale_date <= sqlc.narg('to_date'))
+  AND (sqlc.narg('status')::text IS NULL OR EXISTS (
+      SELECT 1 FROM customer_document_statuses ds
+      WHERE ds.workspace_id = sales.workspace_id AND ds.id = sales.id AND ds.document_type = 'sale'
+        AND (ds.display_status = sqlc.narg('status') OR sqlc.narg('status') = ANY(ds.status_tags)
+             OR (sqlc.narg('status') IN ('voided', 'finalized', 'partially_paid') AND sales.status = sqlc.narg('status')))
+  ))
+  AND (sqlc.narg('source')::text IS NULL OR sales.source = sqlc.narg('source'))
+  AND (sqlc.narg('customer_id')::bigint IS NULL OR sales.customer_id = sqlc.narg('customer_id'))
+  AND (sqlc.narg('before_id')::bigint IS NULL OR sales.id < sqlc.narg('before_id'))
+  AND (sqlc.narg('search')::text IS NULL OR sales.customer_name ILIKE '%' || sqlc.narg('search')::text || '%' OR sales.reference ILIKE '%' || sqlc.narg('search')::text || '%')
+ORDER BY sales.sale_date DESC, sales.id DESC
 LIMIT $2;
 
 -- name: UpdateSalePaidAmount :one

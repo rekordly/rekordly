@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/rekordly/rekordly-api/internal/db"
+	"github.com/shopspring/decimal"
 )
 
 var (
@@ -66,15 +67,55 @@ type LinkJobCostInput struct {
 	SourceID   int64  `json:"source_id" binding:"required"`
 }
 
+type JobEstimateCostLine struct {
+	Section   string  `json:"section"`
+	Label     string  `json:"label"`
+	CostMinor *string `json:"cost_minor"`
+}
+
+func jobEstimateCostLines(items []db.EstimateItem) []JobEstimateCostLine {
+	totals := map[string]int64{}
+	known := map[string]bool{}
+	present := map[string]bool{}
+	for _, item := range items {
+		section := item.Section
+		if section == "" {
+			section = DocumentSectionItems
+		}
+		present[section] = true
+		if section == DocumentSectionCustomerFunded {
+			totals[section] += item.AmountMinor
+			known[section] = true
+		} else if item.CostMinor.Valid {
+			totals[section] += item.Quantity.Mul(decimal.NewFromInt(item.CostMinor.Int64)).Round(0).IntPart()
+			known[section] = true
+		}
+	}
+	lines := make([]JobEstimateCostLine, 0, len(present))
+	for _, section := range documentSectionOrder {
+		if !present[section] {
+			continue
+		}
+		line := JobEstimateCostLine{Section: section, Label: DocumentSectionLabel(section)}
+		if known[section] {
+			amount := strconv.FormatInt(totals[section], 10)
+			line.CostMinor = &amount
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
 type JobQuoteSummary struct {
-	ID                   int64  `json:"id"`
-	EstimateNumber       string `json:"estimate_number"`
-	Status               string `json:"status"`
-	TotalAmountMinor     string `json:"total_amount_minor"`
-	EstimatedCostMinor   string `json:"estimated_cost_minor"`
-	EstimatedProfitMinor string `json:"estimated_profit_minor"`
-	HasCost              bool   `json:"has_cost"`
-	CustomerFundedMinor  string `json:"customer_funded_minor"`
+	ID                   int64                 `json:"id"`
+	EstimateNumber       string                `json:"estimate_number"`
+	Status               string                `json:"status"`
+	TotalAmountMinor     string                `json:"total_amount_minor"`
+	EstimatedCostMinor   string                `json:"estimated_cost_minor"`
+	EstimatedProfitMinor string                `json:"estimated_profit_minor"`
+	HasCost              bool                  `json:"has_cost"`
+	CustomerFundedMinor  string                `json:"customer_funded_minor"`
+	CostLines            []JobEstimateCostLine `json:"cost_lines"`
 }
 
 type JobCostBreakdown struct {
@@ -287,13 +328,27 @@ type JobDetail struct {
 	EstimateVsActual      *JobEstimateVsActual `json:"estimate_vs_actual,omitempty"`
 }
 
+func validateDocumentJob(ctx context.Context, q *db.Queries, workspaceID, jobID, customerID int64) error {
+	job, err := q.GetServiceJobByID(ctx, db.GetServiceJobByIDParams{WorkspaceID: workspaceID, ID: jobID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if job.CustomerID.Valid && customerID != job.CustomerID.Int64 {
+		return errors.New("Choose the job's customer")
+	}
+	return nil
+}
+
 func normalizeJobStatus(raw string) (string, error) {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	if s == "" {
 		return "open", nil
 	}
 	switch s {
-	case "open", "in_progress", "completed", "cancelled":
+	case "open", "in_progress", "on_hold", "completed", "cancelled":
 		return s, nil
 	default:
 		return "", ErrInvalidJobStatus
@@ -359,14 +414,30 @@ func (s *Service) CreateJob(ctx context.Context, workspaceID, userID int64, in C
 		}
 	}
 
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return JobDetail{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	qtx := s.queries.WithTx(tx)
+
 	var estID pgtype.Int8
 	if in.EstimateID > 0 {
-		est, err := s.queries.GetEstimateByID(ctx, db.GetEstimateByIDParams{
+		est, err := qtx.GetJobEstimateForUpdate(ctx, db.GetJobEstimateForUpdateParams{
 			ID:          in.EstimateID,
 			WorkspaceID: workspaceID,
 		})
 		if err != nil {
 			return JobDetail{}, ErrNotFound
+		}
+		if est.JobID.Valid {
+			if err := tx.Rollback(ctx); err != nil {
+				return JobDetail{}, err
+			}
+			return s.GetServiceJob(ctx, workspaceID, est.JobID.Int64)
+		}
+		if custID.Valid && est.CustomerID.Valid && custID.Int64 != est.CustomerID.Int64 {
+			return JobDetail{}, errors.New("Choose a quotation for this customer")
 		}
 		estID = pgtype.Int8{Int64: est.ID, Valid: true}
 		if !custID.Valid && est.CustomerID.Valid {
@@ -376,13 +447,6 @@ func (s *Service) CreateJob(ctx context.Context, workspaceID, userID int64, in C
 			custName = est.CustomerName
 		}
 	}
-
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return JobDetail{}, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	qtx := s.queries.WithTx(tx)
 
 	seq, err := qtx.NextServiceJobNumber(ctx, workspaceID)
 	if err != nil {
@@ -438,6 +502,10 @@ func (s *Service) StartJobFromEstimate(ctx context.Context, workspaceID, userID,
 	if est.JobID.Valid {
 		return s.GetServiceJob(ctx, workspaceID, est.JobID.Int64)
 	}
+	if est.Status != "accepted" {
+		return JobDetail{}, errors.New("Accept the quotation before starting a job")
+	}
+
 	title := strings.TrimSpace(est.CustomerName)
 	if title != "" {
 		title = fmt.Sprintf("%s (%s)", title, est.EstimateNumber)
@@ -593,7 +661,7 @@ func (s *Service) GetServiceJob(ctx context.Context, workspaceID, jobID int64) (
 	}
 	var invoicedTotal, invoicedIncome, invoicedPaid int64
 	for _, inv := range invoices {
-		if inv.Status == "voided" || inv.DocumentKind == "proforma" {
+		if inv.Status == "voided" || inv.Status == "draft" || inv.DocumentKind == "proforma" {
 			continue
 		}
 		invoicedTotal += inv.TotalAmountMinor
@@ -621,26 +689,16 @@ func (s *Service) GetServiceJob(ctx context.Context, workspaceID, jobID int64) (
 	if err != nil {
 		return JobDetail{}, err
 	}
+	postedCosts, err := s.queries.GetPostedJobCostTotals(ctx, db.GetPostedJobCostTotalsParams{WorkspaceID: workspaceID, JobID: job.ID})
+	if err != nil {
+		return JobDetail{}, err
+	}
 	var costsTotal int64
-	bySourceTotals := map[string]int64{}
-	bySourceCounts := map[string]int{}
-	for _, c := range costs {
-		costsTotal += c.AmountMinor
-		bySourceTotals[c.SourceType] += c.AmountMinor
-		bySourceCounts[c.SourceType]++
+	costsBySource := make([]JobCostBreakdown, 0, len(postedCosts))
+	for _, cost := range postedCosts {
+		costsTotal += cost.TotalMinor
+		costsBySource = append(costsBySource, JobCostBreakdown{SourceType: cost.SourceType, TotalMinor: strconv.FormatInt(cost.TotalMinor, 10), Count: int(cost.Count)})
 	}
-	sourceOrder := []string{"purchase", "money_transaction", "contractor_payout", "supplier_bill"}
-	costsBySource := make([]JobCostBreakdown, 0, len(bySourceTotals))
-	for _, st := range sourceOrder {
-		if cnt := bySourceCounts[st]; cnt > 0 {
-			costsBySource = append(costsBySource, JobCostBreakdown{
-				SourceType: st,
-				TotalMinor: strconv.FormatInt(bySourceTotals[st], 10),
-				Count:      cnt,
-			})
-		}
-	}
-
 	profitMinor := invoicedIncome - costsTotal
 
 	var quoteSummary *JobQuoteSummary
@@ -656,6 +714,7 @@ func (s *Service) GetServiceJob(ctx context.Context, workspaceID, jobID int64) (
 				EstimatedProfitMinor: estDetail.Summary.EstimatedProfitMinor,
 				HasCost:              estDetail.Summary.HasCost,
 				CustomerFundedMinor:  estDetail.Summary.CustomerFundedMinor,
+				CostLines:            jobEstimateCostLines(estDetail.Items),
 			}
 			custFundedEst, _ := strconv.ParseInt(estDetail.Summary.CustomerFundedMinor, 10, 64)
 			estIncome := estDetail.Estimate.SubtotalMinor - custFundedEst
@@ -973,12 +1032,12 @@ func (s *Service) LinkJobCost(ctx context.Context, workspaceID, userID, jobID in
 	switch sourceType {
 	case "purchase":
 		lookupErr = s.pool.QueryRow(ctx,
-			`SELECT total_amount_minor FROM purchases WHERE id = $1 AND workspace_id = $2`,
+			`SELECT total_amount_minor FROM purchases WHERE id = $1 AND workspace_id = $2 AND status <> 'voided'`,
 			in.SourceID, workspaceID,
 		).Scan(&amountMinor)
 	case "money_transaction":
 		lookupErr = s.pool.QueryRow(ctx,
-			`SELECT amount_minor FROM money_transactions WHERE id = $1 AND workspace_id = $2 AND direction = 'money_out' AND NOT is_void`,
+			`SELECT amount_minor FROM money_transactions WHERE id = $1 AND workspace_id = $2 AND direction = 'money_out' AND status = 'posted' AND NOT is_void`,
 			in.SourceID, workspaceID,
 		).Scan(&amountMinor)
 	case "contractor_payout":
@@ -1011,6 +1070,13 @@ func (s *Service) LinkJobCost(ctx context.Context, workspaceID, userID, jobID in
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			existing, lookupErr := s.queries.GetJobCostLinkBySource(ctx, db.GetJobCostLinkBySourceParams{WorkspaceID: workspaceID, SourceType: sourceType, SourceID: in.SourceID})
+			if lookupErr != nil {
+				return JobCostLinkView{}, lookupErr
+			}
+			if existing.JobID == jobID {
+				return toJobCostLinkView(existing), nil
+			}
 			return JobCostLinkView{}, ErrCostAlreadyLinked
 		}
 		return JobCostLinkView{}, err

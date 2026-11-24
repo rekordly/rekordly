@@ -6,6 +6,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, ArrowsClockwise, ChatCircleDots, CheckCircle, ClockCounterClockwise, Copy, CreditCard, Envelope, Eye, FilePlus, FileText, HandCoins, PaperPlaneTilt, PencilSimple, Plus, Prohibit, ShareNetwork, Trash, Wallet, WhatsappLogo, XCircle } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useWorkspaceModules } from "@/lib/workspace-modules";
+import { RecordStatus, recordStatusOptions } from "./record-status";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { useMemo, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 
@@ -76,16 +79,19 @@ const INVOICE_STEPS = [
 ] as const;
 
 function InvoicesContent({ workspaceId, currency, startOpen, quotations }: WorkspaceInfo & { startOpen: boolean; quotations: boolean }) {
+  const modules = useWorkspaceModules(workspaceId);
+  const jobsEnabled = Boolean(modules.query.data) && modules.isOn("jobs");
   const [invoiceTab, setActiveTab] = useState<"invoices" | "debit-notes">("invoices");
   const activeTab = quotations ? "estimates" : invoiceTab;
 
   // Invoices state
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(startOpen);
   const [invoiceStep, setInvoiceStep] = useState<1 | 2 | 3>(1);
-  const invoices = useRecords<Invoice>("invoices", workspaceId, {}, !quotations);
+  const [statusFilter, setStatusFilter] = useState("");
+  const invoices = useRecords<Invoice>("invoices", workspaceId, { status: statusFilter || undefined }, !quotations);
 
   // Estimates state
-  const estimates = useRecords<Estimate>("estimates", workspaceId, {}, quotations);
+  const estimates = useRecords<Estimate>("estimates", workspaceId, { status: statusFilter || undefined }, quotations);
 
   const quotationStats = useQuery({
     queryKey: ["money", workspaceId, "quotation-summary"],
@@ -500,6 +506,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
     <AppRowActions
       ariaLabel="Estimate actions"
       items={[
+        { key: "view", label: "View quotation", icon: <Eye />, href: `/quotes/${row.id}` },
         {
           key: "share",
           label: "Share",
@@ -522,7 +529,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
               },
             ]
           : []),
-        ...(row.status === "accepted" && !row.job_id
+        ...(jobsEnabled && row.status === "accepted" && !row.job_id
           ? [
               {
                 key: "start_job",
@@ -530,7 +537,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
                 icon: <Plus size={16} aria-hidden="true" />,
                 onClick: async () => {
                   try {
-                    const detail = await jobsApi.startFromEstimate(workspaceId, row.id, `start-job-${row.id}-${Date.now()}`);
+                    const detail = await jobsApi.startFromEstimate(workspaceId, row.id, `start-job-${row.id}`);
                     toast.success(`Started ${detail.job.job_number}`);
                     router.push(`/jobs/${detail.job.id}`);
                   } catch (err: unknown) {
@@ -544,7 +551,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
           key: "convert",
           label: "Convert to Invoice",
           icon: <ArrowsClockwise size={16} aria-hidden="true" />,
-          disabled: row.status === "converted" || row.status === "declined" || row.status === "expired",
+          disabled: row.converted_invoice_id != null || row.status === "declined" || row.display_status === "expired" || row.status === "expired",
           onClick: () => setPending({ kind: "convert_estimate", estimate: row }),
         },
         {
@@ -558,7 +565,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
           key: "accept",
           label: "Mark Accepted",
           icon: <CheckCircle size={16} aria-hidden="true" />,
-          disabled: row.status === "converted" || row.status === "accepted",
+          disabled: row.display_status !== "sent",
           onClick: () => updateEstimateStatusAction.mutate({ estimate: row, status: "accepted" }),
         },
         {
@@ -566,7 +573,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
           label: "Mark Declined",
           icon: <XCircle size={16} aria-hidden="true" />,
           danger: true,
-          disabled: row.status === "converted" || row.status === "declined",
+          disabled: row.display_status !== "sent",
           onClick: () => updateEstimateStatusAction.mutate({ estimate: row, status: "declined" }),
         },
       ]}
@@ -612,6 +619,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
           isLoading={invoices.isPending}
           isError={invoices.isError}
           server={invoices.controls}
+          filters={<FilterDropdown label="Status" value={statusFilter} onChange={setStatusFilter} options={recordStatusOptions("invoice")} />}
           searchPlaceholder="Search number or customer"
           empty={
             <EmptyState
@@ -634,7 +642,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
             },
             { key: "customer", label: "Customer", render: (row) => row.customer_name },
             { key: "due", label: "Due", render: (row) => formatDate(row.due_date) },
-            { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
+            { key: "status", label: "Status", render: (row) => <RecordStatus record={row} /> },
             { key: "paid", label: "Paid", align: "right", render: (row) => <span className="tabular">{money(row.paid_amount_minor, row)}</span> },
             { key: "total", label: "Total", align: "right", render: (row) => <span className="tabular font-semibold">{money(row.total_amount_minor, row)}</span> },
             { key: "actions", label: "", align: "right", render: invoiceRowActions },
@@ -646,7 +654,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
               reference={row.invoice_number}
               title={row.customer_name}
               amount={money(row.total_amount_minor, row)}
-              status={<StatusBadge status={row.status} />}
+              status={<RecordStatus record={row} />}
               meta={[
                 { label: "Paid", value: money(row.paid_amount_minor, row) },
                 { label: "Due", value: formatDate(row.due_date) },
@@ -668,6 +676,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
           isLoading={estimates.isPending}
           isError={estimates.isError}
           server={estimates.controls}
+          filters={<FilterDropdown label="Status" value={statusFilter} onChange={setStatusFilter} options={recordStatusOptions("quote")} />}
           searchPlaceholder="Search estimate # or customer"
           empty={
             <EmptyState
@@ -678,11 +687,11 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
             />
           }
           columns={[
-            { key: "number", label: "Estimate #", render: (row) => <span className="font-medium text-foreground">{row.estimate_number}</span> },
+            { key: "number", label: "Estimate #", render: (row) => <Link href={`/quotes/${row.id}`} className="font-medium hover:underline">{row.estimate_number}</Link> },
             { key: "customer", label: "Customer", render: (row) => row.customer_name },
             { key: "issue", label: "Issue Date", render: (row) => formatDate(row.issue_date) },
             { key: "expiry", label: "Expires", render: (row) => formatDate(row.expiry_date) },
-            { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
+            { key: "status", label: "Status", render: (row) => <RecordStatus record={row} /> },
             {
               key: "total",
               label: "Total",
@@ -698,7 +707,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
               reference={row.estimate_number}
               title={row.customer_name}
               amount={money(row.total_amount_minor, row)}
-              status={<StatusBadge status={row.status} />}
+              status={<RecordStatus record={row} />}
               meta={[
                 { label: "Issued", value: formatDate(row.issue_date) },
                 { label: "Expires", value: formatDate(row.expiry_date) },

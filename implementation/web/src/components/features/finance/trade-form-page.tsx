@@ -9,9 +9,10 @@ import { PaymentFields } from "@/components/ui/payment-fields";
 // Customers and suppliers are chosen in a drawer that can add a new one in place.
 
 import { CalendarBlank } from "@phosphor-icons/react";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 
+import { useJobCost } from "../jobs/job-cost-field";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppTextarea } from "@/components/ui/app-textarea";
@@ -100,6 +101,8 @@ interface Errors {
 function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind }) {
   const copy = COPY[kind];
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const jobCost = useJobCost(workspaceId, searchParams.get("job_id"), kind === "purchase");
   const [party, setParty] = useState<ContactValue | null>(null);
   const [date, setDate] = useState(today());
   const [amount, setAmount] = useState("");
@@ -141,6 +144,7 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
   const create = useFinanceAction(
     workspaceId,
     async (_: void, key: string) => {
+      jobCost.check();
       const partyId = party ? Number(party.id) : undefined;
       const legs =
         status === "unpaid" ? undefined : [{ money_account_id: Number(accountId), ...(status === "part" ? { amount: paidAmount.replace(/,/g, "") } : {}) }];
@@ -161,17 +165,23 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
         notes: notes.trim() || undefined,
         payment_legs: legs,
       };
-      return kind === "sale"
-        ? financeApi.createSale(workspaceId, { ...common, customer_id: partyId, customer_name: party?.name || copy.fallback, sale_date: date }, key)
-        : financeApi.createPurchase(
-            workspaceId,
-            { ...common, supplier_id: partyId, supplier_name: party?.name || copy.fallback, purchase_date: date, category_id: categoryId ? Number(categoryId) : undefined },
-            key,
-          );
+      if (kind === "sale") {
+        await financeApi.createSale(workspaceId, { ...common, customer_id: partyId, customer_name: party?.name || copy.fallback, sale_date: date }, key);
+        return undefined;
+      }
+      const purchase = await financeApi.createPurchase(workspaceId,
+        { ...common, supplier_id: partyId, supplier_name: party?.name || copy.fallback, purchase_date: date, category_id: categoryId ? Number(categoryId) : undefined },
+        key,
+      );
+      return jobCost.finish("purchase", purchase.purchase.id);
     },
     {
       success: copy.saved,
-      onDone: () => setSaved({ total, paid: paidNow, party: party?.name || copy.fallback }),
+      keepKeyOnError: Boolean(jobCost.id),
+      onDone: (jobHref) => {
+        if (typeof jobHref === "string") router.push(jobHref);
+        else setSaved({ total, paid: paidNow, party: party?.name || copy.fallback });
+      },
     },
   );
 
@@ -277,6 +287,7 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
       {flow.step === 2 && <>
       <FormSection title="Who and when" description={copy.partyHint}>
         <ContactPicker workspaceId={workspaceId} kind={kind === "sale" ? "customers" : "suppliers"} value={party} onChange={setParty} />
+        {jobCost.field}
         <FormGrid>
           <AppInput
             label="Date"
@@ -345,7 +356,7 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
 
 export function TradeFormPage({ kind }: { kind: Kind }) {
   return (
-    <WorkspaceGate businessOnly>{(workspace) => <TradeForm key={workspace.workspaceId} {...workspace} kind={kind} />}</WorkspaceGate>
+    <Suspense><WorkspaceGate businessOnly>{(workspace) => <TradeForm key={workspace.workspaceId} {...workspace} kind={kind} />}</WorkspaceGate></Suspense>
   );
 }
 
