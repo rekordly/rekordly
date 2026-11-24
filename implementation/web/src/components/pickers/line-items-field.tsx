@@ -141,6 +141,7 @@ function ItemForm({
   const [line, setLine] = useState<LineItem>(initial);
   const [discount, setDiscount] = useState<DiscountValue>({ mode: "fixed", amount: initial.discount_amount ?? "" });
   const [showDiscount, setShowDiscount] = useState(Boolean(initial.discount_amount));
+  const [discountEditing, setDiscountEditing] = useState(false);
   const [saveToProducts, setSaveToProducts] = useState(false);
   const [kind, setKind] = useState<"non_stock" | "service">("non_stock");
   const [errors, setErrors] = useState<{ description?: string; price?: string; quantity?: string; discount?: string; save?: string }>({});
@@ -306,10 +307,11 @@ function ItemForm({
               />
             ) : null}
             {context !== "purchase" ? (
-              showDiscount ? (
-                <div className={`animate-fade-up ${showCost ? "" : "col-span-2"}`}>
+              discountEditing ? (
+                <div className={`animate-fade-up space-y-2 ${showCost ? "col-span-2" : "col-span-2"}`}>
                   <DiscountInput
                     label="Discount"
+                    autoFocus
                     currency={currency}
                     exponent={exponent}
                     baseMinor={grossMinor}
@@ -318,10 +320,21 @@ function ItemForm({
                     onValueChange={(value) => { setDiscount(value); setErrors((current) => ({ ...current, discount: undefined })); }}
                     errorMessage={errors.discount}
                   />
+                  <div className="flex gap-2">
+                    <AppButton size="sm" variant="ghost" label="Remove" onPress={() => { setDiscount({ mode: "fixed", amount: "" }); setShowDiscount(false); setDiscountEditing(false); }} />
+                    <AppButton size="sm" label="Done" isDisabled={discountMinor > grossMinor} onPress={() => { setDiscountEditing(false); setShowDiscount(discountMinor > BigInt(0)); }} />
+                  </div>
+                </div>
+              ) : showDiscount && discountMinor > BigInt(0) ? (
+                <div className={`flex items-end ${showCost ? "" : "col-span-2"}`}>
+                  <div className="flex h-11 w-full items-center justify-between gap-2 rounded-xl bg-surface-secondary px-3 text-[13px]">
+                    <span className="font-medium">Discount <span className="tabular">−{show(discountMinor)}</span></span>
+                    <button type="button" onClick={() => setDiscountEditing(true)} className="cursor-pointer font-semibold text-primary hover:underline">Edit</button>
+                  </div>
                 </div>
               ) : (
                 <div className={`flex items-end ${showCost ? "" : "col-span-2"}`}>
-                  <button type="button" onClick={() => setShowDiscount(true)} className="h-11 cursor-pointer text-[13px] font-semibold text-primary hover:underline">
+                  <button type="button" onClick={() => { setShowDiscount(true); setDiscountEditing(true); }} className="h-11 cursor-pointer text-[13px] font-semibold text-primary hover:underline">
                     + Add discount
                   </button>
                 </div>
