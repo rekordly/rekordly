@@ -1,20 +1,11 @@
 "use client";
 
-import {
-  CheckCircle,
-  DeviceMobile,
-  Desktop,
-  Globe,
-  LinkSimple,
-  Package,
-  Plus,
-  ShoppingBag,
-  Storefront as StorefrontIcon,
-} from "@phosphor-icons/react";
+import { CheckCircle, Desktop, DeviceMobile, EyeSlash, Globe, LinkSimple, Package, Plus, ShoppingBag, Storefront as StorefrontIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
@@ -139,14 +130,14 @@ function StorefrontAdminContent({ workspaceId, currency, initialTab = "overview"
   if (!sf) {
     return (
       <Page>
-        <PageHeader title="Storefront" description="Create an optional public storefront for your business without disrupting internal books or stock." />
+        <PageHeader title="Storefront" description="Sell online from your own store page." />
         <EmptyState
           icon={StorefrontIcon}
           title="No storefront created yet"
-          description="Set up a draft shop to customize branding, choose which catalogue products are visible, and accept customer order requests."
+          description="Set up your store to start selling online."
           action={<AppButton startContent={<Plus weight="bold" />} label="Create draft storefront" onPress={() => setIsCreateOpen(true)} />}
         />
-        <FormDrawer isOpen={isCreateOpen} onOpenChange={setIsCreateOpen} title="Create business storefront" description="Your storefront starts safely in draft mode. Nothing goes public until you publish." submitLabel="Create draft" isSubmitting={createSF.isPending} onSubmit={(e) => { e.preventDefault(); createSF.mutate(undefined); }}>
+        <FormDrawer isOpen={isCreateOpen} onOpenChange={setIsCreateOpen} title="Create business storefront" description="It stays private until you publish." submitLabel="Create draft" isSubmitting={createSF.isPending} onSubmit={(e) => { e.preventDefault(); createSF.mutate(undefined); }}>
           <AppInput label="Store display name" isRequired value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Kola Ventures" />
           <AppInput label="Subdomain slug" isRequired value={newSlug} onChange={(e) => setNewSlug(e.target.value)} placeholder="kola-ventures" description="Customers can visit kola-ventures.rekordly.com" />
           <AppSelect label="Starter theme" selectedKey={newTheme} onSelectionChange={setNewTheme} options={[{ key: "simple", label: "Simple" }, { key: "boutique", label: "Boutique" }]} />
@@ -164,21 +155,15 @@ function StorefrontAdminContent({ workspaceId, currency, initialTab = "overview"
         title={initialTab === "orders" ? "Orders" : sf.name}
         badge={<StatusPill tone={sf.status === "published" ? "success" : "neutral"}>{sf.status === "published" ? "Live" : "Unpublished"}</StatusPill>}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {sf.status === "published" ? (
-              <Link href={`/s/${sf.slug}`} target="_blank" className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-[14px] font-medium hover:bg-surface-secondary">
-                <LinkSimple size={16} />
-                Open store
-              </Link>
-            ) : null}
-            {canPublish ? (
-              sf.status === "published" ? (
-                <AppButton variant="secondary" label="Unpublish" isLoading={unpublishAction.isPending} onPress={() => unpublishAction.mutate(undefined)} />
-              ) : (
-                <AppButton variant="primary" startContent={<CheckCircle weight="duotone" />} label="Publish store" isLoading={publishAction.isPending} onPress={() => publishAction.mutate(undefined)} />
-              )
-            ) : null}
-          </div>
+          <HeaderActions
+            items={[
+              sf.status === "published" && { key: "open", label: "Open store", icon: <LinkSimple />, onClick: () => window.open(`/s/${sf.slug}`, "_blank", "noopener,noreferrer") },
+              canPublish && sf.status === "published" && { key: "unpublish", label: "Unpublish", icon: <EyeSlash />, danger: true, onClick: () => unpublishAction.mutate(undefined) },
+            ]}
+            primary={canPublish && sf.status !== "published"
+              ? <AppButton startContent={<CheckCircle weight="duotone" />} label="Publish store" isLoading={publishAction.isPending} onPress={() => publishAction.mutate(undefined)} />
+              : undefined}
+          />
         }
       />
       <StorefrontStats workspaceId={workspaceId} />
@@ -313,7 +298,7 @@ function StorefrontAdminContent({ workspaceId, currency, initialTab = "overview"
             isError={ordersQuery.isError}
             searchPlaceholder="Search order reference or customer"
             getSearchText={(o) => `${o.order_reference} ${o.customer_name} ${o.commercial_status}`}
-            empty={<EmptyState icon={ShoppingBag} title="No order requests yet" description="Guest checkout requests from your storefront will appear here for confirmation and stock reservation." />}
+            empty={<EmptyState icon={ShoppingBag} title="No order requests yet" description="Orders from your store show here." />}
             columns={[
               { key: "ref", label: "Reference", render: (o) => <span className="font-semibold text-foreground">{o.order_reference}</span> },
               { key: "customer", label: "Customer", render: (o) => o.customer_name },

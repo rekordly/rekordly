@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle, Copy, Clock, ShoppingBag, Warning, Receipt, Package, Truck, CreditCard, Phone, EnvelopeSimple, MapPin } from "@phosphor-icons/react";
+import { ArrowUUpLeft, CheckCircle, Clock, Copy, CreditCard, EnvelopeSimple, MapPin, Package, Phone, Receipt, ShoppingBag, Truck, Warning, XCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -145,8 +145,8 @@ export function PublicOrderStatusClient({ token }: { token: string }) {
 
   return <main className="min-h-screen bg-background px-4 py-8 sm:px-8"><div className="mx-auto max-w-7xl">
     <DocumentShell stickyColumns actions={<DocumentActions primary={<DocumentChat docType="storefront_order" docId={token} partyName={order.storefront_name} isGuest label="Messages" fetchMessages={loadMessages} sendMessage={async (message) => { await financeApi.postPublicOrderMessage(token, message); await invalidate(); }} />} more={[
-      canCancelBeforeConfirm && { key: "cancel", label: "Cancel order request", danger: true, onClick: () => setAction("cancel") },
-      ["fulfilled", "partially_fulfilled"].includes(order.fulfilment_status) && { key: "return", label: "Request a return", onClick: () => setAction("return") },
+      canCancelBeforeConfirm && { key: "cancel", icon: <XCircle size={16} />, label: "Cancel order request", danger: true, onClick: () => setAction("cancel") },
+      ["fulfilled", "partially_fulfilled"].includes(order.fulfilment_status) && { key: "return", icon: <ArrowUUpLeft size={16} />, label: "Request a return", onClick: () => setAction("return") },
     ]} />} back={{ href: '/s/' + order.storefront_slug + '/shop', label: order.storefront_name }} title={order.order_reference} subtitle={'Placed ' + formatDate(order.created_at)} status={<StatusPill tone={['confirmed', 'completed'].includes(order.commercial_status) ? 'success' : order.commercial_status === 'cancelled' ? 'danger' : 'neutral'}>{orderLabel(order.commercial_status)}</StatusPill>}
       kpis={<><KpiCard tone="accent" icon={Receipt} label="Order total" value={money(order.total_minor)} hint="Including delivery" /><KpiCard icon={Package} label="Items" value={String(order.lines.length)} hint="Products in your order" /><KpiCard icon={Truck} label="Delivery" value={orderLabel(order.fulfilment_status)} hint={orderLabel(order.delivery_method)} /><KpiCard icon={CreditCard} label="Payment" value={orderLabel(order.payment_status)} hint={order.payment_arrangement ? orderLabel(order.payment_arrangement) : 'Contact the store'} /></>}
       banner={<>

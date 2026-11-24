@@ -15,20 +15,7 @@ import { capitalise, formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
 import { PAYMENT_METHOD_LABELS, posApi, type PosPaymentMethod } from "@/lib/pos";
 
-import {
-  DetailsPanel,
-  DocumentActions,
-  DocumentError,
-  DocumentShell,
-  DocumentSkeleton,
-  DocumentTabs,
-  ItemsTable,
-  LineList,
-  minorToInput,
-  StatusTimeline,
-  SummaryRow,
-  trimQty,
-} from "./document-page";
+import { ActivityCard, DetailsPanel, DocumentItemsCard, DocumentActions, DocumentError, DocumentShell, DocumentSkeleton, ItemsTable, minorToInput, StatusTimeline, SummaryRow, trimQty } from "./document-page";
 import { AdjustmentHistory } from "./adjustment-history";
 import { FulfillSaleDialog } from "./fulfill-sale-dialog";
 import { PaymentDrawer } from "./payment-drawer";
@@ -63,6 +50,7 @@ function SaleDetailContent({ workspaceId, currency, id, openReturn }: WorkspaceI
   const exp = sale.currency_exponent ?? 2;
   const money = (minor?: string | number | bigint) => formatMinorAmount((minor ?? 0).toString(), cur, exp);
   const remaining = BigInt(sale.total_amount_minor) - BigInt(sale.paid_amount_minor);
+  const itemsSubtotal = items.reduce((sum, item) => sum + BigInt(String(item.amount_minor)), BigInt(0));
   const received = BigInt(sale.paid_amount_minor) - BigInt(reduction);
   const voided = sale.status === "voided";
   const returnable = returnableQuery.data;
@@ -128,74 +116,63 @@ function SaleDetailContent({ workspaceId, currency, id, openReturn }: WorkspaceI
         </>
       }
     >
-      <DocumentTabs
-        tabs={[
-          {
-            key: "items",
-            label: "Items",
-            count: items.length,
-            content: (
-              <ItemsTable
-                minHeight
-                rows={items}
-                rowKey={(item) => item.id}
-                columns={[
-                  { key: "item", label: "Item", render: (item) => <span className="font-semibold">{item.description}</span> },
-                  {
-                    key: "qty",
-                    label: "Quantity",
-                    align: "right",
-                    render: (item) => {
-                      const line = returnable?.lines.find((l) => l.sale_item_id === item.id);
-                      const back = line && Number(line.returned_quantity) > 0 ? ` (${trimQty(line.returned_quantity)} returned)` : "";
-                      return `${trimQty(item.quantity)}${back}`;
-                    },
-                  },
-                  { key: "price", label: "Unit price", align: "right", render: (item) => money(item.unit_price_minor) },
-                  { key: "total", label: "Total", align: "right", render: (item) => <span className="font-semibold">{money(item.amount_minor)}</span> },
-                ]}
-                card={(item) => ({ title: item.description, sub: `${trimQty(item.quantity)} × ${money(item.unit_price_minor)}`, amount: money(item.amount_minor) })}
-                total={{ label: "Total", amount: money(sale.total_amount_minor) }}
-                empty="No item lines on this sale."
-              />
-            ),
-          },
-          {
-            key: "payments",
-            label: "Payments",
-            count: payments.length,
-            content: (
-              <LineList
-                rows={payments.map(({ payment }) => ({
-                  key: payment.id,
-                  title: formatDate(payment.payment_date),
-                  sub: payment.reference || payment.notes || capitalise(payment.status),
-                  amount: <span className="text-primary">{money(payment.total_amount_minor)}</span>,
-                }))}
-                empty="No payments yet."
-              />
-            ),
-          },
-          {
-            key: "returns",
-            label: "Returns",
-            count: returns.length,
-            content: (
-              <LineList
-                rows={returns.map((r) => ({
-                  key: r.id,
-                  title: `${r.return_number} · ${formatDate(r.return_date)}`,
-                  sub:
-                    (r.action_taken === "refund" || r.status === "refunded")
+      <DocumentItemsCard
+        count={items.length}
+        totals={[
+          ...(itemsSubtotal > BigInt(sale.total_amount_minor) ? [
+            { label: "Subtotal", value: money(itemsSubtotal) },
+            { label: "Discount", value: `−${money(itemsSubtotal - BigInt(sale.total_amount_minor))}` },
+          ] : []),
+          { label: "Total", value: money(sale.total_amount_minor) },
+          { label: "Paid", value: money(received) },
+          ...(returnedTotal > ZERO ? [{ label: "Returned", value: `−${money(returnedTotal)}` }] : []),
+          { label: remaining > ZERO ? "Still to pay" : "Balance", value: money(remaining > ZERO ? remaining : ZERO), strong: true, tone: remaining > ZERO ? undefined : ("success" as const) },
+        ]}
+      >
+        <ItemsTable
+          rows={items}
+          rowKey={(item) => item.id}
+          columns={[
+            { key: "item", label: "Item", render: (item) => <span className="font-semibold">{item.description}</span> },
+            {
+              key: "qty",
+              label: "Quantity",
+              align: "right",
+              render: (item) => {
+                const line = returnable?.lines.find((l) => l.sale_item_id === item.id);
+                const back = line && Number(line.returned_quantity) > 0 ? ` (${trimQty(line.returned_quantity)} returned)` : "";
+                return `${trimQty(item.quantity)}${back}`;
+              },
+            },
+            { key: "price", label: "Unit price", align: "right", render: (item) => money(item.unit_price_minor) },
+            { key: "total", label: "Total", align: "right", render: (item) => <span className="font-semibold">{money(item.amount_minor)}</span> },
+          ]}
+          card={(item) => ({ title: item.description, sub: `${trimQty(item.quantity)} × ${money(item.unit_price_minor)}`, amount: money(item.amount_minor) })}
+          empty="No item lines on this sale."
+        />
+      </DocumentItemsCard>
+
+      <ActivityCard
+        empty="No payments or returns yet."
+        items={[
+          ...payments.map(({ payment }) => ({
+            key: `payment-${payment.id}`,
+            title: "Payment received",
+            subtitle: payment.reference || payment.notes || undefined,
+            date: payment.payment_date,
+            amount: money(payment.total_amount_minor),
+          })),
+          ...returns.map((r) => ({
+            key: `return-${r.id}`,
+            title: `Return ${r.return_number}`,
+            subtitle: (r.action_taken === "refund" || r.status === "refunded")
                       ? `Refunded${r.refund_method ? ` by ${PAYMENT_METHOD_LABELS[r.refund_method as PosPaymentMethod]?.toLowerCase() ?? r.refund_method}` : ""}${r.refund_account_name ? ` from ${r.refund_account_name}` : ""} · ${r.reason}`
                       : r.status === "applied" ? `Reduced balance · ${r.reason}` : r.action_taken === "refund_later" ? `Refund pending · ${r.reason}` : `Credited to the customer · ${r.reason}`,
-                  amount: <span className="text-danger">-{money(r.total_minor)}</span>,
-                }))}
-                empty="Nothing has been returned."
-              />
-            ),
-          },
-        ]}
+            date: r.return_date,
+            amount: `−${money(r.total_minor)}`,
+            tone: "danger" as const,
+          })),
+        ].sort((x, y) => (x.date < y.date ? 1 : -1))}
       />
 
       {invoiceId && fulfilling && <FulfillSaleDialog workspaceId={workspaceId} invoiceId={invoiceId} onClose={() => setFulfilling(false)} />}

@@ -17,9 +17,11 @@ import {
 } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { KpiCard } from "@/components/ui/cards";
 import { DataView } from "@/components/ui/data-view";
@@ -162,6 +164,7 @@ function ProductDetailContent({ workspaceId, productId }: WorkspaceInfo & { prod
   const [tab, setTab] = useState<Tab>("overview");
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [priceOpen, setPriceOpen] = useState(false);
+  const router = useRouter();
   const [activeImage, setActiveImage] = useState(0);
   const detail = useQuery({ queryKey: productKeys.detail(workspaceId, productId), queryFn: () => productsApi.get(workspaceId, productId) });
   const history = useQuery({
@@ -252,20 +255,16 @@ function ProductDetailContent({ workspaceId, productId }: WorkspaceInfo & { prod
               </p>
             </div>
           </div>
-          <div className="flex shrink-0 gap-2">
-            {isArchived ? (
-              <AppButton variant="secondary" startContent={<ArrowCounterClockwise />} label="Restore" isLoading={archive.isPending} onPress={() => archive.mutate(false)} />
-            ) : (
-              <>
-                <AppButton variant="ghost" startContent={<Archive />} label="Archive" onPress={() => setConfirmArchive(true)} />
-                <AppButton variant="secondary" startContent={<Tag />} label="Change price" onPress={() => setPriceOpen(true)} />
-              </>
-            )}
-            <Link href={`/products/${product.id}/edit`} className="inline-flex h-10 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-medium text-accent-foreground transition-opacity hover:opacity-90">
-              <PencilSimple size={16} aria-hidden="true" />
-              Edit
-            </Link>
-          </div>
+          <HeaderActions
+            primary={isArchived
+              ? <AppButton startContent={<ArrowCounterClockwise />} label="Restore" isLoading={archive.isPending} onPress={() => archive.mutate(false)} />
+              : <AppButton startContent={<PencilSimple />} label="Edit" onPress={() => router.push(`/products/${product.id}/edit`)} />}
+            items={[
+              !isArchived && { key: "price", label: "Change price", icon: <Tag />, onClick: () => setPriceOpen(true) },
+              isArchived && { key: "edit", label: "Edit", icon: <PencilSimple />, href: `/products/${product.id}/edit` },
+              !isArchived && { key: "archive", label: "Archive", icon: <Archive />, danger: true, onClick: () => setConfirmArchive(true) },
+            ]}
+          />
         </div>
       </div>
 

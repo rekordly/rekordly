@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
@@ -112,16 +113,12 @@ export function NotificationInboxPage() {
     <Page>
       <PageHeader
         title="Notifications"
-        description={`${unread} unread notification(s). Dismissing a notification does not resolve underlying review items.`}
+        description={unread ? `${unread} unread` : undefined}
         actions={
-          <div className="flex flex-wrap gap-2">
-            {unread > 0 ? (
-              <AppButton variant="secondary" startContent={<CheckCircle size={16} />} label="Mark all read" onPress={() => bulkRead.mutate()} />
-            ) : null}
-            {canPrefs ? (
-              <AppButton variant="tertiary" startContent={<GearSix size={16} />} label="Preferences" onPress={() => setPrefsOpen(true)} />
-            ) : null}
-          </div>
+          <HeaderActions
+            items={[canPrefs && { key: "prefs", label: "Preferences", icon: <GearSix />, onClick: () => setPrefsOpen(true) }]}
+            primary={unread > 0 ? <AppButton startContent={<CheckCircle size={16} />} label="Mark all read" onPress={() => bulkRead.mutate()} /> : undefined}
+          />
         }
       />
 

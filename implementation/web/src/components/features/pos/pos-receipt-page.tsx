@@ -6,6 +6,7 @@ import { Printer, WhatsappLogo } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { Page, PageHeader } from "@/components/ui/page";
 import { moneyKeys } from "@/lib/money";
@@ -32,10 +33,10 @@ function ReceiptContent({ workspaceId, saleId }: { workspaceId: number; saleId: 
         title={`Receipt ${receipt.data.receipt_number}`}
         back={<Link href={back.href} className="hover:text-foreground">Back to sale</Link>}
         actions={
-          <div className="flex gap-2">
-            <AppButton variant="secondary" startContent={<WhatsappLogo />} label="WhatsApp" onPress={() => window.open(share, "_blank", "noopener,noreferrer")} />
-            <AppButton startContent={<Printer />} label="Print" onPress={() => window.print()} />
-          </div>
+          <HeaderActions
+            items={[{ key: "whatsapp", label: "Send on WhatsApp", icon: <WhatsappLogo />, onClick: () => window.open(share, "_blank", "noopener,noreferrer") }]}
+            primary={<AppButton startContent={<Printer />} label="Print" onPress={() => window.print()} />}
+          />
         }
       />
       <div className="pos-print-area mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-border shadow-sm">

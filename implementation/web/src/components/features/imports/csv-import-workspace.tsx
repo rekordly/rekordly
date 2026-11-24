@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
@@ -194,20 +195,16 @@ function CSVImportContent({ workspaceId, currency }: WorkspaceInfo) {
   return (
     <Page>
       <PageHeader
-        title="CSV Imports"
-        description="Upload private CSV statements, map date/number conventions explicitly, review duplicates & matches, and confirm through deterministic posting."
+        title="CSV imports"
+        description="Bring in bank statements and records from a CSV file."
         actions={
           activeBatchId ? (
-            <div className="flex flex-wrap gap-2">
-              {canReview ? (
-                <a href={`/api/v1/workspaces/${workspaceId}/imports/${activeBatchId}/export-failures`} target="_blank" rel="noreferrer">
-                  <AppButton variant="tertiary" startContent={<DownloadSimple size={16} />} label="Export failures CSV" />
-                </a>
-              ) : null}
-              {canUndo && b && b.posted_count > 0 ? (
-                <AppButton variant="secondary" startContent={<ArrowCounterClockwise size={16} />} label="Undo import" onPress={() => undoPreviewMutation.mutate()} />
-              ) : null}
-            </div>
+            <HeaderActions
+              items={[
+                canReview && { key: "failures", label: "Export failed rows", icon: <DownloadSimple />, onClick: () => window.open(`/api/v1/workspaces/${workspaceId}/imports/${activeBatchId}/export-failures`, "_blank", "noopener,noreferrer") },
+                canUndo && b && b.posted_count > 0 && { key: "undo", label: "Undo import", icon: <ArrowCounterClockwise />, danger: true, onClick: () => undoPreviewMutation.mutate() },
+              ]}
+            />
           ) : null
         }
       />

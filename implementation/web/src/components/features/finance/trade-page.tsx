@@ -3,7 +3,7 @@
 // Sales and purchases lists. Recording happens on its own page (/sales/new, /purchases/new).
 
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
-import { CashRegister, HandCoins, Plus, Receipt, ShoppingCart } from "@phosphor-icons/react";
+import { ArrowUUpLeft, CashRegister, Eye, HandCoins, Plus, Receipt, ShoppingCart } from "@phosphor-icons/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -107,12 +107,12 @@ function TradeContent({ workspaceId, currency, kind, startOpen }: WorkspaceInfo 
       items={[
         {
           key: "open",
-          label: "Open details",
-          icon: <Receipt size={16} aria-hidden="true" />,
+          label: kind === "sale" ? "View sale" : "View purchase",
+          icon: <Eye size={16} aria-hidden="true" />,
           onClick: () => router.push(detailHref(row)),
         },
         ...(kind === "sale" && row.status !== "voided" ? [{
-          key: "return",
+          key: "return", icon: <ArrowUUpLeft size={16} />,
           label: "Return items",
           onClick: () => router.push(`/sales/${row.id}?action=return`),
         }] : []),

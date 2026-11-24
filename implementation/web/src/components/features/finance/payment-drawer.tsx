@@ -200,12 +200,31 @@ function PaymentDrawerForm({
   };
 
   const editingLeg = legDrawer?.editIndex !== undefined ? legs[legDrawer.editIndex] : undefined;
+  const dueMinor = preset?.defaultAmount ? toMinor(preset.defaultAmount) : null;
+  const payingMinor = legs.length > 0 ? totalLegsMinor : toMinor(amount);
+  const leftMinor = dueMinor !== null ? dueMinor - payingMinor : null;
+  const summary = (
+    <dl className="space-y-1.5 text-[13px]">
+      {dueMinor !== null ? <div className="flex justify-between gap-3 text-muted"><dt>Balance due</dt><dd className="tabular">{showMoney(dueMinor)}</dd></div> : null}
+      <div className="flex items-baseline justify-between gap-3">
+        <dt className="text-[15px] font-semibold">Paying now</dt>
+        <dd className="tabular text-[24px] font-bold tracking-[-0.02em]">{showMoney(payingMinor)}</dd>
+      </div>
+      {leftMinor !== null && payingMinor > BigInt(0) ? (
+        <div className={`flex justify-between gap-3 font-medium ${leftMinor < BigInt(0) ? "text-danger" : leftMinor === BigInt(0) ? "text-success" : "text-muted"}`}>
+          <dt>{leftMinor < BigInt(0) ? "More than what's due" : leftMinor === BigInt(0) ? "Fully paid" : "Left after this"}</dt>
+          <dd className="tabular">{leftMinor === BigInt(0) ? "" : showMoney(leftMinor < BigInt(0) ? -leftMinor : leftMinor)}</dd>
+        </div>
+      ) : null}
+    </dl>
+  );
   return (
     <FormDrawer
       isOpen={isOpen}
       onOpenChange={(open) => !open && close()}
       title={splitActive ? "Record split payment" : "Record payment"}
-      description={preset?.summary ?? "Record money received or paid."}
+      description={preset?.summary}
+      summary={summary}
       submitLabel="Confirm payment"
       isSubmitting={create.isPending}
       onSubmit={submit}
@@ -277,9 +296,7 @@ function PaymentDrawerForm({
       ) : (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[13px] font-medium text-foreground">
-              Accounts ({showMoney(totalLegsMinor)} total)
-            </span>
+            <span className="text-[13px] font-medium text-foreground">Accounts</span>
             <button
               type="button"
               onClick={() => setLegs([])}

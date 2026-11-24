@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { CheckCircle, Package, CreditCard, CurrencyDollar, Truck, User, Phone, EnvelopeSimple, MapPin, Receipt, QrCode } from "@phosphor-icons/react";
+import { ArrowUUpLeft, ChatCircleText, CheckCircle, CreditCard, CurrencyDollar, EnvelopeSimple, FileText, MapPin, Package, Phone, Prohibit, QrCode, Receipt, Storefront, Truck, User, XCircle } from "@phosphor-icons/react";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
@@ -106,15 +106,15 @@ function OrderContent({ workspaceId, id }: WorkspaceInfo & { id: number }) {
     return (fresh.events ?? []).map((event, index) => ({ id: index + 1, document_type: "storefront_order", document_id: id, sender_type: event.actor_type === "customer" ? "guest" : "team", sender_name: event.actor_type === "customer" ? order.customer_name : "Store", message: event.message || event.event_type, created_at: event.created_at }));
   };
   return <><DocumentShell stickyColumns back={{ href: "/store/orders", label: "Store orders" }} title={order.order_reference} subtitle={"Order from " + order.customer_name + " · " + formatDate(order.created_at)} status={statusNode} actions={<><DocumentChat label="Messages" workspaceId={workspaceId} docType="storefront_order" docId={id} partyName={order.customer_name} senderName="Store" fetchMessages={loadMessages} sendMessage={async (message) => { await financeApi.postMerchantOrderMessage(workspaceId, id, message, true); }} /><DocumentActions primary={primary} more={[
-    canFulfil && isPickup && status === "confirmed" && order.fulfilment_status === "reserved" && {key:"ready_pickup",label:"Ready for pickup",onClick:()=>readyPickup.mutate(order.version)},
-    canFulfil && isPickup && status === "confirmed" && ["packed","partially_fulfilled"].includes(order.fulfilment_status) && {key:"collect_pickup",label:"Collected (code)",onClick:()=>{setPickupCodeInput("");setSelectedAccountId("");setCollectOpen(true);}},
-    order.payment_status !== "paid" && !["declined","cancelled"].includes(status) && {key:"mark_paid",label:"Mark paid",onClick:()=>{setSelectedAccountId("");setPaidNote("");setMarkPaidOpen(true);}},
-    canConfirm && ["request_received", "needs_review", "quote_changes_requested"].includes(status) && {key:"revision",label:"Request change",onClick:()=>setAction("revision")},
-    canConfirm && ["request_received", "needs_review", "quote_changes_requested"].includes(status) && {key:"decline",label:"Decline request",onClick:()=>setAction("decline")},
-    canFulfil && ["fulfilled","partially_fulfilled"].includes(order.fulfilment_status) && {key:"return",label:"Record return",onClick:()=>setAction("return")},
-    canCancel && !["fulfilled","partially_fulfilled"].includes(order.fulfilment_status) && !["declined","cancelled","completed"].includes(status) && {key:"cancel",label:"Cancel order",onClick:()=>setAction("cancel")},
-    !order.linked_invoice_id && !["declined","cancelled"].includes(status) && {key:"invoice",label:"Create draft invoice",onClick:()=>invoice.mutate(false)},
-    !order.linked_invoice_id && !["declined","cancelled"].includes(status) && {key:"proforma",label:"Create proforma",onClick:()=>invoice.mutate(true)},
+    canFulfil && isPickup && status === "confirmed" && order.fulfilment_status === "reserved" && {key:"ready_pickup", icon: <Storefront size={16} />,label:"Ready for pickup",onClick:()=>readyPickup.mutate(order.version)},
+    canFulfil && isPickup && status === "confirmed" && ["packed","partially_fulfilled"].includes(order.fulfilment_status) && {key:"collect_pickup", icon: <CheckCircle size={16} />,label:"Collected (code)",onClick:()=>{setPickupCodeInput("");setSelectedAccountId("");setCollectOpen(true);}},
+    order.payment_status !== "paid" && !["declined","cancelled"].includes(status) && {key:"mark_paid", icon: <CheckCircle size={16} />,label:"Mark paid",onClick:()=>{setSelectedAccountId("");setPaidNote("");setMarkPaidOpen(true);}},
+    canConfirm && ["request_received", "needs_review", "quote_changes_requested"].includes(status) && {key:"revision", icon: <ChatCircleText size={16} />,label:"Request change",onClick:()=>setAction("revision")},
+    canConfirm && ["request_received", "needs_review", "quote_changes_requested"].includes(status) && {key:"decline", icon: <Prohibit size={16} />,label:"Decline request",onClick:()=>setAction("decline")},
+    canFulfil && ["fulfilled","partially_fulfilled"].includes(order.fulfilment_status) && {key:"return", icon: <ArrowUUpLeft size={16} />,label:"Record return",onClick:()=>setAction("return")},
+    canCancel && !["fulfilled","partially_fulfilled"].includes(order.fulfilment_status) && !["declined","cancelled","completed"].includes(status) && {key:"cancel", icon: <XCircle size={16} />,label:"Cancel order",onClick:()=>setAction("cancel")},
+    !order.linked_invoice_id && !["declined","cancelled"].includes(status) && {key:"invoice", icon: <FileText size={16} />,label:"Create draft invoice",onClick:()=>invoice.mutate(false)},
+    !order.linked_invoice_id && !["declined","cancelled"].includes(status) && {key:"proforma", icon: <FileText size={16} />,label:"Create proforma",onClick:()=>invoice.mutate(true)},
   ]} /></>}
     kpis={<><KpiCard tone="accent" icon={CurrencyDollar} label="Order total" value={money(order.total_minor)} hint="Including delivery" /><KpiCard icon={Package} label="Items" value={String(order.lines?.length ?? 0)} hint="Products in this order" /><KpiCard icon={CreditCard} label="Payment" value={orderLabel(order.payment_status)} hint={order.payment_arrangement || "Payment arrangement not set"} /><KpiCard icon={Truck} label="Delivery progress" value={orderLabel(order.fulfilment_status)} hint={orderLabel(order.delivery_method)} /></>}
     aside={<>

@@ -189,7 +189,7 @@ function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
               <EmptyState
                 icon={Receipt}
                 title="No personal activity in this filter"
-                description="Adjust the date range or record income, expenses, transfers, loans, investments, or assets."
+                description="Change the dates or record something."
               />
             }
           />

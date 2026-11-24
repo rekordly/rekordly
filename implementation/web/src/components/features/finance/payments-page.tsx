@@ -1,20 +1,10 @@
 "use client";
 
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  Copy,
-  Envelope,
-  Eye,
-  HandCoins,
-  ListChecks,
-  Plus,
-  Receipt,
-  WhatsappLogo,
-} from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, Copy, Envelope, Eye, HandCoins, ListChecks, Plus, Receipt, WhatsappLogo } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useState } from "react";
 
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { DataView } from "@/components/ui/data-view";
@@ -76,7 +66,7 @@ function PaymentsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
       items={[
         {
           key: "inspect",
-          label: "Inspect legs & details",
+          label: "View payment",
           icon: <Eye size={16} aria-hidden="true" />,
           onClick: () => handleInspectPayment(row),
         },
@@ -97,10 +87,10 @@ function PaymentsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
         title="Payments"
         description="Money received from customers and paid to suppliers."
         actions={
-          <div className="flex flex-wrap gap-2">
-            <AppButton variant="secondary" startContent={<ListChecks weight="bold" />} label="Allocate receipt" onPress={() => setIsAllocationOpen(true)} />
-            <AppButton startContent={<Plus weight="bold" />} label="Record payment" onPress={() => setIsOpen(true)} />
-          </div>
+          <HeaderActions
+            items={[{ key: "allocate", label: "Allocate receipt", icon: <ListChecks />, onClick: () => setIsAllocationOpen(true) }]}
+            primary={<AppButton startContent={<Plus weight="bold" />} label="Record payment" onPress={() => setIsOpen(true)} />}
+          />
         }
       />
       <PageStats kind="payments" workspaceId={workspaceId} currency={currency} />

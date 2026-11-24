@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowsClockwise, CalendarCheck, CheckCircle, Lock, LockOpen, Plus, WarningCircle } from "@phosphor-icons/react";
+import { ArrowsClockwise, CalendarCheck, CheckCircle, Lock, LockOpen, Plus, WarningCircle, Wrench } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { endOfMonth, format, startOfMonth } from "date-fns";
 import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
@@ -108,16 +109,16 @@ function PeriodsReconContent({ workspaceId, currency }: WorkspaceInfo) {
   return (
     <Page>
       <PageHeader
-        title="Periods & Reconciliation"
-        description="Enforce period close gates, lock historical periods, and verify GL control accounts against subledgers."
+        title="Periods & reconciliation"
+        description="Close periods and check control accounts."
         actions={
           tab === "periods" ? (
             <AppButton startContent={<Plus weight="bold" />} label="New period" onPress={() => setCreateOpen(true)} />
           ) : (
-            <div className="flex gap-2">
-              <AppButton variant="secondary" label="Rebuild projections" isLoading={runRebuild.isPending} onPress={() => runRebuild.mutate(undefined)} />
-              <AppButton startContent={<ArrowsClockwise weight="bold" />} label="Run reconciliation" isLoading={runRecon.isPending} onPress={() => runRecon.mutate(undefined)} />
-            </div>
+            <HeaderActions
+              items={[{ key: "rebuild", label: "Rebuild projections", icon: <Wrench />, onClick: () => runRebuild.mutate(undefined) }]}
+              primary={<AppButton startContent={<ArrowsClockwise weight="bold" />} label="Run reconciliation" isLoading={runRecon.isPending} onPress={() => runRecon.mutate(undefined)} />}
+            />
           )
         }
       />
@@ -185,7 +186,7 @@ function PeriodsReconContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={CalendarCheck}
               title="No accounting periods configured"
-              description="Create monthly or quarterly periods to enforce close checklists and lock historical postings."
+              description="Create a period to close your books."
               action={<AppButton startContent={<Plus weight="bold" />} label="New period" onPress={() => setCreateOpen(true)} />}
             />
           }
@@ -236,7 +237,7 @@ function PeriodsReconContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={ArrowsClockwise}
               title="No reconciliation runs yet"
-              description="Compare AR, AP, Deposits, Advances, Inventory, Loans, and Cash subledgers to their GL control accounts."
+              description="Run a check to compare your accounts."
               action={<AppButton startContent={<ArrowsClockwise weight="bold" />} label="Run reconciliation" onPress={() => runRecon.mutate(undefined)} />}
             />
           }

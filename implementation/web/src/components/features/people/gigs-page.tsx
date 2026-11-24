@@ -133,7 +133,7 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
     <Page>
       <PageHeader
         title="Gigs"
-        description="Track side jobs and freelance work. Nothing hits your balance until you mark a gig paid."
+        description="Side jobs and freelance work."
         actions={<AppButton startContent={<Plus weight="bold" />} label="New gig" onPress={() => setDrawerOpen(true)} />}
       />
 
@@ -218,7 +218,7 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
         isOpen={drawerOpen}
         onOpenChange={setDrawerOpen}
         title="New gig"
-        description="Track promised or invoiced freelance work. Mark it paid when the money lands."
+        description="Mark it paid when the money lands."
         submitLabel="Save gig"
         isSubmitting={createAction.isPending}
         onSubmit={(e) => {

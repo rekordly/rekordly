@@ -24,6 +24,8 @@ export interface FormDrawerProps {
   isSubmitting?: boolean;
   /** md ≈ 480px for most forms, lg ≈ 560px for long ones with items. */
   size?: "md" | "lg";
+  /** Totals pinned above the buttons: the overview always sits at the bottom. */
+  summary?: ReactNode;
   /** Shows a step bar above the title for multi-step forms. */
   step?: { current: number; total: number; labels?: string[] };
 }
@@ -57,6 +59,7 @@ export function FormDrawer({
   isSubmitting = false,
   size = "md",
   step,
+  summary,
 }: FormDrawerProps) {
   const wide = useIsWide();
 
@@ -111,9 +114,12 @@ export function FormDrawer({
             {onSubmit ? (
               <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
                 {body}
-                <div className="flex shrink-0 items-center justify-end gap-2 border-t border-separator px-5 py-4 sm:px-6">
-                  <AppButton variant="ghost" label="Cancel" className="max-sm:flex-1" onPress={() => onOpenChange(false)} />
-                  <AppButton type="submit" label={submitLabel} isLoading={isSubmitting} className="max-sm:flex-[2]" />
+                <div className="shrink-0 space-y-4 border-t border-separator px-5 py-4 sm:px-6">
+                  {summary}
+                  <div className="flex items-center justify-end gap-2">
+                    <AppButton variant="ghost" label="Cancel" className="max-sm:flex-1" onPress={() => onOpenChange(false)} />
+                    <AppButton type="submit" label={submitLabel} isLoading={isSubmitting} className="max-sm:flex-[2]" />
+                  </div>
                 </div>
               </form>
             ) : (

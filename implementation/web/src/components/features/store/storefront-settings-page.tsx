@@ -244,7 +244,7 @@ function PaymentsForm({
           />
           <AppSwitch
             label="Manual bank transfer"
-            description="Customer transfers to your bank account and awaits your manual confirmation."
+            description="The customer transfers; you confirm."
             isSelected={Boolean(draft.payment_manual_transfer_enabled)}
             onChange={(v) => set("payment_manual_transfer_enabled", v)}
           />

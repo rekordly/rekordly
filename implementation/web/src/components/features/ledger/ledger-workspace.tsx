@@ -1,12 +1,13 @@
 "use client";
 
 import { AppSelect } from "@/components/ui/app-select";
-import { ArrowCounterClockwise, BookOpen, CheckCircle, Plus, Scales } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, BookOpen, CheckCircle, Plus, Scales, Sparkle } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
@@ -154,19 +155,17 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
   return (
     <Page>
       <PageHeader
-        title="General Ledger & Chart"
-        description="Immutable double-entry journals, versioned posting templates, and protected control accounts."
+        title="Ledger & chart"
+        description="Journals and your chart of accounts."
         actions={
-          <div className="flex flex-wrap gap-2">
-            {tab === "chart" ? (
-              <>
-                <AppButton variant="secondary" label="Seed defaults" isLoading={seedChart.isPending} onPress={() => seedChart.mutate(undefined)} />
-                <AppButton startContent={<Plus weight="bold" />} label="Add account" onPress={() => setAddAccOpen(true)} />
-              </>
-            ) : tab === "manual" ? (
-              <AppButton startContent={<Plus weight="bold" />} label="New manual draft" onPress={() => setManualOpen(true)} />
-            ) : null}
-          </div>
+          tab === "chart" ? (
+            <HeaderActions
+              items={[{ key: "seed", label: "Add default accounts", icon: <Sparkle />, onClick: () => seedChart.mutate(undefined) }]}
+              primary={<AppButton startContent={<Plus weight="bold" />} label="Add account" onPress={() => setAddAccOpen(true)} />}
+            />
+          ) : tab === "manual" ? (
+            <AppButton startContent={<Plus weight="bold" />} label="New manual draft" onPress={() => setManualOpen(true)} />
+          ) : null
         }
       />
       <LedgerStats workspaceId={workspaceId} />
@@ -231,7 +230,7 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={BookOpen}
               title="Chart of accounts is empty"
-              description="Seed the default chart template to enable control accounts and ledger reporting."
+              description="Add the default accounts to start."
               action={<AppButton label="Seed defaults" onPress={() => seedChart.mutate(undefined)} />}
             />
           }
@@ -288,7 +287,7 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={Scales}
               title="No posted journals yet"
-              description="Every confirmed financial event creates an immutable balanced journal entry."
+              description="Entries appear as you record money."
             />
           }
         />
@@ -341,7 +340,7 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={Scales}
               title="No manual journal drafts"
-              description="Use manual journals only for accruals, reclassifications, and period-end adjustments."
+              description="For accruals and period-end adjustments."
               action={<AppButton startContent={<Plus weight="bold" />} label="New manual draft" onPress={() => setManualOpen(true)} />}
             />
           }

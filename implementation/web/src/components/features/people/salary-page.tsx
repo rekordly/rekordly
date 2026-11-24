@@ -2,7 +2,7 @@
 
 import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
 
-import { Bank, Coins, HandCoins, Plus } from "@phosphor-icons/react";
+import { Bank, Coins, GearSix, HandCoins, Plus } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import { useRef, useState } from "react";
 import { PermissionGuard, usePermission } from "@/components/auth/can";
 import { KpiCard } from "@/components/ui/cards";
 import { KpiRow, sumMinor } from "../finance/dashboard-parts";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { AppSelect } from "@/components/ui/app-select";
 import { Alert } from "@/components/ui/alert";
@@ -51,11 +52,13 @@ function SalaryContent({ workspaceId }: { workspaceId: number; currency: string 
     <Page>
       <PageHeader
         title="Salary"
-        description="Log your salary slips. Only the net amount you received is added to your bank balance."
-        actions={canWrite && <>
-          <AppButton variant="secondary" label="Salary setup" onPress={() => router.push("/salary/setup")} />
-          <AppButton startContent={<Plus weight="bold" />} label="Salary received" onPress={addSalary} />
-        </>}
+        description="Only the take-home pay is added to your balance."
+        actions={canWrite && (
+          <HeaderActions
+            items={[{ key: "setup", label: "Salary setup", icon: <GearSix />, href: "/salary/setup" }]}
+            primary={<AppButton startContent={<Plus weight="bold" />} label="Salary received" onPress={addSalary} />}
+          />
+        )}
       />
 
       <KpiRow>
@@ -83,7 +86,7 @@ function SalaryContent({ workspaceId }: { workspaceId: number; currency: string 
           <EmptyState
             icon={HandCoins}
             title="No salary slips yet"
-            description="Record your monthly pay and keep a clean record of your tax and pension deductions."
+            description="Record your first payslip."
             action={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Salary received" onPress={addSalary} />}
           />
         }

@@ -23,7 +23,7 @@ import { SaleReturnSheet } from "./sale-return-sheet";
 import { ConfirmSaleModal } from "./confirm-sale-modal";
 import { FulfillSaleDialog } from "./fulfill-sale-dialog";
 import { PaymentDrawer } from "./payment-drawer";
-import { DetailsPanel, DocumentActions, DocumentError, DocumentShell, DocumentSkeleton, DocumentTabs, ItemsTable, LineList, SummaryRow, minorToInput } from "./document-page";
+import { ActivityCard, DetailsPanel, DocumentActions, DocumentError, DocumentItemsCard, DocumentShell, DocumentSkeleton, ItemsTable, SummaryRow, minorToInput } from "./document-page";
 import { StatusBadge, useAccountOptions, useCategoryOptions, useFinanceAction, WorkspaceGate } from "./shared";
 
 export function MoneyRecordPage({ id, income }: { id: number; income: boolean }) {
@@ -167,28 +167,42 @@ function InvoiceRecord({ workspaceId, id, action }: { workspaceId: number; id: n
       {invoice.notes && <SummaryRow label="Notes">{invoice.notes}</SummaryRow>}
     </DetailsPanel>}
   >
-    <DocumentTabs tabs={[
-      { key: "items", label: "Items", count: items?.length, content: <ItemsTable rows={items ?? []} rowKey={(row) => row.id}
-          minHeight total={{ label: "Invoice total", amount: money(invoice.total_amount_minor) }}
-          columns={[
-            { key: "description", label: "Item", render: (row) => row.description },
-            { key: "quantity", label: "Quantity", render: (row) => row.quantity },
-            { key: "price", label: "Unit price", align: "right", render: (row) => money(row.unit_price_minor) },
-            { key: "amount", label: "Amount", align: "right", render: (row) => money(row.amount_minor) },
-          ]}
-          card={(row) => ({ title: row.description, sub: `${row.quantity} × ${money(row.unit_price_minor)}`, amount: money(row.amount_minor) })} /> },
-      { key: "payments", label: "Payments", count: payments?.length, content: <LineList
-          rows={(payments ?? []).map(({ payment }) => ({
-            key: payment.id, title: formatDate(payment.payment_date), sub: payment.reference || payment.notes || undefined,
-            amount: money(payment.total_amount_minor),
-          }))} empty="No payments recorded." /> },
-      { key: "adjustments", label: "Adjustments", content: <>
-        {saleId && <LineList rows={(returnable.data?.returns ?? []).map((row) => ({
-          key: row.id, title: row.return_number, sub: row.reason, amount: money(row.total_minor),
-        }))} empty={returnable.isPending ? "Loading returns and refunds…" : returnable.isError ? "Returns and refunds could not be loaded." : "No returns, refunds or credits."} />}
-        <AdjustmentHistory workspaceId={workspaceId} invoiceId={id} showReturns={!saleId} />
-      </> },
-    ]} />
+    <DocumentItemsCard
+      count={items?.length}
+      totals={[
+        { label: "Subtotal", value: money(invoice.subtotal_minor ?? invoice.total_amount_minor) },
+        ...(BigInt(invoice.discount_minor ?? 0) > BigInt(0) ? [{ label: "Discount", value: `−${money(invoice.discount_minor ?? 0)}` }] : []),
+        ...(BigInt(invoice.delivery_fee_minor ?? 0) > BigInt(0) ? [{ label: "Delivery", value: money(invoice.delivery_fee_minor ?? 0) }] : []),
+        ...(BigInt(invoice.tax_amount_minor ?? 0) > BigInt(0) ? [{ label: "Tax", value: money(invoice.tax_amount_minor ?? 0) }] : []),
+        { label: "Total", value: money(invoice.total_amount_minor) },
+        { label: "Paid", value: money(BigInt(invoice.paid_amount_minor ?? 0) - BigInt(reduction)) },
+        ...(BigInt(reduction) > BigInt(0) ? [{ label: "Reduced by returns", value: `−${money(reduction)}` }] : []),
+        { label: remaining > BigInt(0) ? "Balance due" : "Balance", value: money(remaining > BigInt(0) ? remaining : BigInt(0)), strong: true, tone: remaining > BigInt(0) ? undefined : ("success" as const) },
+      ]}
+    >
+      <ItemsTable rows={items ?? []} rowKey={(row) => row.id}
+        columns={[
+          { key: "description", label: "Item", render: (row) => <span className="font-semibold">{row.description}</span> },
+          { key: "quantity", label: "Quantity", align: "right", render: (row) => row.quantity },
+          { key: "price", label: "Unit price", align: "right", render: (row) => money(row.unit_price_minor) },
+          { key: "amount", label: "Amount", align: "right", render: (row) => <span className="font-semibold">{money(row.amount_minor)}</span> },
+        ]}
+        card={(row) => ({ title: row.description, sub: `${row.quantity} × ${money(row.unit_price_minor)}`, amount: money(row.amount_minor) })} />
+    </DocumentItemsCard>
+    <ActivityCard
+      empty={returnable.isPending ? "Loading activity…" : "No payments or returns yet."}
+      items={[
+        ...(payments ?? []).map(({ payment }) => ({
+          key: `payment-${payment.id}`, title: "Payment received", subtitle: payment.reference || payment.notes || undefined,
+          date: payment.payment_date, amount: money(payment.total_amount_minor),
+        })),
+        ...(saleId ? (returnable.data?.returns ?? []).map((row) => ({
+          key: `return-${row.id}`, title: `Return ${row.return_number}`, subtitle: row.reason,
+          date: row.return_date, amount: `−${money(row.total_minor)}`, tone: "danger" as const,
+        })) : []),
+      ].sort((x, y) => (x.date < y.date ? 1 : -1))}
+    />
+    <AdjustmentHistory workspaceId={workspaceId} invoiceId={id} showReturns={!saleId} />
     <ConfirmDialog isOpen={convertingProforma} onOpenChange={setConvertingProforma} title="Create invoice from proforma"
       description="The invoice will open as a draft so you can review and send it." confirmLabel="Create invoice" isDanger={false}
       isLoading={convertProforma.isPending} onConfirm={() => convertProforma.mutate()} />

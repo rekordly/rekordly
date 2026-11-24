@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppRowActions } from "@/components/ui/app-row-actions";
@@ -23,7 +24,7 @@ import { KpiRow } from "@/components/features/finance/dashboard-parts";
 import { useFinanceAction, WorkspaceGate, type WorkspaceInfo } from "@/components/features/finance/shared";
 import { createIdempotencyKey } from "@/lib/utils";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
-import { productKeys, productsApi } from "@/lib/products";
+import { productsApi } from "@/lib/products";
 import type { InventoryOutlet } from "@/types/finance";
 import type { Product } from "@/types/products";
 
@@ -242,12 +243,12 @@ function InventoryContent({ workspaceId, currency }: WorkspaceInfo) {
     <Page>
       <PageHeader
         title="Inventory"
-        description="How much stock you have, where it is, and what it is worth. Open a product to add, remove or move its stock."
+        description="What you have, where it is, and what it's worth."
         actions={
-          <>
-            <AppButton variant="secondary" startContent={<Storefront />} label="Add outlet" onPress={() => setAddingOutlet(true)} />
-            <AppButton startContent={<ClipboardText />} label="Count stock" onPress={() => setCounting(true)} />
-          </>
+          <HeaderActions
+            items={[{ key: "outlet", label: "Add outlet", icon: <Storefront />, onClick: () => setAddingOutlet(true) }]}
+            primary={<AppButton startContent={<ClipboardText />} label="Count stock" onPress={() => setCounting(true)} />}
+          />
         }
       />
 
@@ -286,7 +287,7 @@ function InventoryContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={Warehouse}
               title="No products with stock yet"
-              description="Add a product with the type “Product with stock”, then record a purchase or add stock to it."
+              description="Add a product with stock to start."
               action={
                 <Link href="/products/new" className="inline-flex h-10 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-medium text-accent-foreground">
                   <Plus size={16} aria-hidden="true" />
@@ -354,7 +355,7 @@ function InventoryContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={Storefront}
               title="No outlets yet"
-              description="Your main outlet is created the first time you add stock. Add more shops or warehouses here."
+              description="Shops or warehouses where you keep stock."
               action={<AppButton startContent={<Plus weight="bold" />} label="Add outlet" onPress={() => setAddingOutlet(true)} />}
             />
           }

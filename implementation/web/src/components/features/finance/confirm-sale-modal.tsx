@@ -43,17 +43,20 @@ export function ConfirmSaleModal({ invoice, reduction, workspaceId, onClose, pay
         isDisabled={needsPayment && (!accountId || (status === "part" && !amount.trim()))}
         onPress={() => confirm.mutate()} />
     </>}>
-    <dl className="grid grid-cols-[1fr_auto] gap-2 rounded-2xl bg-default/40 p-4 text-sm">
-      <dt>Invoice total</dt><dd>{money(invoice.total_amount_minor)}</dd>
-      <dt>Already received</dt><dd>{money(BigInt(invoice.paid_amount_minor) - BigInt(reduction))}</dd>
-      {BigInt(reduction) > BigInt(0) && <><dt>Balance reduction</dt><dd>{money(reduction)}</dd></>}
-      <dt className="font-semibold">Balance due</dt><dd className="font-semibold">{money(remaining)}</dd>
-    </dl>
     {remaining > BigInt(0) && <>
       <PaymentStatusField requirePayment={paymentOnly} value={status} onChange={setStatus} remainingOnly={BigInt(invoice.paid_amount_minor) > BigInt(0)} />
       {needsPayment && <PaymentAccountPicker workspaceId={workspaceId} currency={currency} label="Received into"
         value={accountId} onChange={setAccountId} isRequired />}
       {needsPayment && status === "part" && <MoneyInput label="Amount received now" currency={currency} exponent={exponent} value={amount} onValueChange={setAmount} />}
     </>}
+    <dl className="space-y-1.5 border-t border-separator pt-4 text-[13px]">
+      <div className="flex justify-between gap-3 text-muted"><dt>Invoice total</dt><dd className="tabular">{money(invoice.total_amount_minor)}</dd></div>
+      <div className="flex justify-between gap-3 text-muted"><dt>Already received</dt><dd className="tabular">{money(BigInt(invoice.paid_amount_minor) - BigInt(reduction))}</dd></div>
+      {BigInt(reduction) > BigInt(0) && <div className="flex justify-between gap-3 text-muted"><dt>Balance reduction</dt><dd className="tabular">{money(reduction)}</dd></div>}
+      <div className="flex items-baseline justify-between gap-3 border-t border-separator pt-2.5">
+        <dt className="text-[15px] font-semibold">Balance due</dt>
+        <dd className="tabular text-[24px] font-bold tracking-[-0.02em]">{money(remaining)}</dd>
+      </div>
+    </dl>
   </AppModal>;
 }

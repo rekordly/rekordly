@@ -3,116 +3,32 @@
 // Customer page: who they are, what they owe, what they've prepaid, and their
 // invoices, sales, wallet activity and store orders.
 
-import {
-  ArrowLeft,
-  CreditCard,
-  FileText,
-  HandCoins,
-  PencilSimple,
-  Plus,
-  Printer,
-  Receipt,
-  ShareNetwork,
-  UserCircle,
-  Wallet,
-} from "@phosphor-icons/react";
-import { toast } from "@heroui/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CreditCard, FileText, HandCoins, PencilSimple, Plus, Printer, Receipt, ShareNetwork, Wallet } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { usePermission } from "@/components/auth/can";
-import { CustomerStoreOrders } from "@/components/features/store/customer-store-orders";
-import { Alert } from "@/components/ui/alert";
-import { AppButton } from "@/components/ui/app-button";
-import { AppInput } from "@/components/ui/app-input";
-import { AppRowActions } from "@/components/ui/app-row-actions";
-import { AppTextarea } from "@/components/ui/app-textarea";
-import { CardFrame, CardHeader, KpiCard, KpiRow } from "@/components/ui/cards";
-import { FormDrawer } from "@/components/ui/form-drawer";
 import { AdjustmentHistory } from "@/components/features/finance/adjustment-history";
-import { DataView } from "@/components/ui/data-view";
-import { RecordCard } from "@/components/ui/record-card";
-import { MoneyInput } from "@/components/ui/money-input";
-import { DetailList, EmptyState, Page, PageHeader } from "@/components/ui/page";
-import { minorToMajorInput } from "@/lib/documents-editor";
+import { DetailsPanel, DocumentActions, DocumentError, DocumentShell, DocumentSkeleton, DocumentTabs, ItemsTable, SummaryRow } from "@/components/features/finance/document-page";
+import { CustomerStoreOrders } from "@/components/features/store/customer-store-orders";
+import { AppButton } from "@/components/ui/app-button";
+import { KpiCard } from "@/components/ui/cards";
 import { capitalise, formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
 
 import { StatusBadge, WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
+import { ContactEditDrawer } from "./contact-edit-drawer";
 import { CustomerDepositDrawer } from "./customer-deposit-drawer";
 import { CustomerShareDrawer } from "./customer-share-drawer";
 import { CustomerStatement } from "./customer-statement";
-
 
 const toBig = (value: string | number | null | undefined) => {
   const raw = String(value ?? "0").trim();
   return /^-?\d+$/.test(raw) ? BigInt(raw) : BigInt(0);
 };
 
-function EditCustomerDrawer({
-  workspaceId,
-  customer,
-  currency,
-  isOpen,
-  onClose,
-}: {
-  workspaceId: number;
-  customer: { id: number; name: string; phone?: string | null; email?: string | null; notes?: string | null; opening_balance_minor?: string | number | null; party_type?: string };
-  currency: string;
-  isOpen: boolean;
-  onClose: () => void;
-}) {
-  const queryClient = useQueryClient();
-  const [name, setName] = useState(customer.name);
-  const [phone, setPhone] = useState(customer.phone ?? "");
-  const [email, setEmail] = useState(customer.email ?? "");
-  const [opening, setOpening] = useState(toBig(customer.opening_balance_minor) > BigInt(0) ? minorToMajorInput(customer.opening_balance_minor, 2) : "");
-  const [notes, setNotes] = useState(customer.notes ?? "");
-  const [saving, setSaving] = useState(false);
-
-  const save = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!name.trim()) {
-      toast.danger("Enter the customer's name");
-      return;
-    }
-    setSaving(true);
-    try {
-      await financeApi.updateContact(workspaceId, "customers", customer.id, {
-        name: name.trim(),
-        phone: phone.trim(),
-        email: email.trim(),
-        opening_balance: opening.trim() || undefined,
-        notes: notes.trim(),
-        party_type: customer.party_type || "customer",
-      });
-      toast.success("Customer updated");
-      void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
-      onClose();
-    } catch (error: unknown) {
-      toast.danger(error instanceof Error ? error.message : "Could not update the customer");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <FormDrawer isOpen={isOpen} onOpenChange={(open) => !open && onClose()} title="Edit customer" submitLabel="Save changes" isSubmitting={saving} onSubmit={save}>
-      <AppInput label="Name" isRequired value={name} onChange={(event) => setName(event.target.value)} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <AppInput label="Phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} />
-        <AppInput label="Email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-      </div>
-      <MoneyInput label="Opening balance" description="What they owed you before you started using Rekordly" currency={currency} value={opening} onValueChange={setOpening} placeholder="0.00" />
-      <AppTextarea label="Notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
-    </FormDrawer>
-  );
-}
-
 function CustomerDetailContent({ workspaceId, currency: workspaceCurrency, customerId }: WorkspaceInfo & { customerId: number }) {
-  const router = useRouter();
   const canSell = usePermission("sales.create");
   const canInvoice = usePermission("invoices.create");
   const [editOpen, setEditOpen] = useState(false);
@@ -130,24 +46,11 @@ function CustomerDetailContent({ workspaceId, currency: workspaceCurrency, custo
     enabled: detail.isSuccess,
   });
 
-  const back = <Link href="/customers" className="inline-flex items-center gap-2 text-muted hover:text-foreground"><ArrowLeft /> Customers</Link>;
+  const back = { href: "/customers", label: "Customers" };
 
-  if (!detail.data) {
-    return (
-      <Page>
-        <PageHeader title="Customer" back={back} />
-        {detail.isError ? (
-          <Alert status="error" description={detail.error instanceof Error ? detail.error.message : "This customer could not be loaded."} />
-        ) : (
-          <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {[0, 1, 2, 3].map((index) => <div key={index} className="h-28 animate-pulse rounded-2xl bg-surface" />)}
-            </div>
-            <div className="h-64 animate-pulse rounded-2xl bg-surface" aria-label="Loading customer" />
-          </>
-        )}
-      </Page>
-    );
+  if (detail.isPending) return <DocumentSkeleton />;
+  if (detail.isError || !detail.data) {
+    return <DocumentError back={back} message={detail.error instanceof Error ? detail.error.message : "This customer could not be loaded."} />;
   }
 
   const { customer, wallet, credit } = detail.data;
@@ -161,90 +64,76 @@ function CustomerDetailContent({ workspaceId, currency: workspaceCurrency, custo
   const paid = invoices.reduce((sum, invoice) => sum + toBig(invoice.paid_amount_minor), BigInt(0));
   const owed = invoiced - paid + toBig(customer.opening_balance_minor);
   const walletExponent = wallet?.currency_exponent || 2;
-
-  const contactLine = [customer.phone, customer.email].filter(Boolean).join(" · ");
+  const wallets = ledger.data ?? [];
 
   return (
-    <Page>
-      <PageHeader
-        title={customer.name}
-        description={contactLine || "No phone or email yet"}
+    <>
+      <DocumentShell
         back={back}
+        title={customer.name}
+        subtitle={[customer.phone, customer.email].filter(Boolean).join(" · ") || undefined}
         actions={
-          <div className="flex items-center gap-2">
-            <AppButton startContent={<Plus weight="bold" />} label="Record deposit" onPress={() => setDepositOpen(true)} />
-            <AppRowActions
-              size="md"
-              ariaLabel="More customer actions"
-              items={[
-                { key: "edit", label: "Edit details", icon: <PencilSimple size={16} />, onClick: () => setEditOpen(true) },
-                { key: "statement", label: "Statement of account", icon: <Printer size={16} />, onClick: () => setStatementOpen(true) },
-                { key: "share", label: "Share statement", icon: <ShareNetwork size={16} />, onClick: () => setShareOpen(true) },
-                { key: "invoice", label: "New invoice", icon: <FileText size={16} />, onClick: () => router.push("/invoices/new"), disabled: !canInvoice },
-                { key: "sale", label: "New sale", icon: <Receipt size={16} />, onClick: () => router.push("/sales/new"), disabled: !canSell },
-              ]}
-            />
-          </div>
+          <DocumentActions
+            primary={<AppButton startContent={<Plus weight="bold" />} label="Record deposit" onPress={() => setDepositOpen(true)} />}
+            more={[
+              { key: "edit", label: "Edit details", icon: <PencilSimple />, onClick: () => setEditOpen(true) },
+              { key: "statement", label: "Statement of account", icon: <Printer />, onClick: () => setStatementOpen(true) },
+              { key: "share", label: "Share statement", icon: <ShareNetwork />, onClick: () => setShareOpen(true) },
+              canInvoice && { key: "invoice", label: "New invoice", icon: <FileText />, href: "/invoices/new" },
+              canSell && { key: "sale", label: "New sale", icon: <Receipt />, href: "/sales/new" },
+            ]}
+          />
         }
-      />
-
-      {statementOpen ? (
-        <CustomerStatement workspaceId={workspaceId} customerId={customerId} currency={currency} onClose={() => setStatementOpen(false)} />
-      ) : null}
-
-      <KpiRow>
-        <KpiCard icon={HandCoins} label="Owes you" value={money(owed)} hint={toBig(customer.opening_balance_minor) > BigInt(0) ? "Includes opening balance" : "Unpaid invoices"} />
-        <KpiCard icon={FileText} label="Total invoiced" value={money(invoiced)} hint={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"}`} />
-        <KpiCard icon={Wallet} label="Wallet balance" value={money(wallet?.balance_minor, walletExponent, wallet?.currency || currency)} hint="Prepaid, held for them" />
-        <KpiCard icon={CreditCard} label="Store credit" value={money(credit?.balance_minor, 2, credit?.currency || currency)} hint="From returns" />
-      </KpiRow>
-
-      <div className="grid items-start gap-4 lg:grid-cols-12">
-        <div className="min-w-0 space-y-4 lg:col-span-4">
-          <CardFrame>
-            <CardHeader icon={UserCircle} title="Customer details" action={
-              <AppButton size="sm" variant="ghost" startContent={<PencilSimple size={14} />} label="Edit" onPress={() => setEditOpen(true)} />
-            } />
-            <DetailList
-              className="mt-4"
-              items={[
-                { label: "Phone", value: customer.phone || "—" },
-                { label: "Email", value: customer.email || "—" },
-                { label: "Opening balance", value: money(customer.opening_balance_minor), hidden: toBig(customer.opening_balance_minor) === BigInt(0) },
-                { label: "Customer since", value: customer.created_at ? formatDate(customer.created_at) : "—" },
-              ]}
-            />
-            {customer.notes ? <p className="mt-4 border-t border-border pt-4 text-[13px] text-muted [overflow-wrap:anywhere]">{customer.notes}</p> : null}
-          </CardFrame>
-
-        </div>
-
-        <div className="min-w-0 space-y-4 lg:col-span-8">
-          <CustomerRecords title="Invoices" icon={FileText} rows={invoices.map((invoice) => ({
-            id: invoice.id, name: invoice.invoice_number, date: formatDate(invoice.issue_date),
-            status: invoice.status, href: `/invoices/${invoice.id}`,
-            amount: money(invoice.total_amount_minor, invoice.currency_exponent, invoice.currency || currency),
-          }))} />
-          <CustomerRecords title="Sales" icon={Receipt} rows={sales.map((sale) => ({
-            id: sale.id, name: sale.reference || `Sale #${sale.id}`, date: formatDate(sale.sale_date),
-            status: sale.status, href: `/sales/${sale.id}`,
-            amount: money(sale.total_amount_minor, sale.currency_exponent, sale.currency || currency),
-          }))} />
-          <CustomerRecords title="Wallet activity" icon={Wallet} loading={ledger.isPending} error={ledger.isError}
-            action={<AppButton size="sm" variant="ghost" startContent={<Plus size={14} />} label="Deposit" onPress={() => setDepositOpen(true)} />}
-            rows={(ledger.data ?? []).map((entry) => ({
+        kpis={<>
+          <KpiCard tone="accent" icon={HandCoins} label="Owes you" value={money(owed)} hint={toBig(customer.opening_balance_minor) > BigInt(0) ? "Includes opening balance" : "Unpaid invoices"} />
+          <KpiCard icon={FileText} label="Total invoiced" value={money(invoiced)} hint={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"}`} />
+          <KpiCard icon={Wallet} label="Wallet balance" value={money(wallet?.balance_minor, walletExponent, wallet?.currency || currency)} hint="Prepaid, held for them" />
+          <KpiCard icon={CreditCard} label="Store credit" value={money(credit?.balance_minor, 2, credit?.currency || currency)} hint="From returns" />
+        </>}
+        banner={statementOpen ? <CustomerStatement workspaceId={workspaceId} customerId={customerId} currency={currency} onClose={() => setStatementOpen(false)} /> : undefined}
+        aside={
+          <DetailsPanel action={<button type="button" onClick={() => setEditOpen(true)} className="cursor-pointer text-[13px] font-semibold text-primary hover:underline">Edit</button>}>
+            <SummaryRow label="Phone">{customer.phone || "—"}</SummaryRow>
+            <SummaryRow label="Email">{customer.email || "—"}</SummaryRow>
+            {toBig(customer.opening_balance_minor) !== BigInt(0) ? <SummaryRow label="Opening balance">{money(customer.opening_balance_minor)}</SummaryRow> : null}
+            <SummaryRow label="Customer since">{customer.created_at ? formatDate(customer.created_at) : "—"}</SummaryRow>
+            {customer.notes ? <SummaryRow label="Notes">{customer.notes}</SummaryRow> : null}
+          </DetailsPanel>
+        }
+      >
+        <DocumentTabs tabs={[
+          {
+            key: "invoices", label: "Invoices", count: invoices.length,
+            content: <CustomerRecords icon={FileText} rows={invoices.map((invoice) => ({
+              id: invoice.id, name: invoice.invoice_number, date: formatDate(invoice.issue_date),
+              status: invoice.status, href: `/invoices/${invoice.id}`,
+              amount: money(invoice.total_amount_minor, invoice.currency_exponent, invoice.currency || currency),
+            }))} empty="No invoices yet." />,
+          },
+          {
+            key: "sales", label: "Sales", count: sales.length,
+            content: <CustomerRecords icon={Receipt} rows={sales.map((sale) => ({
+              id: sale.id, name: sale.reference || `Sale #${sale.id}`, date: formatDate(sale.sale_date),
+              status: sale.status, href: `/sales/${sale.id}`,
+              amount: money(sale.total_amount_minor, sale.currency_exponent, sale.currency || currency),
+            }))} empty="No sales yet." />,
+          },
+          {
+            key: "wallet", label: "Wallet", count: wallets.length,
+            content: ledger.isPending ? <div className="h-32 animate-pulse rounded-xl bg-default" /> : <CustomerRecords icon={Wallet} rows={wallets.map((entry) => ({
               id: entry.id, name: capitalise(entry.transaction_type.replace(/_/g, " ")),
               date: formatDate(entry.created_at), amount: money(entry.amount_minor, walletExponent, wallet?.currency || currency),
-            }))} />
-          <AdjustmentHistory workspaceId={workspaceId} customerId={customerId} />
-          <CustomerStoreOrders workspaceId={workspaceId} customer={customer} />
-        </div>
-      </div>
+            }))} empty="No wallet activity yet." />,
+          },
+          { key: "adjustments", label: "Adjustments", content: <AdjustmentHistory workspaceId={workspaceId} customerId={customerId} emptyText="No returns, refunds or debit notes." /> },
+          { key: "orders", label: "Store orders", content: <CustomerStoreOrders workspaceId={workspaceId} customer={customer} /> },
+        ]} />
+      </DocumentShell>
 
-      {editOpen ? <EditCustomerDrawer workspaceId={workspaceId} customer={customer} currency={currency} isOpen onClose={() => setEditOpen(false)} /> : null}
+      {editOpen ? <ContactEditDrawer workspaceId={workspaceId} kind="customers" contact={customer} currency={currency} onClose={() => setEditOpen(false)} /> : null}
       <CustomerDepositDrawer workspaceId={workspaceId} customerId={customerId} customerName={customer.name} currency={wallet?.currency || currency} isOpen={depositOpen} onClose={() => setDepositOpen(false)} />
       {shareOpen ? <CustomerShareDrawer workspaceId={workspaceId} customer={customer} onClose={() => setShareOpen(false)} /> : null}
-    </Page>
+    </>
   );
 }
 
@@ -256,7 +145,6 @@ export function CustomerDetailPage({ customerId }: { customerId: number }) {
   );
 }
 
-
 interface CustomerRecordRow {
   id: number;
   name: string;
@@ -266,27 +154,23 @@ interface CustomerRecordRow {
   href?: string;
 }
 
-function CustomerRecords({ title, icon: Icon, rows, loading, error, action }: {
-  title: string;
-  icon: typeof Wallet;
-  rows: CustomerRecordRow[];
-  loading?: boolean;
-  error?: boolean;
-  action?: React.ReactNode;
-}) {
+function CustomerRecords({ icon: Icon, rows, empty }: { icon: typeof Wallet; rows: CustomerRecordRow[]; empty: string }) {
   const name = (row: CustomerRecordRow) => row.href
-    ? <Link className="font-semibold hover:underline" href={row.href}>{row.name}</Link>
-    : row.name;
-  return <DataView selectable={false} title={title} rows={rows} rowKey={(row) => row.id}
-    isLoading={loading} isError={error} toolbarActions={action} searchPlaceholder={`Search ${title.toLowerCase()}`}
-    getSearchText={(row) => `${row.name} ${row.date} ${row.status ?? ""}`}
-    empty={<EmptyState icon={Icon} title={`No ${title.toLowerCase()} yet`} />}
-    columns={[
-      { key: "name", label: "Record", render: name },
-      { key: "date", label: "Date", render: (row) => row.date },
-      ...(rows.some((row) => row.status) ? [{ key: "status", label: "Status", render: (row: CustomerRecordRow) => <StatusBadge status={row.status ?? ""} /> }] : []),
-      { key: "amount", label: "Amount", align: "right", render: (row) => row.amount },
-    ]}
-    renderCard={(row) => <RecordCard icon={<Icon />} title={name(row)} reference={row.date} amount={row.amount}
-      status={row.status ? <StatusBadge status={row.status} /> : undefined} />} />;
+    ? <Link className="font-medium hover:underline" href={row.href}>{row.name}</Link>
+    : <span className="font-medium">{row.name}</span>;
+  const withStatus = rows.some((row) => row.status);
+  return (
+    <ItemsTable<CustomerRecordRow>
+      rows={rows}
+      rowKey={(row) => row.id}
+      empty={empty}
+      columns={[
+        { key: "name", label: "Record", render: name },
+        { key: "date", label: "Date", render: (row) => <span className="text-muted">{row.date}</span> },
+        ...(withStatus ? [{ key: "status", label: "Status", render: (row: CustomerRecordRow) => <StatusBadge status={row.status ?? ""} /> }] : []),
+        { key: "amount", label: "Amount", align: "right", render: (row) => <span className="tabular font-semibold">{row.amount}</span> },
+      ]}
+      card={(row) => ({ title: <span className="inline-flex items-center gap-2"><Icon size={14} aria-hidden="true" />{name(row)}</span>, sub: row.status ? `${row.date} · ${row.status}` : row.date, amount: row.amount })}
+    />
+  );
 }

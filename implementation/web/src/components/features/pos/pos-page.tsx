@@ -4,19 +4,7 @@
 // product grid. Right (a bottom bar and sheet on phones): the cart, customer,
 // discount, total and Checkout. Checkout opens a drawer; a receipt follows.
 
-import {
-  ArrowLeft,
-  Barcode,
-  CashRegister,
-  Image as ImageIcon,
-  MagnifyingGlass,
-  Minus,
-  Plus,
-  ShoppingCart,
-  Tag,
-  Trash,
-  X,
-} from "@phosphor-icons/react";
+import { ArrowLeft, Barcode, CashRegister, Image as ImageIcon, MagnifyingGlass, Minus, Plus, ShoppingCart, Tag, Trash, X } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -26,23 +14,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Can } from "@/components/auth/can";
 import { AccessDenied } from "@/components/auth/can";
 import { AppButton } from "@/components/ui/app-button";
-import { AppComboBox } from "@/components/ui/app-combo-box";
+
 import { AppSwitch } from "@/components/ui/app-switch";
 import { DiscountInput } from "@/components/ui/discount-input";
 import { discountInMinor, EMPTY_DISCOUNT, type DiscountValue } from "@/lib/discount";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { financeApi, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
-import {
-  lineMinor,
-  minorToMajor,
-  posApi,
-  posKeys,
-  type PosCatalogueItem,
-  type PosCatalogueVariant,
-  type PosReceipt,
-  type PosSaleBody,
-  type PosSessionSummary,
-} from "@/lib/pos";
+import { lineMinor, minorToMajor, posApi, posKeys, type PosCatalogueItem, type PosCatalogueVariant, type PosReceipt, type PosSaleBody, type PosSessionSummary } from "@/lib/pos";
 import { productsApi } from "@/lib/products";
 import { createIdempotencyKey } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
@@ -567,6 +545,14 @@ function Counter({ workspaceId, summary, accounts, onSold }: { workspaceId: numb
         cashAccountId={session.cash_account_id}
         isPending={sell.isPending}
         onConfirm={(payments, tendered) => sell.mutate({ payments, tendered })}
+        itemCount={itemCount}
+        subtotalMinor={subtotal}
+        discountMinor={lineDiscounts + discountMinor}
+        customerOptions={customerOptions}
+        customerKey={customerKey}
+        customerText={customerText}
+        onCustomer={setCustomerKey}
+        onCustomerText={setCustomerText}
       />
     </div>
   );
@@ -664,6 +650,8 @@ function CartPanel(props: {
 }) {
   const { cart, money, exp, currency, total } = props;
   const [discountLine, setDiscountLine] = useState<string | null>(null);
+  const [orderEditing, setOrderEditing] = useState(false);
+  const orderBase = props.subtotal > props.lineDiscounts ? props.subtotal - props.lineDiscounts : BigInt(0);
   const discount = props.lineDiscounts + props.discountMinor;
   const invalid = cart.length > 0 && (total <= BigInt(0) || cart.some((line) => {
     const gross = lineMinor(line.quantity, BigInt(line.unitMinor));
@@ -674,19 +662,6 @@ function CartPanel(props: {
       <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-4 pb-3">
         <p className="text-[18px] font-bold">Cart {props.itemCount > 0 ? <span className="text-muted">· {props.itemCount}</span> : null}</p>
         {cart.length > 0 ? <AppButton size="sm" variant="secondary" label="Clear cart" onPress={props.onClear} /> : null}
-      </div>
-      <div className="shrink-0 px-5 pb-3">
-        <AppComboBox
-          aria-label="Customer"
-          placeholder="Walk-in customer"
-          options={props.customerOptions}
-          selectedKey={props.customerKey}
-          inputValue={props.customerText}
-          onSelectionChange={props.onCustomer}
-          onInputChange={props.onCustomerText}
-          allowsCustomValue
-          size="md"
-        />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-5">
         {cart.length === 0 ? (
@@ -728,14 +703,15 @@ function CartPanel(props: {
                     </div>
                   </div>
                   <div className="mt-1.5 flex items-center justify-between gap-2 pl-15">
-                    <button type="button" onClick={() => setDiscountLine(discountLine === line.key ? null : line.key)} className="cursor-pointer text-[12px] font-medium text-primary">
+                    <button type="button" onClick={() => setDiscountLine(line.key)} className="cursor-pointer text-[12px] font-medium text-primary">
                       {line.discount.amount ? `Discount ${money(lineDiscount)}` : "Add discount"}
                     </button>
                     <span className="tabular text-[14px] font-semibold">{money(lineTotal)}</span>
                   </div>
                   {discountLine === line.key ? (
-                    <div className="mt-2 pl-15">
-                      <DiscountInput baseMinor={gross} aria-label={`Discount on ${line.name}`} size="sm" value={line.discount} onValueChange={(v) => props.setLineDiscount(line.key, v)} currency={currency} exponent={exp} placeholder="0.00" autoFocus />
+                    <div className="mt-2 flex items-center gap-2 pl-15">
+                      <DiscountInput baseMinor={gross} aria-label={`Discount on ${line.name}`} size="sm" containerClassName="flex-1" value={line.discount} onValueChange={(v) => props.setLineDiscount(line.key, v)} currency={currency} exponent={exp} placeholder="0.00" autoFocus />
+                      <AppButton size="sm" label="Done" isDisabled={lineDiscount > gross} onPress={() => setDiscountLine(null)} />
                     </div>
                   ) : null}
                 </li>
@@ -745,15 +721,26 @@ function CartPanel(props: {
         )}
       </div>
       <div className="shrink-0 space-y-3 border-t border-separator px-5 pt-3 pb-5">
-        {props.showDiscount ? (
+        {props.showDiscount && orderEditing ? (
           <div className="flex items-center gap-2">
-            <DiscountInput baseMinor={props.subtotal > props.lineDiscounts ? props.subtotal - props.lineDiscounts : BigInt(0)} aria-label="Discount on the order" size="sm" containerClassName="flex-1" value={props.orderDiscount} onValueChange={props.setOrderDiscount} currency={currency} exponent={exp} placeholder="Discount on the order" autoFocus />
-            <button type="button" aria-label="Remove discount" onClick={() => { props.setOrderDiscount(EMPTY_DISCOUNT); props.setShowDiscount(false); }} className="grid size-9 cursor-pointer place-items-center rounded-full text-muted hover:bg-surface-secondary">
+            <DiscountInput baseMinor={orderBase} aria-label="Discount on the order" size="sm" containerClassName="flex-1" value={props.orderDiscount} onValueChange={props.setOrderDiscount} currency={currency} exponent={exp} placeholder="Discount on the order" autoFocus />
+            <AppButton size="sm" label="Done" isDisabled={props.discountMinor > orderBase} onPress={() => { setOrderEditing(false); if (props.discountMinor <= BigInt(0)) props.setShowDiscount(false); }} />
+            <button type="button" aria-label="Remove discount" onClick={() => { props.setOrderDiscount(EMPTY_DISCOUNT); props.setShowDiscount(false); setOrderEditing(false); }} className="grid size-9 cursor-pointer place-items-center rounded-full text-muted hover:bg-surface-secondary">
               <X size={14} aria-hidden="true" />
             </button>
           </div>
+        ) : props.showDiscount && props.discountMinor > BigInt(0) ? (
+          <div className="flex h-12 items-center justify-between gap-2 rounded-2xl bg-primary-soft px-4 text-[14px] text-primary-soft-foreground">
+            <span className="font-semibold">Order discount <span className="tabular">−{money(props.discountMinor)}</span></span>
+            <span className="flex items-center gap-3">
+              <button type="button" onClick={() => setOrderEditing(true)} className="cursor-pointer font-semibold hover:underline">Edit</button>
+              <button type="button" aria-label="Remove discount" onClick={() => { props.setOrderDiscount(EMPTY_DISCOUNT); props.setShowDiscount(false); }} className="grid size-7 cursor-pointer place-items-center rounded-full hover:bg-primary/10">
+                <X size={13} aria-hidden="true" />
+              </button>
+            </span>
+          </div>
         ) : (
-          <button type="button" onClick={() => props.setShowDiscount(true)} disabled={cart.length === 0} className="flex h-12 w-full cursor-pointer items-center gap-2 rounded-2xl bg-primary-soft px-4 text-[14px] font-semibold text-primary-soft-foreground disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="button" onClick={() => { props.setShowDiscount(true); setOrderEditing(true); }} disabled={cart.length === 0} className="flex h-12 w-full cursor-pointer items-center gap-2 rounded-2xl bg-primary-soft px-4 text-[14px] font-semibold text-primary-soft-foreground disabled:cursor-not-allowed disabled:opacity-50">
             <Plus size={16} weight="bold" aria-hidden="true" />
             Add discount
           </button>

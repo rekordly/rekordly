@@ -3,9 +3,11 @@
 import { Bank, HandCoins, Plus, UsersFour } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { KpiCard } from "@/components/ui/cards";
 import { KpiRow, sumMinor } from "../finance/dashboard-parts";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
@@ -16,6 +18,7 @@ import { formatMinorAmount } from "@/lib/money";
 import { peopleApi, peopleKeys, type PayRun } from "@/lib/people";
 
 function PayrollListContent({ workspaceId }: { workspaceId: number }) {
+  const router = useRouter();
   const runsQuery = useQuery({
     queryKey: peopleKeys.payRuns(workspaceId),
     queryFn: () => peopleApi.listPayRuns(workspaceId),
@@ -29,16 +32,12 @@ function PayrollListContent({ workspaceId }: { workspaceId: number }) {
     <Page>
       <PageHeader
         title="Payroll"
-        description="Run monthly or weekly payroll, track PAYE, pension and NHF, and keep your books balanced."
+        description="Pay staff and keep PAYE, pension and NHF in order."
         actions={
-          <div className="flex items-center gap-2">
-            <Link href="/people/staff">
-              <AppButton variant="secondary" label="Manage staff" />
-            </Link>
-            <Link href="/people/payroll/new">
-              <AppButton startContent={<Plus weight="bold" />} label="New pay run" />
-            </Link>
-          </div>
+          <HeaderActions
+            items={[{ key: "staff", label: "Manage staff", icon: <UsersFour />, href: "/people/staff" }]}
+            primary={<AppButton startContent={<Plus weight="bold" />} label="New pay run" onPress={() => router.push("/people/payroll/new")} />}
+          />
         }
       />
 

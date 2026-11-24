@@ -1,12 +1,13 @@
 "use client";
 
-import { DownloadSimple, FileText } from "@phosphor-icons/react";
+import { ClockCounterClockwise, DownloadSimple, FileText } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth } from "date-fns";
 import Link from "next/link";
 import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
@@ -80,19 +81,13 @@ function AccountingReportsContent({ workspaceId, currency }: WorkspaceInfo) {
   return (
     <Page>
       <PageHeader
-        title="Accounting Reports"
-        description="Server-calculated financial statements, aging, tax schedules, and drill-down."
+        title="Accounting reports"
+        description="Statements, ageing and tax schedules."
         actions={
-          <div className="flex flex-wrap gap-2">
-            <AppButton variant="ghost" label="Export history" onPress={() => setExportsOpen(true)} />
-            <AppButton
-              variant="secondary"
-              startContent={<DownloadSimple size={16} weight="bold" />}
-              label="Export CSV"
-              isLoading={createExport.isPending}
-              onPress={() => createExport.mutate("csv")}
-            />
-          </div>
+          <HeaderActions
+            items={[{ key: "history", label: "Export history", icon: <ClockCounterClockwise />, onClick: () => setExportsOpen(true) }]}
+            primary={<AppButton startContent={<DownloadSimple size={16} weight="bold" />} label="Export CSV" isLoading={createExport.isPending} onPress={() => createExport.mutate("csv")} />}
+          />
         }
       />
       <PageStats kind="records" workspaceId={workspaceId} currency={currency} />

@@ -1,13 +1,14 @@
 "use client";
 
-import { ArrowSquareOut, ChartLineUp, Coins, Copy, Eye, Globe, Package, PencilSimple, Receipt, ShareNetwork, Storefront, TrendUp, Users } from "@phosphor-icons/react";
+import { ArrowSquareOut, ChartLineUp, Coins, Copy, Eye, GearSix, Globe, Package, PencilSimple, Receipt, ShareNetwork, Storefront, TrendUp, Users } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { TypeBadge, WorkspaceGate } from "@/components/features/finance/shared";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
-import { AppRowActions } from "@/components/ui/app-row-actions";
+
 import { CashFlowCard, CardCornerLink, CardFrame, CardHeader, KpiCard, SummaryRowsCard, type CashFlowPoint } from "@/components/ui/cards";
 import { DataView } from "@/components/ui/data-view";
 import { RecordCard } from "@/components/ui/record-card";
@@ -84,15 +85,15 @@ function OverviewDashboard({ overview, period, setPeriod, link, copied, copyLink
   const peakShare = peakDay && Number(overview.sales_minor) > 0 ? Number(peakDay.sales_minor) / Number(overview.sales_minor) : 0;
 
   return <Page>
-    <PageHeader title="Store overview" badge={<StatusPill tone={sf.status === "published" ? "success" : "neutral"}>{sf.status === "published" ? "Live" : sf.status === "draft" ? "Draft" : "Unpublished"}</StatusPill>} actions={<><Link href="/store/information"><AppButton startContent={<PencilSimple size={17} />} label="Store information" /></Link><AppRowActions ariaLabel="Store actions" size="md" className="border border-border bg-surface" items={[
+    <PageHeader title="Store overview" badge={<StatusPill tone={sf.status === "published" ? "success" : "neutral"}>{sf.status === "published" ? "Live" : sf.status === "draft" ? "Draft" : "Unpublished"}</StatusPill>} actions={<HeaderActions primary={<Link href="/store/information"><AppButton startContent={<PencilSimple size={17} />} label="Store information" /></Link>} items={[
       { key: "publish", label: sf.status === "published" ? "Unpublish store" : "Publish store", icon: <Storefront size={16} />, disabled: publishing, onClick: publish },
       { key: "open", label: "Open store", icon: <ArrowSquareOut size={16} />, disabled: !link, onClick: () => { if (link) window.open(link, "_blank", "noopener,noreferrer"); } },
       { key: "share", label: copied ? "Link copied" : "Share store link", icon: <ShareNetwork size={16} />, disabled: !link, onClick: shareLink },
       { key: "copy", label: "Copy store link", icon: <Copy size={16} />, disabled: !link, onClick: copyLink },
       { key: "design", label: "Templates", icon: <PencilSimple size={16} />, href: "/store/templates" },
       { key: "products", label: "Store products", icon: <Package size={16} />, href: "/store/products" },
-      { key: "settings", label: "Advanced store settings", icon: <Storefront size={16} />, href: "/store/settings" },
-    ]} /></>} />
+      { key: "settings", label: "Advanced store settings", icon: <GearSix size={16} />, href: "/store/settings" },
+    ]} />} />
 
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <KpiCard icon={Coins} tone="accent" label="Online sales" value={money(overview.sales_minor)} hint={`${overview.paid_orders.toLocaleString()} sales · ${period.replace("d", " days")}`} />

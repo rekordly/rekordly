@@ -1,22 +1,24 @@
 "use client";
 
+import { Bank, CalendarCheck, Coins, HandCoins, PencilSimple } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@heroui/react";
 import Link from "next/link";
 import { useState } from "react";
 import { usePermission } from "@/components/auth/can";
+import { DetailsPanel, DocumentActions, DocumentError, DocumentShell, DocumentSkeleton, DocumentTabs, ItemsTable, SummaryRow } from "@/components/features/finance/document-page";
 import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
-import { DataView } from "@/components/ui/data-view";
-import { FormSection, SummaryPanel } from "@/components/ui/form-kit";
-import { MoneyInput } from "@/components/ui/money-input";
-import { EmptyState, Page, PageHeader } from "@/components/ui/page";
+import { KpiCard } from "@/components/ui/cards";
+import { FormDrawer } from "@/components/ui/form-drawer";
 import { minorToMajorInput, majorToMinorBigInt } from "@/lib/documents-editor";
+import { formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
 import { peopleApi, peopleKeys, type PaySetup, type StaffDetail } from "@/lib/people";
-import { PAYEField, PayItemsFields, sumPayItems } from "./pay-items-fields";
+import { PayBreakdownSheet } from "./pay-breakdown-sheet";
+import { sumPayItems } from "./pay-items-fields";
 
 function StaffDetailContent({ workspaceId, id }: { workspaceId: number; id: number }) {
   const query = useQuery({
@@ -24,14 +26,14 @@ function StaffDetailContent({ workspaceId, id }: { workspaceId: number; id: numb
     queryFn: () => peopleApi.staffDetail(workspaceId, id),
   });
 
-  if (query.isPending) return <Page><p role="status">Loading staff details…</p></Page>;
-  if (query.isError) return <Page><p role="alert">{query.error.message}</p><Link href="/people/staff">Back to Staff</Link></Page>;
+  if (query.isPending) return <DocumentSkeleton />;
+  if (query.isError) return <DocumentError back={{ href: "/people/staff", label: "Staff" }} message={query.error.message} />;
 
   return <StaffProfile key={query.data.staff.id} workspaceId={workspaceId} detail={query.data} />;
 }
 
 function StaffProfile({ workspaceId, detail }: { workspaceId: number; detail: StaffDetail }) {
-  const { staff, setups, payments } = detail;
+  const { staff, setups } = detail;
   const client = useQueryClient();
   const canWrite = usePermission("money.create");
   const [editingProfile, setEditingProfile] = useState(false);
@@ -64,90 +66,160 @@ function StaffProfile({ workspaceId, detail }: { workspaceId: number; detail: St
     onError: (error: Error) => toast.danger(error.message),
   });
   const payAction = useMutation({
-    mutationFn: () => peopleApi.saveStaffSetup(workspaceId, staff.id, setup),
+    mutationFn: (next: PaySetup) => peopleApi.saveStaffSetup(workspaceId, staff.id, next),
     onSuccess: () => { toast.success("Pay setup saved"); setEditingPay(false); refresh(); },
     onError: (error: Error) => toast.danger(error.message),
   });
 
+  const payments = detail.payments ?? [];
+  const deductionsPerPay = sumPayItems(currentItems, "deduction", exp) + majorToMinorBigInt(paye, exp) + other;
+  const lastPaid = payments.find((payment) => payment.status === "paid");
+  const openProfile = () => {
+    setProfile({ full_name: staff.full_name, role: staff.role, email: staff.email ?? "", phone: staff.phone ?? "",
+      pay_type: staff.pay_type, start_date: staff.start_date ?? "", bank_name: staff.bank_name ?? "",
+      bank_account_name: staff.bank_account_name ?? "", bank_account_number: "" });
+    setEditingProfile(true);
+  };
+  const openPay = () => {
+    setSetup({ base_pay: base, withhold_paye: false, paye: "", items: [], ...current, effective_on: today() });
+    setEditingPay(true);
+  };
+  const cycle = staff.pay_type.charAt(0).toUpperCase() + staff.pay_type.slice(1);
+
   return (
-    <Page>
-      <Link className="text-sm text-muted hover:underline" href="/people/staff">← Staff</Link>
-      <PageHeader title={staff.full_name} description={staff.role || undefined} />
-      <div className="grid items-start gap-5 lg:grid-cols-[2fr_1fr]">
-        <div className="space-y-5">
-          <FormSection title="Staff profile">
-            {editingProfile ? <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {([
-                  ["full_name", "Full name"], ["role", "Role"], ["email", "Email"], ["phone", "Phone"],
-                  ["bank_name", "Bank name"], ["bank_account_name", "Account name"], ["bank_account_number", "New account number"],
-                ] as const).map(([key, label]) => <AppInput key={key} label={label} value={profile[key]} onChange={(e) => setProfile({ ...profile, [key]: e.target.value })} />)}
-                <AppInput label="Start date" type="date" value={profile.start_date} onChange={(e) => setProfile({ ...profile, start_date: e.target.value })} />
-                <AppSelect label="Pay cycle" selectedKey={profile.pay_type}
-                  options={[{ key: "monthly", label: "Monthly" }, { key: "weekly", label: "Weekly" }, { key: "daily", label: "Daily" }]}
-                  onSelectionChange={(key) => setProfile({ ...profile, pay_type: key as typeof profile.pay_type })} />
-              </div>
-              <div className="flex gap-2"><AppButton label="Save profile" isLoading={profileAction.isPending} onPress={() => profileAction.mutate()} /><AppButton variant="ghost" label="Cancel" onPress={() => setEditingProfile(false)} /></div>
-            </> : <>
-              <SummaryPanel rows={[
-                { label: "Status", value: <StatusBadge status={staff.status} /> },
-                { label: "Email", value: staff.email || "—" }, { label: "Phone", value: staff.phone || "—" },
-                { label: "Start date", value: staff.start_date || "—" }, { label: "Pay cycle", value: staff.pay_type },
-                { label: "Bank account", value: [staff.bank_name, staff.bank_account_number_masked].filter(Boolean).join(" ") || "—" },
-              ]} />
-              {canWrite && <AppButton variant="secondary" label="Edit staff profile" onPress={() => {
-                setProfile({ full_name: staff.full_name, role: staff.role, email: staff.email ?? "", phone: staff.phone ?? "",
-                  pay_type: staff.pay_type, start_date: staff.start_date ?? "", bank_name: staff.bank_name ?? "",
-                  bank_account_name: staff.bank_account_name ?? "", bank_account_number: "" });
-                setEditingProfile(true);
-              }} />}
-            </>}
-          </FormSection>
-          <FormSection title="Pay setup">
-            {editingPay ? <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <MoneyInput label="Base pay" currency={currency} value={setup.base_pay} onValueChange={(base_pay) => updateSetup({ base_pay })} />
-                <AppInput label="Effective from" type="date" isRequired value={setup.effective_on} onChange={(e) => updateSetup({ effective_on: e.target.value })} />
-              </div>
-              <PAYEField currency={currency} enabled={setup.withhold_paye} amount={setup.paye}
-                onToggle={(withhold_paye) => updateSetup({ withhold_paye })} onAmountChange={(paye) => updateSetup({ paye })} />
-              <PayItemsFields currency={currency} items={setup.items ?? []} onChange={(items) => updateSetup({ items })} />
-              <div className="flex gap-2"><AppButton label="Save pay setup" isLoading={payAction.isPending} onPress={() => payAction.mutate()} /><AppButton variant="ghost" label="Cancel" onPress={() => setEditingPay(false)} /></div>
-            </> : <>
-              <SummaryPanel rows={[{ label: "Base pay", value: money(base) }, ...currentItems.map((item) => ({
-                label: item.name, value: `${item.kind === "deduction" ? "−" : "+"}${money(item.amount)}`,
-              })), ...(current?.withhold_paye ? [{ label: "PAYE", value: money(paye) }] : [])]} />
-              {canWrite && <AppButton variant="secondary" label="Edit pay setup" onPress={() => {
-                setSetup({ base_pay: base, withhold_paye: false, paye: "", items: [], ...current, effective_on: today() });
-                setEditingPay(true);
-              }} />}
-            </>}
-            {Boolean(setups?.length) && <details>
-              <summary className="cursor-pointer text-sm font-medium">Pay setup history</summary>
-              <ul className="mt-3 space-y-3 text-sm">{setups.map((version) => <li key={version.effective_on} className="rounded-xl border border-border p-3">
-                <p className="font-medium">{version.effective_on}{(version.effective_on ?? "") > today() ? " · Upcoming" : ""}</p>
-                <p>Base pay {money(version.base_pay)}</p>
-                {version.withhold_paye && <p>PAYE {money(version.paye)}</p>}
-                {version.items?.map((item, index) => <p key={index}>{item.name} · {item.kind} · {money(item.amount)}</p>)}
-              </li>)}</ul>
-            </details>}
-          </FormSection>
-        </div>
-        <div className="lg:sticky lg:top-4">
-          <SummaryPanel title="Current pay" rows={[{ label: "Pay cycle", value: staff.pay_type }]}
-            total={{ label: "Usual net pay", value: formatMinorAmount(net.toString(), currency, exp) }} />
-        </div>
-      </div>
-      <DataView selectable={false} title="Payroll history" rows={payments ?? []} rowKey={(row) => row.id}
-        searchPlaceholder="Search payroll history" getSearchText={(row) => `${row.date} ${row.status} ${row.id}`}
-        empty={<EmptyState title="No payroll history yet" description="This staff member’s pay runs will appear here." />}
-        columns={[
-          { key: "run", label: "Pay run", render: (row) => <Link className="hover:underline" href={`/people/payroll/${row.id}`}>#{row.id}</Link> },
-          { key: "date", label: "Pay date", render: (row) => row.date },
-          { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
-          { key: "net", label: "Net pay", align: "right", render: (row) => formatMinorAmount(row.net_minor, row.currency, staff.currency_exponent) },
+    <>
+      <DocumentShell
+        back={{ href: "/people/staff", label: "Staff" }}
+        title={staff.full_name}
+        subtitle={[staff.role, `${cycle} pay`].filter(Boolean).join(" · ")}
+        status={<StatusBadge status={staff.status} />}
+        actions={canWrite ? (
+          <DocumentActions
+            primary={<AppButton startContent={<HandCoins />} label="Edit pay setup" onPress={openPay} />}
+            more={[{ key: "profile", label: "Edit profile", icon: <PencilSimple />, onClick: openProfile }]}
+          />
+        ) : undefined}
+        kpis={<>
+          <KpiCard tone="accent" icon={HandCoins} label="Usual net pay" value={formatMinorAmount(net.toString(), currency, exp)} hint={`Per ${staff.pay_type === "monthly" ? "month" : staff.pay_type === "weekly" ? "week" : "day"}`} />
+          <KpiCard icon={Coins} label="Base pay" value={money(base)} />
+          <KpiCard icon={Bank} label="Deductions" value={formatMinorAmount(deductionsPerPay.toString(), currency, exp)} hint="Each pay" />
+          <KpiCard icon={CalendarCheck} label="Last paid" value={lastPaid ? formatDate(lastPaid.date) : "—"} hint={`${payments.length} pay run${payments.length === 1 ? "" : "s"}`} />
+        </>}
+        aside={<>
+          <DetailsPanel title="Profile">
+            <SummaryRow label="Phone">{staff.phone || "—"}</SummaryRow>
+            <SummaryRow label="Email">{staff.email || "—"}</SummaryRow>
+            <SummaryRow label="Started">{staff.start_date ? formatDate(staff.start_date) : "—"}</SummaryRow>
+            <SummaryRow label="Bank">{[staff.bank_name, staff.bank_account_number_masked].filter(Boolean).join(" ") || "—"}</SummaryRow>
+          </DetailsPanel>
+          <DetailsPanel title="Current pay">
+            <SummaryRow label="Base pay">{money(base)}</SummaryRow>
+            {currentItems.map((item, index) => (
+              <SummaryRow key={index} label={item.name}>{item.kind === "deduction" ? "−" : "+"}{money(item.amount)}</SummaryRow>
+            ))}
+            {current?.withhold_paye ? <SummaryRow label="PAYE">−{money(paye)}</SummaryRow> : null}
+          </DetailsPanel>
+        </>}
+      >
+        <DocumentTabs tabs={[
+          {
+            key: "payroll",
+            label: "Payroll history",
+            count: payments.length,
+            content: (
+              <ItemsTable
+                rows={payments}
+                rowKey={(row) => row.id}
+                empty="No pay runs yet."
+                columns={[
+                  { key: "run", label: "Pay run", render: (row) => <Link className="font-medium hover:underline" href={`/people/payroll/${row.id}`}>#{row.id}</Link> },
+                  { key: "date", label: "Pay date", render: (row) => formatDate(row.date) },
+                  { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
+                  { key: "net", label: "Net pay", align: "right", render: (row) => <span className="tabular font-semibold">{formatMinorAmount(row.net_minor, row.currency, exp)}</span> },
+                ]}
+                card={(row) => ({ title: <Link href={`/people/payroll/${row.id}`}>Pay run #{row.id}</Link>, sub: formatDate(row.date), amount: formatMinorAmount(row.net_minor, row.currency, exp) })}
+              />
+            ),
+          },
+          {
+            key: "setups",
+            label: "Pay changes",
+            count: setups?.length ?? 0,
+            content: (
+              <ItemsTable
+                rows={setups ?? []}
+                rowKey={(version) => version.effective_on ?? "current"}
+                empty="No pay changes yet."
+                columns={[
+                  { key: "from", label: "From", render: (version) => <span className="font-medium">{version.effective_on ? formatDate(version.effective_on) : "—"}{(version.effective_on ?? "") > today() ? " · Upcoming" : ""}</span> },
+                  { key: "items", label: "Extras", render: (version) => <span className="text-muted">{(version.items ?? []).map((item) => item.name).join(", ") || "—"}</span> },
+                  { key: "paye", label: "PAYE", align: "right", render: (version) => (version.withhold_paye ? money(version.paye) : "—") },
+                  { key: "base", label: "Base pay", align: "right", render: (version) => <span className="tabular font-semibold">{money(version.base_pay)}</span> },
+                ]}
+                card={(version) => ({ title: version.effective_on ? formatDate(version.effective_on) : "Current", sub: (version.items ?? []).map((item) => item.name).join(", ") || undefined, amount: money(version.base_pay) })}
+              />
+            ),
+          },
         ]} />
-    </Page>
+      </DocumentShell>
+
+      <FormDrawer isOpen={editingProfile} onOpenChange={setEditingProfile} title="Edit profile" size="lg"
+        submitLabel="Save profile" isSubmitting={profileAction.isPending}
+        onSubmit={(event) => { event.preventDefault(); profileAction.mutate(); }}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AppInput label="Full name" isRequired value={profile.full_name} onChange={(e) => setProfile({ ...profile, full_name: e.target.value })} />
+          <AppInput label="Role" placeholder="e.g. Sales assistant" value={profile.role} onChange={(e) => setProfile({ ...profile, role: e.target.value })} />
+          <AppInput label="Phone" type="tel" value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} />
+          <AppInput label="Email" type="email" value={profile.email} onChange={(e) => setProfile({ ...profile, email: e.target.value })} />
+          <AppInput label="Start date" type="date" value={profile.start_date} onChange={(e) => setProfile({ ...profile, start_date: e.target.value })} />
+          <AppSelect label="Pay cycle" selectedKey={profile.pay_type}
+            options={[{ key: "monthly", label: "Monthly" }, { key: "weekly", label: "Weekly" }, { key: "daily", label: "Daily" }]}
+            onSelectionChange={(key) => setProfile({ ...profile, pay_type: key as typeof profile.pay_type })} />
+          <AppInput label="Bank" value={profile.bank_name} onChange={(e) => setProfile({ ...profile, bank_name: e.target.value })} />
+          <AppInput label="Account name" value={profile.bank_account_name} onChange={(e) => setProfile({ ...profile, bank_account_name: e.target.value })} />
+          <AppInput label="Account number" placeholder={staff.bank_account_number_masked ? `Keep ${staff.bank_account_number_masked}` : "10 digits"} value={profile.bank_account_number} onChange={(e) => setProfile({ ...profile, bank_account_number: e.target.value })} />
+        </div>
+      </FormDrawer>
+
+      {editingPay ? (
+        <PayBreakdownSheet
+          isOpen
+          onClose={() => setEditingPay(false)}
+          title="Pay setup"
+          currency={currency}
+          exponent={exp}
+          saveLabel="Save pay setup"
+          isSaving={payAction.isPending}
+          initial={{
+            base: setup.base_pay,
+            fixed: [
+              { key: "paye", label: "PAYE", kind: "deduction", value: setup.withhold_paye ? setup.paye : "" },
+              { key: "pension", label: "Pension", kind: "deduction", value: setup.pension ?? "" },
+              { key: "nhf", label: "NHF", kind: "deduction", value: setup.nhf ?? "" },
+              { key: "other", label: "Other deductions", kind: "deduction", value: setup.other_deductions ?? "" },
+            ],
+            items: setup.items ?? [],
+          }}
+          onSave={(pay) => {
+            const field = (key: string) => pay.fixed.find((entry) => entry.key === key)?.value ?? "";
+            const next: PaySetup = {
+              ...setup,
+              base_pay: pay.base,
+              paye: field("paye"),
+              withhold_paye: /[1-9]/.test(field("paye")),
+              pension: field("pension"),
+              nhf: field("nhf"),
+              other_deductions: field("other"),
+              items: pay.items,
+            };
+            setSetup(next);
+            payAction.mutate(next);
+          }}
+        >
+          <AppInput label="Starts on" type="date" isRequired value={setup.effective_on} onChange={(e) => updateSetup({ effective_on: e.target.value })} />
+        </PayBreakdownSheet>
+      ) : null}
+    </>
   );
 }
 

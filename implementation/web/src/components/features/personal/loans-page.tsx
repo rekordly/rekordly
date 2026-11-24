@@ -151,7 +151,7 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
     <Page>
       <PageHeader
         title="Loans"
-        description="Track money you borrowed or lent. Principal is never treated as income or expense."
+        description="Money you borrowed or lent."
         actions={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Record loan" onPress={() => router.push("/loans/new")} />}
       />
 
@@ -255,7 +255,7 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
           <EmptyState
             icon={HandCoins}
             title="No loans recorded yet"
-            description="Track money you borrowed or lent, split principal from interest, and prevent overpayment."
+            description="Record a loan you took or gave."
             action={canWrite ? <AppButton startContent={<Plus weight="bold" />} label="Record loan" onPress={() => router.push("/loans/new")} /> : undefined}
           />
         }
@@ -341,7 +341,7 @@ function LoansContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         isOpen={Boolean(reversingEvent)}
         onOpenChange={(open) => { if (!open) setReversingEvent(null); }}
         title="Reverse loan repayment?"
-        description="This creates a reversing entry and restores the outstanding loan principal."
+        description="Reverses it and restores what's owed."
         confirmLabel="Reverse repayment"
         isLoading={reverseEvent.isPending}
         onConfirm={() => {

@@ -130,7 +130,7 @@ function AutomationJobsContent({ workspaceId }: WorkspaceInfo) {
     <Page>
       <PageHeader
         title="Automation & Jobs"
-        description="Explicit, versioned, alert-only deterministic rules and bounded background job recovery."
+        description="Reminder rules and background jobs."
         actions={
           canManageAuto && tab === "rules" ? (
             <AppButton startContent={<Plus weight="bold" />} label="Add rule" onPress={() => setDrawerOpen(true)} />
@@ -185,7 +185,7 @@ function AutomationJobsContent({ workspaceId }: WorkspaceInfo) {
             <EmptyState
               icon={BellRinging}
               title="No automation rules yet"
-              description="Add safe, versioned reminder or categorization rules. Rules never post journals automatically."
+              description="Rules remind or sort. They never post."
             />
           }
         />

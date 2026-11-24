@@ -138,7 +138,17 @@ export function InvoiceAllocationDrawer({
       isOpen={isOpen}
       onOpenChange={(open) => !open && close()}
       title="Allocate customer receipt"
-      description="Receive one payment and settle one or more of the customer’s open invoices. This reduces receivables; it does not create revenue again."
+      description="One payment against one or more open invoices."
+      summary={
+        <dl className="space-y-1.5 text-[13px]">
+          <div className="flex justify-between gap-3 text-muted"><dt>Allocated</dt><dd className="tabular">{formatMinorAmount(allocatedMinor.toString(), currency, exponent)}</dd></div>
+          {remainderMinor > ZERO ? <div className="flex justify-between gap-3 font-medium text-danger"><dt>Not allocated yet</dt><dd className="tabular">{formatMinorAmount(remainderMinor.toString(), currency, exponent)}</dd></div> : null}
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-[15px] font-semibold">Receipt total</dt>
+            <dd className="tabular text-[24px] font-bold tracking-[-0.02em]">{formatMinorAmount(paymentMinor.toString(), currency, exponent)}</dd>
+          </div>
+        </dl>
+      }
       submitLabel="Confirm receipt"
       isSubmitting={create.isPending}
       onSubmit={submit}
@@ -180,10 +190,6 @@ export function InvoiceAllocationDrawer({
             );
           })}
           {!invoices.isPending && rows.length === 0 ? <Alert status="info" title="No open invoices" description="Use the ordinary payment form for a customer advance or record a payment from the invoice itself." /> : null}
-          <div className="flex items-center justify-between rounded-xl bg-surface-muted px-3 py-2 text-[13px]">
-            <span className="text-muted">Allocated</span>
-            <span className="font-semibold tabular text-foreground">{formatMinorAmount(allocatedMinor.toString(), currency, exponent)} <span className="font-normal text-muted">of {formatMinorAmount(paymentMinor.toString(), currency, exponent)}</span></span>
-          </div>
           {remainderMinor !== ZERO ? <Alert status="warning" title={remainderMinor > ZERO ? "Receipt still unallocated" : "Allocation exceeds receipt"} description={remainderMinor > ZERO ? `${formatMinorAmount(remainderMinor.toString(), currency, exponent)} still needs an invoice allocation.` : "Reduce one or more allocations before confirming."} /> : null}
           {form.formState.errors.allocations?.message ? <Alert status="error" title="Check allocations" description={String(form.formState.errors.allocations.message)} /> : null}
         </section>

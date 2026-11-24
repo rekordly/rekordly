@@ -50,7 +50,7 @@ function SplitPaymentsContent({ workspaceId, currency }: WorkspaceInfo) {
     <Page>
       <PageHeader
         title="Split Payments"
-        description="Settle single transactions across multiple accounts (Cash, Bank Transfer, POS, or Mobile Wallet)."
+        description="Payments split across cash, transfer and POS."
         actions={
           <AppButton
             startContent={<Plus weight="bold" />}
@@ -108,7 +108,7 @@ function SplitPaymentsContent({ workspaceId, currency }: WorkspaceInfo) {
                 items={[
                   {
                     key: "inspect",
-                    label: "Inspect payment legs",
+                    label: "View payment",
                     icon: <Eye size={16} aria-hidden="true" />,
                     onClick: () => handleInspect(row),
                   },

@@ -1,25 +1,26 @@
 "use client";
 
+import { Check, DownloadSimple } from "@phosphor-icons/react";
 import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
 
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FormPage, FormSection, FormStepBack, FormStepNext, StepNav, useFormSteps, SummaryPanel } from "@/components/ui/form-kit";
 import { ListItemRow } from "@/components/ui/list-rows";
-import { MoneyInput } from "@/components/ui/money-input";
-import { SideSheet } from "@/components/ui/side-sheet";
 import { StatusBadge, today, useAccountOptions, WorkspaceGate } from "@/components/features/finance/shared";
 import { majorToMinorBigInt, minorToMajorInput } from "@/lib/documents-editor";
 import { formatMinorAmount, moneyKeys } from "@/lib/money";
 import { peopleApi, peopleKeys, type PayItem } from "@/lib/people";
-import { PayItemsFields, sumPayItems } from "./pay-items-fields";
+import { PayBreakdownSheet } from "./pay-breakdown-sheet";
+import { sumPayItems } from "./pay-items-fields";
+import { downloadTransferList } from "./payroll-export";
 import { createIdempotencyKey } from "@/lib/utils";
 
 interface DraftPayLine {
@@ -44,10 +45,6 @@ function payLineAmounts(line: DraftPayLine, exponent: number) {
   return { gross, deductions, net: gross - deductions };
 }
 
-function csvCell(value: string) {
-  const safe = /^[\s]*[=+@-]|^[\t\r\n]/.test(value) ? `'${value}` : value;
-  return `"${safe.replaceAll('"', '""')}"`;
-}
 
 function PayRunFormContent({
   workspaceId,
@@ -75,7 +72,7 @@ function PayRunFormContent({
   const draftId = useRef<number | undefined>(undefined);
 
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
-  const [voidOpen, setVoidOpen] = useState(false);
+  const [editDraft, setEditDraft] = useState<DraftPayLine | null>(null);
 
   const activeStaffQuery = useQuery({
     queryKey: [...peopleKeys.staff(workspaceId), "active", periodEnd],
@@ -215,20 +212,7 @@ function PayRunFormContent({
       const id = detail.pay_run.id;
       refresh(id);
       if (!isExisting) router.push(`/people/payroll/${id}`);
-      const rows = await peopleApi.bankExport(workspaceId, id);
-      if (!rows.length) throw new Error("There are no staff payments to export.");
-      const missing = rows.filter((row) => !row.bank.trim() || !row.account_number.trim() || !row.account_name.trim());
-      if (missing.length) throw new Error(`Add bank details for ${missing.map((row) => row.name).join(", ")} before exporting.`);
-      const csv = [
-        ["Staff", "Bank", "Account number", "Account name", "Amount", "Currency"],
-        ...rows.map((row) => [row.name, row.bank, row.account_number, row.account_name, input(row.net_minor), row.currency]),
-      ].map((row) => row.map(csvCell).join(",")).join("\r\n");
-      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `payroll-${id}.csv`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await downloadTransferList(workspaceId, id, exponent);
     },
     onSuccess: () => toast.success("Transfer list downloaded"),
     onError: (err: Error) => toast.danger(err.message),
@@ -255,17 +239,6 @@ function PayRunFormContent({
     onError: (err: Error) => toast.danger(err.message),
   });
 
-  const voidAction = useMutation({
-    mutationFn: () => peopleApi.voidPayRun(workspaceId, payRunId!, "Voided from payroll page"),
-    onSuccess: () => {
-      toast.success("Pay run voided and reversed");
-      setVoidOpen(false);
-      void queryClient.invalidateQueries({ queryKey: peopleKeys.payRuns(workspaceId) });
-      void queryClient.invalidateQueries({ queryKey: peopleKeys.payRun(workspaceId, payRunId!) });
-      void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
-    },
-    onError: (err: Error) => toast.danger(err.message),
-  });
 
   if (isExisting && existingQuery.isPending) {
     return <p className="py-12 text-center text-[14px] text-muted">Loading pay run…</p>;
@@ -274,19 +247,27 @@ function PayRunFormContent({
     return <Alert status="error" title="Could not load pay run" description="Please try again." />;
   }
 
+  if (isExisting && !isDraft) {
+    return (
+      <Alert
+        status="info"
+        title="This pay run is already paid"
+        description={<Link href={`/people/payroll/${payRunId}`} className="font-semibold text-primary hover:underline">Open the pay run</Link>}
+      />
+    );
+  }
+
   const pending = saveDraftAction.isPending || bankExport.isPending || payAction.isPending;
-  const editingLine = editingIdx !== null ? lines[editingIdx] : null;
-  const updateEditingLine = (patch: Partial<DraftPayLine>) => {
-    if (editingIdx === null) return;
-    setLines((prev) => prev.map((l, idx) => (idx === editingIdx ? { ...l, ...patch } : l)));
-  };
+  const editingLine = editingIdx !== null ? (editDraft ?? lines[editingIdx]) : null;
+  const openLine = (index: number) => { setEditingIdx(index); setEditDraft(lines[index]); };
+  const closeLine = () => { setEditingIdx(null); setEditDraft(null); };
+  const updateEditingLine = (patch: Partial<DraftPayLine>) => setEditDraft((current) => (current ? { ...current, ...patch } : current));
 
   return (
     <>
       <FormPage
         title={isExisting ? `Pay run #${payRunId}` : "New pay run"}
-        description="Review staff pay, export a transfer list, and record payments that cleared."
-        back={{ href: "/people/payroll", label: "Back to payroll" }}
+        back={isExisting ? { href: `/people/payroll/${payRunId}`, label: "Pay run" } : { href: "/people/payroll", label: "Payroll" }}
         aside={
           <SummaryPanel
             title="Payroll summary"
@@ -295,7 +276,6 @@ function PayRunFormContent({
               { label: "Deductions to remit", value: fmt(totals.deductions) },
             ]}
             total={{ label: "Net to pay staff", value: fmt(totals.net) }}
-            note="Gross pay posts as Salaries and wages. Deductions sit as liabilities until remitted."
           />
         }
         actions={<>
@@ -303,9 +283,6 @@ function PayRunFormContent({
             disabled={pending} />
           {flow.step < steps.length && <FormStepNext onNext={() => flow.goTo(flow.step + 1)} />}
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {isExisting && status === "paid" ? (
-              <AppButton variant="danger-soft" label="Void pay run" onPress={() => setVoidOpen(true)} />
-            ) : null}
             {isDraft && flow.step === steps.length ? (
               <>
                 <AppButton variant="ghost" label="Save draft" isDisabled={pending} isLoading={saveDraftAction.isPending} onPress={() => { if (flow.validateAll(steps.length)) saveDraftAction.mutate(); }} />
@@ -325,12 +302,12 @@ function PayRunFormContent({
           </div>
         </FormSection>}
 
-        {flow.step === 2 && <FormSection title="Staff lines" description="Tap a person to adjust bonus or deductions.">
+        {flow.step === 2 && <FormSection title="Staff pay">
           {lines.length === 0 ? (
             <Alert
               status="info"
               title="No active staff found"
-              description="Add your staff members on the Staff page first, then come back to run payroll."
+              description="Add staff on the Staff page first."
             />
           ) : (
             <div className="space-y-2">
@@ -342,7 +319,7 @@ function PayRunFormContent({
                     title={l.staff_name}
                     description={`Gross ${fmt(gross)}${ded > BigInt(0) ? ` · Deductions ${fmt(ded)}` : ""}`}
                     trailing={fmt(net)}
-                    onPress={() => setEditingIdx(idx)}
+                    onPress={() => openLine(idx)}
                   />
                 );
               })}
@@ -354,71 +331,85 @@ function PayRunFormContent({
           {isDraft ? <PaymentAccountPicker workspaceId={workspaceId} currency={currency} label="Pay from account"
               value={moneyAccountId} onChange={setMoneyAccountId} isRequired /> : <p className="text-sm text-muted">Payment account: {accounts.options.find((option) => option.key === moneyAccountId)?.label ?? "—"}</p>}
           {isDraft && <>
-            <AppButton variant="secondary" label="Download bank transfer CSV" isDisabled={pending}
+            <AppButton variant="secondary" startContent={<DownloadSimple />} label="Download transfer list" isDisabled={pending}
               isLoading={bankExport.isPending} onPress={() => { if (flow.validateAll(steps.length)) bankExport.mutate(); }} />
-            <p className="text-sm text-muted">Make the transfers in your bank, then select the staff whose payments cleared.</p>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={lines.length > 0 && confirmedStaff.length === lines.length}
-                onChange={(event) => setConfirmedStaff(event.target.checked ? lines.map((line) => line.staff_member_id) : [])} />
-              Select all staff
-            </label>
-            <div className="space-y-2">
-              {lines.map((line) => <label key={line.staff_member_id} className="flex items-center gap-3 rounded-xl border border-border p-3 text-sm">
-                <input type="checkbox" checked={confirmedStaff.includes(line.staff_member_id)}
-                  onChange={(event) => setConfirmedStaff((current) => event.target.checked
-                    ? [...current, line.staff_member_id] : current.filter((id) => id !== line.staff_member_id))} />
-                <span className="flex-1">{line.staff_name}</span>
-                <span>{fmt(payLineAmounts(line, exponent).net)}</span>
-              </label>)}
+            <div className="flex items-center justify-between gap-3 pt-2">
+              <p className="text-[13px] font-medium">Whose payment cleared?</p>
+              <button type="button" className="cursor-pointer text-[13px] font-semibold text-primary hover:underline"
+                onClick={() => setConfirmedStaff(confirmedStaff.length === lines.length ? [] : lines.map((line) => line.staff_member_id))}>
+                {confirmedStaff.length === lines.length ? "Clear all" : "Select all"}
+              </button>
             </div>
-            <p className="text-sm font-medium">Selected payments · {fmt(selectedNet)}</p>
+            <ul className="divide-y divide-separator overflow-hidden rounded-xl border border-border">
+              {lines.map((line) => {
+                const checked = confirmedStaff.includes(line.staff_member_id);
+                return (
+                  <li key={line.staff_member_id}>
+                    <button type="button" aria-pressed={checked}
+                      onClick={() => setConfirmedStaff((current) => checked ? current.filter((id) => id !== line.staff_member_id) : [...current, line.staff_member_id])}
+                      className={`flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left transition-colors ${checked ? "bg-primary-soft" : "bg-surface hover:bg-surface-secondary"}`}>
+                      <span className={`grid size-5 shrink-0 place-items-center rounded-md border ${checked ? "border-primary bg-primary text-white" : "border-border"}`}>
+                        {checked ? <Check size={12} weight="bold" aria-hidden="true" /> : null}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{line.staff_name}</span>
+                      <span className="shrink-0 text-[14px] font-semibold tabular">{fmt(payLineAmounts(line, exponent).net)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex items-center justify-between rounded-xl bg-surface-secondary px-4 py-3">
+              <span className="text-[13px] text-muted">Selected</span>
+              <span className="text-[16px] font-bold tabular">{fmt(selectedNet)}</span>
+            </div>
           </>}
         </FormSection>}
 
       </FormPage>
 
-      <SideSheet
-        isOpen={editingLine !== null}
-        onClose={() => setEditingIdx(null)}
-        title={editingLine ? editingLine.staff_name : "Edit staff pay"}
-        description="Adjust base pay, bonus, or statutory deductions for this period."
-        footer={
-          <div className="flex justify-end">
-            <AppButton variant="primary" label="Done" onPress={() => setEditingIdx(null)} />
-          </div>
-        }
-      >
-        {editingLine && !isDraft && <div className="space-y-2">
-          {editingLine.items.map((item, index) => <p key={index} className="text-sm">{item.name} · {item.kind} · {fmt(majorToMinorBigInt(item.amount, exponent))}</p>)}
-          {editingLine.notes && <p className="text-sm">{editingLine.notes}</p>}
-          <p className="font-medium">Net pay {fmt(payLineAmounts(editingLine, exponent).net)}</p>
-        </div>}
-        {editingLine && isDraft ? (
-          <div className="space-y-3">
-            <MoneyInput label="Base pay" currency={currency} value={editingLine.base_pay} onValueChange={(v) => updateEditingLine({ base_pay: v })} />
-            <PayItemsFields currency={currency} items={editingLine.items} onChange={(items) => updateEditingLine({ items })} />
-            <AppInput label="Adjustment note" value={editingLine.notes} onChange={(e) => updateEditingLine({ notes: e.target.value })} />
-            <MoneyInput label="Bonus / overtime" currency={currency} value={editingLine.bonus} onValueChange={(v) => updateEditingLine({ bonus: v })} placeholder="0.00" />
-            <div className="border-t border-border/50 pt-3 space-y-3">
-              <p className="text-[12px] font-semibold uppercase tracking-wide text-muted">Deductions</p>
-              <MoneyInput label="PAYE tax" currency={currency} value={editingLine.paye} onValueChange={(v) => updateEditingLine({ paye: v })} placeholder="0.00" />
-              <MoneyInput label="Pension" currency={currency} value={editingLine.pension} onValueChange={(v) => updateEditingLine({ pension: v })} placeholder="0.00" />
-              <MoneyInput label="NHF" currency={currency} value={editingLine.nhf} onValueChange={(v) => updateEditingLine({ nhf: v })} placeholder="0.00" />
-              <MoneyInput label="Other deductions" currency={currency} value={editingLine.other_deductions} onValueChange={(v) => updateEditingLine({ other_deductions: v })} placeholder="0.00" />
-            </div>
-          </div>
-        ) : null}
-      </SideSheet>
+      {editingLine && editingIdx !== null ? (
+        <PayBreakdownSheet
+          key={editingIdx}
+          isOpen
+          onClose={closeLine}
+          title={editingLine.staff_name}
+          currency={currency}
+          exponent={exponent}
+          readOnly={!isDraft}
+          saveLabel="Save"
+          initial={{
+            base: editingLine.base_pay,
+            fixed: [
+              { key: "bonus", label: "Bonus / overtime", kind: "earning", value: editingLine.bonus },
+              { key: "paye", label: "PAYE", kind: "deduction", value: editingLine.paye },
+              { key: "pension", label: "Pension", kind: "deduction", value: editingLine.pension },
+              { key: "nhf", label: "NHF", kind: "deduction", value: editingLine.nhf },
+              { key: "other", label: "Other deductions", kind: "deduction", value: editingLine.other_deductions },
+            ],
+            items: editingLine.items,
+          }}
+          onSave={(pay) => {
+            const field = (key: string) => pay.fixed.find((entry) => entry.key === key)?.value ?? "";
+            const next: DraftPayLine = {
+              ...editingLine,
+              base_pay: pay.base,
+              bonus: field("bonus"),
+              paye: field("paye"),
+              pension: field("pension"),
+              nhf: field("nhf"),
+              other_deductions: field("other"),
+              items: pay.items,
+            };
+            setLines((prev) => prev.map((line, index) => (index === editingIdx ? next : line)));
+            closeLine();
+          }}
+        >
+          {isDraft ? (
+            <AppInput label="Note" placeholder="Optional" value={editingLine.notes} onChange={(e) => updateEditingLine({ notes: e.target.value })} />
+          ) : editingLine.notes ? <p className="text-[13px] text-muted">{editingLine.notes}</p> : null}
+        </PayBreakdownSheet>
+      ) : null}
 
-      <ConfirmDialog
-        isOpen={voidOpen}
-        onOpenChange={setVoidOpen}
-        title="Void this pay run?"
-        description="A reversing ledger entry will be posted and your account balance will be restored."
-        confirmLabel="Void pay run"
-        isLoading={voidAction.isPending}
-        onConfirm={() => voidAction.mutate()}
-      />
     </>
   );
 }

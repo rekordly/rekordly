@@ -3,7 +3,7 @@
 // Procurement lists: purchase requests, purchase orders, goods receipts and bills.
 // Each row opens its document page (see procurement-detail-pages.tsx).
 
-import { ClipboardText, HandCoins, Package, Plus, Receipt, ShoppingCart, Warning } from "@phosphor-icons/react";
+import { ClipboardText, Eye, HandCoins, Package, Plus, Receipt, ShoppingCart, Warning } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -50,7 +50,7 @@ function PurchaseRequestsListContent({ workspaceId, currency }: WorkspaceInfo) {
       <AppRowActions
         ariaLabel="Request actions"
         items={[
-          { key: "open", label: "Open request", icon: <ClipboardText size={16} />, onClick: () => router.push(`/purchase-requests/${r.id}`) },
+          { key: "open", label: "View request", icon: <Eye size={16} />, onClick: () => router.push(`/purchase-requests/${r.id}`) },
           ...(canConvert
             ? [
                 { key: "po", label: "Create PO", icon: <Package size={16} />, onClick: () => router.push(`/purchase-orders/new?requestId=${r.id}`) },
@@ -157,7 +157,7 @@ function PurchaseOrdersListContent({ workspaceId, currency }: WorkspaceInfo) {
       <AppRowActions
         ariaLabel="Order actions"
         items={[
-          { key: "open", label: "Open order", icon: <Package size={16} />, onClick: () => router.push(`/purchase-orders/${o.id}`) },
+          { key: "open", label: "View order", icon: <Eye size={16} />, onClick: () => router.push(`/purchase-orders/${o.id}`) },
           ...(canReceive
             ? [{ key: "receive", label: "Receive goods", icon: <ShoppingCart size={16} />, onClick: () => router.push(`/procurement/new?poId=${o.id}`) }]
             : []),
@@ -277,12 +277,12 @@ function ProcurementReceiptsListContent({ workspaceId, currency }: WorkspaceInfo
       <AppRowActions
         ariaLabel="Receipt actions"
         items={[
-          { key: "open", label: "Open receipt", icon: <Package size={16} />, onClick: () => router.push(`/procurement/${r.id}`) },
+          { key: "open", label: "View receipt", icon: <Eye size={16} />, onClick: () => router.push(`/procurement/${r.id}`) },
           ...(!isPaid
             ? [{ key: "pay", label: "Record payment", icon: <HandCoins size={16} />, onClick: () => openReceiptPayment(r) }]
             : []),
           r.bill_id
-            ? { key: "bill", label: "Open bill", icon: <Receipt size={16} />, onClick: () => router.push(`/bills/${r.bill_id}`) }
+            ? { key: "bill", label: "View bill", icon: <Receipt size={16} />, onClick: () => router.push(`/bills/${r.bill_id}`) }
             : { key: "bill", label: "Create bill", icon: <Receipt size={16} />, onClick: () => router.push(`/bills/new?receiptId=${r.id}`) },
         ]}
       />
@@ -413,7 +413,7 @@ function SupplierBillsListContent({ workspaceId, currency }: WorkspaceInfo) {
       <AppRowActions
         ariaLabel="Bill actions"
         items={[
-          { key: "open", label: "Open bill", icon: <Receipt size={16} />, onClick: () => router.push(`/bills/${b.id}`) },
+          { key: "open", label: "View bill", icon: <Eye size={16} />, onClick: () => router.push(`/bills/${b.id}`) },
           ...(b.goods_receipt_linked
             ? [{ key: "receipt", label: "View receipt", icon: <Package size={16} />, onClick: () => router.push(`/procurement/${b.goods_receipt_id}`) }]
             : canReceive

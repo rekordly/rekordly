@@ -11,12 +11,13 @@
 // Header → key figures → [tabs (8) | status timeline, details, linked documents (4)].
 // Phones stack everything.
 
-import { ArrowLeft, ArrowRight, Check, Package, Receipt, ShoppingCart, ClipboardText, HandCoins, ArrowUUpLeft, FileText } from "@phosphor-icons/react";
+import { ArrowLeft, CaretDown, ArrowRight, Check, Package, Receipt, ShoppingCart, ClipboardText, HandCoins, ArrowUUpLeft, FileText } from "@phosphor-icons/react";
 import Link from "next/link";
 import { Children, Fragment, isValidElement, useState, useEffect, useRef, type ReactElement, type ReactNode, type CSSProperties } from "react";
 
 import { Alert } from "@/components/ui/alert";
-import { AppRowActions, type ActionMenuItem } from "@/components/ui/app-row-actions";
+import { HeaderActions } from "@/components/ui/actions-menu";
+import type { ActionMenuItem } from "@/components/ui/app-row-actions";
 import { Page, Segmented } from "@/components/ui/page";
 import { KpiRow } from "@/components/features/finance/dashboard-parts";
 import { formatDate } from "@/lib/format";
@@ -45,7 +46,8 @@ export function DocumentShell({
   /** Three or four KpiCards: the figures that matter most for this document. */
   kpis?: ReactNode;
   banner?: ReactNode;
-  aside: ReactNode;
+  /** Status, details and linked records. Without it the content runs full width. */
+  aside?: ReactNode;
   stickyColumns?: boolean;
   children: ReactNode;
 }) {
@@ -69,10 +71,14 @@ export function DocumentShell({
       </div>
       {kpis ? <KpiRow>{Children.toArray(isValidElement(kpis) && kpis.type === Fragment ? (kpis as ReactElement<{ children: ReactNode }>).props.children : kpis)}</KpiRow> : null}
       {banner}
-      <div className="grid items-start gap-5 lg:grid-cols-12">
-        <DocumentColumn sticky={stickyColumns} className="lg:col-span-8">{children}</DocumentColumn>
-        <DocumentColumn sticky={stickyColumns} className="lg:col-span-4">{aside}</DocumentColumn>
-      </div>
+      {aside ? (
+        <div className="grid items-start gap-5 lg:grid-cols-12">
+          <DocumentColumn sticky={stickyColumns} className="lg:col-span-8">{children}</DocumentColumn>
+          <DocumentColumn sticky className="lg:col-span-4">{aside}</DocumentColumn>
+        </div>
+      ) : (
+        <div className="min-w-0 space-y-5">{children}</div>
+      )}
     </Page>
   );
 }
@@ -94,15 +100,9 @@ function DocumentColumn({ children, sticky, className }: { children: ReactNode; 
   return <div ref={ref} className={`min-w-0 space-y-5 ${className} ${sticky ? "lg:sticky lg:top-[var(--document-column-top)]" : ""}`} style={{ "--document-column-top": `${top}px` } as CSSProperties}>{children}</div>;
 }
 
-/** One primary button, everything else behind the three-dot menu. */
+/** One primary button; everything else in the Actions dropdown. */
 export function DocumentActions({ primary, more = [] }: { primary?: ReactNode; more?: (ActionMenuItem | false | null | undefined)[] }) {
-  const items = more.filter(Boolean) as ActionMenuItem[];
-  return (
-    <>
-      {primary}
-      {items.length ? <AppRowActions ariaLabel="More actions" size="md" className="border border-border bg-surface" items={items} /> : null}
-    </>
-  );
+  return <HeaderActions primary={primary} items={more} />;
 }
 
 export function DocumentSkeleton() {
@@ -299,25 +299,49 @@ export interface DocumentTab {
   content: ReactNode;
 }
 
+/**
+ * The record's sections. Up to three are stacked as their own titled cards so
+ * nothing hides behind a tab (items first, then payments, history…). Four or
+ * more (e.g. a customer's invoices, sales, wallet, adjustments, orders) switch
+ * with tabs to keep the page short.
+ */
 export function DocumentTabs({ tabs }: { tabs: DocumentTab[] }) {
   const visible = tabs.filter(Boolean);
   const [active, setActive] = useState(visible[0]?.key ?? "");
   const tab = visible.find((item) => item.key === active) ?? visible[0];
   if (!tab) return null;
+  if (visible.length <= 3) {
+    return (
+      <>
+        {visible.map((item, index) => index > 0 ? (
+          item.count === 0 ? null : (
+            <CollapsibleCard key={item.key} title={item.label} count={item.count} action={item.action}>{item.content}</CollapsibleCard>
+          )
+        ) : (
+          <section key={item.key} className="animate-fade-up rounded-2xl border border-border bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
+              <h2 className="text-[15px] font-semibold">
+                {item.label}
+                {item.count !== undefined ? <span className="ml-1.5 font-normal text-muted">· {item.count}</span> : null}
+              </h2>
+              {item.action}
+            </div>
+            <div className="px-5 pt-2 pb-5">{item.content}</div>
+          </section>
+        ))}
+      </>
+    );
+  }
   return (
     <section className="animate-fade-up rounded-2xl border border-border bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
-        {visible.length > 1 ? (
-          <Segmented
-            size="sm"
-            aria-label="Sections"
-            options={visible.map((item) => ({ key: item.key, label: item.count ? `${item.label} · ${item.count}` : item.label }))}
-            value={tab.key}
-            onChange={setActive}
-          />
-        ) : (
-          <h2 className="text-[15px] font-semibold">{tab.label}</h2>
-        )}
+        <Segmented
+          size="sm"
+          aria-label="Sections"
+          options={visible.map((item) => ({ key: item.key, label: item.count ? `${item.label} · ${item.count}` : item.label }))}
+          value={tab.key}
+          onChange={setActive}
+        />
         {tab.action}
       </div>
       <div className="px-5 pt-2 pb-5">{tab.content}</div>
@@ -489,12 +513,12 @@ export function ActivityList({ items, empty = "Nothing has happened yet." }: { i
 }
 
 /** Activity as its own card under the items. */
-export function ActivityCard({ items, empty }: { items: ActivityItem[]; empty?: string }) {
+export function ActivityCard({ items, title = "Activity" }: { items: ActivityItem[]; empty?: string; title?: string }) {
+  if (!items.length) return null;
   return (
-    <section className="animate-fade-up rounded-2xl border border-border bg-surface p-5">
-      <h2 className="text-[15px] font-semibold">Activity</h2>
-      <ActivityList items={items} empty={empty} />
-    </section>
+    <CollapsibleCard title={title} count={items.length}>
+      <ActivityList items={items} />
+    </CollapsibleCard>
   );
 }
 
@@ -518,3 +542,73 @@ export function daysUntil(date: string) {
   const today = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`).getTime();
   return Math.round((target - today) / 86_400_000);
 }
+
+/* -------------------------------------------------------------------------- */
+/* Items card with totals                                                      */
+/* -------------------------------------------------------------------------- */
+
+export interface TotalLine {
+  label: string;
+  value: ReactNode;
+  tone?: "muted" | "danger" | "success";
+  /** The figure that matters most (total or balance due): shown large. */
+  strong?: boolean;
+}
+
+/** The record's lines, always visible, with the money totals at the bottom like a printed invoice. */
+export function DocumentItemsCard({ title = "Items", count, action, totals, children }: {
+  title?: string;
+  count?: number;
+  action?: ReactNode;
+  totals: TotalLine[];
+  children: ReactNode;
+}) {
+  return (
+    <section className="animate-fade-up rounded-2xl border border-border bg-surface">
+      <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-2">
+        <h2 className="text-[15px] font-semibold">{title}{count !== undefined ? <span className="ml-1.5 font-normal text-muted">· {count}</span> : null}</h2>
+        {action}
+      </div>
+      <div className="px-5">{children}</div>
+      <dl className="mt-2 space-y-1.5 border-t border-separator px-5 py-4 text-[13px] sm:ml-auto sm:max-w-sm">
+        {totals.map((line) => (
+          <div key={line.label} className={`flex items-baseline justify-between gap-6 ${line.strong ? "border-t border-separator pt-2.5" : ""} ${line.tone === "danger" ? "text-danger" : line.tone === "success" ? "text-success" : line.strong ? "" : "text-muted"}`}>
+            <dt className={line.strong ? "text-[15px] font-semibold text-foreground" : ""}>{line.label}</dt>
+            <dd className={`tabular ${line.strong ? "text-[22px] font-bold tracking-[-0.02em] text-foreground" : "font-medium"}`}>{line.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Collapsible section                                                         */
+/* -------------------------------------------------------------------------- */
+
+/** A secondary section (activity, returns, debit notes…) that opens when tapped. */
+export function CollapsibleCard({ title, count, action, defaultOpen = false, children }: {
+  title: string;
+  count?: number;
+  action?: ReactNode;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="animate-fade-up rounded-2xl border border-border bg-surface">
+      <div className="flex items-center justify-between gap-3 px-5 py-4">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
+          <CaretDown size={15} className={`shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+          <h2 className="truncate text-[15px] font-semibold">
+            {title}
+            {count !== undefined ? <span className="ml-1.5 font-normal text-muted">· {count}</span> : null}
+          </h2>
+        </button>
+        {action}
+      </div>
+      {open ? <div className="animate-fade-up px-5 pb-5">{children}</div> : null}
+    </section>
+  );
+}
+

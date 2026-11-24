@@ -1,6 +1,6 @@
 "use client";
 
-import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
+import { PaymentFields } from "@/components/ui/payment-fields";
 
 // Full-page form for recording a sale or a purchase.
 // 1. Items and total  2. Contact and dates  3. Payment
@@ -8,14 +8,14 @@ import { PaymentAccountPicker } from "@/components/pickers/payment-account-picke
 // A live summary sits on the right; the action bar sticks to the bottom.
 // Customers and suppliers are chosen in a drawer that can add a new one in place.
 
-import { CalendarBlank, CheckCircle, Clock, HandCoins } from "@phosphor-icons/react";
+import { CalendarBlank } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppTextarea } from "@/components/ui/app-textarea";
-import { ChoiceCards, FormGrid, FormPage, FormSection, FormStepBack, FormStepNext, StepNav, SuccessPanel, SummaryPanel, useFormSteps } from "@/components/ui/form-kit";
+import { FormGrid, FormPage, FormSection, FormStepBack, FormStepNext, StepNav, SuccessPanel, SummaryPanel, useFormSteps } from "@/components/ui/form-kit";
 import { CategoryPicker, ContactPicker, LineItemsField, lineTotal, useOutlets, type ContactValue, type LineItem } from "@/components/pickers";
 import { AppSelect } from "@/components/ui/app-select";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -312,57 +312,32 @@ function TradeForm({ workspaceId, currency, kind }: WorkspaceInfo & { kind: Kind
       </FormSection>
       </>}
 
-      {flow.step === 3 && <FormSection title="Payment" description="How much has been paid so far.">
-        <ChoiceCards<PaymentStatus>
-          label="Payment status"
-          value={status}
-          onChange={(value) => {
-            setStatus(value);
+      {flow.step === 3 && <FormSection title="Payment">
+        <PaymentFields
+          workspaceId={workspaceId}
+          currency={currency}
+          exponent={EXPONENT}
+          status={status}
+          onStatusChange={(value) => {
+            // Receipt-only isn't offered here, so the value is always paid, part or unpaid.
+            setStatus(value as PaymentStatus);
             setErrors({ ...errors, account: undefined, paid: undefined });
           }}
-          options={[
-            { key: "paid", label: copy.paid, description: "Settled today", icon: CheckCircle },
-            { key: "part", label: copy.part, description: "Some now, the rest later", icon: HandCoins },
-            { key: "unpaid", label: copy.unpaid, description: "Record the payment later", icon: Clock },
-          ]}
+          accountLabel={copy.accountLabel}
+          accountId={accountId}
+          onAccountChange={(id) => {
+            setAccountId(id);
+            if (errors.account) setErrors({ ...errors, account: undefined });
+          }}
+          paidAmount={paidAmount}
+          onPaidAmountChange={(value) => {
+            setPaidAmount(value);
+            if (errors.paid) setErrors({ ...errors, paid: undefined });
+          }}
+          paidPlaceholder={total > BigInt(0) ? `Of ${show(total)}` : "0.00"}
+          errors={{ account: errors.account, paid: errors.paid }}
         />
-        {status !== "unpaid" ? (
-          <div className="animate-fade-up">
-            <FormGrid>
-              <PaymentAccountPicker
-                workspaceId={workspaceId}
-                label={copy.accountLabel}
-                currency={currency}
-                value={accountId}
-                onChange={(id) => {
-                  setAccountId(id);
-                  if (errors.account) setErrors({ ...errors, account: undefined });
-                }}
-                error={errors.account}
-                isRequired
-              />
-              {status === "part" ? (
-                <MoneyInput
-                  label="Amount paid now"
-                  isRequired
-                  currency={currency}
-                  exponent={EXPONENT}
-                  placeholder={total > BigInt(0) ? `Of ${show(total)}` : "0.00"}
-                  startContent={paidAmount || total <= BigInt(0) ? undefined : false}
-                  value={paidAmount}
-                  onValueChange={(value) => {
-                    setPaidAmount(value);
-                    if (errors.paid) setErrors({ ...errors, paid: undefined });
-                  }}
-                  errorMessage={errors.paid}
-                />
-              ) : null}
-            </FormGrid>
-          </div>
-        ) : null}
       </FormSection>}
-
-
 
     </FormPage>
   );

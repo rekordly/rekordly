@@ -71,7 +71,7 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
     <Page>
       <PageHeader
         title="Plans & Add-ons"
-        description="Immutable versioned plans in minor units. Personal Plus never unlocks Business; staff inherit employer Business grants."
+        description="Compare what each plan includes."
         actions={
           <Link href="/billing">
             <AppButton variant="tertiary" label="Back to billing" />

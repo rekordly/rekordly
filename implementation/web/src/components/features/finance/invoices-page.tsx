@@ -3,29 +3,7 @@
 import { AppSelect } from "@/components/ui/app-select";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ArrowsClockwise,
-  ChatCircleDots,
-  CheckCircle,
-  ClockCounterClockwise,
-  Copy,
-  CreditCard,
-  Envelope,
-  FilePlus,
-  FileText,
-  HandCoins,
-  PaperPlaneTilt,
-  PencilSimple,
-  Plus,
-  Prohibit,
-  ShareNetwork,
-  Trash,
-  Wallet,
-  WhatsappLogo,
-  XCircle,
-} from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ArrowsClockwise, ChatCircleDots, CheckCircle, ClockCounterClockwise, Copy, CreditCard, Envelope, Eye, FilePlus, FileText, HandCoins, PaperPlaneTilt, PencilSimple, Plus, Prohibit, ShareNetwork, Trash, Wallet, WhatsappLogo, XCircle } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -438,15 +416,21 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
       ariaLabel="Invoice actions"
       items={[
         {
+          key: "view",
+          label: "View invoice",
+          icon: <Eye size={16} aria-hidden="true" />,
+          href: `/invoices/${row.id}`,
+        },
+        {
           key: "share",
-          label: "Share / WhatsApp",
+          label: "Share",
           icon: <ShareNetwork size={16} aria-hidden="true" />,
           disabled: row.status === "draft" || row.status === "voided",
           onClick: () => handleOpenShare(row),
         },
         {
           key: "inspect",
-          label: "History & Portal Inbox",
+          label: "History & messages",
           icon: <ClockCounterClockwise size={16} aria-hidden="true" />,
           onClick: () => openInspector("invoice", row),
         },
@@ -518,7 +502,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
       items={[
         {
           key: "share",
-          label: "Share / WhatsApp",
+          label: "Share",
           icon: <ShareNetwork size={16} aria-hidden="true" />,
           onClick: () => handleOpenEstimateShare(row),
         },
@@ -924,7 +908,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
         isOpen={pending?.kind === "convert_estimate"}
         onOpenChange={(open) => !open && closePending()}
         title="Convert quotation to draft invoice?"
-        description="A new draft invoice will be created with the items and pricing from this quote. You will be able to review and finalize it before issuing."
+        description="Creates a draft invoice from this quote."
         confirmLabel="Convert to invoice"
         isDanger={false}
         isLoading={convertEstimateAction.isPending}
@@ -953,7 +937,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
         isOpen={pending?.kind === "void"}
         onOpenChange={(open) => !open && closePending()}
         title="Void this invoice?"
-        description="It stays in your history marked as voided, and its entries are reversed. This cannot be undone."
+        description="It stays in history as voided. This can't be undone."
         confirmLabel="Void invoice"
         isLoading={voidInvoiceAction.isPending}
         onConfirm={() => pending?.kind === "void" && voidInvoiceAction.mutate(pending.invoice)}
@@ -1060,7 +1044,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
         isOpen={inspectTarget !== null}
         onOpenChange={(open) => !open && setInspectTarget(null)}
         title={inspectTarget ? `${inspectTarget.number} — History & Portal` : "History & Portal"}
-        description="Revision history, client proof of payment submissions, and portal messages."
+        description="Changes, payment proofs and messages."
       >
         {inspectTarget && (
           <div className="space-y-6 text-xs">

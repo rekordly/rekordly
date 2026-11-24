@@ -524,7 +524,7 @@ export function PublicStorefrontClient({ slug, page = "home", collectionSlug, pr
         isOpen={Boolean(activeProductGroup)}
         onOpenChange={(open) => !open && setActiveProductGroup(null)}
         title={activeProductGroup?.[0]?.title ?? "Product details"}
-        description="Select a variant and add to your order request cart. Prices remain estimates until merchant confirmation."
+        description="Choose an option and add it to your order."
         submitLabel="Add to request cart"
         isSubmitting={false}
         onSubmit={(e) => {

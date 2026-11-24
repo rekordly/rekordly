@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownLeft, ArrowsLeftRight, ArrowUpRight, Plus, Receipt, Trash } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, ArrowsLeftRight, Eye, Plus, Receipt, Trash } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -43,6 +43,13 @@ function TransactionsContent({ workspaceId, currency }: WorkspaceInfo) {
     <AppRowActions
       ariaLabel="Record actions"
       items={[
+        {
+          key: "view",
+          label: "View record",
+          icon: <Eye size={16} aria-hidden="true" />,
+          href: row.direction === "money_in" ? `/income/${row.id}` : `/expenses/${row.id}`,
+          disabled: row.direction === "transfer",
+        },
         {
           key: "void",
           label: "Void record",
@@ -133,7 +140,7 @@ function TransactionsContent({ workspaceId, currency }: WorkspaceInfo) {
         isOpen={voiding !== null}
         onOpenChange={(open) => !open && setVoiding(null)}
         title="Void this record?"
-        description="It stays in your history marked as voided, and a reversing entry is posted. This cannot be undone."
+        description="It stays in history as voided. This can't be undone."
         confirmLabel="Void record"
         isLoading={voidTransaction.isPending}
         onConfirm={() => voiding && voidTransaction.mutate(voiding)}
