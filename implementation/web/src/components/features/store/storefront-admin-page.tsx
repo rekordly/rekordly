@@ -130,14 +130,14 @@ function StorefrontAdminContent({ workspaceId, currency, initialTab = "overview"
   if (!sf) {
     return (
       <Page>
-        <PageHeader title="Storefront" description="Create an optional public storefront for your business without disrupting internal books or stock." />
+        <PageHeader title="Storefront" description="Sell online from your own store page." />
         <EmptyState
           icon={StorefrontIcon}
           title="No storefront created yet"
-          description="Set up a draft shop to customize branding, choose which catalogue products are visible, and accept customer order requests."
+          description="Set up your store to start selling online."
           action={<AppButton startContent={<Plus weight="bold" />} label="Create draft storefront" onPress={() => setIsCreateOpen(true)} />}
         />
-        <FormDrawer isOpen={isCreateOpen} onOpenChange={setIsCreateOpen} title="Create business storefront" description="Your storefront starts safely in draft mode. Nothing goes public until you publish." submitLabel="Create draft" isSubmitting={createSF.isPending} onSubmit={(e) => { e.preventDefault(); createSF.mutate(undefined); }}>
+        <FormDrawer isOpen={isCreateOpen} onOpenChange={setIsCreateOpen} title="Create business storefront" description="It stays private until you publish." submitLabel="Create draft" isSubmitting={createSF.isPending} onSubmit={(e) => { e.preventDefault(); createSF.mutate(undefined); }}>
           <AppInput label="Store display name" isRequired value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Kola Ventures" />
           <AppInput label="Subdomain slug" isRequired value={newSlug} onChange={(e) => setNewSlug(e.target.value)} placeholder="kola-ventures" description="Customers can visit kola-ventures.rekordly.com" />
           <AppSelect label="Starter theme" selectedKey={newTheme} onSelectionChange={setNewTheme} options={[{ key: "simple", label: "Simple" }, { key: "boutique", label: "Boutique" }]} />
@@ -298,7 +298,7 @@ function StorefrontAdminContent({ workspaceId, currency, initialTab = "overview"
             isError={ordersQuery.isError}
             searchPlaceholder="Search order reference or customer"
             getSearchText={(o) => `${o.order_reference} ${o.customer_name} ${o.commercial_status}`}
-            empty={<EmptyState icon={ShoppingBag} title="No order requests yet" description="Guest checkout requests from your storefront will appear here for confirmation and stock reservation." />}
+            empty={<EmptyState icon={ShoppingBag} title="No order requests yet" description="Orders from your store show here." />}
             columns={[
               { key: "ref", label: "Reference", render: (o) => <span className="font-semibold text-foreground">{o.order_reference}</span> },
               { key: "customer", label: "Customer", render: (o) => o.customer_name },

@@ -146,7 +146,7 @@ function DocumentsSharingContent({ workspaceId }: WorkspaceInfo) {
     <Page>
       <PageHeader
         title="Documents, Sharing & Files"
-        description="Immutable PDF artifacts, hashed guest share links, WhatsApp handoff, HTTPS email deliveries, and private authenticated files."
+        description="Your PDFs, share links and files."
       />
       <FileStats workspaceId={workspaceId} />
 

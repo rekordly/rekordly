@@ -142,7 +142,7 @@ function ReviewDetail({ draft, supporting, preview, loading, confirming, onEdit,
   const source = sourceFor(draft);
   const accountingEffects = Array.isArray(preview?.accounting_effects) ? preview.accounting_effects : [];
   const warnings = Array.isArray(preview?.warnings) ? preview.warnings : [];
-  return <><SectionHeader title="Confirm this record" description="This is a server-calculated preview. Posting remains a separate explicit action." actions={<StatusPill tone={source.tone}>{source.label}</StatusPill>} />
+  return <><SectionHeader title="Confirm this record" description="A preview. Nothing is posted yet." actions={<StatusPill tone={source.tone}>{source.label}</StatusPill>} />
     <div className="mt-6 rounded-2xl bg-default p-4"><p className="text-[12px] font-medium uppercase tracking-[0.08em] text-muted">Normalized amount</p><p className="mt-2 tabular text-[26px] font-bold tracking-[-0.03em] text-foreground">{formatMinorAmount(draft.amount_minor, draft.currency, draft.currency_exponent)}</p><p className="mt-2 text-[13px] text-muted">{titleFor(draft)}</p></div>
     {loading ? <div className="mt-5 h-32 animate-pulse rounded-2xl bg-default" /> : null}
     {preview ? <div className="mt-5"><p className="text-[14px] font-medium text-foreground">{preview.balance_effect}</p><ul className="mt-4 space-y-2">{accountingEffects.map((effect) => <li key={effect} className="flex gap-2 text-[13px] text-muted"><CheckCircle size={16} weight="duotone" className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />{effect}</li>)}</ul>{warnings.map((warning) => <Alert key={warning} className="mt-3" status="warning" description={warning} />)}</div> : null}

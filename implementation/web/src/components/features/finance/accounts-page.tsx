@@ -412,7 +412,7 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
             <EmptyState
               icon={ArrowsClockwise}
               title="No reconciliations yet"
-              description="Start a bank or cash count reconciliation to match statements with your ledger."
+              description="Start one to match your statement."
               action={<AppButton startContent={<Plus weight="bold" />} label="Start reconciliation" onPress={() => setDrawer("recon")} />}
             />
           }
@@ -503,7 +503,7 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         {isBusiness ? (
           <MoneyField control={accountForm.control} name="opening_balance" label="Opening balance" currency={currency} description="What is in this account today. You can leave it empty." />
         ) : (
-          <Alert status="info" description="Personal accounts start at zero. Use the Opening balance action after creating the account to record an auditable opening balance." />
+          <Alert status="info" description="Starts at zero. Add an opening balance after." />
         )}
       </FormDrawer>
 
@@ -512,7 +512,7 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         isOpen={Boolean(openingAccount)}
         onOpenChange={(open) => !open && closeDrawer()}
         title={openingAccount ? `Opening balance — ${openingAccount.name}` : "Record opening balance"}
-        description="Auditable opening balance posted against opening equity. Never counts as current-period income or expense."
+        description="What was in this account before Rekordly."
         submitLabel="Record opening balance"
         isSubmitting={recordOpeningBalance.isPending}
         onSubmit={openingForm.handleSubmit((v) => recordOpeningBalance.mutate(v))}
@@ -536,7 +536,7 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         isOpen={drawer === "recon"}
         onOpenChange={(open) => !open && closeDrawer()}
         title="Start Bank or Cash Reconciliation"
-        description="Verify your bank statement or physical cash count against the system ledger."
+        description="Match your statement or cash count."
         submitLabel="Start Reconciliation"
         isSubmitting={startReconciliationAction.isPending}
         onSubmit={(e) => {

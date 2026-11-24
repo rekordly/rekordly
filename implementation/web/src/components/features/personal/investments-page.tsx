@@ -243,7 +243,7 @@ function InvestmentsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo
           <EmptyState
             icon={ChartLineUp}
             title="No investments yet"
-            description="Track shares, fixed income, cooperative contributions, and manual valuation snapshots without mixing them into everyday expenses."
+            description="Shares, fixed income and cooperative savings."
             action={<AppButton startContent={<Plus weight="bold" />} label="Add investment" onPress={() => setCreateOpen(true)} />}
           />
         }
@@ -268,7 +268,7 @@ function InvestmentsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo
         isOpen={Boolean(eventInv)}
         onOpenChange={(open) => { if (!open) setEventInv(null); }}
         title={eventInv ? `Record event — ${eventInv.name}` : "Record investment event"}
-        description="Purchases are cash outflows (not lifestyle expense). Income/distributions post to Investment Income."
+        description="Buying isn't spending; returns count as income."
         submitLabel="Confirm event"
         isSubmitting={recordEv.isPending}
         onSubmit={eventForm.handleSubmit((v) => recordEv.mutate(v))}
@@ -287,7 +287,7 @@ function InvestmentsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo
         isOpen={Boolean(valInv)}
         onOpenChange={(open) => { if (!open) setValInv(null); }}
         title={valInv ? `Manual valuation — ${valInv.name}` : "Manual valuation"}
-        description="Informational estimate only. Does not overwrite acquisition cost basis or post unrealized gain/loss."
+        description="An estimate only. Nothing is posted."
         submitLabel="Save estimate"
         isSubmitting={recordVal.isPending}
         onSubmit={valForm.handleSubmit((v) => recordVal.mutate(v))}

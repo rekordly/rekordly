@@ -466,7 +466,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
           isError={bills.isError}
           searchPlaceholder="Search supplier bills"
           getSearchText={(bill) => `${bill.id} ${bill.supplier_invoice_number ?? ""} ${bill.goods_receipt_id} ${bill.status}`}
-          empty={<EmptyState icon={ClipboardText} title="No supplier bills yet" description="Create a bill from a posted goods receipt or record a direct expense/service bill." />}
+          empty={<EmptyState icon={ClipboardText} title="No supplier bills yet" description="From goods received, or a direct expense." />}
           columns={[
             {
               key: "bill",
@@ -584,7 +584,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
           isError={advances.isError}
           searchPlaceholder="Search supplier advances"
           getSearchText={(advance) => `${advance.id} ${supplierName(advance.supplier_id)} ${advance.status}`}
-          empty={<EmptyState icon={PaperPlaneTilt} title="No supplier advances yet" description="Record a supplier prepayment only when cash has actually left the business." action={canManageAdvance ? <AppButton startContent={<Plus weight="bold" />} label="Record advance" onPress={() => setIsAdvanceOpen(true)} /> : undefined} />}
+          empty={<EmptyState icon={PaperPlaneTilt} title="No supplier advances yet" description="Only when the money has left your account." action={canManageAdvance ? <AppButton startContent={<Plus weight="bold" />} label="Record advance" onPress={() => setIsAdvanceOpen(true)} /> : undefined} />}
           columns={[
             { key: "advance", label: "Advance", render: (advance) => <span className="font-medium text-foreground">Advance #{advance.id}</span> },
             { key: "supplier", label: "Supplier", render: (advance) => supplierName(advance.supplier_id) },
@@ -596,7 +596,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
         />
       )}
 
-      <FormDrawer isOpen={isOpen} onOpenChange={(open) => !open && close()} title="New purchase request" size="lg" description="Saving or submitting this request does not buy, receive or pay for anything." submitLabel="Save draft" isSubmitting={create.isPending} onSubmit={form.handleSubmit((values) => create.mutate(values))}>
+      <FormDrawer isOpen={isOpen} onOpenChange={(open) => !open && close()} title="New purchase request" size="lg" description="Nothing is bought or paid yet." submitLabel="Save draft" isSubmitting={create.isPending} onSubmit={form.handleSubmit((values) => create.mutate(values))}>
         <ContactField control={form.control} name="supplier_id" label="Suggested supplier" workspaceId={workspaceId} kind="suppliers" />
         <TextInputField control={form.control} name="needed_by" label="Needed by" type="date" />
         <SelectField control={form.control} name="priority" label="Priority" options={[{ key: "low", label: "Low" }, { key: "normal", label: "Normal" }, { key: "high", label: "High" }, { key: "urgent", label: "Urgent" }]} />
@@ -659,7 +659,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
 
       <ApprovalPolicyDrawer workspaceId={workspaceId} isOpen={isPolicyOpen} onClose={() => setIsPolicyOpen(false)} />
 
-      <FormDrawer isOpen={isDirectBillOpen} onOpenChange={(open) => !open && setIsDirectBillOpen(false)} title="Direct supplier bill" size="lg" description="Use this for an expense or service invoice that has no goods receipt. Approval posts the expense or asset to Accounts Payable." submitLabel="Save bill" isSubmitting={createDirectBill.isPending} onSubmit={directBillForm.handleSubmit((values) => createDirectBill.mutate(values))}>
+      <FormDrawer isOpen={isDirectBillOpen} onOpenChange={(open) => !open && setIsDirectBillOpen(false)} title="Direct supplier bill" size="lg" description="A bill for a service or expense with no goods." submitLabel="Save bill" isSubmitting={createDirectBill.isPending} onSubmit={directBillForm.handleSubmit((values) => createDirectBill.mutate(values))}>
         <ContactField control={directBillForm.control} name="supplier_id" label="Supplier" workspaceId={workspaceId} kind="suppliers" clearable={false} />
         <SelectField control={directBillForm.control} name="bill_type" label="Bill type" options={[{ key: "direct_expense", label: "Expense" }, { key: "direct_service", label: "Service" }]} />
         <MoneyField control={directBillForm.control} name="amount" label="Amount" currency={currency} isRequired />
@@ -691,7 +691,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
         <AppInput label={orderResolutionTarget?.command === "close" ? "Close note (optional)" : "Cancellation reason"} isRequired={orderResolutionTarget?.command !== "close"} placeholder="Explain why the supplier commitment is being closed/cancelled" value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} />
       </FormDrawer>
 
-      <FormDrawer isOpen={isAdvanceOpen} onOpenChange={(open) => !open && setIsAdvanceOpen(false)} title="Record supplier advance" description="This records a real cash/bank prepayment as a Supplier Advances asset. It does not create an expense, stock, or payable." submitLabel="Record advance" isSubmitting={createAdvance.isPending} onSubmit={advanceForm.handleSubmit((values) => createAdvance.mutate(values))}>
+      <FormDrawer isOpen={isAdvanceOpen} onOpenChange={(open) => !open && setIsAdvanceOpen(false)} title="Record supplier advance" description="Money paid to a supplier before the bill." submitLabel="Record advance" isSubmitting={createAdvance.isPending} onSubmit={advanceForm.handleSubmit((values) => createAdvance.mutate(values))}>
         <ContactField control={advanceForm.control} name="supplier_id" label="Supplier" workspaceId={workspaceId} kind="suppliers" clearable={false} />
         <PaymentAccountField control={advanceForm.control} name="money_account_id" label="Paid from" workspaceId={workspaceId} isRequired />
         <MoneyField control={advanceForm.control} name="amount" label="Advance amount" currency={currency} isRequired />
@@ -699,12 +699,12 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
         <NotesField control={advanceForm.control} name="notes" label="Note" placeholder="Optional PO, pro-forma, or agreement reference" />
       </FormDrawer>
 
-      <FormDrawer isOpen={Boolean(applyAdvanceTarget)} onOpenChange={(open) => !open && setApplyAdvanceTarget(null)} title="Apply supplier advance" description="This clears Accounts Payable against an existing supplier advance. It does not move cash again." submitLabel="Apply advance" isSubmitting={applyAdvance.isPending} onSubmit={applyAdvanceForm.handleSubmit((values) => applyAdvance.mutate(values))}>
+      <FormDrawer isOpen={Boolean(applyAdvanceTarget)} onOpenChange={(open) => !open && setApplyAdvanceTarget(null)} title="Apply supplier advance" description="Uses money already paid to this supplier." submitLabel="Apply advance" isSubmitting={applyAdvance.isPending} onSubmit={applyAdvanceForm.handleSubmit((values) => applyAdvance.mutate(values))}>
         <SelectField control={applyAdvanceForm.control} name="supplier_bill_id" label="Approved supplier bill" isRequired placeholder="Choose bill" options={(bills.data ?? []).filter((bill) => bill.status === "approved" || bill.status === "partially_paid").map((bill) => ({ key: String(bill.id), label: `Bill #${bill.id} · ${formatMinorAmount(bill.outstanding_minor, currency, 2)} outstanding` }))} />
         <MoneyField control={applyAdvanceForm.control} name="amount" label="Amount to apply" currency={applyAdvanceTarget?.currency ?? currency} isRequired description={applyAdvanceTarget ? `${formatMinorAmount(applyAdvanceTarget.available_minor, applyAdvanceTarget.currency, applyAdvanceTarget.currency_exponent)} available on this advance.` : undefined} />
       </FormDrawer>
 
-      <FormDrawer isOpen={Boolean(returnReceipt)} onOpenChange={(open) => !open && setReturnReceipt(null)} title="Return stock to supplier" description="This removes eligible on-hand stock at its original receipt cost. Create a credit note separately after the supplier confirms the return." submitLabel="Post return" isSubmitting={createReturn.isPending} onSubmit={returnForm.handleSubmit((values) => createReturn.mutate(values))}>
+      <FormDrawer isOpen={Boolean(returnReceipt)} onOpenChange={(open) => !open && setReturnReceipt(null)} title="Return stock to supplier" description="Takes the stock out at its receipt cost." submitLabel="Post return" isSubmitting={createReturn.isPending} onSubmit={returnForm.handleSubmit((values) => createReturn.mutate(values))}>
         <SelectField control={returnForm.control} name="line_id" label="Receipt line" options={(returnOptions.data ?? []).map((line) => ({ key: String(line.id), label: `${line.product_name} · ${line.remaining_quantity} remaining` }))} isRequired />
         <TextInputField control={returnForm.control} name="quantity" label="Quantity to return" placeholder="1" isRequired />
         <NotesField control={returnForm.control} name="reason" label="Reason" placeholder="Damaged on arrival" isRequired />
@@ -722,7 +722,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
         <NotesField control={refundForm.control} name="reason" label="Reason" placeholder="Cash refund settlement" isRequired />
       </FormDrawer>
 
-      <FormDrawer isOpen={Boolean(matchBill)} onOpenChange={(open) => !open && setMatchBill(null)} title="Three-way match" size="lg" description="Server-derived comparison of the purchase order, accepted receipt and supplier bill." submitLabel="Close" isSubmitting={false} onSubmit={(event) => { event.preventDefault(); setMatchBill(null); }}>
+      <FormDrawer isOpen={Boolean(matchBill)} onOpenChange={(open) => !open && setMatchBill(null)} title="Three-way match" size="lg" description="Order, receipt and bill side by side." submitLabel="Close" isSubmitting={false} onSubmit={(event) => { event.preventDefault(); setMatchBill(null); }}>
         {billMatch.isPending ? (
           <p className="text-sm text-muted">Calculating match…</p>
         ) : billMatch.data ? (
@@ -768,7 +768,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
         )}
       </FormDrawer>
 
-      <FormDrawer isOpen={Boolean(shareLink)} onOpenChange={(open) => !open && setShareLink(null)} title="Supplier share link" description="This link gives the supplier a limited view of the issued purchase order and lets them acknowledge, decline, or request changes." submitLabel="Close" isSubmitting={false} onSubmit={(event) => { event.preventDefault(); setShareLink(null); }}>
+      <FormDrawer isOpen={Boolean(shareLink)} onOpenChange={(open) => !open && setShareLink(null)} title="Supplier share link" description="The supplier can view and reply to this order." submitLabel="Close" isSubmitting={false} onSubmit={(event) => { event.preventDefault(); setShareLink(null); }}>
         {shareLink ? <div className="space-y-3 text-sm"><p className="text-muted">Order {shareLink.order.order_number || `#${shareLink.order.id}`}</p><AppInput label="Link" value={`${window.location.origin}/purchase-orders/share/${shareLink.token}`} readOnly /><p className="text-muted">Expires {formatDate(shareLink.expiresAt)}</p></div> : null}
       </FormDrawer>
 

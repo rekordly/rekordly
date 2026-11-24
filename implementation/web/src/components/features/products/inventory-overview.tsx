@@ -287,7 +287,7 @@ function InventoryContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={Warehouse}
               title="No products with stock yet"
-              description="Add a product with the type “Product with stock”, then record a purchase or add stock to it."
+              description="Add a product with stock to start."
               action={
                 <Link href="/products/new" className="inline-flex h-10 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-medium text-accent-foreground">
                   <Plus size={16} aria-hidden="true" />
@@ -355,7 +355,7 @@ function InventoryContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={Storefront}
               title="No outlets yet"
-              description="Your main outlet is created the first time you add stock. Add more shops or warehouses here."
+              description="Shops or warehouses where you keep stock."
               action={<AppButton startContent={<Plus weight="bold" />} label="Add outlet" onPress={() => setAddingOutlet(true)} />}
             />
           }

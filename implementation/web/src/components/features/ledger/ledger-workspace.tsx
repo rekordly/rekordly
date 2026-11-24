@@ -230,7 +230,7 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={BookOpen}
               title="Chart of accounts is empty"
-              description="Seed the default chart template to enable control accounts and ledger reporting."
+              description="Add the default accounts to start."
               action={<AppButton label="Seed defaults" onPress={() => seedChart.mutate(undefined)} />}
             />
           }
@@ -287,7 +287,7 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={Scales}
               title="No posted journals yet"
-              description="Every confirmed financial event creates an immutable balanced journal entry."
+              description="Entries appear as you record money."
             />
           }
         />
@@ -340,7 +340,7 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={Scales}
               title="No manual journal drafts"
-              description="Use manual journals only for accruals, reclassifications, and period-end adjustments."
+              description="For accruals and period-end adjustments."
               action={<AppButton startContent={<Plus weight="bold" />} label="New manual draft" onPress={() => setManualOpen(true)} />}
             />
           }

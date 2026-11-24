@@ -272,7 +272,7 @@ function TaxContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
             <EmptyState
               icon={Percent}
               title="No tax codes configured"
-              description="Add VAT or WHT codes to classify taxable, zero-rated, or exempt transactions."
+              description="Add a VAT or WHT code."
             />
           }
         />

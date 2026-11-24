@@ -908,7 +908,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
         isOpen={pending?.kind === "convert_estimate"}
         onOpenChange={(open) => !open && closePending()}
         title="Convert quotation to draft invoice?"
-        description="A new draft invoice will be created with the items and pricing from this quote. You will be able to review and finalize it before issuing."
+        description="Creates a draft invoice from this quote."
         confirmLabel="Convert to invoice"
         isDanger={false}
         isLoading={convertEstimateAction.isPending}
@@ -937,7 +937,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
         isOpen={pending?.kind === "void"}
         onOpenChange={(open) => !open && closePending()}
         title="Void this invoice?"
-        description="It stays in your history marked as voided, and its entries are reversed. This cannot be undone."
+        description="It stays in history as voided. This can't be undone."
         confirmLabel="Void invoice"
         isLoading={voidInvoiceAction.isPending}
         onConfirm={() => pending?.kind === "void" && voidInvoiceAction.mutate(pending.invoice)}
@@ -1044,7 +1044,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
         isOpen={inspectTarget !== null}
         onOpenChange={(open) => !open && setInspectTarget(null)}
         title={inspectTarget ? `${inspectTarget.number} — History & Portal` : "History & Portal"}
-        description="Revision history, client proof of payment submissions, and portal messages."
+        description="Changes, payment proofs and messages."
       >
         {inspectTarget && (
           <div className="space-y-6 text-xs">

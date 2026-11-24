@@ -138,7 +138,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
     <Page>
       <PageHeader
         title="Type what happened"
-        description="Describe transactions in plain language. AI creates untrusted drafts only — nothing posts until you review and confirm."
+        description="Describe what happened. Nothing posts until you confirm."
         actions={
           <Link href="/transactions/new">
             <AppButton variant="tertiary" label="Switch to manual entry" />
@@ -291,7 +291,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
           <EmptyState
             icon={Sparkle}
             title="No AI drafts yet"
-            description="Describe a transaction above to create an AI-assisted draft, or switch to manual entry."
+            description="Describe what happened above."
           />
         }
       />

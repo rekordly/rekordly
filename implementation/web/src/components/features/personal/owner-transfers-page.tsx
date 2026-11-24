@@ -126,7 +126,7 @@ export function OwnerTransfersPage() {
     <Page>
       <PageHeader
         title="Owner Transfers"
-        description="Explicit transfers between your Personal and owned Business books. Posts balanced journals in both workspaces atomically."
+        description="Money moved between you and your business."
         actions={<AppButton startContent={<Plus weight="bold" />} label="New owner transfer" onPress={() => setIsOpen(true)} />}
       />
 
@@ -171,7 +171,7 @@ export function OwnerTransfersPage() {
           <EmptyState
             icon={ArrowsLeftRight}
             title="No owner transfers yet"
-            description="Record capital contributions, owner loans, drawings, or expense reimbursements without mixing books."
+            description="Capital, loans, drawings or reimbursements."
             action={<AppButton startContent={<Plus weight="bold" />} label="New owner transfer" onPress={() => setIsOpen(true)} />}
           />
         }
@@ -181,7 +181,7 @@ export function OwnerTransfersPage() {
         isOpen={isOpen}
         onOpenChange={setIsOpen}
         title="Transfer between Personal and Business"
-        description="You must choose the economic purpose. Never classified as sales revenue or ordinary lifestyle expense."
+        description="Choose what this money was for."
         submitLabel="Confirm atomic transfer"
         isSubmitting={submitTransfer.isPending}
         onSubmit={form.handleSubmit((v) => submitTransfer.mutate(v))}

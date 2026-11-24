@@ -38,7 +38,7 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
     <Page>
       <PageHeader
         title="Jobs"
-        description="Track client work from quote and deposit through expenses, invoices, and real profit."
+        description="Client work from quote to profit."
         actions={canCreate &&
           <AppButton
             startContent={<Plus weight="bold" />}
@@ -74,7 +74,7 @@ function JobsListContent({ workspaceId }: { workspaceId: number }) {
           <EmptyState
             icon={Briefcase}
             title="No jobs yet"
-            description="Create a job to track deposits, expenses, invoices, and profit for a client project."
+            description="Create a job for your next client."
             action={canCreate && <AppButton startContent={<Plus weight="bold" />} label="New job" onPress={() => router.push("/jobs/new")} />}
           />
         }

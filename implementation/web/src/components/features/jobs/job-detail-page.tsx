@@ -300,7 +300,7 @@ function JobDetailContent({
         isOpen={depositOpen}
         onClose={() => setDepositOpen(false)}
         title="Record customer deposit"
-        description="Adds money to your account and records it as a customer deposit until invoiced."
+        description="Held as a deposit until you invoice."
         footer={
           <div className="flex justify-end gap-2">
             <AppButton variant="ghost" label="Cancel" onPress={() => setDepositOpen(false)} />
@@ -350,7 +350,7 @@ function JobDetailContent({
         isOpen={costOpen}
         onClose={() => setCostOpen(false)}
         title="Link a cost to this job"
-        description="Linking tags an existing expense or purchase to this job without posting again."
+        description="Tags an existing cost to this job."
         footer={
           <div className="flex justify-end gap-2">
             <AppButton variant="ghost" label="Cancel" onPress={() => setCostOpen(false)} />

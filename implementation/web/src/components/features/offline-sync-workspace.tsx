@@ -365,7 +365,7 @@ export function OfflineSyncWorkspace() {
           <EmptyState
             icon={CloudSlash}
             title="No offline drafts"
-            description="Any record you save while offline will appear here for a safe online review."
+            description="Records saved offline show here."
           />
         ) : null}
         {items.length > 0 ? (

@@ -373,7 +373,7 @@ function ExtendedGoodsReceiptInner({
       isOpen={isOpen}
       onOpenChange={(open) => !open && onClose()}
       title={unplanned ? "Unplanned goods receipt" : `Receive ${order?.order_number || `PO #${order?.id}`}`}
-      description="Posting records accepted stock/service value, rejected quantities (excluded from stock), landed cost allocation, and GRNI."
+      description="Record what arrived and what was rejected."
       submitLabel="Post receipt"
       isSubmitting={submitReceipt.isPending}
       onSubmit={handleSubmit}
@@ -510,7 +510,7 @@ export function GoodsReceiptDetailDrawer({
       isOpen={Boolean(receiptId)}
       onOpenChange={(open) => !open && onClose()}
       title={receiptId ? `Goods receipt #${receiptId}` : "Goods receipt"}
-      description="Immutable receipt evidence, landed cost allocation, batch/serial tracking, and attachments."
+      description="Receipt, landed costs and attachments."
       submitLabel="Close"
       isSubmitting={false}
       onSubmit={(e) => {
@@ -825,7 +825,7 @@ function ApprovalPolicyInner({
       isOpen
       onOpenChange={(open) => !open && onClose()}
       title="Procurement & receiving policy"
-      description="Configure request approval thresholds, three-way match tolerance (bps), unplanned receipts, and over-receipt controls."
+      description="Approval limits and receiving rules."
       submitLabel="Save policy"
       isSubmitting={savePolicy.isPending}
       onSubmit={(e) => {

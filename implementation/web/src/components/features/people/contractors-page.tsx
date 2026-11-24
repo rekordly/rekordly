@@ -74,7 +74,7 @@ function ContractorsContent({ workspaceId }: { workspaceId: number }) {
     <Page>
       <PageHeader
         title="Contractors & helpers"
-        description="Pay casual helpers, artisans, or contractors, with optional WHT and job cost linking."
+        description="Pay helpers, artisans and contractors."
         actions={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Pay a helper" onPress={() => router.push("/people/contractors/new")} />}
       />
 
@@ -102,7 +102,7 @@ function ContractorsContent({ workspaceId }: { workspaceId: number }) {
           <EmptyState
             icon={HandCoins}
             title="No helper payouts yet"
-            description="Record one-off payments to artisans, delivery riders, or freelance helpers."
+            description="Pay your first helper."
             action={canWrite ? <AppButton startContent={<Plus weight="bold" />} label="Pay a helper" onPress={() => router.push("/people/contractors/new")} /> : undefined}
           />
         }

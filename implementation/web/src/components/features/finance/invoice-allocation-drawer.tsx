@@ -138,7 +138,7 @@ export function InvoiceAllocationDrawer({
       isOpen={isOpen}
       onOpenChange={(open) => !open && close()}
       title="Allocate customer receipt"
-      description="Receive one payment and settle one or more of the customer’s open invoices. This reduces receivables; it does not create revenue again."
+      description="One payment against one or more open invoices."
       submitLabel="Confirm receipt"
       isSubmitting={create.isPending}
       onSubmit={submit}

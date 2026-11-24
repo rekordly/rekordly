@@ -186,7 +186,7 @@ function PeriodsReconContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={CalendarCheck}
               title="No accounting periods configured"
-              description="Create monthly or quarterly periods to enforce close checklists and lock historical postings."
+              description="Create a period to close your books."
               action={<AppButton startContent={<Plus weight="bold" />} label="New period" onPress={() => setCreateOpen(true)} />}
             />
           }
@@ -237,7 +237,7 @@ function PeriodsReconContent({ workspaceId, currency }: WorkspaceInfo) {
             <EmptyState
               icon={ArrowsClockwise}
               title="No reconciliation runs yet"
-              description="Compare AR, AP, Deposits, Advances, Inventory, Loans, and Cash subledgers to their GL control accounts."
+              description="Run a check to compare your accounts."
               action={<AppButton startContent={<ArrowsClockwise weight="bold" />} label="Run reconciliation" onPress={() => runRecon.mutate(undefined)} />}
             />
           }

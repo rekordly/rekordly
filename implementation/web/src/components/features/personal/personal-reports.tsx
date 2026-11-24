@@ -128,7 +128,7 @@ function PersonalReportsContent({ workspaceId, currency, isBusiness }: Workspace
     <Page>
       <PageHeader
         title="Personal Reports"
-        description="Income vs expense, cash movement, budgets, loans, investments, assets, and period comparison."
+        description="How your money moved this period."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Segmented size="sm" aria-label="Report period" options={PERIODS} value={period} onChange={setPeriod} />

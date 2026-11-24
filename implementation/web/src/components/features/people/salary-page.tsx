@@ -86,7 +86,7 @@ function SalaryContent({ workspaceId }: { workspaceId: number; currency: string 
           <EmptyState
             icon={HandCoins}
             title="No salary slips yet"
-            description="Record your monthly pay and keep a clean record of your tax and pension deductions."
+            description="Record your first payslip."
             action={canWrite && <AppButton startContent={<Plus weight="bold" />} label="Salary received" onPress={addSalary} />}
           />
         }

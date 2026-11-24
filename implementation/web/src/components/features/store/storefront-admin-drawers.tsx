@@ -95,7 +95,7 @@ function PublishVariantInner({
       isOpen
       onOpenChange={(open) => !open && onClose()}
       title={`Publish ${item.name}`}
-      description="Only selected allowlisted public fields appear on your storefront. Internal costs, suppliers, and notes are never exposed."
+      description="Costs, suppliers and notes stay private."
       submitLabel="Save storefront visibility"
       isSubmitting={save.isPending}
       onSubmit={(e) => {
@@ -281,7 +281,7 @@ function MerchantOrderDetailInner({
       isOpen
       onOpenChange={(open) => !open && onClose()}
       title={order ? `Order ${order.order_reference}` : "Order review"}
-      description="Confirming reserves stock; fulfilling issues stock and COGS; invoicing remains a separate explicit action."
+      description="Confirm to hold stock; fulfil to send it."
       submitLabel="Close"
       isSubmitting={false}
       onSubmit={(e) => {
