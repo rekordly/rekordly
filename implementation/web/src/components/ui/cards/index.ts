@@ -9,3 +9,5 @@ export * from "./summary-rows-card";
 export * from "./cash-flow-card";
 export * from "./metric-dots-card";
 export * from "./kpi-row";
+export * from "./bar-compare-card";
+export * from "./donut-card";

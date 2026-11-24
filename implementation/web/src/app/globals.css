@@ -142,6 +142,15 @@
   --chart-1: var(--rk-primary-500);
   --chart-2: var(--rk-secondary-500);
   --chart-3: #2a78d6;
+
+  /* Categorical series for pies and stacked charts, in fixed order (validated light). */
+  --viz-1: #2a78d6;
+  --viz-2: #eb6834;
+  --viz-3: #1baf7a;
+  --viz-4: #eda100;
+  --viz-5: #e87ba4;
+  --viz-6: #008300;
+  --viz-other: #a3a29b;
 }
 
 /* -------------------------------- Dark ----------------------------------- */
@@ -234,6 +243,14 @@
   --chart-1: var(--rk-primary-400);
   --chart-2: var(--rk-secondary-400);
   --chart-3: #3987e5;
+
+  --viz-1: #3987e5;
+  --viz-2: #d95926;
+  --viz-3: #199e70;
+  --viz-4: #c98500;
+  --viz-5: #d55181;
+  --viz-6: #0ca30c;
+  --viz-other: #6b6a64;
 }
 
 /* -------------------------------------------------------------------------- */
