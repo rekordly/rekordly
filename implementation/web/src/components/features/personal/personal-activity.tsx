@@ -64,12 +64,18 @@ function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
   const rows = activity.data?.items ?? [];
   const drafts = activity.data?.drafts ?? [];
 
-  const control = <div className="flex min-w-0 flex-wrap items-center gap-2">
+  const control = <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
     <FilterDropdown label="Type" options={ACTIVITY_TABS} value={tab} onChange={(value) => { setTab(value as ActivityTab); reset(); }} />
-    <AppInput type="date" aria-label="From date" className="max-w-40" value={fromDate}
-      onChange={(event) => { setFromDate(event.target.value); reset(); }} />
-    <AppInput type="date" aria-label="To date" className="max-w-40" value={toDate}
-      onChange={(event) => { setToDate(event.target.value); reset(); }} />
+    <div className="flex min-w-0 flex-wrap gap-2">
+      <div className="w-36">
+        <AppInput type="date" aria-label="From date" size="sm" value={fromDate}
+          onChange={(event) => { setFromDate(event.target.value); reset(); }} />
+      </div>
+      <div className="w-36">
+        <AppInput type="date" aria-label="To date" size="sm" value={toDate}
+          onChange={(event) => { setToDate(event.target.value); reset(); }} />
+      </div>
+    </div>
   </div>;
   const recordHref = (record: PersonalActivityItem) => (tab !== "income" && tab !== "expenses") || record.direction === "transfer" ? undefined
     : `/${record.direction === "money_in" ? "income" : "expenses"}/${record.id}`;
