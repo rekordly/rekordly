@@ -6,12 +6,14 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rekordly/rekordly-api/internal/db"
 )
 
 func (h *Handler) RegisterJobRoutes(protected *gin.RouterGroup) {
 	protected.POST("/jobs", h.createJob)
 	protected.GET("/jobs", h.listJobs)
 	protected.GET("/jobs/:id", h.getServiceJob)
+	protected.GET("/jobs/:id/cost-candidates", h.listJobCostCandidates)
 	protected.PATCH("/jobs/:id", h.updateJob)
 	protected.POST("/estimates/:id/start-job", h.startJobFromEstimate)
 	protected.POST("/jobs/:id/deposits", h.recordJobDeposit)
@@ -64,7 +66,16 @@ func (h *Handler) listJobs(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "LIST_JOBS_FAILED", "message": err.Error()}})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"jobs": jobs}})
+	data := gin.H{"jobs": jobs}
+	if c.Query("summary") == "true" {
+		summary, err := h.service.queries.GetJobsSummary(c.Request.Context(), wsCtx.WorkspaceID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "JOB_SUMMARY_FAILED", "message": "Could not load job totals"}})
+			return
+		}
+		data["summary"] = summary
+	}
+	c.JSON(http.StatusOK, gin.H{"data": data})
 }
 
 func (h *Handler) getServiceJob(c *gin.Context) {
@@ -212,6 +223,10 @@ func (h *Handler) linkJobCost(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_REQUEST", "message": err.Error()}})
 		return
 	}
+	if !canAccessJobCost(wsCtx, in.SourceType) {
+		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "You do not have access to this cost"}})
+		return
+	}
 	link, err := h.service.LinkJobCost(c.Request.Context(), wsCtx.WorkspaceID, wsCtx.UserID, jobID, in)
 	if err != nil {
 		status := http.StatusBadRequest
@@ -250,4 +265,38 @@ func (h *Handler) unlinkJobCost(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"deleted": true}})
+}
+
+func canAccessJobCost(workspace WorkspaceContext, kind string) bool {
+	switch kind {
+	case "purchase", "supplier_bill":
+		return workspace.HasPermission("purchases.view") || workspace.HasPermission("purchases.create") || workspace.HasPermission("purchases.create_bill")
+	case "money_transaction", "contractor_payout":
+		return workspace.HasPermission("money.view") || workspace.HasPermission("money.create")
+	default:
+		return false
+	}
+}
+
+func (h *Handler) listJobCostCandidates(c *gin.Context) {
+	workspace, ok := requirePermission(c, "invoices.create", "sales.create")
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_ID", "message": "Choose a job"}})
+		return
+	}
+	kind := c.Query("kind")
+	if !canAccessJobCost(workspace, kind) {
+		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "You do not have access to these costs"}})
+		return
+	}
+	rows, err := h.service.queries.ListJobCostCandidates(c.Request.Context(), db.ListJobCostCandidatesParams{WorkspaceID: workspace.WorkspaceID, ID: id, Kind: kind, Search: c.Query("search")})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "JOB_COSTS_FAILED", "message": "Could not load costs"}})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"costs": rows}})
 }

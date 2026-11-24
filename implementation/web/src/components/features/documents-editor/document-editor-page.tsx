@@ -25,6 +25,7 @@ import {
   type DocumentTemplatePayload,
   type EditorLineDraft,
 } from "@/lib/documents-editor";
+import { jobsApi, jobsKeys } from "@/lib/jobs";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount, moneyKeys } from "@/lib/money";
 import { createIdempotencyKey } from "@/lib/utils";
@@ -76,7 +77,15 @@ function DocumentEditorContent({
   const isEdit = Boolean(documentId);
 
   const canSendInvoice = usePermission("documents.send");
-  const [customer, setCustomer] = useState<ContactValue | null>(null);
+  const [customerChoice, setCustomer] = useState<ContactValue | null>();
+  const jobQuery = useQuery({
+    queryKey: jobsKeys.detail(workspaceId, jobIdParam),
+    queryFn: () => jobsApi.get(workspaceId, jobIdParam),
+    enabled: jobIdParam > 0 && !isEdit,
+  });
+  const jobCustomer = jobQuery.data?.job;
+  const customer = customerChoice !== undefined ? customerChoice
+    : jobCustomer?.customer_id ? { id: String(jobCustomer.customer_id), name: jobCustomer.customer_name } : null;
   const [issueDate, setIssueDate] = useState(today());
   const [secondDate, setSecondDate] = useState(daysFromToday(14));
   // Sections default from the business type (service, maker, rental) until the user or a loaded document sets them.
@@ -269,6 +278,7 @@ function DocumentEditorContent({
 
   const saveAction = useMutation({
     mutationFn: async (targetStatus: "draft" | "sent") => {
+      if (jobIdParam > 0 && !isEdit && !jobQuery.data) throw new Error("Could not load the job. Try again.");
       if (!customer) throw new Error("Choose a customer first.");
       if (lines.length === 0) throw new Error("Add at least one line item.");
 
@@ -367,6 +377,7 @@ function DocumentEditorContent({
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
       if (kind === "invoice" && "invoice" in data) {
         toast.success("Invoice draft saved");
+        if (jobIdParam > 0) void queryClient.invalidateQueries({ queryKey: jobsKeys.all(workspaceId) });
         router.push(`/invoices/${data.invoice.id}${targetStatus === "sent" ? "?action=send" : ""}`);
         return;
       }

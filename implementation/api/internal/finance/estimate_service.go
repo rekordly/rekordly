@@ -357,6 +357,10 @@ func (s *Service) CreateEstimate(ctx context.Context, workspaceID, userID int64,
 		est = optEst
 	}
 	if in.JobID > 0 {
+		if err := validateDocumentJob(ctx, qtx, workspaceID, in.JobID, est.CustomerID); err != nil {
+			return EstimateDetail{}, err
+		}
+
 		jobEst, jErr := qtx.SetEstimateJobID(ctx, db.SetEstimateJobIDParams{
 			ID:          est.ID,
 			WorkspaceID: workspaceID,
@@ -767,7 +771,7 @@ func (s *Service) GetEstimate(ctx context.Context, workspaceID, estimateID int64
 
 func (s *Service) ListEstimates(ctx context.Context, workspaceID int64, params db.ListEstimatesParams) ([]db.Estimate, error) {
 	params.WorkspaceID = workspaceID
-	if params.Limit <= 0 {
+	if params.Limit <= 0 || params.Limit > 100 {
 		params.Limit = 50
 	}
 	return s.queries.ListEstimates(ctx, params)

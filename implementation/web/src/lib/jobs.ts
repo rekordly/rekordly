@@ -2,7 +2,7 @@ import { apiClient, workspaceHeaders } from "./api";
 import { buildQueryString } from "./utils";
 import type { Invoice, InvoiceDetail, MinorAmount } from "@/types/finance";
 
-export type JobStatus = "open" | "in_progress" | "completed" | "cancelled";
+export type JobStatus = "open" | "in_progress" | "on_hold" | "completed" | "cancelled";
 
 export interface ServiceJob {
   id: number;
@@ -53,6 +53,7 @@ export interface JobQuoteSummary {
   estimated_profit_minor: string;
   has_cost: boolean;
   customer_funded_minor: string;
+  cost_lines: { section: string; label: string; cost_minor: string | null }[];
 }
 
 export interface JobCostBreakdown {
@@ -88,6 +89,23 @@ export interface JobDetail {
   estimate_vs_actual?: JobEstimateVsActual | null;
 }
 
+export interface JobsSummary {
+  open_jobs: number;
+  past_due: number;
+  profit_minor: string;
+  deposits_minor: string;
+}
+
+export interface JobCostCandidate {
+  source_id: number;
+  source_type: JobCostLink["source_type"];
+  label: string;
+  date: string;
+  amount_minor: string;
+  currency: string;
+  exponent: number;
+}
+
 export const jobsKeys = {
   all: (workspaceId: number) => ["jobs", workspaceId] as const,
   list: (workspaceId: number, status?: string, search?: string) => ["jobs", workspaceId, "list", status ?? "all", search ?? ""] as const,
@@ -95,6 +113,16 @@ export const jobsKeys = {
 };
 
 export const jobsApi = {
+  async summary(workspaceId: number) {
+    const res = await apiClient.get<{ summary: JobsSummary }>("/api/v1/jobs?summary=true&limit=1", { headers: workspaceHeaders(workspaceId) });
+    return res.summary;
+  },
+  async costCandidates(workspaceId: number, jobId: number, kind: JobCostLink["source_type"], search: string) {
+    const res = await apiClient.get<{ costs: JobCostCandidate[] }>(
+      `/api/v1/jobs/${jobId}/cost-candidates${buildQueryString({ kind, search })}`, { headers: workspaceHeaders(workspaceId) },
+    );
+    return res.costs;
+  },
   async list(workspaceId: number, params: { status?: string; search?: string; limit?: number } = {}): Promise<ServiceJob[]> {
     const res = await apiClient.get<{ jobs: ServiceJob[] }>(
       `/api/v1/jobs${buildQueryString({ status: params.status, search: params.search, limit: params.limit ?? 50 })}`,

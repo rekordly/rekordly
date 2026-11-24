@@ -38,11 +38,15 @@ function today() {
 
 export type CaptureDirection = MoneyCaptureValues["direction"];
 
+import { useJobCost } from "./jobs/job-cost-field";
+
 export function MoneyCaptureForm({
   onCreated,
   onCancel,
   bare = false,
   recordPage = false,
+  initialJobId = null,
+  businessExpense = false,
   initialDirection = "money_out",
 }: {
   onCreated?: () => void;
@@ -50,6 +54,8 @@ export function MoneyCaptureForm({
   /** Render without its own card, for use inside a drawer. */
   bare?: boolean;
   recordPage?: boolean;
+  initialJobId?: string | null;
+  businessExpense?: boolean;
   initialDirection?: CaptureDirection;
 }) {
   const { workspaceId } = useActiveWorkspace();
@@ -66,7 +72,7 @@ export function MoneyCaptureForm({
 
   // Keyed by workspace: switching spaces resets the form, so accounts picked in
   // one workspace can never be submitted against another.
-  return <CaptureForm key={workspaceId} workspaceId={workspaceId} onCreated={onCreated} onCancel={onCancel} bare={bare} recordPage={recordPage} initialDirection={initialDirection} />;
+  return <CaptureForm key={workspaceId} workspaceId={workspaceId} onCreated={onCreated} onCancel={onCancel} bare={bare} recordPage={recordPage} initialDirection={initialDirection} initialJobId={initialJobId} businessExpense={businessExpense} />;
 }
 
 function CaptureForm({
@@ -76,8 +82,12 @@ function CaptureForm({
   bare,
   recordPage,
   initialDirection,
+  initialJobId,
+  businessExpense,
 }: {
   workspaceId: number;
+  initialJobId: string | null;
+  businessExpense: boolean;
   onCreated?: () => void;
   onCancel?: () => void;
   bare: boolean;
@@ -85,6 +95,7 @@ function CaptureForm({
   initialDirection: CaptureDirection;
 }) {
   const router = useRouter();
+  const jobCost = useJobCost(workspaceId, initialJobId, businessExpense);
   const overview = initialDirection === "money_in"
     ? { href: "/income", label: "Income" }
     : { href: "/expenses", label: "Expenses" };
@@ -133,12 +144,13 @@ function CaptureForm({
 
   const mutation = useMutation({
     mutationFn: async (values: MoneyCaptureValues) => {
+      jobCost.check();
       const categoryId = await resolveCategoryEntry(queryClient, workspaceId, values.direction, values.category_id, categoryEntry);
       if (categoryId !== values.category_id) {
         form.setValue("category_id", categoryId);
         setCategoryEntry(null);
       }
-      return moneyApi.createTransaction({
+      const created = await moneyApi.createTransaction({
         workspaceId,
         idempotencyKey: idempotencyKey.current,
         direction: values.direction,
@@ -155,14 +167,15 @@ function CaptureForm({
         notes: values.notes || undefined,
         charges: chargesForSubmit(charges),
       });
+      return values.direction === "money_out" ? jobCost.finish("money_transaction", created.transaction.id) : undefined;
     },
-    onSuccess: () => {
+    onSuccess: (jobHref) => {
       idempotencyKey.current = createIdempotencyKey();
       setError(null);
       toast.success("Record saved");
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
       onCreated?.();
-      if (recordPage) router.push(overview.href);
+      if (recordPage) router.push(jobHref ?? overview.href);
       else if (!bare) router.push("/transactions");
     },
     onError: (mutationError: Error) => setError(mutationError.message),
@@ -340,6 +353,7 @@ function CaptureForm({
         )}
       />
       {counterpartyField}
+      {jobCost.field}
     </div>
 
     <Controller

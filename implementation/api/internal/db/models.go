@@ -741,6 +741,30 @@ type CustomerCreditTransaction struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type CustomerDocumentStatus struct {
+	DocumentType  string      `json:"document_type"`
+	WorkspaceID   int64       `json:"workspace_id"`
+	ID            int64       `json:"id"`
+	DisplayStatus interface{} `json:"display_status"`
+	StatusTags    []string    `json:"status_tags"`
+}
+
+type CustomerDocumentStatusFact struct {
+	DocumentType     string      `json:"document_type"`
+	WorkspaceID      int64       `json:"workspace_id"`
+	ID               int64       `json:"id"`
+	Stage            string      `json:"stage"`
+	TotalAmountMinor int64       `json:"total_amount_minor"`
+	PaidAmountMinor  int64       `json:"paid_amount_minor"`
+	DueDate          pgtype.Date `json:"due_date"`
+	Refunded         int64       `json:"refunded"`
+	Reduction        int64       `json:"reduction"`
+	Returned         int64       `json:"returned"`
+	ConvertedToSale  interface{} `json:"converted_to_sale"`
+	AwaitingDelivery interface{} `json:"awaiting_delivery"`
+	HasDebitNote     bool        `json:"has_debit_note"`
+}
+
 type CustomerStatementShare struct {
 	ID              int64              `json:"id"`
 	WorkspaceID     int64              `json:"workspace_id"`
@@ -1689,6 +1713,11 @@ type InvoiceCreditSettlement struct {
 	OwedReductionMinor int64 `json:"owed_reduction_minor"`
 }
 
+type InvoiceDeliveryPending struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	InvoiceID   int64 `json:"invoice_id"`
+}
+
 type InvoiceItem struct {
 	ID             int64              `json:"id"`
 	InvoiceID      int64              `json:"invoice_id"`
@@ -2423,6 +2452,11 @@ type PayRunLine struct {
 	CreatedAt            pgtype.Timestamptz `json:"created_at"`
 }
 
+type PayRunLineItem struct {
+	PayRunLineID int64  `json:"pay_run_line_id"`
+	Items        []byte `json:"items"`
+}
+
 type Payment struct {
 	ID               int64              `json:"id"`
 	WorkspaceID      int64              `json:"workspace_id"`
@@ -2634,6 +2668,13 @@ type PosSession struct {
 	Note              pgtype.Text        `json:"note"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+type PostedJobCostLink struct {
+	WorkspaceID int64  `json:"workspace_id"`
+	JobID       int64  `json:"job_id"`
+	SourceType  string `json:"source_type"`
+	AmountMinor int64  `json:"amount_minor"`
 }
 
 type PostingTemplateVersion struct {
@@ -3226,6 +3267,11 @@ type RolePermission struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type SalarySetup struct {
+	WorkspaceID int64  `json:"workspace_id"`
+	Setup       []byte `json:"setup"`
+}
+
 type SalarySlip struct {
 	ID                   int64              `json:"id"`
 	WorkspaceID          int64              `json:"workspace_id"`
@@ -3249,6 +3295,12 @@ type SalarySlip struct {
 	IdempotencyKey       pgtype.Text        `json:"idempotency_key"`
 	CreatedByUserID      pgtype.Int8        `json:"created_by_user_id"`
 	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+}
+
+type SalarySlipDetail struct {
+	SalarySlipID     int64  `json:"salary_slip_id"`
+	Items            []byte `json:"items"`
+	DifferenceReason string `json:"difference_reason"`
 }
 
 type Sale struct {
@@ -3389,6 +3441,7 @@ type ServiceJob struct {
 	CreatedByUserID pgtype.Int8        `json:"created_by_user_id"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	CompletedAt     pgtype.Timestamptz `json:"completed_at"`
 }
 
 type ServiceJobSequence struct {
@@ -3512,6 +3565,12 @@ type StaffMember struct {
 	IdempotencyKey    pgtype.Text        `json:"idempotency_key"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+type StaffPaySetup struct {
+	StaffMemberID int64       `json:"staff_member_id"`
+	EffectiveOn   pgtype.Date `json:"effective_on"`
+	Setup         []byte      `json:"setup"`
 }
 
 type StockAdjustment struct {
