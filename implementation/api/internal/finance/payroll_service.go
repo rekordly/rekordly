@@ -570,7 +570,7 @@ func (s *Service) CreatePayRun(ctx context.Context, workspaceID, userID int64, i
 		if err != nil {
 			return PayRunDetail{}, err
 		}
-		earnings, deductions, err := payItemTotals(li.Items, exponent)
+		earnings, deductions, err := payItemTotals(li.Items, exponent, staffPayItemLimit)
 		if err != nil {
 			return PayRunDetail{}, err
 		}
@@ -794,7 +794,7 @@ func (s *Service) updatePayRunDraft(ctx context.Context, workspaceID, payRunID i
 		if err != nil {
 			return PayRunDetail{}, err
 		}
-		earnings, deductions, err := payItemTotals(li.Items, exponent)
+		earnings, deductions, err := payItemTotals(li.Items, exponent, staffPayItemLimit)
 		if err != nil {
 			return PayRunDetail{}, err
 		}

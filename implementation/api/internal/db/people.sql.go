@@ -847,6 +847,20 @@ func (q *Queries) GetGigClientByIdempotency(ctx context.Context, arg GetGigClien
 	return i, err
 }
 
+const getLatestSalarySetup = `-- name: GetLatestSalarySetup :one
+SELECT setup FROM salary_setups
+WHERE workspace_id = $1
+ORDER BY updated_at DESC, employer_key
+LIMIT 1
+`
+
+func (q *Queries) GetLatestSalarySetup(ctx context.Context, workspaceID int64) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getLatestSalarySetup, workspaceID)
+	var setup []byte
+	err := row.Scan(&setup)
+	return setup, err
+}
+
 const getPayRunByID = `-- name: GetPayRunByID :one
 SELECT id, workspace_id, period_start, period_end, pay_date, status, currency, currency_exponent, money_account_id, gross_total_minor, deductions_total_minor, net_total_minor, ledger_entry_id, void_reason, voided_at, idempotency_key, created_by_user_id, created_at, updated_at FROM pay_runs
 WHERE id = $1 AND workspace_id = $2
@@ -1356,6 +1370,43 @@ func (q *Queries) ListPayRuns(ctx context.Context, arg ListPayRunsParams) ([]Pay
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSalarySetups = `-- name: ListSalarySetups :many
+SELECT employer_key, setup FROM salary_setups
+WHERE workspace_id = $1 AND employer_key > $2::text
+ORDER BY employer_key
+LIMIT 101
+`
+
+type ListSalarySetupsParams struct {
+	WorkspaceID int64  `json:"workspace_id"`
+	AfterKey    string `json:"after_key"`
+}
+
+type ListSalarySetupsRow struct {
+	EmployerKey pgtype.Text `json:"employer_key"`
+	Setup       []byte      `json:"setup"`
+}
+
+func (q *Queries) ListSalarySetups(ctx context.Context, arg ListSalarySetupsParams) ([]ListSalarySetupsRow, error) {
+	rows, err := q.db.Query(ctx, listSalarySetups, arg.WorkspaceID, arg.AfterKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSalarySetupsRow{}
+	for rows.Next() {
+		var i ListSalarySetupsRow
+		if err := rows.Scan(&i.EmployerKey, &i.Setup); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1899,4 +1950,21 @@ func (q *Queries) UpdateStaffMember(ctx context.Context, arg UpdateStaffMemberPa
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const upsertSalarySetup = `-- name: UpsertSalarySetup :exec
+INSERT INTO salary_setups (workspace_id, setup)
+VALUES ($1, $2)
+ON CONFLICT (workspace_id, employer_key) DO UPDATE
+SET setup = excluded.setup, updated_at = clock_timestamp()
+`
+
+type UpsertSalarySetupParams struct {
+	WorkspaceID int64  `json:"workspace_id"`
+	Setup       []byte `json:"setup"`
+}
+
+func (q *Queries) UpsertSalarySetup(ctx context.Context, arg UpsertSalarySetupParams) error {
+	_, err := q.db.Exec(ctx, upsertSalarySetup, arg.WorkspaceID, arg.Setup)
+	return err
 }

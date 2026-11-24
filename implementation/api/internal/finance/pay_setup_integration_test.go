@@ -2,10 +2,12 @@ package finance_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/rekordly/rekordly-api/internal/finance"
 	"github.com/stretchr/testify/require"
 )
@@ -109,4 +111,83 @@ func TestSalaryDepositMatchDoesNotPostAgain(t *testing.T) {
 	input.IdempotencyKey = "duplicate-match"
 	_, err = svc.CreateSalarySlip(ctx, ws, user, input)
 	require.ErrorContains(t, err, "already linked")
+}
+
+func TestSalarySetupsAreIndependentByEmployer(t *testing.T) {
+	pool, user, _, ws, businessWS := createPersonalAndBusinessEnv(t, "salary-setups")
+	ctx := context.Background()
+	svc := finance.NewService(pool)
+	account, err := svc.CreateAccount(ctx, ws, finance.CreateAccountInput{Name: "Salary account", AccountType: "bank", Currency: "NGN"})
+	require.NoError(t, err)
+	secondAccount, err := svc.CreateAccount(ctx, ws, finance.CreateAccountInput{Name: "Other bank", AccountType: "bank", Currency: "NGN"})
+	require.NoError(t, err)
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set(finance.ContextWorkspaceKey, finance.WorkspaceContext{
+			WorkspaceID: ws, UserID: user, Kind: "personal", Permissions: []string{"money.view", "money.create"},
+		})
+	})
+	finance.NewHandler(svc, nil).RegisterPeopleRoutes(router.Group("/api/v1"))
+
+	first := finance.PaySetup{EmployerName: "First Company", BasePay: "120000", Pension: "4000", MoneyAccountID: account.ID}
+	response := doJSONRequest(t, router, http.MethodPut, "/api/v1/salary-setup", first)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+
+	secondItems := []finance.PayItem{
+		{Name: "Transport", Kind: "earning", Amount: "5000"},
+		{Name: "Pension", Kind: "deduction", Amount: "3000"},
+	}
+	slip, err := svc.CreateSalarySlip(ctx, ws, user, finance.CreateSalarySlipInput{
+		EmployerName: "Second Company", Gross: "100000", Tax: "2000", Items: secondItems,
+		Net: "99000", DifferenceReason: "One-off deduction", PayDate: "2026-11-24",
+		MoneyAccountID: secondAccount.ID, SaveSetup: true, IdempotencyKey: "second-company-salary",
+	})
+	require.NoError(t, err)
+	require.EqualValues(t, 9900000, slip.NetMinor)
+
+	readSetups := func() map[string]finance.PaySetup {
+		t.Helper()
+		response := doJSONRequest(t, router, http.MethodGet, "/api/v1/salary-setups", nil)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		var envelope struct {
+			Data struct {
+				Setups []struct {
+					Key   string           `json:"key"`
+					Setup finance.PaySetup `json:"setup"`
+				} `json:"setups"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &envelope))
+		setups := make(map[string]finance.PaySetup)
+		for _, row := range envelope.Data.Setups {
+			setups[row.Key] = row.Setup
+		}
+		return setups
+	}
+	setups := readSetups()
+	require.Len(t, setups, 2)
+	require.Equal(t, first, setups["first company"])
+	second := setups["second company"]
+	require.Equal(t, "100000.00", second.BasePay)
+	require.Equal(t, secondItems, second.Items)
+	require.Equal(t, secondAccount.ID, second.MoneyAccountID)
+	require.Equal(t, "2000.00", second.PAYE)
+
+	first.EmployerName = " FIRST COMPANY "
+	first.BasePay = "130000"
+	response = doJSONRequest(t, router, http.MethodPut, "/api/v1/salary-setup", first)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	setups = readSetups()
+	require.Len(t, setups, 2)
+	require.Equal(t, "130000", setups["first company"].BasePay)
+	require.Equal(t, second, setups["second company"])
+
+	response = doJSONRequest(t, router, http.MethodGet, "/api/v1/salary-setup", nil)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	require.Contains(t, response.Body.String(), `"base_pay":"130000"`)
+	var businessSetups int
+	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM salary_setups WHERE workspace_id=$1", businessWS).Scan(&businessSetups))
+	require.Zero(t, businessSetups)
 }

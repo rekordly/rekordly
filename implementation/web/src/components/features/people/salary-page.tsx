@@ -9,7 +9,7 @@ import { Bank, Coins, GearSix, HandCoins, Plus } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { PermissionGuard, usePermission } from "@/components/auth/can";
 import { KpiCard } from "@/components/ui/cards";
@@ -20,7 +20,7 @@ import { AppSelect } from "@/components/ui/app-select";
 import { Alert } from "@/components/ui/alert";
 import { AppInput } from "@/components/ui/app-input";
 import { DataView } from "@/components/ui/data-view";
-import { FormPage, FormSection, RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
+import { FormPage, FormSection, FormStepBack, RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
@@ -161,11 +161,13 @@ function PersonalSalaryNotice() {
   return <Alert status="info" title="Salary belongs to your personal workspace" description="Switch to Personal to manage your salary." />;
 }
 
-function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
+function SalaryEntry({ workspaceId, currency, setupOnly, saved, employerPicker, employerKeys }: {
   workspaceId: number;
   currency: string;
   setupOnly: boolean;
   saved: PaySetup | null;
+  employerPicker: ReactNode;
+  employerKeys: string[];
 }) {
   const router = useRouter();
   const client = useQueryClient();
@@ -174,10 +176,19 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
   const [base, setBase] = useState(saved?.base_pay ?? "");
   const [withhold, setWithhold] = useState(saved?.withhold_paye ?? false);
   const [paye, setPaye] = useState(saved?.paye ?? "");
-  const [pension, setPension] = useState(saved?.pension ?? "");
-  const [nhf, setNhf] = useState(saved?.nhf ?? "");
-  const [other, setOther] = useState(saved?.other_deductions ?? "");
-  const [items, setItems] = useState<PayItem[]>(saved?.items ?? []);
+  const [items, setItems] = useState<PayItem[]>(() => {
+    const previousDeductions = [
+      { name: "Pension", amount: saved?.pension },
+      { name: "NHF", amount: saved?.nhf },
+      { name: "Other deductions", amount: saved?.other_deductions },
+    ];
+    return [
+      ...(saved?.items ?? []),
+      ...previousDeductions.flatMap(({ name, amount }): PayItem[] =>
+        amount && /[1-9]/.test(amount) ? [{ name, kind: "deduction", amount }] : [],
+      ),
+    ];
+  });
   const [payDate, setPayDate] = useState(today());
   const [received, setReceived] = useState("");
   const [account, setAccount] = useState(String(saved?.money_account_id ?? ""));
@@ -192,7 +203,7 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
   const parse = (value: string) => majorToMinorBigInt(value, exp);
   const money = (amount: bigint) => formatMinorAmount(amount.toString(), currency, exp);
   const gross = parse(base) + sumPayItems(items, "earning", exp);
-  const deductions = (withhold ? parse(paye) : BigInt(0)) + parse(pension) + parse(nhf) + parse(other) + sumPayItems(items, "deduction", exp);
+  const deductions = (withhold ? parse(paye) : BigInt(0)) + sumPayItems(items, "deduction", exp);
   const expected = gross - deductions;
   const actual = received ? parse(received) : expected;
   const difference = received !== "" && actual !== expected && gross > BigInt(0);
@@ -204,7 +215,11 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
 
   const validatePay = () => {
     if (!employer.trim()) throw new Error("Enter your employer.");
+    if (!saved && (setupOnly || saveSetup) && employerKeys.includes(employer.trim().toLowerCase())) {
+      throw new Error("Choose this employer’s existing setup to update it.");
+    }
     if (withhold && !paye.trim()) throw new Error("Enter the PAYE amount.");
+    if (items.length > 53) throw new Error("Use at most 53 pay items.");
     if (items.some((item) => !item.name.trim() || parse(item.amount) <= BigInt(0))) throw new Error("Enter a name and positive amount for each pay item.");
     if (deductions > gross) throw new Error("Deductions cannot exceed gross pay.");
   };
@@ -217,7 +232,7 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
         if (expected <= BigInt(0)) throw new Error("Your usual take-home pay must be greater than zero.");
         return peopleApi.saveSalarySetup(workspaceId, {
           employer_name: employer.trim(), money_account_id: Number(account), base_pay: base,
-          withhold_paye: withhold, paye, items, pension, nhf, other_deductions: other,
+          withhold_paye: withhold, paye, items,
         });
       }
       if (!payDate || actual <= BigInt(0)) throw new Error("Enter the payment date and a positive amount received.");
@@ -225,7 +240,7 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
       if (match && !deposits.data?.some((row) => String(row.id) === deposit)) throw new Error("Choose the matching deposit.");
       return peopleApi.createSalarySlip(workspaceId, {
         employer_name: employer.trim(), pay_date: payDate, gross: base || "0",
-        tax: withhold ? paye : "0", pension, nhf, other_deductions: other, items,
+        tax: withhold ? paye : "0", items,
         net: received || undefined, currency, money_account_id: Number(account), notes,
         difference_reason: reason.trim(), save_setup: saveSetup,
         existing_transaction_id: match ? Number(deposit) : undefined,
@@ -244,12 +259,7 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
   const breakdown = <>
     <MoneyInput label="Base salary" currency={currency} value={base} onValueChange={setBase} />
     <PAYEField currency={currency} enabled={withhold} amount={paye} onToggle={setWithhold} onAmountChange={setPaye} />
-    <div className="grid gap-4 sm:grid-cols-3">
-      <MoneyInput label="Pension" currency={currency} value={pension} onValueChange={setPension} />
-      <MoneyInput label="NHF" currency={currency} value={nhf} onValueChange={setNhf} />
-      <MoneyInput label="Other deductions" currency={currency} value={other} onValueChange={setOther} />
-    </div>
-    <PayItemsFields currency={currency} items={items} onChange={setItems} />
+    <PayItemsFields currency={currency} exponent={exp} items={items} onChange={setItems} />
   </>;
 
   const receivingAccount = <PaymentAccountPicker workspaceId={workspaceId} currency={currency} label="Receiving account"
@@ -274,7 +284,7 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
     </>}
     {adjusting && <>
       <AppInput label="Note (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      <AppSwitch label="Use this pay breakdown for future paydays" isSelected={saveSetup} onChange={setSaveSetup} />
+      <AppSwitch label="Save this employer’s setup for future paydays" isSelected={saveSetup} onChange={setSaveSetup} />
     </>}
   </>;
 
@@ -287,6 +297,7 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
     <FormPage title="Salary received" back={{ href: "/salary", label: "Salary" }} aside={summary}
       actions={<><AppButton variant="ghost" label="Edit pay breakdown" onPress={() => setAdjusting(true)} />
         <AppButton label="Record salary" isLoading={save.isPending} onPress={() => save.mutate()} /></>}>
+      <FormSection title="Employer">{employerPicker}</FormSection>
       <FormSection title="Confirm this payday">{payment}</FormSection>
     </FormPage>
   );
@@ -299,7 +310,10 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
           if (employer.trim()) return true;
           toast.danger("Enter your employer.");
           return false;
-        }, fields: <AppInput label="Employer" isRequired value={employer} onChange={(e) => setEmployer(e.target.value)} /> },
+        }, fields: <>
+          {employerPicker}
+          {!saved && <AppInput label="Employer name" isRequired value={employer} onChange={(e) => setEmployer(e.target.value)} />}
+        </> },
         { label: "Pay breakdown", fields: breakdown, validate: () => {
           try { validatePay(); return true; } catch (error) { toast.danger((error as Error).message); return false; }
         } },
@@ -309,10 +323,37 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
 }
 
 function SalaryEntryLoader({ workspaceId, currency, setupOnly }: { workspaceId: number; currency: string; setupOnly: boolean }) {
-  const query = useQuery({ queryKey: peopleKeys.salarySetup(workspaceId), queryFn: () => peopleApi.salarySetup(workspaceId) });
-  if (query.isPending) return <p className="py-12 text-center text-sm text-muted" role="status">Loading salary setup…</p>;
-  if (query.isError) return <Alert status="error" title="Could not load salary setup" description={query.error.message} />;
-  return <SalaryEntry workspaceId={workspaceId} currency={currency} saved={query.data} setupOnly={setupOnly} />;
+  const [choice, setChoice] = useState<string | undefined>();
+  const query = useQuery({
+    queryKey: peopleKeys.salarySetup(workspaceId),
+    queryFn: ({ signal }) => peopleApi.listSalarySetups(workspaceId, signal),
+  });
+  if (query.isPending) return <p className="py-12 text-center text-sm text-muted" role="status">Loading salary setups…</p>;
+  if (query.isError) return <Alert status="error" title="Could not load salary setups" description={query.error.message} />;
+
+  const profiles = query.data;
+  const newKey = "new";
+  const selected = choice ?? (profiles.length === 0 ? newKey : profiles.length === 1 ? `employer:${profiles[0].key}` : undefined);
+  const saved = profiles.find(({ key }) => `employer:${key}` === selected)?.setup ?? null;
+  const employerPicker = profiles.length > 0 && <AppSelect
+    label="Employer"
+    placeholder="Choose an employer"
+    isRequired
+    selectedKey={selected}
+    options={[
+      ...profiles.map(({ key, setup }) => ({ key: `employer:${key}`, label: setup.employer_name ?? key })),
+      { key: newKey, label: setupOnly ? "Add an employer" : "Other employer" },
+    ]}
+    onSelectionChange={(key) => setChoice(key == null ? undefined : String(key))}
+  />;
+
+  if (!selected) return <FormPage title={setupOnly ? "Salary setup" : "Salary received"} back={{ href: "/salary", label: "Salary" }}
+    actions={<FormStepBack href="/salary" />}>
+    <FormSection title="Choose an employer">{employerPicker}</FormSection>
+  </FormPage>;
+
+  return <SalaryEntry key={selected} workspaceId={workspaceId} currency={currency} saved={saved} setupOnly={setupOnly}
+    employerPicker={employerPicker} employerKeys={profiles.map(({ key }) => key)} />;
 }
 
 export function SalaryNewPage({ setupOnly = false }: { setupOnly?: boolean }) {

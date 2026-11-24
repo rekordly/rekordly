@@ -35,6 +35,7 @@ func (h *Handler) RegisterPeopleRoutes(protected *gin.RouterGroup) {
 	// Personal: Employers & Salary Slips
 	protected.GET("/employers", h.listEmployers)
 	protected.POST("/employers", h.createEmployer)
+	protected.GET("/salary-setups", h.listSalarySetups)
 	protected.GET("/salary-setup", h.salarySetup)
 	protected.PUT("/salary-setup", h.salarySetup)
 	protected.GET("/salary-deposits", h.salaryDepositMatches)

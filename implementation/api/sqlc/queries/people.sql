@@ -272,3 +272,21 @@ SET status = 'paid',
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status <> 'paid'
 RETURNING *;
+
+-- name: GetLatestSalarySetup :one
+SELECT setup FROM salary_setups
+WHERE workspace_id = $1
+ORDER BY updated_at DESC, employer_key
+LIMIT 1;
+
+-- name: ListSalarySetups :many
+SELECT employer_key, setup FROM salary_setups
+WHERE workspace_id = $1 AND employer_key > sqlc.arg(after_key)::text
+ORDER BY employer_key
+LIMIT 101;
+
+-- name: UpsertSalarySetup :exec
+INSERT INTO salary_setups (workspace_id, setup)
+VALUES ($1, $2)
+ON CONFLICT (workspace_id, employer_key) DO UPDATE
+SET setup = excluded.setup, updated_at = clock_timestamp();
