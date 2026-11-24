@@ -183,6 +183,7 @@ function StaffProfile({ workspaceId, detail }: { workspaceId: number; detail: St
 
       {editingPay ? (
         <PayBreakdownSheet
+          listTitle="Salary breakdown"
           isOpen
           onClose={() => setEditingPay(false)}
           title="Pay setup"
