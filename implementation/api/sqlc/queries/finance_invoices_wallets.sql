@@ -26,15 +26,20 @@ SELECT * FROM invoices
 WHERE workspace_id = $1 AND lower(invoice_number) = lower($2);
 
 -- name: ListInvoices :many
-SELECT * FROM invoices
-WHERE workspace_id = $1
-  AND (sqlc.narg('from_date')::date IS NULL OR issue_date >= sqlc.narg('from_date'))
-  AND (sqlc.narg('to_date')::date IS NULL OR issue_date <= sqlc.narg('to_date'))
-  AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
-  AND (sqlc.narg('customer_id')::bigint IS NULL OR customer_id = sqlc.narg('customer_id'))
-  AND (sqlc.narg('before_id')::bigint IS NULL OR id < sqlc.narg('before_id'))
-  AND (sqlc.narg('search')::text IS NULL OR invoice_number ILIKE '%' || sqlc.narg('search')::text || '%' OR customer_name ILIKE '%' || sqlc.narg('search')::text || '%')
-ORDER BY issue_date DESC, id DESC
+SELECT invoices.* FROM invoices
+WHERE invoices.workspace_id = $1
+  AND (sqlc.narg('from_date')::date IS NULL OR invoices.issue_date >= sqlc.narg('from_date'))
+  AND (sqlc.narg('to_date')::date IS NULL OR invoices.issue_date <= sqlc.narg('to_date'))
+  AND (sqlc.narg('status')::text IS NULL OR EXISTS (
+      SELECT 1 FROM customer_document_statuses ds
+      WHERE ds.workspace_id = invoices.workspace_id AND ds.id = invoices.id AND ds.document_type = 'invoice'
+        AND (ds.display_status = sqlc.narg('status') OR sqlc.narg('status') = ANY(ds.status_tags)
+             OR (sqlc.narg('status') IN ('voided', 'finalized', 'partially_paid') AND invoices.status = sqlc.narg('status')))
+  ))
+  AND (sqlc.narg('customer_id')::bigint IS NULL OR invoices.customer_id = sqlc.narg('customer_id'))
+  AND (sqlc.narg('before_id')::bigint IS NULL OR invoices.id < sqlc.narg('before_id'))
+  AND (sqlc.narg('search')::text IS NULL OR invoices.invoice_number ILIKE '%' || sqlc.narg('search')::text || '%' OR invoices.customer_name ILIKE '%' || sqlc.narg('search')::text || '%')
+ORDER BY invoices.issue_date DESC, invoices.id DESC
 LIMIT $2;
 
 -- name: UpdateDraftInvoice :one

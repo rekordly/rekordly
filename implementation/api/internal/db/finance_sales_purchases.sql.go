@@ -923,16 +923,21 @@ func (q *Queries) ListPurchases(ctx context.Context, arg ListPurchasesParams) ([
 }
 
 const listSales = `-- name: ListSales :many
-SELECT id, workspace_id, customer_id, customer_name, sale_date, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, reference, idempotency_key, created_by_user_id, created_at, updated_at, subtotal_minor, tax_amount_minor, outlet_id, location_id, source, storefront_order_id FROM sales
-WHERE workspace_id = $1
-  AND ($3::date IS NULL OR sale_date >= $3)
-  AND ($4::date IS NULL OR sale_date <= $4)
-  AND ($5::text IS NULL OR status = $5)
-  AND ($6::text IS NULL OR source = $6)
-  AND ($7::bigint IS NULL OR customer_id = $7)
-  AND ($8::bigint IS NULL OR id < $8)
-  AND ($9::text IS NULL OR customer_name ILIKE '%' || $9::text || '%' OR reference ILIKE '%' || $9::text || '%')
-ORDER BY sale_date DESC, id DESC
+SELECT sales.id, sales.workspace_id, sales.customer_id, sales.customer_name, sales.sale_date, sales.total_amount_minor, sales.paid_amount_minor, sales.currency, sales.currency_exponent, sales.status, sales.notes, sales.reference, sales.idempotency_key, sales.created_by_user_id, sales.created_at, sales.updated_at, sales.subtotal_minor, sales.tax_amount_minor, sales.outlet_id, sales.location_id, sales.source, sales.storefront_order_id FROM sales
+WHERE sales.workspace_id = $1
+  AND ($3::date IS NULL OR sales.sale_date >= $3)
+  AND ($4::date IS NULL OR sales.sale_date <= $4)
+  AND ($5::text IS NULL OR EXISTS (
+      SELECT 1 FROM customer_document_statuses ds
+      WHERE ds.workspace_id = sales.workspace_id AND ds.id = sales.id AND ds.document_type = 'sale'
+        AND (ds.display_status = $5 OR $5 = ANY(ds.status_tags)
+             OR ($5 IN ('voided', 'finalized', 'partially_paid') AND sales.status = $5))
+  ))
+  AND ($6::text IS NULL OR sales.source = $6)
+  AND ($7::bigint IS NULL OR sales.customer_id = $7)
+  AND ($8::bigint IS NULL OR sales.id < $8)
+  AND ($9::text IS NULL OR sales.customer_name ILIKE '%' || $9::text || '%' OR sales.reference ILIKE '%' || $9::text || '%')
+ORDER BY sales.sale_date DESC, sales.id DESC
 LIMIT $2
 `
 

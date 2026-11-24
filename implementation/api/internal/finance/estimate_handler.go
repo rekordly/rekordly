@@ -86,7 +86,16 @@ func (h *Handler) getEstimate(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"estimate": detail}})
+	views, err := withDocumentStatuses(c.Request.Context(), h.service.queries, wsCtx.WorkspaceID, "quote", []db.Estimate{detail.Estimate}, func(row db.Estimate) int64 { return row.ID }, statusEstimate)
+	if err != nil {
+		documentStatusError(c)
+		return
+	}
+	response := struct {
+		EstimateDetail
+		Estimate estimateStatusView `json:"estimate"`
+	}{detail, views[0]}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"estimate": response}})
 }
 
 // @Summary List estimates
@@ -108,7 +117,16 @@ func (h *Handler) listEstimates(c *gin.Context) {
 	}
 
 	var params db.ListEstimatesParams
+	if limit > 100 {
+		limit = 100
+	}
 	params.Limit = int32(limit)
+	if id, _ := strconv.ParseInt(c.Query("customer_id"), 10, 64); id > 0 {
+		params.CustomerID = pgtype.Int8{Int64: id, Valid: true}
+	}
+	if id, _ := strconv.ParseInt(c.Query("before_id"), 10, 64); id > 0 {
+		params.BeforeID = pgtype.Int8{Int64: id, Valid: true}
+	}
 
 	if search := c.Query("search"); search != "" {
 		params.Search = pgtype.Text{String: search, Valid: true}
@@ -123,22 +141,19 @@ func (h *Handler) listEstimates(c *gin.Context) {
 		return
 	}
 
-	data := gin.H{"estimates": estimates}
+	views, err := withDocumentStatuses(c.Request.Context(), h.service.queries, wsCtx.WorkspaceID, "quote", estimates, func(row db.Estimate) int64 { return row.ID }, statusEstimate)
+	if err != nil {
+		documentStatusError(c)
+		return
+	}
+	data := gin.H{"estimates": views}
 	if c.Query("summary") == "true" {
-		var draft, awaiting, accepted, converted int64
-		err := h.service.pool.QueryRow(c.Request.Context(), `
-			SELECT COUNT(*) FILTER (WHERE status = 'draft'),
-				COUNT(*) FILTER (WHERE status = 'sent' AND expiry_date >= CURRENT_DATE),
-				COUNT(*) FILTER (WHERE status = 'accepted'),
-				COUNT(*) FILTER (WHERE status = 'converted')
-			FROM estimates
-			WHERE workspace_id = $1
-		`, wsCtx.WorkspaceID).Scan(&draft, &awaiting, &accepted, &converted)
+		summary, err := h.service.queries.GetQuotationStatusSummary(c.Request.Context(), wsCtx.WorkspaceID)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "ESTIMATE_SUMMARY_FAILED", "message": "Could not load quotation totals"}})
 			return
 		}
-		data["summary"] = gin.H{"draft": draft, "awaiting": awaiting, "accepted": accepted, "converted": converted}
+		data["summary"] = summary
 	}
 	c.JSON(http.StatusOK, gin.H{"data": data})
 }

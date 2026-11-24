@@ -154,14 +154,24 @@ func (h *Handler) getCustomer(c *gin.Context) {
 	// Fetch customer credit balance
 	creditDetail, _ := h.service.GetCustomerCredit(c.Request.Context(), wsCtx.WorkspaceID, customer.ID, wsCurrency)
 
+	invoiceViews, err := withDocumentStatuses(c.Request.Context(), h.service.queries, wsCtx.WorkspaceID, "invoice", invoices, func(row db.Invoice) int64 { return row.ID }, statusInvoice)
+	if err != nil {
+		documentStatusError(c)
+		return
+	}
+	saleViews, err := withDocumentStatuses(c.Request.Context(), h.service.queries, wsCtx.WorkspaceID, "sale", sales, func(row db.Sale) int64 { return row.ID }, statusSale)
+	if err != nil {
+		documentStatusError(c)
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"data": gin.H{
 			"customer": customer,
 			"currency": wsCurrency,
 			"wallet":   walletPtr,
 			"credit":   creditDetail.Credit,
-			"invoices": invoices,
-			"sales":    sales,
+			"invoices": invoiceViews,
+			"sales":    saleViews,
 		},
 	})
 }
@@ -486,7 +496,12 @@ func (h *Handler) listSales(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"sales": sales}})
+	views, err := withDocumentStatuses(c.Request.Context(), h.service.queries, wsCtx.WorkspaceID, "sale", sales, func(row db.Sale) int64 { return row.ID }, statusSale)
+	if err != nil {
+		documentStatusError(c)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"sales": views}})
 }
 
 // @Summary Get sale by ID
@@ -518,7 +533,16 @@ func (h *Handler) getSale(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": detail})
+	views, err := withDocumentStatuses(c.Request.Context(), h.service.queries, wsCtx.WorkspaceID, "sale", []db.Sale{detail.Sale}, func(row db.Sale) int64 { return row.ID }, statusSale)
+	if err != nil {
+		documentStatusError(c)
+		return
+	}
+	response := struct {
+		SaleDetail
+		Sale saleStatusView `json:"sale"`
+	}{detail, views[0]}
+	c.JSON(http.StatusOK, gin.H{"data": response})
 }
 
 // @Summary Create a purchase

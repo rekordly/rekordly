@@ -44,6 +44,7 @@ func TestConfirmInvoiceSaleSharesPaymentsAndReturns(t *testing.T) {
 	})
 	h := finance.NewHandler(svc, nil)
 	h.RegisterInvoicesWalletsRoutes(router.Group("/api/v1"))
+	h.RegisterSalesPurchasesRoutes(router.Group("/api/v1"))
 	path := fmt.Sprintf("/api/v1/invoices/%d/confirm-sale", invoice.Invoice.ID)
 
 	amount := int64(3000)
@@ -66,6 +67,14 @@ func TestConfirmInvoiceSaleSharesPaymentsAndReturns(t *testing.T) {
 	require.Positive(t, saleID)
 	retry := doJSONRequest(t, router, http.MethodPost, path, map[string]any{})
 	require.Equal(t, confirm.Body.String(), retry.Body.String())
+
+	invoiceStatusPath := fmt.Sprintf("/api/v1/invoices/%d", invoiceID)
+	saleStatusPath := fmt.Sprintf("/api/v1/sales/%d", saleID)
+	assertRecordStatus(t, router, invoiceStatusPath, "invoice", "overdue", "part_paid", "converted_to_sale", "awaiting_delivery")
+	assertRecordStatus(t, router, saleStatusPath, "sale", "part_paid", "awaiting_delivery")
+	filtered := doJSONRequest(t, router, http.MethodGet, "/api/v1/invoices?status=overdue", nil)
+	require.Equal(t, http.StatusOK, filtered.Code, filtered.Body.String())
+	require.Contains(t, filtered.Body.String(), `"display_status":"overdue"`)
 
 	sale, err := svc.GetSale(ctx, ws, saleID)
 	require.NoError(t, err)
@@ -107,6 +116,8 @@ func TestConfirmInvoiceSaleSharesPaymentsAndReturns(t *testing.T) {
 	require.Equal(t, "paid", sale.Sale.Status)
 	require.Len(t, invoice.Payments, 2)
 
+	assertRecordStatus(t, router, saleStatusPath, "sale", "paid", "part_returned")
+
 	deferred, err := svc.CreateSalesReturn(ctx, ws, user, finance.CreateSalesReturnInput{
 		SaleID: saleID, ReturnDate: "2026-11-05", Reason: "Second book returned damaged", ActionTaken: "refund_later",
 		Items: []finance.SalesReturnItemInput{{SaleItemID: sale.Items[0].ID, Quantity: "1"}},
@@ -121,6 +132,12 @@ func TestConfirmInvoiceSaleSharesPaymentsAndReturns(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "refunded", paid.SalesReturn.Status)
 	}
+	assertRecordStatus(t, router, saleStatusPath, "sale", "refunded", "returned")
+	assertRecordStatus(t, router, invoiceStatusPath, "invoice", "refunded", "returned")
+	refunds := doJSONRequest(t, router, http.MethodGet, "/api/v1/sales?status=refunded", nil)
+	require.Equal(t, http.StatusOK, refunds.Code, refunds.Body.String())
+	require.Contains(t, refunds.Body.String(), `"display_status":"refunded"`)
+
 	returnable, err := svc.GetSaleReturnable(ctx, ws, saleID)
 	require.NoError(t, err)
 	require.Equal(t, int64(5000), returnable.RefundedMinor)
@@ -178,6 +195,8 @@ func TestInvoiceCreditAndDebitShareConfirmedBalance(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "refunded", refund.SalesReturn.Status)
 	require.Empty(t, refund.Items)
+	path := fmt.Sprintf("/api/v1/invoices/%d", id)
+	assertRecordStatus(t, router, path, "invoice", "part_refunded", "converted_to_sale")
 	note, err := svc.CreateDebitNote(ctx, ws, user, finance.CreateDebitNoteInput{
 		InvoiceID: id, IssueDate: "2026-11-06", Reason: "Agreed delivery charge",
 		Items: []finance.DebitNoteItemInput{{Description: "Delivery", Quantity: 1, UnitPrice: "10"}},
@@ -187,6 +206,7 @@ func TestInvoiceCreditAndDebitShareConfirmedBalance(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(1000), sale.Sale.TotalAmountMinor-sale.Sale.PaidAmountMinor)
 	require.Equal(t, "partially_paid", sale.Sale.Status)
+	assertRecordStatus(t, router, path, "invoice", "overdue", "part_refunded", "has_debit_note")
 	_, err = svc.VoidDebitNote(ctx, ws, user, note.DebitNote.ID, "Charge removed")
 	require.NoError(t, err)
 
@@ -196,4 +216,19 @@ func TestInvoiceCreditAndDebitShareConfirmedBalance(t *testing.T) {
 	require.Equal(t, int64(7500), returnable.RefundableMinor)
 	require.Len(t, returnable.Returns, 2)
 	requireLedgerBalanced(t, pool, ws)
+}
+
+func assertRecordStatus(t *testing.T, router *gin.Engine, path, key, want string, tags ...string) {
+	t.Helper()
+	response := doJSONRequest(t, router, http.MethodGet, path, nil)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	data := decodeJSONStrict(t, response.Body.Bytes())["data"].(map[string]any)
+	if key == "estimate" {
+		data = data[key].(map[string]any)
+	}
+	record := data[key].(map[string]any)
+	require.Equal(t, want, record["display_status"])
+	for _, tag := range tags {
+		require.Contains(t, record["status_tags"], tag)
+	}
 }

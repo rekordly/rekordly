@@ -17,7 +17,8 @@ import { KpiCard } from "@/components/ui/cards";
 import { capitalise, formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
 
-import { StatusBadge, WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
+import { RecordStatus } from "../finance/record-status";
+import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 import { ContactEditDrawer } from "./contact-edit-drawer";
 import { CustomerDepositDrawer } from "./customer-deposit-drawer";
 import { CustomerShareDrawer } from "./customer-share-drawer";
@@ -106,7 +107,7 @@ function CustomerDetailContent({ workspaceId, currency: workspaceCurrency, custo
             key: "invoices", label: "Invoices", count: invoices.length,
             content: <CustomerRecords icon={FileText} rows={invoices.map((invoice) => ({
               id: invoice.id, name: invoice.invoice_number, date: formatDate(invoice.issue_date),
-              status: invoice.status, href: `/invoices/${invoice.id}`,
+              status: invoice.status, display_status: invoice.display_status, status_tags: invoice.status_tags, href: `/invoices/${invoice.id}`,
               amount: money(invoice.total_amount_minor, invoice.currency_exponent, invoice.currency || currency),
             }))} empty="No invoices yet." />,
           },
@@ -114,7 +115,7 @@ function CustomerDetailContent({ workspaceId, currency: workspaceCurrency, custo
             key: "sales", label: "Sales", count: sales.length,
             content: <CustomerRecords icon={Receipt} rows={sales.map((sale) => ({
               id: sale.id, name: sale.reference || `Sale #${sale.id}`, date: formatDate(sale.sale_date),
-              status: sale.status, href: `/sales/${sale.id}`,
+              status: sale.status, display_status: sale.display_status, status_tags: sale.status_tags, href: `/sales/${sale.id}`,
               amount: money(sale.total_amount_minor, sale.currency_exponent, sale.currency || currency),
             }))} empty="No sales yet." />,
           },
@@ -151,6 +152,8 @@ interface CustomerRecordRow {
   date: string;
   amount: string;
   status?: string;
+  display_status?: string;
+  status_tags?: string[];
   href?: string;
 }
 
@@ -167,10 +170,10 @@ function CustomerRecords({ icon: Icon, rows, empty }: { icon: typeof Wallet; row
       columns={[
         { key: "name", label: "Record", render: name },
         { key: "date", label: "Date", render: (row) => <span className="text-muted">{row.date}</span> },
-        ...(withStatus ? [{ key: "status", label: "Status", render: (row: CustomerRecordRow) => <StatusBadge status={row.status ?? ""} /> }] : []),
+        ...(withStatus ? [{ key: "status", label: "Status", render: (row: CustomerRecordRow) => row.status ? <RecordStatus record={{ ...row, status: row.status }} /> : null }] : []),
         { key: "amount", label: "Amount", align: "right", render: (row) => <span className="tabular font-semibold">{row.amount}</span> },
       ]}
-      card={(row) => ({ title: <span className="inline-flex items-center gap-2"><Icon size={14} aria-hidden="true" />{name(row)}</span>, sub: row.status ? `${row.date} · ${row.status}` : row.date, amount: row.amount })}
+      card={(row) => ({ title: <span className="inline-flex items-center gap-2"><Icon size={14} aria-hidden="true" />{name(row)}</span>, sub: row.status ? <>{row.date} <RecordStatus record={{ ...row, status: row.status }} /></> : row.date, amount: row.amount })}
     />
   );
 }

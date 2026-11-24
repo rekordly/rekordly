@@ -715,15 +715,20 @@ func (q *Queries) ListInvoiceItemsByInvoiceID(ctx context.Context, arg ListInvoi
 }
 
 const listInvoices = `-- name: ListInvoices :many
-SELECT id, workspace_id, customer_id, customer_name, invoice_number, issue_date, due_date, subtotal_minor, tax_amount_minor, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, notes, terms, idempotency_key, created_by_user_id, finalized_at, voided_at, void_reason, created_at, updated_at, discount_minor, delivery_fee_minor, outlet_id, document_kind, converted_from_proforma_id, use_sections, customer_view, deposit_type, deposit_value, job_id FROM invoices
-WHERE workspace_id = $1
-  AND ($3::date IS NULL OR issue_date >= $3)
-  AND ($4::date IS NULL OR issue_date <= $4)
-  AND ($5::text IS NULL OR status = $5)
-  AND ($6::bigint IS NULL OR customer_id = $6)
-  AND ($7::bigint IS NULL OR id < $7)
-  AND ($8::text IS NULL OR invoice_number ILIKE '%' || $8::text || '%' OR customer_name ILIKE '%' || $8::text || '%')
-ORDER BY issue_date DESC, id DESC
+SELECT invoices.id, invoices.workspace_id, invoices.customer_id, invoices.customer_name, invoices.invoice_number, invoices.issue_date, invoices.due_date, invoices.subtotal_minor, invoices.tax_amount_minor, invoices.total_amount_minor, invoices.paid_amount_minor, invoices.currency, invoices.currency_exponent, invoices.status, invoices.notes, invoices.terms, invoices.idempotency_key, invoices.created_by_user_id, invoices.finalized_at, invoices.voided_at, invoices.void_reason, invoices.created_at, invoices.updated_at, invoices.discount_minor, invoices.delivery_fee_minor, invoices.outlet_id, invoices.document_kind, invoices.converted_from_proforma_id, invoices.use_sections, invoices.customer_view, invoices.deposit_type, invoices.deposit_value, invoices.job_id FROM invoices
+WHERE invoices.workspace_id = $1
+  AND ($3::date IS NULL OR invoices.issue_date >= $3)
+  AND ($4::date IS NULL OR invoices.issue_date <= $4)
+  AND ($5::text IS NULL OR EXISTS (
+      SELECT 1 FROM customer_document_statuses ds
+      WHERE ds.workspace_id = invoices.workspace_id AND ds.id = invoices.id AND ds.document_type = 'invoice'
+        AND (ds.display_status = $5 OR $5 = ANY(ds.status_tags)
+             OR ($5 IN ('voided', 'finalized', 'partially_paid') AND invoices.status = $5))
+  ))
+  AND ($6::bigint IS NULL OR invoices.customer_id = $6)
+  AND ($7::bigint IS NULL OR invoices.id < $7)
+  AND ($8::text IS NULL OR invoices.invoice_number ILIKE '%' || $8::text || '%' OR invoices.customer_name ILIKE '%' || $8::text || '%')
+ORDER BY invoices.issue_date DESC, invoices.id DESC
 LIMIT $2
 `
 

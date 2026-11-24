@@ -122,7 +122,12 @@ func (h *Handler) listInvoices(c *gin.Context) {
 		invoices = filtered
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"invoices": invoices}})
+	views, err := withDocumentStatuses(c.Request.Context(), h.service.queries, wsCtx.WorkspaceID, "invoice", invoices, func(row db.Invoice) int64 { return row.ID }, statusInvoice)
+	if err != nil {
+		documentStatusError(c)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"invoices": views}})
 }
 
 // @Summary Get invoice by ID
@@ -154,7 +159,16 @@ func (h *Handler) getInvoice(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": detail})
+	views, err := withDocumentStatuses(c.Request.Context(), h.service.queries, wsCtx.WorkspaceID, "invoice", []db.Invoice{detail.Invoice}, func(row db.Invoice) int64 { return row.ID }, statusInvoice)
+	if err != nil {
+		documentStatusError(c)
+		return
+	}
+	response := struct {
+		InvoiceDetail
+		Invoice invoiceStatusView `json:"invoice"`
+	}{detail, views[0]}
+	c.JSON(http.StatusOK, gin.H{"data": response})
 }
 
 // @Summary Update draft invoice
