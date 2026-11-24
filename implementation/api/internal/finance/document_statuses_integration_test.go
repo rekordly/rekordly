@@ -17,8 +17,10 @@ func TestQuotationStageAndJobConversion(t *testing.T) {
 	ctx := context.Background()
 	router := newJobsPeopleTestRouter(svc, ws, user)
 	finance.NewHandler(svc, nil).RegisterEstimateRoutes(router.Group("/api/v1"))
+	customer, err := svc.CreateCounterparty(ctx, ws, finance.CreateCounterpartyInput{Name: "Customer", PartyType: "customer"})
+	require.NoError(t, err)
 	input := finance.CreateEstimateInput{
-		CustomerName: "Customer", IssueDate: "2020-01-01", ExpiryDate: "2099-01-30",
+		CustomerID: customer.ID, CustomerName: "Customer", IssueDate: "2020-01-01", ExpiryDate: "2099-01-30",
 		Items: []finance.EstimateItemInput{{Description: "Repair", Quantity: "1", UnitPrice: "1200"}},
 	}
 	quote, err := svc.CreateEstimate(ctx, ws, user, input)
@@ -61,7 +63,9 @@ func TestDraftSentAndVoidDocumentStatuses(t *testing.T) {
 	handler := finance.NewHandler(svc, nil)
 	handler.RegisterInvoicesWalletsRoutes(group)
 	handler.RegisterSalesPurchasesRoutes(group)
-	input := finance.CreateInvoiceInput{CustomerName: "Customer", IssueDate: "2020-01-01", DueDate: "2099-01-01",
+	customer, err := svc.CreateCounterparty(ctx, ws, finance.CreateCounterpartyInput{Name: "Customer", PartyType: "customer"})
+	require.NoError(t, err)
+	input := finance.CreateInvoiceInput{CustomerID: customer.ID, CustomerName: "Customer", IssueDate: "2020-01-01", DueDate: "2099-01-01",
 		Items: []finance.InvoiceItemInput{{Description: "Repair", Quantity: 1, UnitPrice: "100"}}, Status: "draft"}
 	inv, err := svc.CreateInvoice(ctx, ws, user, input)
 	require.NoError(t, err)

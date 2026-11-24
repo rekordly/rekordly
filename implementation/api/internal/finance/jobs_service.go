@@ -328,7 +328,7 @@ type JobDetail struct {
 	EstimateVsActual      *JobEstimateVsActual `json:"estimate_vs_actual,omitempty"`
 }
 
-func validateDocumentJob(ctx context.Context, q *db.Queries, workspaceID, jobID int64, customerID pgtype.Int8) error {
+func validateDocumentJob(ctx context.Context, q *db.Queries, workspaceID, jobID, customerID int64) error {
 	job, err := q.GetServiceJobByID(ctx, db.GetServiceJobByIDParams{WorkspaceID: workspaceID, ID: jobID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
@@ -336,7 +336,7 @@ func validateDocumentJob(ctx context.Context, q *db.Queries, workspaceID, jobID 
 	if err != nil {
 		return err
 	}
-	if job.CustomerID.Valid && (!customerID.Valid || customerID.Int64 != job.CustomerID.Int64) {
+	if job.CustomerID.Valid && customerID != job.CustomerID.Int64 {
 		return errors.New("Choose the job's customer")
 	}
 	return nil

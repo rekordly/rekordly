@@ -357,7 +357,7 @@ func (s *Service) CreateEstimate(ctx context.Context, workspaceID, userID int64,
 		est = optEst
 	}
 	if in.JobID > 0 {
-		if err := validateDocumentJob(ctx, qtx, workspaceID, in.JobID, est.CustomerID); err != nil {
+		if err := validateDocumentJob(ctx, qtx, workspaceID, in.JobID, est.CustomerID.Int64); err != nil {
 			return EstimateDetail{}, err
 		}
 
