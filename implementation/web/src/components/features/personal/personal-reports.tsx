@@ -6,12 +6,15 @@ import { endOfMonth, format, startOfMonth, subMonths } from "date-fns";
 import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
-import { AppButton } from "@/components/ui/app-button";
-import { DashboardCard } from "@/components/ui/dashboard-card";
-import { Page, PageHeader, SectionHeader, Segmented, StatusPill } from "@/components/ui/page";
+import { DataView } from "@/components/ui/data-view";
+import { RecordCard } from "@/components/ui/record-card";
+import { EmptyState } from "@/components/ui/page";
+import { HeaderActions } from "@/components/ui/actions-menu";
+
+import { Page, PageHeader, SectionHeader, Segmented } from "@/components/ui/page";
 import { ArrowDownLeft, ArrowsLeftRight, ArrowUpRight, PiggyBank } from "@phosphor-icons/react";
 
-import { KpiCard } from "@/components/ui/cards";
+import { CardFrame, CardHeader, KpiCard } from "@/components/ui/cards";
 
 import { KpiRow } from "../finance/dashboard-parts";
 import { formatDate } from "@/lib/format";
@@ -29,7 +32,35 @@ const PERIODS = [
 
 type Period = (typeof PERIODS)[number]["key"];
 
+const REPORT_SECTIONS = [
+  { key: "spending", label: "Spending" },
+  { key: "accounts", label: "Accounts" },
+  { key: "budgets", label: "Budgets" },
+  { key: "loans", label: "Loans" },
+  { key: "investments", label: "Investments" },
+  { key: "assets", label: "Assets" },
+] as const;
+
+type ReportSection = (typeof REPORT_SECTIONS)[number]["key"];
+type ReportRow = { id: number | string; name: string; detail?: string; amount: string; note?: string };
+
+function ReportTable({ title, rows, loading, error }: { title: string; rows: ReportRow[]; loading: boolean; error: boolean }) {
+  return <DataView<ReportRow> selectable={false} title={title} rows={rows} rowKey={(row) => row.id} isLoading={loading} isError={error}
+    searchPlaceholder={`Search ${title.toLowerCase()}`} getSearchText={(row) => [row.name, row.detail, row.note].filter(Boolean).join(" ")}
+    empty={<EmptyState title={`No ${title.toLowerCase()} to show`} />}
+    columns={[
+      { key: "name", label: "Name", render: (row) => <span className="font-semibold">{row.name}</span> },
+      { key: "details", label: "Details", render: (row) => row.detail ?? "—" },
+      { key: "amount", label: "Amount", align: "right", render: (row) => <div>
+        <span className="tabular font-semibold">{row.amount}</span>{row.note && <p className="text-xs text-muted">{row.note}</p>}
+      </div> },
+    ]}
+    renderCard={(row) => <RecordCard icon={<PiggyBank />} title={row.name} reference={row.detail} amount={row.amount}
+      meta={row.note ? [{ label: "Details", value: row.note }] : undefined} />} />;
+}
+
 function PersonalReportsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
+  const [section, setSection] = useState<ReportSection>("spending");
   const [period, setPeriod] = useState<Period>("1");
   const months = Number(period);
   const now = new Date();
@@ -80,7 +111,7 @@ function PersonalReportsContent({ workspaceId, currency, isBusiness }: Workspace
   if (isBusiness) {
     return (
       <Page>
-        <PageHeader title="Personal Reports" description="Switch to your Personal space to view Personal reports." />
+        <PageHeader title="Personal reports" description="Switch to your Personal space to view Personal reports." />
         <Alert status="info" description="Personal reports are strictly separated from Business books." />
       </Page>
     );
@@ -127,22 +158,12 @@ function PersonalReportsContent({ workspaceId, currency, isBusiness }: Workspace
   return (
     <Page>
       <PageHeader
-        title="Personal Reports"
+        title="Personal reports"
         description="How your money moved this period."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Segmented size="sm" aria-label="Report period" options={PERIODS} value={period} onChange={setPeriod} />
-            <AppButton
-              size="sm"
-              variant="secondary"
-              startContent={<DownloadSimple size={16} weight="bold" />}
-              label="Export CSV"
-              isDisabled={!d}
-              onPress={exportCsv}
-            />
-          </div>
-        }
+        actions={<HeaderActions items={[{ key: "export", label: "Export CSV", icon: <DownloadSimple />, disabled: !d, onClick: exportCsv }]} /> }
       />
+
+      <Segmented size="sm" aria-label="Report period" options={PERIODS} value={period} onChange={setPeriod} />
 
       {currentDash.isError ? (
         <Alert status="error" description="Unable to load Personal report figures. Please retry." />
@@ -158,204 +179,62 @@ function PersonalReportsContent({ workspaceId, currency, isBusiness }: Workspace
           <KpiCard loading={loading} tone="accent" icon={ArrowsLeftRight} label="Net cash movement" value={show(d?.net_cash_movement_minor)} hint="Inflow minus outflow" />
           <KpiCard loading={loading} icon={ArrowDownLeft} label="Cash inflow" value={show(d?.cash_inflow_minor)} hint="All money that came in" />
           <KpiCard loading={loading} icon={ArrowUpRight} label="Cash outflow" value={show(d?.cash_outflow_minor)} hint="All money that went out" />
-          <KpiCard loading={loading} icon={ArrowDownLeft} label="Income" value={show(d?.income_minor)} hint="Excludes loans and transfers" />
-          <KpiCard loading={loading} icon={ArrowUpRight} label="Expense" value={show(d?.expense_minor)} hint="Excludes loans and transfers" />
           <KpiCard loading={loading} icon={PiggyBank} label="Net income" value={show(d?.net_income_minor)} hint="Income minus expense" />
         </KpiRow>
       </div>
 
       {/* 3. Period Comparison */}
-      <DashboardCard>
-        <h3 className="text-sm font-semibold mb-3">
-          Period comparison ({fromDate} – {toDate} vs {prevFromDate} – {prevToDate})
-        </h3>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
-          <div className="rounded-2xl border border-border/60 p-3">
-            <p className="text-muted">Cash inflow</p>
-            <p className="tabular font-semibold mt-1">{show(d?.cash_inflow_minor)}</p>
-            <p className="text-muted mt-0.5">Prev: {show(p?.cash_inflow_minor)}</p>
-          </div>
-          <div className="rounded-2xl border border-border/60 p-3">
-            <p className="text-muted">Cash outflow</p>
-            <p className="tabular font-semibold mt-1">{show(d?.cash_outflow_minor)}</p>
-            <p className="text-muted mt-0.5">Prev: {show(p?.cash_outflow_minor)}</p>
-          </div>
-          <div className="rounded-2xl border border-border/60 p-3">
-            <p className="text-muted">Income</p>
-            <p className="tabular font-semibold mt-1">{show(d?.income_minor)}</p>
-            <p className="text-muted mt-0.5">Prev: {show(p?.income_minor)}</p>
-          </div>
-          <div className="rounded-2xl border border-border/60 p-3">
-            <p className="text-muted">Expense</p>
-            <p className="tabular font-semibold mt-1">{show(d?.expense_minor)}</p>
-            <p className="text-muted mt-0.5">Prev: {show(p?.expense_minor)}</p>
-          </div>
-        </div>
-      </DashboardCard>
+      <CardFrame className="gap-3">
+        <CardHeader title="Period comparison" />
+        <p className="text-xs text-muted">{formatDate(fromDate)} – {formatDate(toDate)} vs {formatDate(prevFromDate)} – {formatDate(prevToDate)}</p>
+        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+          {[
+            { label: "Cash inflow", current: d?.cash_inflow_minor, previous: p?.cash_inflow_minor },
+            { label: "Cash outflow", current: d?.cash_outflow_minor, previous: p?.cash_outflow_minor },
+            { label: "Income", current: d?.income_minor, previous: p?.income_minor },
+            { label: "Expenses", current: d?.expense_minor, previous: p?.expense_minor },
+          ].map(({ label, current, previous }) => <div key={label} className="min-w-0 border-t border-border pt-2">
+            <dt className="text-muted">{label}</dt>
+            <dd className="tabular font-semibold">{show(current)}</dd>
+            <dd className="text-xs text-muted">Previous {show(previous)}</dd>
+          </div>)}
+        </dl>
+      </CardFrame>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* 4. Spending by category */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Spending by category</h3>
-          {d?.spending_by_category.length ? (
-            <div className="space-y-2 text-xs">
-              {d.spending_by_category.map((c) => (
-                <div key={c.category_name} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <span className="font-medium">{c.category_name}</span>
-                  <span className="tabular font-semibold">{show(c.total_minor)}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No lifestyle spending recorded in this period.</p>
-          )}
-        </DashboardCard>
-
-        {/* 5. Account balances */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Account balances</h3>
-          {d?.accounts.length ? (
-            <div className="space-y-2 text-xs">
-              {d.accounts.map((a) => (
-                <div key={a.id} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium">{a.name}</span>
-                    <span className="text-muted capitalize">{a.account_type.replace(/_/g, " ")}</span>
-                    {!a.is_active ? <StatusPill tone="neutral">Archived</StatusPill> : null}
-                  </div>
-                  <span className="tabular font-semibold">{formatMinorAmount(a.current_balance_minor, a.currency, a.currency_exponent)}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No accounts yet.</p>
-          )}
-        </DashboardCard>
-
-        {/* 6. Budget vs Actual */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Budget vs actual</h3>
-          {budgets.data?.length ? (
-            <div className="space-y-2.5 text-xs">
-              {budgets.data.map((b) => (
-                <div key={b.budget.id} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <div>
-                    <p className="font-medium">{b.budget.name}</p>
-                    <p className="text-muted">
-                      {formatDate(b.budget.start_date)} – {formatDate(b.budget.end_date)} · {b.usage_percentage_formatted}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="tabular font-semibold">
-                      {formatMinorAmount(b.actual_spending_minor, b.budget.currency, b.budget.currency_exponent)} /{" "}
-                      {formatMinorAmount(b.budget_amount_minor, b.budget.currency, b.budget.currency_exponent)}
-                    </p>
-                    <p className="text-muted">
-                      Remaining: {formatMinorAmount(b.remaining_minor, b.budget.currency, b.budget.currency_exponent)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No budgets created yet.</p>
-          )}
-        </DashboardCard>
-
-        {/* 7. Loan balances */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Loans (borrowed & lent)</h3>
-          {loans.data?.length ? (
-            <div className="space-y-2 text-xs">
-              {loans.data.map((l) => (
-                <div key={l.loan.id} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <div>
-                    <p className="font-medium">{l.loan.counterparty_name}</p>
-                    <p className="text-muted capitalize">
-                      {l.loan.direction} · {l.derived_status.replace(/_/g, " ")}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="tabular font-semibold">
-                      {formatMinorAmount(l.loan.outstanding_principal_minor, l.loan.currency, l.loan.currency_exponent)}
-                    </p>
-                    <p className="text-muted">
-                      of {formatMinorAmount(l.loan.principal_minor, l.loan.currency, l.loan.currency_exponent)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No loans recorded.</p>
-          )}
-        </DashboardCard>
-
-        {/* 8. Investments */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Investments (cost, manual value & income)</h3>
-          {investments.data?.length ? (
-            <div className="space-y-2 text-xs">
-              {investments.data.map((inv) => (
-                <div key={inv.id} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <div>
-                    <p className="font-medium">{inv.name}</p>
-                    <p className="text-muted">
-                      Cost: {formatMinorAmount(inv.cost_basis_minor, inv.currency, inv.currency_exponent)} · Income:{" "}
-                      {formatMinorAmount(inv.total_income_minor, inv.currency, inv.currency_exponent)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="tabular font-semibold">
-                      {inv.latest_manual_value_minor
-                        ? formatMinorAmount(inv.latest_manual_value_minor, inv.currency, inv.currency_exponent)
-                        : "Not valued"}
-                    </p>
-                    <p className="text-[11px] text-muted">
-                      {inv.latest_valuation_date ? `Manual est. ${formatDate(inv.latest_valuation_date)}` : "Manual estimate"}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No investments recorded.</p>
-          )}
-        </DashboardCard>
-
-        {/* 9. Assets */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Personal assets (cost, manual value & disposal)</h3>
-          {assets.data?.length ? (
-            <div className="space-y-2 text-xs">
-              {assets.data.map((ast) => (
-                <div key={ast.id} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <div>
-                    <p className="font-medium">{ast.name}</p>
-                    <p className="text-muted capitalize">
-                      {ast.status} · Cost: {formatMinorAmount(ast.acquisition_cost_minor, ast.currency, ast.currency_exponent)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="tabular font-semibold">
-                      {ast.disposal_proceeds_minor
-                        ? `Disposed: ${formatMinorAmount(ast.disposal_proceeds_minor, ast.currency, ast.currency_exponent)}`
-                        : ast.latest_manual_value_minor
-                          ? formatMinorAmount(ast.latest_manual_value_minor, ast.currency, ast.currency_exponent)
-                          : "Not valued"}
-                    </p>
-                    <p className="text-[11px] text-muted">
-                      {ast.latest_valuation_date ? `Manual est. ${formatDate(ast.latest_valuation_date)}` : "Manual estimate"}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No personal assets recorded.</p>
-          )}
-        </DashboardCard>
-      </div>
+      <Segmented aria-label="Report section" options={REPORT_SECTIONS} value={section} onChange={setSection} />
+      {section === "spending" && <ReportTable title="Spending by category" loading={loading} error={currentDash.isError}
+        rows={(d?.spending_by_category ?? []).map((row) => ({ id: row.category_id ?? row.category_name, name: row.category_name, amount: show(row.total_minor) }))} />}
+      {section === "accounts" && <ReportTable title="Account balances" loading={loading} error={currentDash.isError}
+        rows={(d?.accounts ?? []).map((row) => ({ id: row.id, name: row.name,
+          detail: `${row.account_type.replace(/_/g, " ")}${row.is_active ? "" : " · Archived"}`,
+          amount: formatMinorAmount(row.current_balance_minor, row.currency, row.currency_exponent),
+        }))} />}
+      {section === "budgets" && <ReportTable title="Budget vs actual" loading={budgets.isPending} error={budgets.isError}
+        rows={(budgets.data ?? []).map(({ budget, ...row }) => ({
+          id: budget.id, name: budget.name, detail: `${formatDate(budget.start_date)} – ${formatDate(budget.end_date)} · ${row.usage_percentage_formatted}`,
+          amount: `${formatMinorAmount(row.actual_spending_minor, budget.currency, budget.currency_exponent)} of ${formatMinorAmount(row.budget_amount_minor, budget.currency, budget.currency_exponent)}`,
+          note: `${formatMinorAmount(row.remaining_minor, budget.currency, budget.currency_exponent)} remaining`,
+        }))} />}
+      {section === "loans" && <ReportTable title="Loans" loading={loans.isPending} error={loans.isError}
+        rows={(loans.data ?? []).map(({ loan, derived_status }) => ({
+          id: loan.id, name: loan.counterparty_name, detail: `${loan.direction} · ${derived_status.replace(/_/g, " ")}`,
+          amount: formatMinorAmount(loan.outstanding_principal_minor, loan.currency, loan.currency_exponent),
+          note: `Original ${formatMinorAmount(loan.principal_minor, loan.currency, loan.currency_exponent)}`,
+        }))} />}
+      {section === "investments" && <ReportTable title="Investments" loading={investments.isPending} error={investments.isError}
+        rows={(investments.data ?? []).map((row) => ({
+          id: row.id, name: row.name,
+          detail: `Cost ${formatMinorAmount(row.cost_basis_minor, row.currency, row.currency_exponent)} · Income ${formatMinorAmount(row.total_income_minor, row.currency, row.currency_exponent)}`,
+          amount: row.latest_manual_value_minor ? formatMinorAmount(row.latest_manual_value_minor, row.currency, row.currency_exponent) : "Not valued",
+          note: row.latest_valuation_date ? `Manual estimate · ${formatDate(row.latest_valuation_date)}` : undefined,
+        }))} />}
+      {section === "assets" && <ReportTable title="Personal assets" loading={assets.isPending} error={assets.isError}
+        rows={(assets.data ?? []).map((row) => ({
+          id: row.id, name: row.name, detail: `${row.status} · Cost ${formatMinorAmount(row.acquisition_cost_minor, row.currency, row.currency_exponent)}`,
+          amount: row.disposal_proceeds_minor ? formatMinorAmount(row.disposal_proceeds_minor, row.currency, row.currency_exponent)
+            : row.latest_manual_value_minor ? formatMinorAmount(row.latest_manual_value_minor, row.currency, row.currency_exponent) : "Not valued",
+          note: row.disposal_proceeds_minor ? "Disposal proceeds" : row.latest_valuation_date ? `Manual estimate · ${formatDate(row.latest_valuation_date)}` : undefined,
+        }))} />}
 
       {d ? (
         <p className="text-[11px] text-muted">

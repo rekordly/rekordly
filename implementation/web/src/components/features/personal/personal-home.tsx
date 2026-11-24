@@ -8,7 +8,6 @@ import { Alert } from "@/components/ui/alert";
 import { DashboardCard } from "@/components/ui/dashboard-card";
 import { SectionHeader, StatusPill } from "@/components/ui/page";
 import { KpiCard } from "@/components/ui/cards";
-import { StatCard } from "@/components/ui/stat-card";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
 import { personalApi, personalKeys } from "@/lib/personal-finance";
@@ -40,12 +39,12 @@ export function PersonalHome({ workspace, fromDate, toDate }: { workspace: Autho
           title="Cash movement"
           description={d ? `${formatDate(d.from_date)} to ${formatDate(d.to_date)} · excludes own-account transfers` : "Selected period"}
         />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard tag="Came in" title={show(d?.cash_inflow_minor)} tone="success" icon={<ArrowDownLeft weight="duotone" className="size-4" />} isLoading={loading} />
-          <StatCard tag="Went out" title={show(d?.cash_outflow_minor)} tone="warning" icon={<ArrowUpRight weight="duotone" className="size-4" />} isLoading={loading} />
-          <StatCard tag="Net cash movement" title={show(d?.net_cash_movement_minor)} icon={<ChartLineUp weight="duotone" className="size-4" />} isLoading={loading} />
-          <StatCard tag="Current account balances" title={show(d?.total_cash_balance_minor)} icon={<Vault weight="duotone" className="size-4" />} isLoading={loading} />
-        </div>
+        <KpiRow>
+          <KpiCard tone="accent" icon={ChartLineUp} label="Net cash movement" value={show(d?.net_cash_movement_minor)} loading={loading} />
+          <KpiCard icon={ArrowDownLeft} label="Cash came in" value={show(d?.cash_inflow_minor)} loading={loading} />
+          <KpiCard icon={ArrowUpRight} label="Cash went out" value={show(d?.cash_outflow_minor)} loading={loading} />
+          <KpiCard icon={Vault} label="Account balances" value={show(d?.total_cash_balance_minor)} loading={loading} />
+        </KpiRow>
       </div>
 
       {/* Income vs Expense (separate from cash movement) */}
@@ -54,12 +53,12 @@ export function PersonalHome({ workspace, fromDate, toDate }: { workspace: Autho
           title="Income vs Expense"
           description="Excludes borrowed/lent principal, loan repayments, transfers, investment purchases, and asset acquisitions."
         />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard tag="Income" title={show(d?.income_minor)} tone="success" isLoading={loading} />
-          <StatCard tag="Expense" title={show(d?.expense_minor)} tone="warning" isLoading={loading} />
-          <StatCard tag="Net income" title={show(d?.net_income_minor)} isLoading={loading} />
-          <StatCard tag="Records to review" title={String(d?.needs_review_count ?? 0)} isLoading={loading} />
-        </div>
+        <KpiRow>
+          <KpiCard tone="accent" icon={ChartLineUp} label="Net income" value={show(d?.net_income_minor)} loading={loading} />
+          <KpiCard icon={ArrowDownLeft} label="Income" value={show(d?.income_minor)} loading={loading} />
+          <KpiCard icon={ArrowUpRight} label="Expenses" value={show(d?.expense_minor)} loading={loading} />
+          <KpiCard icon={WarningCircle} label="Records to review" value={String(d?.needs_review_count ?? 0)} loading={loading} />
+        </KpiRow>
       </div>
 
       {d && d.needs_review_count > 0 ? (
