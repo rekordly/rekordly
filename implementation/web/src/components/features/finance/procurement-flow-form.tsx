@@ -1,20 +1,6 @@
 "use client";
 
-import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
-
-import {
-  ArrowLeft,
-  ArrowRight,
-  CalendarBlank,
-  CheckCircle,
-  Clock,
-  Fire,
-  Flag,
-  Package,
-  Plus,
-  Truck,
-  X,
-} from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, CalendarBlank, CheckCircle, Clock, Fire, Flag, Package, Plus, Truck, X } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -24,19 +10,11 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
-import { PaymentStatusField, type PaymentStatus } from "@/components/ui/payment-status-field";
+import { PaymentFields } from "@/components/ui/payment-fields";
+import { type PaymentStatus } from "@/components/ui/payment-status-field";
 import { ChoiceCards, FormGrid, FormPage, FormSection, PickerDrawer, StepNav, SummaryPanel, type PickerItem } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
-import {
-  CategoryPicker,
-  ContactPicker,
-  LineItemsField,
-  lineTotal,
-  toMinor,
-  useOutlets,
-  type ContactValue,
-  type LineItem,
-} from "@/components/pickers";
+import { CategoryPicker, ContactPicker, LineItemsField, lineTotal, toMinor, useOutlets, type ContactValue, type LineItem } from "@/components/pickers";
 import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
 import { createIdempotencyKey } from "@/lib/utils";
@@ -44,7 +22,6 @@ import { createIdempotencyKey } from "@/lib/utils";
 import { today, useContacts, useFinanceAction, WorkspaceGate, type WorkspaceInfo } from "./shared";
 
 export type ProcurementFlowMode = "purchase" | "receipt" | "order" | "request" | "bill";
-
 
 type CostTreatment = "divide" | "operational";
 type PriorityLevel = "low" | "normal" | "high" | "urgent";
@@ -1239,51 +1216,33 @@ function ProcurementFlowInner({ workspaceId, currency, mode, expense = false }: 
       ) : null}
 
       {step === 3 ? (
-            <FormSection title="Payment" description="How and when you paid.">
-              <PaymentStatusField value={paymentStatus} allowReceiptOnly={mode === "receipt"}
-                onChange={(value) => {
+            <FormSection title="Payment">
+              <PaymentFields
+                workspaceId={workspaceId}
+                currency={currency}
+                exponent={EXPONENT}
+                status={paymentStatus}
+                allowReceiptOnly={mode === "receipt"}
+                onStatusChange={(value) => {
                   setPaymentStatus(value);
                   setErrors({ ...errors, account: undefined, paid: undefined, party: undefined });
                 }}
+                accountId={accountId}
+                onAccountChange={(id) => {
+                  setAccountId(id);
+                  if (errors.account) setErrors({ ...errors, account: undefined });
+                }}
+                paidAmount={paidAmount}
+                onPaidAmountChange={(value) => {
+                  setPaidAmount(value);
+                  if (errors.paid) setErrors({ ...errors, paid: undefined });
+                }}
+                date={expense ? paymentDate : undefined}
+                onDateChange={expense ? setPaymentDate : undefined}
+                errors={{ account: errors.account, paid: errors.paid, date: errors.paymentDate }}
               />
 
               {errors.party ? <p className="animate-fade-up text-[12px] font-medium text-danger">{errors.party}</p> : null}
-
-              {paymentStatus === "paid" || paymentStatus === "part" ? (
-                <div className="animate-fade-up">
-                  <FormGrid>
-                    {expense && <AppInput label="Payment date" type="date" isRequired value={paymentDate}
-                      onChange={(event) => setPaymentDate(event.target.value)} errorMessage={errors.paymentDate} />}
-                    <PaymentAccountPicker
-                      workspaceId={workspaceId}
-                      label="Paid from"
-                      currency={currency}
-                      value={accountId}
-                      onChange={(id) => {
-                        setAccountId(id);
-                        if (errors.account) setErrors({ ...errors, account: undefined });
-                      }}
-                      error={errors.account}
-                      isRequired
-                    />
-                    {paymentStatus === "part" ? (
-                      <MoneyInput
-                        label="Amount paid now"
-                        isRequired
-                        currency={currency}
-                        exponent={EXPONENT}
-                        placeholder="0.00"
-                        value={paidAmount}
-                        onValueChange={(value) => {
-                          setPaidAmount(value);
-                          if (errors.paid) setErrors({ ...errors, paid: undefined });
-                        }}
-                        errorMessage={errors.paid}
-                      />
-                    ) : null}
-                  </FormGrid>
-                </div>
-              ) : null}
 
               {!expense && <FormGrid>
                 <AppInput

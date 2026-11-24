@@ -13,6 +13,8 @@ import { useState, type ComponentProps } from "react";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
+import { AppSwitch } from "@/components/ui/app-switch";
+import { Segmented } from "@/components/ui/page";
 import { PickerDrawer, type PickerItem } from "@/components/ui/form-kit";
 import { DiscountInput } from "@/components/ui/discount-input";
 import { discountInMinor, type DiscountValue } from "@/lib/discount";
@@ -271,7 +273,7 @@ function ItemForm({
         showDiscount ? (
           <div className="animate-fade-up">
             <DiscountInput
-              label="Discount on this item"
+              label="Discount"
               currency={currency}
               exponent={exponent}
               baseMinor={grossMinor}
@@ -283,50 +285,24 @@ function ItemForm({
           </div>
         ) : (
           <button type="button" onClick={() => setShowDiscount(true)} className="cursor-pointer text-[13px] font-semibold text-primary hover:underline">
-            + Add a discount
+            + Discount
           </button>
         )
       ) : null}
 
       {canSaveToProducts ? (
-        <div className="rounded-xl border border-border p-3">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={saveToProducts}
-            onClick={() => setSaveToProducts(!saveToProducts)}
-            className="flex w-full cursor-pointer items-center justify-between gap-3 text-left"
-          >
-            <span>
-              <span className="block text-[14px] font-semibold">Save to my products</span>
-              <span className="block text-[12px] text-muted">Pick it next time instead of typing it again.</span>
-            </span>
-            <span className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${saveToProducts ? "bg-primary" : "bg-default"}`}>
-              <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${saveToProducts ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-            </span>
-          </button>
+        <div className="space-y-3 rounded-xl border border-border p-3">
+          <AppSwitch isSelected={saveToProducts} onChange={setSaveToProducts} label="Save to my products" />
           {saveToProducts ? (
-            <div className="animate-fade-up mt-3 grid grid-cols-2 gap-2">
-              {(
-                [
-                  { key: "non_stock", label: "Product" },
-                  { key: "service", label: "Service" },
-                ] as const
-              ).map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  onClick={() => setKind(option.key)}
-                  className={`h-9 cursor-pointer rounded-lg border text-[13px] font-semibold transition-colors ${
-                    kind === option.key ? "border-primary bg-primary-soft text-primary-soft-foreground" : "border-border text-muted hover:text-foreground"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              aria-label="Product or service"
+              size="sm"
+              options={[{ key: "non_stock", label: "Product" }, { key: "service", label: "Service" }]}
+              value={kind}
+              onChange={setKind}
+            />
           ) : null}
-          {errors.save ? <p className="animate-fade-up mt-2 text-[12px] font-medium text-danger">{errors.save}</p> : null}
+          {errors.save ? <p className="animate-fade-up text-[12px] font-medium text-danger">{errors.save}</p> : null}
         </div>
       ) : null}
 

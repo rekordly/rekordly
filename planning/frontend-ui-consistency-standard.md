@@ -65,7 +65,7 @@ There are three, and only three:
 
 - **Items are always picked the same way.** Sales, invoices, quotations, purchases and expenses use `LineItemsField` (`components/pickers/line-items-field.tsx`). Quotations turn on sections and "Your cost" through props, not a separate editor.
 - **Contacts are always picked with `ContactPicker`/`ContactField`.**
-- **Payments are always entered with the same step-3 fields** (method → account → amount; see the form standard).
+- **Payments are always entered with `PaymentFields`** (`components/ui/payment-fields.tsx`): status cards → account → amount paid now, with an optional payment date. Sales, purchases, expenses and bills all use it.
 - No drawer inside a drawer. Switch the content and show the back arrow.
 - No long descriptions in drawers. Inline forms say nothing above the fields; use placeholders.
 
