@@ -4,6 +4,7 @@ import { AppSelect } from "@/components/ui/app-select";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowsMerge, Eye, PencilSimple, Plus, UserCircle, UsersThree, Warning } from "@phosphor-icons/react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
@@ -30,7 +31,8 @@ const KIND_OPTIONS = [
 ] as const;
 
 function ContactsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & { startOpen: boolean }) {
-  const [kind, setKind] = useState<Kind>("customers");
+  const searchParams = useSearchParams();
+  const [kind, setKind] = useState<Kind>(searchParams.get("tab") === "suppliers" ? "suppliers" : "customers");
   const [isOpen, setIsOpen] = useState(startOpen);
   const [editing, setEditing] = useState<Contact | null>(null);
   const [mergingSource, setMergingSource] = useState<Contact | null>(null);
