@@ -1,6 +1,10 @@
 "use client";
 
-import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
+
+import { HeaderActions } from "@/components/ui/actions-menu";
+
+import { PaymentFields } from "@/components/ui/payment-fields";
 
 import { CheckCircle, Clock, HandCoins, Plus, Receipt } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
@@ -134,7 +138,7 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
       <PageHeader
         title="Gigs"
         description="Side jobs and freelance work."
-        actions={<AppButton startContent={<Plus weight="bold" />} label="New gig" onPress={() => setDrawerOpen(true)} />}
+        actions={<HeaderActions primary={<AppButton startContent={<Plus weight="bold" />} label="New gig" onPress={() => setDrawerOpen(true)} />} />}
       />
 
       <KpiRow>
@@ -150,26 +154,10 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
           hint="On paid gigs in this view" />
       </KpiRow>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border/40 pb-3">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setStatusFilter(tab.key)}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
-              statusFilter === tab.key
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted hover:bg-surface-secondary hover:text-foreground"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
       <DataView<Gig>
         selectable={false}
         title="Gigs"
+        filters={<FilterDropdown label="Status" options={STATUS_TABS} value={statusFilter} onChange={setStatusFilter} />}
         rows={gigsQuery.data ?? []}
         rowKey={(row) => row.id}
         isLoading={gigsQuery.isPending}
@@ -180,7 +168,7 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
           <EmptyState
             icon={Receipt}
             title="No gigs yet"
-            description="Add a freelance job or side hustle to keep track of who owes you."
+            description="Add a gig to track what you’re owed."
             action={<AppButton startContent={<Plus weight="bold" />} label="New gig" onPress={() => setDrawerOpen(true)} />}
           />
         }
@@ -261,12 +249,12 @@ function GigsContent({ workspaceId, currency }: { workspaceId: number; currency:
         }
       >
         <div className="space-y-4">
-          <AppInput label="Date paid" type="date" isRequired value={paidDate} onChange={(e) => setPaidDate(e.target.value)} />
-          <PaymentAccountPicker workspaceId={workspaceId} currency={payingGig?.currency || currency} label="Paid into account"
-              value={paidAccountId} onChange={setPaidAccountId} isRequired />
+          <PaymentFields workspaceId={workspaceId} currency={payingGig?.currency || currency} recordingPayment
+            accountLabel="Paid into account" accountId={paidAccountId} onAccountChange={setPaidAccountId}
+            date={paidDate} onDateChange={setPaidDate} />
           <MoneyInput
             label="Platform fee deducted (optional)"
-            description="e.g. Upwork or Fiverr fee. Logged separately as Platform fees."
+            description="Logged separately as Platform fees."
             currency={payingGig?.currency || currency}
             value={paidFee}
             onValueChange={setPaidFee}

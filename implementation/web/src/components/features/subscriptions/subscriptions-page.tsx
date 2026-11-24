@@ -1,6 +1,10 @@
 "use client";
 
-import { CalendarDots, CheckCircle, Clock, Plus, Receipt, WarningCircle } from "@phosphor-icons/react";
+import { AppRowActions } from "@/components/ui/app-row-actions";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
+import { HeaderActions } from "@/components/ui/actions-menu";
+
+import { CalendarDots, CheckCircle, Clock, Plus, Receipt, WarningCircle, Eye, HandCoins } from "@phosphor-icons/react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,6 +31,7 @@ function SubscriptionsContent({ payMode, ...workspace }: WorkspaceInfo & { payMo
   const canWrite = usePermission("money.create");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [cursors, setCursors] = useState([0]);
+  const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
   const before = cursors.at(-1) ?? 0;
   const bills = useQuery({
@@ -49,19 +54,23 @@ function SubscriptionsContent({ payMode, ...workspace }: WorkspaceInfo & { payMo
     ] : []),
   ];
   const rows = groups.flatMap(({ label, rows }) => (rows ?? []).map((bill) => ({ bill, label })))
-    .filter(({ bill }) => `${bill.name} ${bill.payee_name ?? ""}`.toLowerCase().includes(term));
+    .filter(({ bill, label }) => (statusFilter === "all" || label === statusFilter) && `${bill.name} ${bill.payee_name ?? ""}`.toLowerCase().includes(term));
   const amount = (bill: RecurringBill) => bill.amount_minor === "0" ? "Varies" : formatMinorAmount(bill.amount_minor, bill.currency, bill.currency_exponent);
   const onDetail = (bill: RecurringBill) => setPanel({ kind: "detail", bill });
   const onPay = canWrite ? (bill: RecurringBill) => setPanel({ kind: "pay", bill }) : undefined;
   const close = () => setPanel(null);
 
+  const rowActions = (bill: RecurringBill) => <AppRowActions ariaLabel={`Actions for ${bill.name}`} items={[
+    { key: "view", label: "View bill", icon: <Eye />, onClick: () => onDetail(bill) },
+    ...(onPay && bill.status === "active" ? [{ key: "pay", label: "Record payment", icon: <HandCoins />, onClick: () => onPay(bill) }] : []),
+  ]} />;
   return (
     <Page>
       <PageHeader
         title={payMode ? "Choose a bill to pay" : "Bills & subscriptions"}
         description={payMode ? undefined : "See what’s due and record recurring payments."}
         back={payMode ? <Link className="text-sm text-primary hover:underline" href="/subscriptions">All bills & subscriptions</Link> : <Link className="text-sm text-primary hover:underline" href="/expenses">Expenses</Link>}
-        actions={!payMode && canWrite ? <AppButton label="Add bill" startContent={<Plus />} onPress={() => router.push("/subscriptions/new")} /> : undefined}
+        actions={!payMode && canWrite && <HeaderActions primary={<AppButton label="Add bill" startContent={<Plus />} onPress={() => router.push("/subscriptions/new")} />} />}
       />
       {!payMode && (
         <KpiRow>
@@ -75,6 +84,7 @@ function SubscriptionsContent({ payMode, ...workspace }: WorkspaceInfo & { payMo
       <DataView
         selectable={false}
         title="Bills and subscriptions"
+        filters={<FilterDropdown label="Status" value={statusFilter} onChange={setStatusFilter} options={[{ key: "all", label: "All" }, ...groups.map(({ label }) => ({ key: label, label }))]} />}
         searchPlaceholder="Search bills on this page"
         rows={rows}
         rowKey={({ bill }) => bill.id}
@@ -88,21 +98,20 @@ function SubscriptionsContent({ payMode, ...workspace }: WorkspaceInfo & { payMo
           isChanging: bills.isPlaceholderData,
         }}
         onRowClick={({ bill }) => onDetail(bill)}
-        empty={<EmptyState icon={Receipt} title={payMode ? "No bills due on this page" : "No bills yet"}
-          description={!payMode ? "Add a recurring cost like rent or internet." : undefined} />}
+        empty={<EmptyState icon={Receipt} title={term || statusFilter !== "all" ? "No matching bills on this page" : payMode ? "No bills due on this page" : "No bills yet"}
+          description={!payMode && !term && statusFilter === "all" ? "Add a recurring cost like rent or internet." : undefined} />}
         columns={[
           { key: "name", label: "Bill", render: ({ bill }) => <button type="button" className="cursor-pointer text-left font-semibold hover:underline" onClick={() => onDetail(bill)}>{bill.name}</button> },
           { key: "payee", label: "Supplier", render: ({ bill }) => bill.payee_name || "—" },
           { key: "due", label: "Due date", render: ({ bill }) => bill.status === "ended" ? "—" : formatDate(bill.next_due_date) },
           { key: "status", label: "Status", render: ({ bill, label }) => <StatusPill tone={label === "Overdue" ? "danger" : "neutral"}>{bill.status === "paused" ? "Paused" : bill.status === "ended" ? "Ended" : label}</StatusPill> },
           { key: "amount", label: "Amount", align: "right", render: ({ bill }) => amount(bill) },
-          { key: "action", label: "", align: "right", render: ({ bill }) => onPay && bill.status === "active" &&
-            <AppButton label="Pay" aria-label={`Pay ${bill.name}`} size="sm" variant="secondary" onPress={() => onPay(bill)} /> },
+          { key: "action", label: "", align: "right", render: ({ bill }) => rowActions(bill) },
         ]}
         renderCard={({ bill, label }) => <RecordCard icon={<Receipt />} title={bill.name} reference={bill.payee_name}
           amount={amount(bill)} status={<StatusPill tone={label === "Overdue" ? "danger" : "neutral"}>{label}</StatusPill>}
           onView={() => onDetail(bill)}
-          actions={onPay && bill.status === "active" && <AppButton label="Pay" size="sm" variant="secondary" onPress={() => onPay(bill)} />} />}
+          actions={rowActions(bill)} />}
       />
       {panel?.kind === "detail" && (
         <BillDetailSheet key={panel.bill.id} workspaceId={workspaceId} id={panel.bill.id} name={panel.bill.name} canWrite={canWrite}

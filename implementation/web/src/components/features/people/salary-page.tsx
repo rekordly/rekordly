@@ -1,5 +1,8 @@
 "use client";
 
+import { AppSwitch } from "@/components/ui/app-switch";
+
+import { PaymentFields } from "@/components/ui/payment-fields";
 import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
 
 import { Bank, Coins, GearSix, HandCoins, Plus } from "@phosphor-icons/react";
@@ -253,15 +256,15 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
     value={account} onChange={(value) => { setAccount(value); setDeposit(""); }} isRequired />;
 
   const payment = <>
-    <AppInput label="Pay date" type="date" isRequired value={payDate} onChange={(e) => { setPayDate(e.target.value); setDeposit(""); }} />
-    <MoneyInput label="Amount received" currency={currency} value={received}
-      onValueChange={(value) => { setReceived(value); setDeposit(""); }}
-      placeholder={expected > BigInt(0) ? money(expected) : "0.00"} />
+    <PaymentFields workspaceId={workspaceId} currency={currency} exponent={exp} recordingPayment
+      accountLabel="Receiving account" accountId={account} onAccountChange={(value) => { setAccount(value); setDeposit(""); }}
+      date={payDate} onDateChange={(value) => { setPayDate(value); setDeposit(""); }}
+      amountLabel="Amount received" paidAmount={received} onPaidAmountChange={(value) => { setReceived(value); setDeposit(""); }}
+      paidPlaceholder={expected > BigInt(0) ? money(expected) : "0.00"} />
     {difference && <AppInput label="Reason for the difference" isRequired value={reason}
       onChange={(e) => setReason(e.target.value)} placeholder="e.g. One-off deduction or extra allowance" />}
-    {receivingAccount}
-    <label className="flex gap-2 text-sm"><input type="checkbox" checked={match} onChange={(e) => { setMatch(e.target.checked); setDeposit(""); }} />
-      Match a deposit already recorded in Rekordly</label>
+    <AppSwitch label="Match a deposit already recorded in Rekordly" isSelected={match}
+      onChange={(value) => { setMatch(value); setDeposit(""); }} />
     {match && <>
       <AppSelect label="Matching deposit" selectedKey={deposit || undefined}
         options={(deposits.data ?? []).map((row) => ({ key: String(row.id), label: [row.purpose, row.reference, `#${row.id}`].filter(Boolean).join(" · ") }))}
@@ -271,8 +274,7 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved }: {
     </>}
     {adjusting && <>
       <AppInput label="Note (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      <label className="flex gap-2 text-sm"><input type="checkbox" checked={saveSetup} onChange={(e) => setSaveSetup(e.target.checked)} />
-        Use this pay breakdown for future paydays</label>
+      <AppSwitch label="Use this pay breakdown for future paydays" isSelected={saveSetup} onChange={setSaveSetup} />
     </>}
   </>;
 
