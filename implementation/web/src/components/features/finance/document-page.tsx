@@ -11,7 +11,7 @@
 // Header → key figures → [tabs (8) | status timeline, details, linked documents (4)].
 // Phones stack everything.
 
-import { ArrowLeft, ArrowRight, Check, Package, Receipt, ShoppingCart, ClipboardText, HandCoins, ArrowUUpLeft, FileText } from "@phosphor-icons/react";
+import { ArrowLeft, CaretDown, ArrowRight, Check, Package, Receipt, ShoppingCart, ClipboardText, HandCoins, ArrowUUpLeft, FileText } from "@phosphor-icons/react";
 import Link from "next/link";
 import { Children, Fragment, isValidElement, useState, useEffect, useRef, type ReactElement, type ReactNode, type CSSProperties } from "react";
 
@@ -74,7 +74,7 @@ export function DocumentShell({
       {aside ? (
         <div className="grid items-start gap-5 lg:grid-cols-12">
           <DocumentColumn sticky={stickyColumns} className="lg:col-span-8">{children}</DocumentColumn>
-          <DocumentColumn sticky={stickyColumns} className="lg:col-span-4">{aside}</DocumentColumn>
+          <DocumentColumn sticky className="lg:col-span-4">{aside}</DocumentColumn>
         </div>
       ) : (
         <div className="min-w-0 space-y-5">{children}</div>
@@ -313,7 +313,11 @@ export function DocumentTabs({ tabs }: { tabs: DocumentTab[] }) {
   if (visible.length <= 3) {
     return (
       <>
-        {visible.map((item) => (
+        {visible.map((item, index) => index > 0 ? (
+          item.count === 0 ? null : (
+            <CollapsibleCard key={item.key} title={item.label} count={item.count} action={item.action}>{item.content}</CollapsibleCard>
+          )
+        ) : (
           <section key={item.key} className="animate-fade-up rounded-2xl border border-border bg-surface">
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
               <h2 className="text-[15px] font-semibold">
@@ -509,12 +513,12 @@ export function ActivityList({ items, empty = "Nothing has happened yet." }: { i
 }
 
 /** Activity as its own card under the items. */
-export function ActivityCard({ items, empty }: { items: ActivityItem[]; empty?: string }) {
+export function ActivityCard({ items, title = "Activity" }: { items: ActivityItem[]; empty?: string; title?: string }) {
+  if (!items.length) return null;
   return (
-    <section className="animate-fade-up rounded-2xl border border-border bg-surface p-5">
-      <h2 className="text-[15px] font-semibold">Activity</h2>
-      <ActivityList items={items} empty={empty} />
-    </section>
+    <CollapsibleCard title={title} count={items.length}>
+      <ActivityList items={items} />
+    </CollapsibleCard>
   );
 }
 
@@ -574,6 +578,36 @@ export function DocumentItemsCard({ title = "Items", count, action, totals, chil
           </div>
         ))}
       </dl>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Collapsible section                                                         */
+/* -------------------------------------------------------------------------- */
+
+/** A secondary section (activity, returns, debit notes…) that opens when tapped. */
+export function CollapsibleCard({ title, count, action, defaultOpen = false, children }: {
+  title: string;
+  count?: number;
+  action?: ReactNode;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="animate-fade-up rounded-2xl border border-border bg-surface">
+      <div className="flex items-center justify-between gap-3 px-5 py-4">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left">
+          <CaretDown size={15} className={`shrink-0 text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+          <h2 className="truncate text-[15px] font-semibold">
+            {title}
+            {count !== undefined ? <span className="ml-1.5 font-normal text-muted">· {count}</span> : null}
+          </h2>
+        </button>
+        {action}
+      </div>
+      {open ? <div className="animate-fade-up px-5 pb-5">{children}</div> : null}
     </section>
   );
 }

@@ -125,7 +125,7 @@ function CustomerDetailContent({ workspaceId, currency: workspaceCurrency, custo
               date: formatDate(entry.created_at), amount: money(entry.amount_minor, walletExponent, wallet?.currency || currency),
             }))} empty="No wallet activity yet." />,
           },
-          { key: "adjustments", label: "Adjustments", content: <AdjustmentHistory workspaceId={workspaceId} customerId={customerId} /> },
+          { key: "adjustments", label: "Adjustments", content: <AdjustmentHistory workspaceId={workspaceId} customerId={customerId} emptyText="No returns, refunds or debit notes." /> },
           { key: "orders", label: "Store orders", content: <CustomerStoreOrders workspaceId={workspaceId} customer={customer} /> },
         ]} />
       </DocumentShell>

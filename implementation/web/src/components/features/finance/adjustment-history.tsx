@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 
 import { KpiCard, KpiRow } from "@/components/ui/cards";
 import { DataView } from "@/components/ui/data-view";
+import { CollapsibleCard, ItemsTable } from "./document-page";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { formatDate } from "@/lib/format";
@@ -21,12 +22,14 @@ export function ReturnsHistoryPage() {
   </Page>}</WorkspaceGate>;
 }
 
-export function AdjustmentHistory({ workspaceId, customerId, invoiceId, showReturns = !invoiceId, showStats = false }: {
+export function AdjustmentHistory({ workspaceId, customerId, invoiceId, showReturns = !invoiceId, showStats = false, emptyText }: {
   workspaceId: number;
   customerId?: number;
   invoiceId?: number;
   showReturns?: boolean;
   showStats?: boolean;
+  /** Embedded on a record page: shown instead of nothing when there are no returns or debit notes. */
+  emptyText?: string;
 }) {
   const router = useRouter();
   const returns = useQuery({
@@ -45,6 +48,43 @@ export function AdjustmentHistory({ workspaceId, customerId, invoiceId, showRetu
   const rows = returns.data?.sales_returns ?? [];
   const stats = returns.data?.summary;
   const counts = (predicate: (row: (typeof rows)[number]) => boolean) => String(rows.filter(predicate).length);
+
+  // On a sale, invoice or customer page: compact, collapsible, and hidden when empty.
+  if (!showStats && (customerId || invoiceId)) {
+    const notes = debitNotes.data ?? [];
+    const returnRows = showReturns ? rows : [];
+    if (returns.isPending && showReturns) return null;
+    if (!returnRows.length && !notes.length) return emptyText ? <p className="py-2 text-[13px] text-muted">{emptyText}</p> : null;
+    return <>
+      {returnRows.length ? (
+        <CollapsibleCard title="Returns & refunds" count={returnRows.length}>
+          <ItemsTable rows={returnRows} rowKey={(row) => row.id}
+            columns={[
+              { key: "number", label: "Reference", render: (row) => <span className="font-medium">{row.return_number}</span> },
+              { key: "date", label: "Date", render: (row) => <span className="text-muted">{formatDate(row.return_date)}</span> },
+              { key: "reason", label: "Reason", render: (row) => <span className="text-muted">{row.reason}</span> },
+              { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
+              { key: "total", label: "Amount", align: "right", render: (row) => <span className="tabular font-semibold">{formatMinorAmount(row.total_amount_minor, row.currency, row.currency_exponent)}</span> },
+            ]}
+            card={(row) => ({ title: row.return_number, sub: `${formatDate(row.return_date)} · ${row.reason}`, amount: formatMinorAmount(row.total_amount_minor, row.currency, row.currency_exponent) })} />
+        </CollapsibleCard>
+      ) : null}
+      {notes.length ? (
+        <CollapsibleCard title="Debit notes" count={notes.length}>
+          <ItemsTable rows={notes} rowKey={(row) => row.id}
+            columns={[
+              { key: "number", label: "Debit note", render: (row) => row.invoice_id && !invoiceId ? <Link className="font-medium hover:underline" href={`/invoices/${row.invoice_id}`}>{row.debit_note_number}</Link> : <span className="font-medium">{row.debit_note_number}</span> },
+              { key: "date", label: "Date", render: (row) => <span className="text-muted">{formatDate(row.issue_date)}</span> },
+              { key: "reason", label: "Reason", render: (row) => <span className="text-muted">{row.reason || "—"}</span> },
+              { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
+              { key: "total", label: "Amount", align: "right", render: (row) => <span className="tabular font-semibold">{formatMinorAmount(row.total_amount_minor, row.currency, row.currency_exponent)}</span> },
+            ]}
+            card={(row) => ({ title: row.debit_note_number, sub: formatDate(row.issue_date), amount: formatMinorAmount(row.total_amount_minor, row.currency, row.currency_exponent) })} />
+        </CollapsibleCard>
+      ) : null}
+    </>;
+  }
+
   return <>
     {showStats && <KpiRow>
       <KpiCard tone="accent" icon={ArrowUUpLeft} label={stats ? "Return and refund records" : "Recent return and refund records"} value={returns.isError ? "—" : String(stats?.total ?? rows.length)} loading={returns.isPending} />
