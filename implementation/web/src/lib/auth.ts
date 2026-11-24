@@ -443,11 +443,11 @@ export const onboardingApi = {
       input,
     );
   },
-  createInitialWorkspaces(input: CreateInitialWorkspacesInput) {
-    return apiClient.post<CreateInitialWorkspacesInput, unknown>(
+  createInitialWorkspaces(input: CreateInitialWorkspacesInput, idempotencyKey = createIdempotencyKey("onboarding")) {
+    return apiClient.post<CreateInitialWorkspacesInput, { workspaces: { id: number; kind: string }[]; preferred_workspace_id?: number }>(
       "/api/v1/me/onboarding/workspaces",
       input,
-      { headers: { "Idempotency-Key": createIdempotencyKey("onboarding") } },
+      { headers: { "Idempotency-Key": idempotencyKey } },
     );
   },
 };
