@@ -19,6 +19,7 @@ export type ModuleKey =
   | "accounting"
   | "ai_capture"
   | "automation"
+  | "quotations"
   | "jobs"
   | "payroll"
   | "contractors"
@@ -53,6 +54,7 @@ export const MODULE_TEXT: Record<ModuleKey, { label: string; description: string
   accounting: { label: "Accounting", description: "Ledger, chart of accounts, accounting reports and period close." },
   ai_capture: { label: "Type what happened", description: "Describe a sale or expense in words and Rekordly fills the form." },
   automation: { label: "Automation", description: "Scheduled jobs and automatic rules." },
+  quotations: { label: "Quotations", description: "Send prices for customer approval before work starts." },
   jobs: { label: "Jobs", description: "Track client jobs from quote and deposit through costs, invoices and profit." },
   payroll: { label: "Payroll & staff", description: "Pay staff salaries, bonuses and deductions like PAYE, pension and NHF." },
   contractors: { label: "Contractors & helpers", description: "Pay casual helpers or contractors with optional WHT and job linking." },
@@ -72,7 +74,7 @@ export const BUSINESS_TYPES = [
   { key: "maker", label: "Maker", description: "You make what you sell: food, soap, shoes, clothing." },
   { key: "rental", label: "Rental or hire", description: "You rent out equipment, cars, halls or space." },
   { key: "wholesale", label: "Wholesale or distribution", description: "You buy in bulk and supply other businesses." },
-  { key: "general_business", label: "Something else", description: "Start with every feature on." },
+  { key: "general_business", label: "Something else", description: "Start with everyday business bookkeeping." },
 ] as const;
 
 export function businessTypeLabel(key: string | null | undefined): string {
@@ -104,8 +106,9 @@ export function useWorkspaceModules(workspaceId: number | null) {
   const enabled = new Set<ModuleKey>();
   for (const feature of query.data?.modules ?? []) if (feature.enabled) enabled.add(feature.key);
   const ready = Boolean(query.data);
+  const hasQuotationsSetting = query.data?.modules.some(({ key }) => key === "quotations");
   return {
     query,
-    isOn: (key: ModuleKey) => !ready || enabled.has(key),
+    isOn: (key: ModuleKey) => !ready || enabled.has(key) || (key === "quotations" && !hasQuotationsSetting),
   };
 }
