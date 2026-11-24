@@ -1,11 +1,12 @@
 "use client";
 
 import { toast } from "@heroui/react";
-import { ArrowCounterClockwise, CreditCard, Export, Gauge, ShieldCheck, WarningCircle } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CreditCard, Export, Gauge, ListChecks, Receipt, ShieldCheck, SquaresFour, WarningCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 
 import { Alert } from "@/components/ui/alert";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
@@ -81,21 +82,15 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
     <Page>
       <PageHeader
         title="Plan & Billing"
-        description="Subject-scoped entitlements, commercial mode, and usage meters. Downgrade or expiry never deletes owned financial records."
+        description="Your plan and what you've used."
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Link href="/plans">
-              <AppButton variant="secondary" label="Compare plans" />
-            </Link>
-            <Link href="/settings/entitlements">
-              <AppButton variant="tertiary" label="Entitlements" />
-            </Link>
-            {canViewDocs ? (
-              <Link href="/billing/documents">
-                <AppButton variant="tertiary" label="Receipts" />
-              </Link>
-            ) : null}
-          </div>
+          <HeaderActions
+            items={[
+              { key: "entitlements", label: "Entitlements", icon: <ListChecks />, href: "/settings/entitlements" },
+              canViewDocs && { key: "receipts", label: "Receipts", icon: <Receipt />, href: "/billing/documents" },
+            ]}
+            primary={<Link href="/plans"><AppButton startContent={<SquaresFour />} label="Compare plans" /></Link>}
+          />
         }
       />
 

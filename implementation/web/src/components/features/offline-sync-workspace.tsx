@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { DashboardCard } from "@/components/ui/dashboard-card";
 import { EmptyState, Page, PageHeader, SectionHeader, StatusPill } from "@/components/ui/page";
@@ -283,34 +284,15 @@ export function OfflineSyncWorkspace() {
     <Page>
       <PageHeader
         title="Offline drafts & sync"
-        description="Local drafts and queued commands stay unposted until Rekordly validates and confirms them on the server."
+        description="Drafts saved on this device post once the server confirms them."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {workspaceId ? (
-              <>
-                <AppButton
-                  variant="secondary"
-                  label="Export diagnostics"
-                  startContent={<DownloadSimple />}
-                  onPress={handleExportDiagnostics}
-                />
-                <AppButton
-                  variant="ghost"
-                  label="Clear cached read data"
-                  startContent={<Trash />}
-                  isLoading={clearCacheMutation.isPending}
-                  onPress={() => clearCacheMutation.mutate()}
-                />
-              </>
-            ) : null}
-            <AppButton
-              label="Sync now"
-              startContent={<ArrowsClockwise />}
-              isLoading={sync.isPending}
-              isDisabled={!isOnline || active === 0}
-              onPress={() => sync.mutate()}
-            />
-          </div>
+          <HeaderActions
+            items={workspaceId ? [
+              { key: "diagnostics", label: "Export diagnostics", icon: <DownloadSimple />, onClick: handleExportDiagnostics },
+              { key: "clear", label: "Clear cached read data", icon: <Trash />, danger: true, onClick: () => clearCacheMutation.mutate() },
+            ] : []}
+            primary={<AppButton label="Sync now" startContent={<ArrowsClockwise />} isLoading={sync.isPending} isDisabled={!isOnline || active === 0} onPress={() => sync.mutate()} />}
+          />
         }
       />
 

@@ -12,6 +12,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Alert } from "@/components/ui/alert";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
@@ -213,16 +214,16 @@ function TaxContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         title="Tax readiness"
         description="Review VAT and withholding tax from your recorded transactions."
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
             <Segmented size="sm" aria-label="Period" options={RANGES} value={range} onChange={setRange} />
-            {canManageTax ? (
-              <AppButton variant="tertiary" startContent={<Plus />} label="New tax code" onPress={() => setCodeDrawerOpen(true)} />
-            ) : null}
-            {canManageTax ? (
-              <AppButton variant="primary" startContent={<Receipt />} label="Record tax payment" onPress={() => setPaymentDrawerOpen(true)} />
-            ) : null}
-            <AppButton variant="tertiary" startContent={<GearSix />} label="Tax settings" onPress={() => setIsOpen(true)} />
-          </>
+            <HeaderActions
+              items={[
+                canManageTax && { key: "code", label: "New tax code", icon: <Plus />, onClick: () => setCodeDrawerOpen(true) },
+                { key: "settings", label: "Tax settings", icon: <GearSix />, onClick: () => setIsOpen(true) },
+              ]}
+              primary={canManageTax ? <AppButton startContent={<Receipt />} label="Record tax payment" onPress={() => setPaymentDrawerOpen(true)} /> : undefined}
+            />
+          </div>
         }
       />
 

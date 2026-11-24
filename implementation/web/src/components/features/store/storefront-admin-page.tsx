@@ -1,20 +1,11 @@
 "use client";
 
-import {
-  CheckCircle,
-  DeviceMobile,
-  Desktop,
-  Globe,
-  LinkSimple,
-  Package,
-  Plus,
-  ShoppingBag,
-  Storefront as StorefrontIcon,
-} from "@phosphor-icons/react";
+import { CheckCircle, Desktop, DeviceMobile, EyeSlash, Globe, LinkSimple, Package, Plus, ShoppingBag, Storefront as StorefrontIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
@@ -164,21 +155,15 @@ function StorefrontAdminContent({ workspaceId, currency, initialTab = "overview"
         title={initialTab === "orders" ? "Orders" : sf.name}
         badge={<StatusPill tone={sf.status === "published" ? "success" : "neutral"}>{sf.status === "published" ? "Live" : "Unpublished"}</StatusPill>}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {sf.status === "published" ? (
-              <Link href={`/s/${sf.slug}`} target="_blank" className="inline-flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-4 text-[14px] font-medium hover:bg-surface-secondary">
-                <LinkSimple size={16} />
-                Open store
-              </Link>
-            ) : null}
-            {canPublish ? (
-              sf.status === "published" ? (
-                <AppButton variant="secondary" label="Unpublish" isLoading={unpublishAction.isPending} onPress={() => unpublishAction.mutate(undefined)} />
-              ) : (
-                <AppButton variant="primary" startContent={<CheckCircle weight="duotone" />} label="Publish store" isLoading={publishAction.isPending} onPress={() => publishAction.mutate(undefined)} />
-              )
-            ) : null}
-          </div>
+          <HeaderActions
+            items={[
+              sf.status === "published" && { key: "open", label: "Open store", icon: <LinkSimple />, onClick: () => window.open(`/s/${sf.slug}`, "_blank", "noopener,noreferrer") },
+              canPublish && sf.status === "published" && { key: "unpublish", label: "Unpublish", icon: <EyeSlash />, danger: true, onClick: () => unpublishAction.mutate(undefined) },
+            ]}
+            primary={canPublish && sf.status !== "published"
+              ? <AppButton startContent={<CheckCircle weight="duotone" />} label="Publish store" isLoading={publishAction.isPending} onPress={() => publishAction.mutate(undefined)} />
+              : undefined}
+          />
         }
       />
       <StorefrontStats workspaceId={workspaceId} />
