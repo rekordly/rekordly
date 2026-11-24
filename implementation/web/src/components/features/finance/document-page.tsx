@@ -299,25 +299,45 @@ export interface DocumentTab {
   content: ReactNode;
 }
 
+/**
+ * The record's sections. Up to three are stacked as their own titled cards so
+ * nothing hides behind a tab (items first, then payments, history…). Four or
+ * more (e.g. a customer's invoices, sales, wallet, adjustments, orders) switch
+ * with tabs to keep the page short.
+ */
 export function DocumentTabs({ tabs }: { tabs: DocumentTab[] }) {
   const visible = tabs.filter(Boolean);
   const [active, setActive] = useState(visible[0]?.key ?? "");
   const tab = visible.find((item) => item.key === active) ?? visible[0];
   if (!tab) return null;
+  if (visible.length <= 3) {
+    return (
+      <>
+        {visible.map((item) => (
+          <section key={item.key} className="animate-fade-up rounded-2xl border border-border bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
+              <h2 className="text-[15px] font-semibold">
+                {item.label}
+                {item.count !== undefined ? <span className="ml-1.5 font-normal text-muted">· {item.count}</span> : null}
+              </h2>
+              {item.action}
+            </div>
+            <div className="px-5 pt-2 pb-5">{item.content}</div>
+          </section>
+        ))}
+      </>
+    );
+  }
   return (
     <section className="animate-fade-up rounded-2xl border border-border bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
-        {visible.length > 1 ? (
-          <Segmented
-            size="sm"
-            aria-label="Sections"
-            options={visible.map((item) => ({ key: item.key, label: item.count ? `${item.label} · ${item.count}` : item.label }))}
-            value={tab.key}
-            onChange={setActive}
-          />
-        ) : (
-          <h2 className="text-[15px] font-semibold">{tab.label}</h2>
-        )}
+        <Segmented
+          size="sm"
+          aria-label="Sections"
+          options={visible.map((item) => ({ key: item.key, label: item.count ? `${item.label} · ${item.count}` : item.label }))}
+          value={tab.key}
+          onChange={setActive}
+        />
         {tab.action}
       </div>
       <div className="px-5 pt-2 pb-5">{tab.content}</div>
@@ -518,3 +538,43 @@ export function daysUntil(date: string) {
   const today = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`).getTime();
   return Math.round((target - today) / 86_400_000);
 }
+
+/* -------------------------------------------------------------------------- */
+/* Items card with totals                                                      */
+/* -------------------------------------------------------------------------- */
+
+export interface TotalLine {
+  label: string;
+  value: ReactNode;
+  tone?: "muted" | "danger" | "success";
+  /** The figure that matters most (total or balance due): shown large. */
+  strong?: boolean;
+}
+
+/** The record's lines, always visible, with the money totals at the bottom like a printed invoice. */
+export function DocumentItemsCard({ title = "Items", count, action, totals, children }: {
+  title?: string;
+  count?: number;
+  action?: ReactNode;
+  totals: TotalLine[];
+  children: ReactNode;
+}) {
+  return (
+    <section className="animate-fade-up rounded-2xl border border-border bg-surface">
+      <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-2">
+        <h2 className="text-[15px] font-semibold">{title}{count !== undefined ? <span className="ml-1.5 font-normal text-muted">· {count}</span> : null}</h2>
+        {action}
+      </div>
+      <div className="px-5">{children}</div>
+      <dl className="mt-2 space-y-1.5 border-t border-separator px-5 py-4 text-[13px] sm:ml-auto sm:max-w-sm">
+        {totals.map((line) => (
+          <div key={line.label} className={`flex items-baseline justify-between gap-6 ${line.strong ? "border-t border-separator pt-2.5" : ""} ${line.tone === "danger" ? "text-danger" : line.tone === "success" ? "text-success" : line.strong ? "" : "text-muted"}`}>
+            <dt className={line.strong ? "text-[15px] font-semibold text-foreground" : ""}>{line.label}</dt>
+            <dd className={`tabular ${line.strong ? "text-[22px] font-bold tracking-[-0.02em] text-foreground" : "font-medium"}`}>{line.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
