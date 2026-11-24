@@ -141,7 +141,7 @@ function InvestmentsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo
     <Page>
       <PageHeader
         title="Investments"
-        description="Manual investment tracking. Valuations are user-entered estimates with date and source, never live market advice."
+        description="Values you enter yourself, with date and source."
         actions={<AppButton startContent={<Plus weight="bold" />} label="Add investment" onPress={() => setCreateOpen(true)} />}
       />
 

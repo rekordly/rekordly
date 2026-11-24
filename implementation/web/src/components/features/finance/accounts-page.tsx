@@ -662,7 +662,7 @@ function AccountsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
             {Number(activeRecon.reconciliation.difference_minor) !== 0 && activeRecon.reconciliation.status === "in_progress" && (
               <Alert
                 status="warning"
-                description="Reconciliation requires zero difference between statement/counted balance and ledger (or exact cleared transactions total) before completion. Record missing fees/deposits or match statement lines below."
+                description="The difference must be zero to finish."
               />
             )}
 

@@ -300,7 +300,7 @@ export function OfflineSyncWorkspace() {
         <Alert
           status="warning"
           title="You are offline"
-          description="You can keep drafting. Nothing in this queue changes posted balances, stock, or ledgers until confirmed by Rekordly."
+          description="Keep working. Nothing posts until you are back online."
         />
       ) : null}
       {notice ? <Alert status="info" title="Cache updated" description={notice} /> : null}

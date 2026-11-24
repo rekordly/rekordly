@@ -7,7 +7,7 @@
 // Statutory amounts (PAYE, pension, NHF, bonus…) are rows too, so every figure
 // that changes net pay is in the same list.
 
-import { Minus, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { Coins, Minus, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
@@ -133,8 +133,11 @@ export function PayBreakdownSheet({
   onSave,
   readOnly = false,
   showBase = true,
+  listTitle,
   children,
 }: {
+  /** A label above the rows, e.g. "Salary breakdown", so it's clear what the list adds up to. */
+  listTitle?: string;
   /** Hide the base pay row when the form already has its own base pay field. */
   showBase?: boolean;
   isOpen: boolean;
@@ -212,13 +215,14 @@ export function PayBreakdownSheet({
       ) : (
         <div className="space-y-4">
           {children}
+          {listTitle ? <p className="-mb-2.5 pt-1 text-[13px] font-medium">{listTitle}</p> : null}
           {rows.length ? <ul className="divide-y divide-separator overflow-hidden rounded-xl border border-border">
             {rows.map(({ row, label, kind, amount }) => (
               <li key={JSON.stringify(row)}>
                 <button type="button" disabled={readOnly} onClick={() => setEditing(row)}
                   className="flex w-full cursor-pointer items-center gap-3 bg-surface px-3.5 py-3 text-left transition-colors hover:bg-surface-secondary disabled:cursor-default disabled:hover:bg-surface">
                   <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${kind === "deduction" ? "bg-danger-soft text-danger" : kind === "earning" ? "bg-success-soft text-success" : "bg-surface-secondary text-foreground"}`}>
-                    {kind === "deduction" ? <Minus size={14} weight="bold" aria-hidden="true" /> : kind === "earning" ? <Plus size={14} weight="bold" aria-hidden="true" /> : <span className="text-[12px] font-bold">₦</span>}
+                    {kind === "deduction" ? <Minus size={14} weight="bold" aria-hidden="true" /> : kind === "earning" ? <Plus size={14} weight="bold" aria-hidden="true" /> : <Coins size={15} aria-hidden="true" />}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{label}</span>
                   <span className={`shrink-0 text-[14px] font-semibold tabular ${kind === "deduction" ? "text-danger" : ""}`}>
@@ -229,7 +233,7 @@ export function PayBreakdownSheet({
               </li>
             ))}
           </ul> : null}
-          {extras === 0 ? <p className="text-center text-[13px] text-muted">No earnings or deductions yet.</p> : null}
+          {extras === 0 ? null : null}
           {!readOnly ? <ListAddRow label="Add earning or deduction" onPress={() => setEditing("new")} /> : null}
         </div>
       )}

@@ -369,6 +369,7 @@ function PayRunFormContent({
 
       {editingLine && editingIdx !== null ? (
         <PayBreakdownSheet
+          listTitle="Pay this period"
           key={editingIdx}
           isOpen
           onClose={closeLine}

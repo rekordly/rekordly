@@ -183,7 +183,7 @@ function MixedExpenseFormFields({
           className="mt-5"
           status="info"
           title="How this is recorded"
-          description="The paying space keeps its expense and a Due-from balance. The other space records its expense and a Due-to balance. You can reimburse it later in one or more payments."
+          description="Each space records its share; the payer is owed the rest."
         />
 
         {error ? <Alert className="mt-5" status="error" description={error} onDismiss={() => setError(null)} /> : null}
