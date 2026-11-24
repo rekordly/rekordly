@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretDown, CaretRight, FileText, FloppyDisk, Layout, ListBullets, Plus, Rows } from "@phosphor-icons/react";
+import { FileText, FloppyDisk, Layout, ListBullets, Plus, Rows } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -14,7 +14,6 @@ import { AppInput } from "@/components/ui/app-input";
 import { AppSwitch } from "@/components/ui/app-switch";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { ChoiceCards, FormPage, FormSection, FormStepBack, FormStepNext, StepNav, SummaryPanel, useFormSteps } from "@/components/ui/form-kit";
-import { ListAddRow, ListItemRow } from "@/components/ui/list-rows";
 import { MoneyInput } from "@/components/ui/money-input";
 import { daysFromToday, today, WorkspaceGate } from "@/components/features/finance/shared";
 import {
@@ -22,9 +21,7 @@ import {
   DOCUMENT_SECTIONS,
   documentEditorApi,
   documentEditorKeys,
-  majorToMinorBigInt,
   minorToMajorInput,
-  editorLineTotal,
   type DocumentTemplatePayload,
   type EditorLineDraft,
 } from "@/lib/documents-editor";
@@ -34,8 +31,6 @@ import { createIdempotencyKey } from "@/lib/utils";
 import { useWorkspaceModules } from "@/lib/workspace-modules";
 import type { CustomerViewMode, DocumentSection, EstimateDetail, InvoiceDetail } from "@/types/finance";
 import { CustomerViewPreview } from "./customer-view-preview";
-import { FlatLineItems } from "./flat-line-items";
-import { LineItemSheet } from "./line-item-sheet";
 import { TemplatesSheet } from "./templates-sheet";
 
 const DOCUMENT_STEPS = [
@@ -90,7 +85,6 @@ function DocumentEditorContent({
   const isQuote = kind === "estimate";
   const useSections = isQuote && (useSectionsChoice ?? defaultSectionsForBusinessType(modules.query.data?.business_type));
   const [activeSections, setActiveSections] = useState<DocumentSection[]>(DEFAULT_SECTIONS);
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [customerView, setCustomerView] = useState<CustomerViewMode>("full");
   const [depositMode, setDepositMode] = useState<"none" | "percent" | "amount">("none");
   const [depositValue, setDepositValue] = useState("");
@@ -100,9 +94,6 @@ function DocumentEditorContent({
   const [hydrated, setHydrated] = useState(!isEdit);
 
   // Line item side sheet state
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [sheetDefaultSection, setSheetDefaultSection] = useState<DocumentSection>("items");
 
   // Templates side sheet state
   const [templateSheetMode, setTemplateSheetMode] = useState<"pick" | "save" | null>(null);
@@ -205,18 +196,6 @@ function DocumentEditorContent({
 
   const unusedSections = DOCUMENT_SECTIONS.filter((s) => !activeSections.includes(s.key));
 
-  const openNewLine = (sec: DocumentSection) => {
-    setEditingIndex(null);
-    setSheetDefaultSection(sec);
-    setSheetOpen(true);
-  };
-
-  const openEditLine = (index: number) => {
-    setEditingIndex(index);
-    setSheetDefaultSection(lines[index]?.section ?? "items");
-    setSheetOpen(true);
-  };
-
   const moveLine = (fromIndex: number, delta: -1 | 1) => {
     const toIndex = fromIndex + delta;
     if (toIndex < 0 || toIndex >= lines.length) return;
@@ -226,7 +205,6 @@ function DocumentEditorContent({
       next.splice(toIndex, 0, moved);
       return next;
     });
-    setEditingIndex(toIndex);
   };
 
   const currentTemplatePayload: DocumentTemplatePayload = useMemo(
@@ -441,14 +419,29 @@ function DocumentEditorContent({
     ...(tax > BigInt(0) ? [{ label: "Tax", value: fmt(tax) }] : []),
   ];
 
-  const invoiceRows: LineItem[] = lines.map((line) => ({
+  const lineRows: LineItem[] = lines.map((line) => ({
     description: line.description,
     quantity: line.quantity,
     unit_price: line.unit_price,
     discount_amount: line.discount_amount,
     product_id: line.product_id ?? undefined,
     variant_id: line.variant_id ?? undefined,
+    section: line.section,
+    cost: line.cost,
   }));
+  const quoteSections = DOCUMENT_SECTIONS.filter((section) => activeSections.includes(section.key))
+    .map((section) => ({ key: section.key, label: section.label, addLabel: section.addLabel }));
+  const toDraft = (line: LineItem, existing?: EditorLineDraft): EditorLineDraft => ({
+    localId: existing?.localId ?? crypto.randomUUID(),
+    section: (isQuote && useSections ? (line.section ?? quoteSections[0]?.key ?? "materials") : "items") as DocumentSection,
+    description: line.description,
+    quantity: line.quantity,
+    unit_price: line.unit_price,
+    discount_amount: line.discount_amount,
+    cost: isQuote ? (line.cost ?? "") : "",
+    product_id: line.product_id ?? null,
+    variant_id: line.variant_id ?? null,
+  });
   const invoiceSummary = <SummaryPanel
     rows={[
       { label: "Customer", value: customer?.name ?? "—" },
@@ -558,7 +551,6 @@ function DocumentEditorContent({
         {flow.step === 1 &&
         <FormSection
           title={isQuote ? "Lines" : "What was sold"}
-          description={isQuote ? "Tap a line to edit its price, quantity, or private cost." : "Pick products or services, or add a custom item."}
           action={isQuote ? (
             <AppSwitch
               isSelected={useSections}
@@ -567,97 +559,48 @@ function DocumentEditorContent({
             />
           ) : <AppButton size="sm" variant="ghost" label="Use template" onPress={() => setTemplateSheetMode("pick")} />}
         >
-          {!isQuote ? (
-            <LineItemsField workspaceId={workspaceId} currency={currency} exponent={exponent} context="invoice"
-              items={invoiceRows}
-              onAdd={(line) => setLines((current) => [...current, {
-                ...line, section: "items", cost: "", localId: crypto.randomUUID(),
-              }])}
-              onUpdate={(index, line) => setLines((current) => current.map((existing, at) =>
-                at === index ? { ...existing, ...line } : existing))}
-              onRemove={(index) => setLines((current) => current.filter((_, at) => at !== index))} />
-          ) : !useSections ? (
-            <FlatLineItems lines={lines} currency={currency} exponent={exponent}
-              onAdd={() => openNewLine("items")} onEdit={openEditLine} />
-          ) : (
-            <div className="space-y-4">
-              {DOCUMENT_SECTIONS.filter((sec) => activeSections.includes(sec.key)).map((sec) => {
-                const secLines = lines
-                  .map((l, idx) => ({ line: l, index: idx }))
-                  .filter(({ line }) => line.section === sec.key);
-                const isCollapsed = Boolean(collapsedSections[sec.key]);
-                return (
-                  <div key={sec.key} className="rounded-2xl border border-border/70 bg-surface-secondary/20 p-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCollapsedSections((prev) => ({ ...prev, [sec.key]: !prev[sec.key] }))
-                      }
-                      className="flex w-full items-center justify-between gap-2 text-left"
-                    >
-                      <span className="flex items-center gap-1.5 text-[14px] font-semibold text-foreground">
-                        {isCollapsed ? <CaretRight size={14} /> : <CaretDown size={14} />}
-                        {sec.label}
-                        <span className="text-[12px] font-normal text-muted">({secLines.length})</span>
-                      </span>
-                      <span className="tabular text-[13px] font-semibold text-foreground">
-                        {fmt(totals.sectionTotals[sec.key] ?? BigInt(0))}
-                      </span>
-                    </button>
-                    {sec.description ? (
-                      <p className="mt-1 text-[12px] text-muted">{sec.description}</p>
-                    ) : null}
-
-                    {!isCollapsed ? (
-                      <div className="mt-3 space-y-2">
-                        {secLines.map(({ line, index }) => {
-                          const lineTotal = editorLineTotal(line, exponent);
-                          return (
-                            <ListItemRow
-                              key={line.localId}
-                              title={line.description}
-                              description={`${line.quantity || "1"} × ${formatMinorAmount(majorToMinorBigInt(line.unit_price, exponent).toString(), currency, exponent)}${line.cost ? ` · Your cost ${formatMinorAmount(majorToMinorBigInt(line.cost, exponent).toString(), currency, exponent)}` : ""}`}
-                              trailing={fmt(lineTotal)}
-                              onPress={() => openEditLine(index)}
-                            />
-                          );
-                        })}
-                        <ListAddRow label={sec.addLabel} onPress={() => openNewLine(sec.key)} />
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-
-              {unusedSections.length > 0 ? (
-                <div className="space-y-2">
-                  <AppButton
-                    size="sm"
-                    variant="ghost"
-                    startContent={<Plus size={14} />}
-                    label="Add section"
-                    onPress={() => setShowAddSection((prev) => !prev)}
-                  />
-                  {showAddSection ? (
-                    <div className="flex flex-wrap gap-2 rounded-xl border border-border/60 bg-surface p-2.5">
-                      {unusedSections.map((sec) => (
-                        <AppButton
-                          key={sec.key}
-                          size="sm"
-                          variant="secondary"
-                          label={sec.label}
-                          onPress={() => {
-                            setActiveSections((prev) => [...prev, sec.key]);
-                            setShowAddSection(false);
-                          }}
-                        />
-                      ))}
-                    </div>
-                  ) : null}
+          <LineItemsField
+            workspaceId={workspaceId}
+            currency={currency}
+            exponent={exponent}
+            context={isQuote ? "quote" : "invoice"}
+            items={lineRows}
+            sections={isQuote && useSections ? quoteSections : undefined}
+            withCost={isQuote}
+            costHiddenFor={["customer_funded"]}
+            decimalQuantity={isQuote}
+            onMove={isQuote ? moveLine : undefined}
+            onAdd={(line) => setLines((current) => [...current, toDraft(line)])}
+            onUpdate={(index, line) => setLines((current) => current.map((existing, at) => (at === index ? toDraft(line, existing) : existing)))}
+            onRemove={(index) => setLines((current) => current.filter((_, at) => at !== index))}
+          />
+          {isQuote && useSections && unusedSections.length > 0 ? (
+            <div className="space-y-2">
+              <AppButton
+                size="sm"
+                variant="ghost"
+                startContent={<Plus size={14} />}
+                label="Add section"
+                onPress={() => setShowAddSection((prev) => !prev)}
+              />
+              {showAddSection ? (
+                <div className="flex flex-wrap gap-2 rounded-xl border border-border bg-surface p-2.5">
+                  {unusedSections.map((sec) => (
+                    <AppButton
+                      key={sec.key}
+                      size="sm"
+                      variant="secondary"
+                      label={sec.label}
+                      onPress={() => {
+                        setActiveSections((prev) => [...prev, sec.key]);
+                        setShowAddSection(false);
+                      }}
+                    />
+                  ))}
                 </div>
               ) : null}
             </div>
-          )}
+          ) : null}
         </FormSection>
 
         }
@@ -762,35 +705,7 @@ function DocumentEditorContent({
         </>}
       </FormPage>
 
-      {isQuote && <LineItemSheet
-        isOpen={sheetOpen}
-        onOpenChange={setSheetOpen}
-        workspaceId={workspaceId}
-        currency={currency}
-        exponent={exponent}
-        useSections={useSections}
-        defaultSection={sheetDefaultSection}
-        line={editingIndex !== null ? lines[editingIndex] ?? null : null}
-        canMoveUp={editingIndex !== null && editingIndex > 0}
-        canMoveDown={editingIndex !== null && editingIndex < lines.length - 1}
-        onMoveUp={() => editingIndex !== null && moveLine(editingIndex, -1)}
-        onMoveDown={() => editingIndex !== null && moveLine(editingIndex, 1)}
-        onSave={(saved) => {
-          if (editingIndex !== null) {
-            setLines((prev) => prev.map((item, idx) => (idx === editingIndex ? saved : item)));
-          } else {
-            setLines((prev) => [...prev, saved]);
-          }
-          if (useSections && !activeSections.includes(saved.section)) {
-            setActiveSections((prev) => [...prev, saved.section]);
-          }
-        }}
-        onRemove={() => {
-          if (editingIndex !== null) {
-            setLines((prev) => prev.filter((_, idx) => idx !== editingIndex));
-          }
-        }}
-      />}
+
 
       <TemplatesSheet
         isOpen={templateSheetMode !== null}
