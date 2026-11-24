@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownLeft, ArrowsLeftRight, ArrowUpRight, Plus, Receipt, Trash } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, ArrowsLeftRight, Eye, Plus, Receipt, Trash } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -43,6 +43,13 @@ function TransactionsContent({ workspaceId, currency }: WorkspaceInfo) {
     <AppRowActions
       ariaLabel="Record actions"
       items={[
+        {
+          key: "view",
+          label: "View record",
+          icon: <Eye size={16} aria-hidden="true" />,
+          href: row.direction === "money_in" ? `/income/${row.id}` : `/expenses/${row.id}`,
+          disabled: row.direction === "transfer",
+        },
         {
           key: "void",
           label: "Void record",

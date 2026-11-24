@@ -3,7 +3,7 @@
 // Targets: goals for sales, profit, customers or collections, on their own page.
 // A table on large screens, compact cards on phones.
 
-import { CalendarDots, ChartLineUp, CheckCircle, Plus, Target } from "@phosphor-icons/react";
+import { Archive, CalendarDots, ChartLineUp, CheckCircle, PencilSimple, Plus, Target } from "@phosphor-icons/react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -51,8 +51,8 @@ function TargetsContent({ workspaceId, currency }: WorkspaceInfo) {
 
   const rowActions = (target: BusinessTarget) => canWrite ? (
     <AppRowActions items={[
-      { key: "edit", label: "Edit target", onClick: () => setForm(target), disabled: target.status !== "active" },
-      { key: "archive", label: "Archive", onClick: () => setArchive(target), danger: true },
+      { key: "edit", icon: <PencilSimple size={16} />, label: "Edit target", onClick: () => setForm(target), disabled: target.status !== "active" },
+      { key: "archive", icon: <Archive size={16} />, label: "Archive", onClick: () => setArchive(target), danger: true },
     ]} />
   ) : null;
 

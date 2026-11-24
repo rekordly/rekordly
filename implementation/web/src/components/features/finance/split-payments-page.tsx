@@ -108,7 +108,7 @@ function SplitPaymentsContent({ workspaceId, currency }: WorkspaceInfo) {
                 items={[
                   {
                     key: "inspect",
-                    label: "Inspect payment legs",
+                    label: "View payment",
                     icon: <Eye size={16} aria-hidden="true" />,
                     onClick: () => handleInspect(row),
                   },

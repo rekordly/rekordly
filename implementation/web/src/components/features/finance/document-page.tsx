@@ -16,7 +16,8 @@ import Link from "next/link";
 import { Children, Fragment, isValidElement, useState, useEffect, useRef, type ReactElement, type ReactNode, type CSSProperties } from "react";
 
 import { Alert } from "@/components/ui/alert";
-import { AppRowActions, type ActionMenuItem } from "@/components/ui/app-row-actions";
+import { HeaderActions } from "@/components/ui/actions-menu";
+import type { ActionMenuItem } from "@/components/ui/app-row-actions";
 import { Page, Segmented } from "@/components/ui/page";
 import { KpiRow } from "@/components/features/finance/dashboard-parts";
 import { formatDate } from "@/lib/format";
@@ -45,7 +46,8 @@ export function DocumentShell({
   /** Three or four KpiCards: the figures that matter most for this document. */
   kpis?: ReactNode;
   banner?: ReactNode;
-  aside: ReactNode;
+  /** Status, details and linked records. Without it the content runs full width. */
+  aside?: ReactNode;
   stickyColumns?: boolean;
   children: ReactNode;
 }) {
@@ -69,10 +71,14 @@ export function DocumentShell({
       </div>
       {kpis ? <KpiRow>{Children.toArray(isValidElement(kpis) && kpis.type === Fragment ? (kpis as ReactElement<{ children: ReactNode }>).props.children : kpis)}</KpiRow> : null}
       {banner}
-      <div className="grid items-start gap-5 lg:grid-cols-12">
-        <DocumentColumn sticky={stickyColumns} className="lg:col-span-8">{children}</DocumentColumn>
-        <DocumentColumn sticky={stickyColumns} className="lg:col-span-4">{aside}</DocumentColumn>
-      </div>
+      {aside ? (
+        <div className="grid items-start gap-5 lg:grid-cols-12">
+          <DocumentColumn sticky={stickyColumns} className="lg:col-span-8">{children}</DocumentColumn>
+          <DocumentColumn sticky={stickyColumns} className="lg:col-span-4">{aside}</DocumentColumn>
+        </div>
+      ) : (
+        <div className="min-w-0 space-y-5">{children}</div>
+      )}
     </Page>
   );
 }
@@ -94,15 +100,9 @@ function DocumentColumn({ children, sticky, className }: { children: ReactNode; 
   return <div ref={ref} className={`min-w-0 space-y-5 ${className} ${sticky ? "lg:sticky lg:top-[var(--document-column-top)]" : ""}`} style={{ "--document-column-top": `${top}px` } as CSSProperties}>{children}</div>;
 }
 
-/** One primary button, everything else behind the three-dot menu. */
+/** One primary button; everything else in the Actions dropdown. */
 export function DocumentActions({ primary, more = [] }: { primary?: ReactNode; more?: (ActionMenuItem | false | null | undefined)[] }) {
-  const items = more.filter(Boolean) as ActionMenuItem[];
-  return (
-    <>
-      {primary}
-      {items.length ? <AppRowActions ariaLabel="More actions" size="md" className="border border-border bg-surface" items={items} /> : null}
-    </>
-  );
+  return <HeaderActions primary={primary} items={more} />;
 }
 
 export function DocumentSkeleton() {

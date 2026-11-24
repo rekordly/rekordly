@@ -76,7 +76,7 @@ function PaymentsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
       items={[
         {
           key: "inspect",
-          label: "Inspect legs & details",
+          label: "View payment",
           icon: <Eye size={16} aria-hidden="true" />,
           onClick: () => handleInspectPayment(row),
         },

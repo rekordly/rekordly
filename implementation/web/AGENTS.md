@@ -15,3 +15,8 @@ Read [Rekordly frontend page standard](../../planning/frontend-page-standard.md)
 ## Rekordly form design
 
 Read [Rekordly frontend form standard](../../planning/frontend-form-standard.md) before changing or auditing signed-in create and edit forms. Use the shared Products editor as the reference for the steps, preview, and footer.
+
+## Rekordly UI consistency
+
+Read [Rekordly UI consistency standard](../../planning/frontend-ui-consistency-standard.md) before changing any signed-in page, detail page, drawer, menu or card. It sets the header (Actions ▾ + one primary), row menus (icons, View first), detail pages (`DocumentShell`), the three drawer types, and the word limits. Run its checklist on every page you touch.
+

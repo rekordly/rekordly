@@ -3,20 +3,7 @@
 import { PaymentAccountField } from "@/components/pickers/payment-account-picker";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  ArrowUUpLeft,
-  CheckCircle,
-  ClipboardText,
-  Copy,
-  Gear,
-  LinkSimple,
-  Package,
-  PaperPlaneTilt,
-  PencilSimple,
-  Plus,
-  Trash,
-  Warning,
-} from "@phosphor-icons/react";
+import { ArrowRight, ArrowUUpLeft, CheckCircle, ClipboardText, Copy, Eye, Gear, LinkSimple, Package, PaperPlaneTilt, PencilSimple, Plus, Receipt, Trash, Warning } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useFieldArray, useForm } from "react-hook-form";
 import { useState } from "react";
@@ -461,9 +448,9 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
                 <AppRowActions
                   ariaLabel="Receipt actions"
                   items={[
-                    { key: "details", label: "Inspect detail", onClick: () => setReceiptDetailId(receipt.id) },
-                    { key: "bill", label: "Create supplier bill", disabled: !canCreateBill, onClick: () => setBillReceipt(receipt) },
-                    { key: "return", label: "Return stock", disabled: !canReturn, onClick: () => setReturnReceipt(receipt) },
+                    { key: "details", icon: <Eye size={16} />, label: "View receipt", onClick: () => setReceiptDetailId(receipt.id) },
+                    { key: "bill", icon: <Receipt size={16} />, label: "Create supplier bill", disabled: !canCreateBill, onClick: () => setBillReceipt(receipt) },
+                    { key: "return", icon: <ArrowUUpLeft size={16} />, label: "Return stock", disabled: !canReturn, onClick: () => setReturnReceipt(receipt) },
                   ]}
                 />
               }
@@ -605,7 +592,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
             { key: "status", label: "Status", render: (advance) => <StatusBadge status={advance.status} /> },
             { key: "actions", label: "", align: "right", render: (advance) => <AppRowActions ariaLabel="Supplier advance actions" items={[{ key: "apply", label: "Apply to approved bill", icon: <CheckCircle size={16} weight="duotone" />, disabled: advance.available_minor === "0" || !canManageAdvance, onClick: () => openAdvanceApplication(advance) }]} /> },
           ]}
-          renderCard={(advance) => <RecordCard icon={<PaperPlaneTilt size={18} weight="duotone" />} iconClassName="bg-primary-soft text-primary" reference={supplierName(advance.supplier_id)} title={`Advance #${advance.id}`} amount={formatMinorAmount(advance.available_minor, advance.currency, advance.currency_exponent)} status={<StatusBadge status={advance.status} />} actions={<AppRowActions ariaLabel="Supplier advance actions" items={[{ key: "apply", label: "Apply to approved bill", disabled: advance.available_minor === "0" || !canManageAdvance, onClick: () => openAdvanceApplication(advance) }]} />} />}
+          renderCard={(advance) => <RecordCard icon={<PaperPlaneTilt size={18} weight="duotone" />} iconClassName="bg-primary-soft text-primary" reference={supplierName(advance.supplier_id)} title={`Advance #${advance.id}`} amount={formatMinorAmount(advance.available_minor, advance.currency, advance.currency_exponent)} status={<StatusBadge status={advance.status} />} actions={<AppRowActions ariaLabel="Supplier advance actions" items={[{ key: "apply", icon: <ArrowRight size={16} />, label: "Apply to approved bill", disabled: advance.available_minor === "0" || !canManageAdvance, onClick: () => openAdvanceApplication(advance) }]} />} />}
         />
       )}
 

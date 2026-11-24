@@ -758,7 +758,7 @@ function GoodsReceiptDetailContent({ workspaceId, currency, id }: WorkspaceInfo 
           primary={canPay ? <AppButton startContent={<HandCoins weight="duotone" />} label="Record payment" onPress={() => setPaying(true)} /> : undefined}
           more={[
             receipt.bill_id
-              ? { key: "bill", label: "Open bill", icon: <Receipt size={16} />, onClick: () => router.push(`/bills/${receipt.bill_id}`) }
+              ? { key: "bill", label: "View bill", icon: <Receipt size={16} />, onClick: () => router.push(`/bills/${receipt.bill_id}`) }
               : { key: "bill", label: "Create bill", icon: <Receipt size={16} />, onClick: () => router.push(`/bills/new?receiptId=${receipt.id}`) },
             lines.length > 0 && { key: "return", label: "Return goods", icon: <ArrowUUpLeft size={16} />, onClick: () => openReturn() },
           ]}
@@ -979,7 +979,7 @@ function SupplierBillDetailContent({ workspaceId, currency, id }: WorkspaceInfo 
           }
           more={[
             bill.goods_receipt_linked
-              ? { key: "receipt", label: "Open receipt", icon: <Package size={16} />, onClick: () => router.push(`/procurement/${bill.goods_receipt_id}`) }
+              ? { key: "receipt", label: "View receipt", icon: <Package size={16} />, onClick: () => router.push(`/procurement/${bill.goods_receipt_id}`) }
               : canReceive && { key: "receive", label: "Receive goods into stock", icon: <ShoppingCart size={16} />, onClick: () => router.push(`/procurement/new?billId=${bill.id}`) },
           ]}
         />

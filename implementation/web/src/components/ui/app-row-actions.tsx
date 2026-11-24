@@ -1,7 +1,9 @@
 'use client';
 
 
-// Standardized reusable 3-dots action menu for table rows and cards.
+// The three-dot menu for table rows and cards. Every item has an icon. When the
+// row has its own page, the first item is "View" (Eye icon). Page headers use
+// HeaderActions (actions-menu.tsx) instead.
 import React from 'react';
 import Link from 'next/link';
 import { DotsThreeVertical } from '@phosphor-icons/react';
@@ -10,7 +12,8 @@ import { Dropdown } from '@heroui/react';
 export interface ActionMenuItem {
   key: string;
   label: string;
-  icon?: React.ReactNode;
+  /** Required: every menu item shows an icon. */
+  icon: React.ReactNode;
   href?: string;
   onClick?: () => void;
   danger?: boolean;
@@ -54,7 +57,7 @@ export function AppRowActions({
           {visibleItems.map((item) => {
             const content = (
               <div className="flex items-center gap-2">
-                {item.icon}
+                <span className="grid size-4 shrink-0 place-items-center [&>svg]:size-4" aria-hidden="true">{item.icon}</span>
                 <span className={item.danger ? 'text-danger font-medium' : ''}>{item.label}</span>
               </div>
             );
