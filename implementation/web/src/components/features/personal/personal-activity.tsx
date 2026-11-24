@@ -1,16 +1,25 @@
 "use client";
 
-import { Paperclip, Receipt } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, ArrowsLeftRight, CalendarBlank, Eye, Paperclip, Plus, Receipt } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { format, subDays } from "date-fns";
 import { useState } from "react";
 
+import Link from "next/link";
+import { useUIStore } from "@/stores/ui-store";
+import { HeaderActions } from "@/components/ui/actions-menu";
+import { AppInput } from "@/components/ui/app-input";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
+import { AppRowActions } from "@/components/ui/app-row-actions";
+import { KpiCard, KpiRow } from "@/components/ui/cards";
+import { usePermission } from "@/components/auth/can";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
-import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
+import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
+import type { PersonalActivityItem } from "@/types/personal-finance";
 import { personalApi, personalKeys } from "@/lib/personal-finance";
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 
@@ -28,8 +37,12 @@ const ACTIVITY_TABS = [
 type ActivityTab = (typeof ACTIVITY_TABS)[number]["key"];
 
 function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
+  const openMoneyRecord = useUIStore((state) => state.openMoneyRecord);
+  const canWrite = usePermission("money.create");
   const [tab, setTab] = useState<ActivityTab>("all");
-  const [cursor, setCursor] = useState<{ date: string; id: number } | undefined>(undefined);
+  const [cursors, setCursors] = useState<Array<{ date: string; id: number } | undefined>>([undefined]);
+  const cursor = cursors.at(-1);
+  const reset = () => setCursors([undefined]);
   const now = new Date();
   const [fromDate, setFromDate] = useState(format(subDays(now, 30), "yyyy-MM-dd"));
   const [toDate, setToDate] = useState(format(now, "yyyy-MM-dd"));
@@ -51,52 +64,44 @@ function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
   const rows = activity.data?.items ?? [];
   const drafts = activity.data?.drafts ?? [];
 
+  const control = <div className="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
+    <FilterDropdown label="Type" options={ACTIVITY_TABS} value={tab} onChange={(value) => { setTab(value as ActivityTab); reset(); }} />
+    <div className="flex min-w-0 flex-wrap gap-2">
+      <div className="w-36">
+        <AppInput type="date" aria-label="From date" size="sm" value={fromDate}
+          onChange={(event) => { setFromDate(event.target.value); reset(); }} />
+      </div>
+      <div className="w-36">
+        <AppInput type="date" aria-label="To date" size="sm" value={toDate}
+          onChange={(event) => { setToDate(event.target.value); reset(); }} />
+      </div>
+    </div>
+  </div>;
+  const recordHref = (record: PersonalActivityItem) => (tab !== "income" && tab !== "expenses") || record.direction === "transfer" ? undefined
+    : `/${record.direction === "money_in" ? "income" : "expenses"}/${record.id}`;
+  const recordActions = (record: PersonalActivityItem) => {
+    const href = recordHref(record);
+    return href ? <AppRowActions items={[{ key: "view", icon: <Eye />, label: record.direction === "money_in" ? "View income" : "View expense", href }]} /> : null;
+  };
+  const count = (direction?: PersonalActivityItem["direction"]) => !activity.data || isDrafts ? "—"
+    : String(rows.filter((record) => !direction || record.direction === direction).length);
+
   return (
     <Page>
-      <PageHeader
-        title="Personal Activity"
-        description="Bounded personal ledger activity. Drafts never affect posted balances."
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented
-          aria-label="Activity filter"
-          options={ACTIVITY_TABS}
-          value={tab}
-          onChange={(next) => {
-            setTab(next);
-            setCursor(undefined);
-          }}
-        />
-        <div className="flex items-center gap-2 text-xs">
-          <input
-            type="date"
-            aria-label="From date"
-            value={fromDate}
-            onChange={(e) => {
-              setFromDate(e.target.value);
-              setCursor(undefined);
-            }}
-            className="rounded-xl border border-border bg-background px-2.5 py-1.5"
-          />
-          <span className="text-muted">to</span>
-          <input
-            type="date"
-            aria-label="To date"
-            value={toDate}
-            onChange={(e) => {
-              setToDate(e.target.value);
-              setCursor(undefined);
-            }}
-            className="rounded-xl border border-border bg-background px-2.5 py-1.5"
-          />
-        </div>
-      </div>
+      <PageHeader title="Activity" description="Bounded personal ledger activity. Drafts never affect posted balances."
+        actions={canWrite && <HeaderActions primary={<AppButton startContent={<Plus />} label="New record" onPress={() => openMoneyRecord()} />} />} />
+      <KpiRow>
+        <KpiCard tone="accent" icon={CalendarBlank} label={isDrafts ? "Drafts on this page" : "Records on this page"} loading={activity.isPending} value={isDrafts && activity.data ? String(drafts.length) : count()} />
+        <KpiCard icon={ArrowDownLeft} label="Income records" loading={activity.isPending} value={count("money_in")} />
+        <KpiCard icon={ArrowUpRight} label="Expense records" loading={activity.isPending} value={count("money_out")} />
+        <KpiCard icon={ArrowsLeftRight} label="Transfers" loading={activity.isPending} value={count("transfer")} />
+      </KpiRow>
 
       {isDrafts ? (
         <DataView
           selectable={false}
           title="Drafts needing review"
+          filters={control}
           rows={drafts}
           rowKey={(d) => d.id}
           isLoading={activity.isPending}
@@ -131,6 +136,7 @@ function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
           <DataView
             selectable={false}
             title="Personal activity"
+            filters={control}
             rows={rows}
             rowKey={(r) => r.id}
             isLoading={activity.isPending}
@@ -144,7 +150,9 @@ function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
                 render: (r) => (
                   <div className="min-w-0">
                     <p className="font-medium text-foreground capitalize">
-                      {r.category_name ?? r.purpose.replace(/_/g, " ")}
+                      {recordHref(r) ? <Link href={recordHref(r)!} className="hover:underline">
+                        {r.category_name ?? r.purpose.replace(/_/g, " ")}
+                      </Link> : r.category_name ?? r.purpose.replace(/_/g, " ")}
                     </p>
                     <p className="text-xs text-muted">
                       {r.account_name ?? "Account"}
@@ -175,10 +183,12 @@ function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
                   </div>
                 ),
               },
+              { key: "actions", label: "", align: "right", render: recordActions },
             ]}
             renderCard={(r) => (
               <RecordCard
                 icon={<Receipt size={18} weight="duotone" aria-hidden="true" />}
+                actions={recordActions(r)}
                 reference={`${formatDate(r.effective_date)} · ${r.account_name ?? "Account"}`}
                 title={r.category_name ?? r.purpose.replace(/_/g, " ")}
                 amount={formatMinorAmount(r.amount_minor, r.currency, r.currency_exponent)}
@@ -193,16 +203,14 @@ function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
               />
             }
           />
-          {activity.data?.next_cursor ? (
-            <div className="flex justify-end">
-              <AppButton
-                size="sm"
-                variant="secondary"
-                label="Next page"
-                onPress={() => setCursor(activity.data?.next_cursor)}
-              />
+          {(cursors.length > 1 || activity.data?.next_cursor) && (
+            <div className="flex justify-end gap-2">
+              <AppButton size="sm" variant="ghost" label="Previous" isDisabled={cursors.length === 1}
+                onPress={() => setCursors((pages) => pages.slice(0, -1))} />
+              <AppButton size="sm" variant="secondary" label="Next" isDisabled={!activity.data?.next_cursor || activity.isFetching}
+                onPress={() => { if (activity.data?.next_cursor) setCursors((pages) => [...pages, activity.data.next_cursor]); }} />
             </div>
-          ) : null}
+          )}
         </>
       )}
     </Page>

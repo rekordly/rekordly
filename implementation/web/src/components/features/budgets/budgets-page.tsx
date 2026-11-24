@@ -1,5 +1,8 @@
 "use client";
 
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
+import { HeaderActions } from "@/components/ui/actions-menu";
+
 // Budgets: spending limits per plan. A table on large screens, compact cards on
 // phones; tap a plan to see each line's limit, spending and what's left.
 
@@ -10,7 +13,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { usePermission } from "@/components/auth/can";
-import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { KpiCard, KpiRow } from "@/components/ui/cards";
 import { DataView } from "@/components/ui/data-view";
@@ -112,6 +114,7 @@ function BudgetsContent({ workspaceId, currency }: WorkspaceInfo) {
   const router = useRouter();
   const canWrite = usePermission("money.create");
   const [cursors, setCursors] = useState([0]);
+  const [statusFilter, setStatusFilter] = useState("all");
   const [openPlan, setOpenPlan] = useState<BudgetPlan | null>(null);
   const before = cursors.at(-1) ?? 0;
   const plans = useQuery({
@@ -137,7 +140,7 @@ function BudgetsContent({ workspaceId, currency }: WorkspaceInfo) {
       <PageHeader
         title="Budgets"
         description="Spending limits for the things you pay for most."
-        actions={canWrite ? <AppButton startContent={<Plus weight="bold" />} label="Add plan" onPress={() => router.push("/budgets/new")} /> : undefined}
+        actions={<HeaderActions primary={canWrite ? <AppButton startContent={<Plus weight="bold" />} label="Add plan" onPress={() => router.push("/budgets/new")} /> : undefined} />}
       />
 
       <KpiRow>
@@ -147,11 +150,14 @@ function BudgetsContent({ workspaceId, currency }: WorkspaceInfo) {
         <KpiCard icon={WarningCircle} label="Lines over limit" value={String(overLines)} loading={plans.isPending} hint={overLines ? "Review these first" : "All within limits"} />
       </KpiRow>
 
-      {plans.isError ? <Alert status="error" description={plans.error.message} /> : null}
 
       <DataView<BudgetPlan>
         title="Budget plans"
-        rows={rows}
+        rows={rows.filter((plan) => statusFilter === "all" || plan.status === statusFilter)}
+        isError={plans.isError}
+        filters={<FilterDropdown label="Status" value={statusFilter} onChange={setStatusFilter} options={[
+          { key: "all", label: "All" }, ...Object.entries(statusLabel).map(([key, label]) => ({ key, label })),
+        ]} />}
         rowKey={(plan) => plan.id}
         isLoading={plans.isPending}
         searchPlaceholder="Search plans"
@@ -170,9 +176,9 @@ function BudgetsContent({ workspaceId, currency }: WorkspaceInfo) {
         empty={
           <EmptyState
             icon={ChartBar}
-            title="No budget plans yet"
-            description="Set spending limits for the things you pay for most."
-            action={canWrite ? <Link className="text-sm font-medium text-primary hover:underline" href="/budgets/new">Add your first plan</Link> : undefined}
+            title={rows.length ? "No plans match this status" : "No budget plans yet"}
+            description={rows.length ? "Change the status filter." : "Set spending limits for the things you pay for most."}
+            action={canWrite && !rows.length ? <Link className="text-sm font-medium text-primary hover:underline" href="/budgets/new">Add your first plan</Link> : undefined}
           />
         }
       />

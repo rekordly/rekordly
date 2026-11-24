@@ -1,7 +1,13 @@
 "use client";
 
+import { AppRowActions } from "@/components/ui/app-row-actions";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
+import { KpiCard, KpiRow } from "@/components/ui/cards";
+
+import { HeaderActions } from "@/components/ui/actions-menu";
+
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChartLineUp, Plus } from "@phosphor-icons/react";
+import { ChartLineUp, Coins, HandCoins, Plus, Receipt } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -45,6 +51,7 @@ const EVENT_TYPES = [
 ];
 
 function InvestmentsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
+  const [statusFilter, setStatusFilter] = useState("all");
   const [createOpen, setCreateOpen] = useState(false);
   const [eventInv, setEventInv] = useState<InvestmentRecord | null>(null);
   const [valInv, setValInv] = useState<InvestmentRecord | null>(null);
@@ -136,19 +143,46 @@ function InvestmentsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo
 
   const evType = eventForm.watch("event_type");
   const rows = investments.data ?? [];
+  const totals = (pick: (row: InvestmentRecord) => string | null) => {
+    if (!investments.data) return "—";
+    const groups = new Map<string, { currency: string; exponent: number; total: bigint }>();
+    for (const row of rows) {
+      const amount = pick(row);
+      if (amount === null) continue;
+      const key = `${row.currency}:${row.currency_exponent}`;
+      const group = groups.get(key) ?? { currency: row.currency, exponent: row.currency_exponent, total: BigInt(0) };
+      group.total += BigInt(amount);
+      groups.set(key, group);
+    }
+    return [...groups.values()].map(({ currency, exponent, total }) => formatMinorAmount(String(total), currency, exponent)).join(" · ") || "—";
+  };
+  const actions = (record: InvestmentRecord) => record.status !== "disposed" && <AppRowActions ariaLabel="Investment actions" items={[
+    { key: "event", label: "Record event", icon: <Receipt />, onClick: () => setEventInv(record) },
+    { key: "valuation", label: "Update value", icon: <ChartLineUp />, onClick: () => setValInv(record) },
+  ]} />;
 
   return (
     <Page>
       <PageHeader
         title="Investments"
         description="Values you enter yourself, with date and source."
-        actions={<AppButton startContent={<Plus weight="bold" />} label="Add investment" onPress={() => setCreateOpen(true)} />}
+        actions={<HeaderActions primary={<AppButton startContent={<Plus weight="bold" />} label="Add investment" onPress={() => setCreateOpen(true)} />} />}
       />
 
+      <KpiRow>
+        <KpiCard tone="accent" icon={Coins} label="Cost basis" value={totals((row) => row.cost_basis_minor)} loading={investments.isPending} />
+        <KpiCard icon={ChartLineUp} label="Manual valuations" value={totals((row) => row.latest_manual_value_minor)} loading={investments.isPending} />
+        <KpiCard icon={HandCoins} label="Income recorded" value={totals((row) => row.total_income_minor)} loading={investments.isPending} />
+        <KpiCard icon={Receipt} label="Active investments" value={investments.data ? String(rows.filter((row) => row.status === "active").length) : "—"} loading={investments.isPending} />
+      </KpiRow>
       <DataView
         selectable={false}
         title="Investments"
-        rows={rows}
+        rows={rows.filter((row) => statusFilter === "all" || row.status === statusFilter)}
+        filters={<FilterDropdown label="Status" value={statusFilter} onChange={setStatusFilter} options={[
+          { key: "all", label: "All" }, { key: "active", label: "Active" }, { key: "draft", label: "Draft" },
+          { key: "disposed", label: "Disposed" }, { key: "archived", label: "Archived" },
+        ]} />}
         rowKey={(r) => r.id}
         isLoading={investments.isPending}
         isError={investments.isError}
@@ -201,16 +235,7 @@ function InvestmentsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo
             key: "actions",
             label: "",
             align: "right",
-            render: (r) => (
-              <div className="flex items-center justify-end gap-2">
-                {r.status !== "disposed" ? (
-                  <>
-                    <AppButton size="sm" variant="secondary" label="Record event" onPress={() => setEventInv(r)} />
-                    <AppButton size="sm" variant="ghost" label="Update value" onPress={() => setValInv(r)} />
-                  </>
-                ) : null}
-              </div>
-            ),
+            render: actions,
           },
         ]}
         renderCard={(r) => (
@@ -229,21 +254,14 @@ function InvestmentsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo
               },
               { label: "Units", value: r.total_units },
             ]}
-            actions={
-              r.status !== "disposed" ? (
-                <div className="flex gap-2">
-                  <AppButton size="sm" variant="secondary" label="Event" onPress={() => setEventInv(r)} />
-                  <AppButton size="sm" variant="ghost" label="Value" onPress={() => setValInv(r)} />
-                </div>
-              ) : null
-            }
+            actions={actions(r)}
           />
         )}
         empty={
           <EmptyState
             icon={ChartLineUp}
-            title="No investments yet"
-            description="Shares, fixed income and cooperative savings."
+            title={rows.length ? "No investments match this status" : "No investments yet"}
+            description={rows.length ? "Change the status filter." : "Add shares, fixed income, or cooperative savings."}
             action={<AppButton startContent={<Plus weight="bold" />} label="Add investment" onPress={() => setCreateOpen(true)} />}
           />
         }

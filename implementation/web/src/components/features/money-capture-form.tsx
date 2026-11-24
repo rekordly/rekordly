@@ -1,6 +1,6 @@
 "use client";
 
-import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
+import { PaymentFields } from "@/components/ui/payment-fields";
 
 import { toast } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -268,9 +268,9 @@ function CaptureForm({
         control={form.control}
         name="money_account_id"
         render={({ field, fieldState }) => (
-          direction !== "transfer" ? <PaymentAccountPicker workspaceId={workspaceId}
-            value={field.value} onChange={field.onChange} error={fieldState.error?.message}
-            label={direction === "money_in" ? "Money arrived in" : "Paid from"} isRequired /> : <AppSelect
+          direction !== "transfer" ? <PaymentFields workspaceId={workspaceId} recordingPayment
+            accountId={field.value} onAccountChange={field.onChange} errors={{ account: fieldState.error?.message }}
+            accountLabel={direction === "money_in" ? "Money arrived in" : "Paid from"} /> : <AppSelect
             label="From account"
             placeholder={accounts.isPending ? "Loading accounts…" : "Choose account"}
             options={accountOptions}

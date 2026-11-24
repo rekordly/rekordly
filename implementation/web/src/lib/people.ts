@@ -185,9 +185,17 @@ export const peopleApi = {
   async saveStaffSetup(ws: number, id: number, setup: PaySetup) {
     return apiClient.put<PaySetup, { setup: PaySetup }>(`/api/v1/staff/${id}/pay-setup`, setup, { headers: workspaceHeaders(ws) });
   },
-  async salarySetup(ws: number) {
-    const res = await apiClient.get<{ setup: PaySetup | null }>("/api/v1/salary-setup", { headers: workspaceHeaders(ws) });
-    return res.setup;
+  async listSalarySetups(ws: number, signal?: AbortSignal) {
+    const setups: { key: string; setup: PaySetup }[] = [];
+    let afterKey: string | undefined;
+    do {
+      const page = await apiClient.get<{ setups: typeof setups; next_key: string }>(
+        `/api/v1/salary-setups${buildQueryString({ after_key: afterKey })}`, { headers: workspaceHeaders(ws), signal },
+      );
+      setups.push(...page.setups);
+      afterKey = page.next_key;
+    } while (afterKey);
+    return setups;
   },
   async salaryDeposits(ws: number, account_id: number, amount_minor: string, date: string) {
     const res = await apiClient.get<{ deposits: { id: number; purpose: string; reference: string }[] }>(

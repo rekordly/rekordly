@@ -1,6 +1,8 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, CalendarDots, ChartPieSlice, Plus, Receipt, Scales } from "@phosphor-icons/react";
+import { HeaderActions } from "@/components/ui/actions-menu";
+
+import { ArrowDownLeft, ArrowUpRight, CalendarDots, ChartPieSlice, Eye, Plus, Receipt, Scales } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth } from "date-fns";
 import Link from "next/link";
@@ -8,6 +10,7 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { PermissionGuard, usePermission } from "@/components/auth/can";
+import { AppRowActions } from "@/components/ui/app-row-actions";
 import { DataView } from "@/components/ui/data-view";
 import { RecordCard } from "@/components/ui/record-card";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
@@ -57,12 +60,16 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
   };
   const amount = (record: MoneyTransaction) => formatMinorAmount(record.amount_minor, record.currency, record.currency_exponent);
 
+  const recordActions = (record: MoneyTransaction) => <AppRowActions items={[
+    { key: "view", label: income ? "View income" : "View expense", icon: <Eye />, href: path(record) },
+  ]} />;
+
   return (
     <Page>
       <PageHeader
         title={heading}
         description={income ? (isBusiness ? "Money that isn't from a sale, like commission, grants or refunds." : "Salary, gigs and any other money you receive.") : "Recent spending and recurring payments."}
-        actions={canWrite ? <AppButton label={income ? "Record income" : "Record expense"} startContent={<Plus />} onPress={() => router.push(income ? "/income/new" : "/expenses/new")} /> : undefined}
+        actions={<HeaderActions primary={canWrite ? <AppButton label={income ? "Record income" : "Record expense"} startContent={<Plus />} onPress={() => router.push(income ? "/income/new" : "/expenses/new")} /> : undefined} />}
       />
       <KpiRow>
         <KpiCard tone="accent" icon={income ? ArrowDownLeft : ArrowUpRight} label={`${heading} this month`}
@@ -106,9 +113,10 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
           { key: "category", label: "Category", render: (row) => categoryName(row) ?? "—" },
           { key: "status", label: "Status", render: (row) => <StatusBadge status={row.status} /> },
           { key: "amount", label: "Amount", align: "right", sortValue: (row) => String(row.amount_minor), render: (row) => <span className="tabular font-semibold">{amount(row)}</span> },
+          { key: "actions", label: "", align: "right", render: recordActions },
         ]}
         renderCard={(row) => <RecordCard icon={<Receipt />} title={<Link href={path(row)}>{title(row)}</Link>}
-          amount={amount(row)} reference={!income && row.counterparty_name ? `${row.counterparty_name} · ${formatDate(row.effective_date)}` : formatDate(row.effective_date)} status={<StatusBadge status={row.status} />}
+          amount={amount(row)} reference={!income && row.counterparty_name ? `${row.counterparty_name} · ${formatDate(row.effective_date)}` : formatDate(row.effective_date)} status={<StatusBadge status={row.status} />} actions={recordActions(row)}
           onView={() => router.push(path(row))} />}
       />}
     </Page>

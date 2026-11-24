@@ -1,6 +1,11 @@
 "use client";
 
-import { Plus, Tag } from "@phosphor-icons/react";
+import { AppRowActions } from "@/components/ui/app-row-actions";
+import { AppInput } from "@/components/ui/app-input";
+
+import { HeaderActions } from "@/components/ui/actions-menu";
+
+import { Archive, Plus, Tag } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -56,11 +61,14 @@ function TagsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
     );
   }
 
+  const actions = (row: PersonalTag) => <AppRowActions ariaLabel="Tag actions" items={[
+    { key: "archive", label: "Archive tag", icon: <Archive />, danger: true, onClick: () => removeTag.mutate(row) },
+  ]} />;
   return (
     <Page>
       <PageHeader
         title="Tags"
-        actions={<AppButton startContent={<Plus weight="bold" />} label="New tag" onPress={() => setTagOpen(true)} />}
+        actions={<HeaderActions primary={<AppButton startContent={<Plus weight="bold" />} label="New tag" onPress={() => setTagOpen(true)} />} />}
       />
 
       <DataView
@@ -78,7 +86,7 @@ function TagsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
             key: "actions",
             label: "",
             align: "right",
-            render: (r) => <AppButton size="sm" variant="ghost" label="Archive" onPress={() => removeTag.mutate(r)} />,
+            render: actions,
           },
         ]}
         renderCard={(r) => (
@@ -86,14 +94,14 @@ function TagsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
             icon={<Tag size={18} weight="duotone" aria-hidden="true" />}
             title={`#${r.name}`}
             amount="Tag"
-            actions={<AppButton size="sm" variant="ghost" label="Archive" onPress={() => removeTag.mutate(r)} />}
+            actions={actions(r)}
           />
         )}
         empty={
           <EmptyState
             icon={Tag}
             title="No tags yet"
-            description="Tags give cross-category context without changing accounting."
+            description="Add a tag to group related records."
             action={<AppButton startContent={<Plus weight="bold" />} label="New tag" onPress={() => setTagOpen(true)} />}
           />
         }
@@ -110,16 +118,8 @@ function TagsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
           createTag.mutate(undefined);
         }}
       >
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-foreground">Tag name</label>
-          <input
-            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-            value={tagName}
-            onChange={(e) => setTagName(e.target.value)}
-            placeholder="e.g. travel-2026"
-            required
-          />
-        </div>
+        <AppInput label="Tag name" value={tagName} onChange={(e) => setTagName(e.target.value)}
+          placeholder="e.g. travel-2026" isRequired />
       </FormDrawer>
     </Page>
   );

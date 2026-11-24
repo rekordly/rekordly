@@ -393,7 +393,7 @@ function MoneyRecordWorkflowForm({ workspaceId, workspaceKind, initialDraftId }:
       {activeDraft && !isConfirmed ? <DraftSupportingData evidence={visibleEvidence} links={visibleLinks} linkType={linkType} linkedRecordId={linkedRecordId} linkedDocumentOptions={linkedDocumentOptions} isLoadingDocuments={linkedDocuments.isPending} onLinkTypeChange={(value) => { setLinkType(value); setLinkedRecordId(""); }} onLinkedRecordIdChange={setLinkedRecordId} onAddLink={() => addLink.mutate()} isLinking={addLink.isPending} onSelectEvidence={() => fileInputRef.current?.click()} onOpenEvidence={(evidenceID) => void openEvidence(evidenceID)} /> : null}
       {preview && !isConfirmed ? <PreviewCard preview={preview} onEdit={() => setPreview(null)} onConfirm={() => confirm.mutate()} isConfirming={confirm.isPending} /> : null}
       {isConfirmed && activeDraft ? <ConfirmedCard draft={activeDraft} evidence={visibleEvidence} onReset={reset} /> : null}
-      <input ref={fileInputRef} type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { selectEvidence(event.target.files); event.target.value = ""; }} />
+      <AppInput aria-label="Attach evidence" ref={fileInputRef} type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" containerClassName="sr-only" onChange={(event) => { selectEvidence(event.target.files); event.target.value = ""; }} />
     </div>
   );
 }

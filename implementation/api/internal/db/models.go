@@ -2423,6 +2423,11 @@ type PayRunLine struct {
 	CreatedAt            pgtype.Timestamptz `json:"created_at"`
 }
 
+type PayRunLineItem struct {
+	PayRunLineID int64  `json:"pay_run_line_id"`
+	Items        []byte `json:"items"`
+}
+
 type Payment struct {
 	ID               int64              `json:"id"`
 	WorkspaceID      int64              `json:"workspace_id"`
@@ -3226,6 +3231,13 @@ type RolePermission struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type SalarySetup struct {
+	WorkspaceID int64              `json:"workspace_id"`
+	Setup       []byte             `json:"setup"`
+	EmployerKey pgtype.Text        `json:"employer_key"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
 type SalarySlip struct {
 	ID                   int64              `json:"id"`
 	WorkspaceID          int64              `json:"workspace_id"`
@@ -3249,6 +3261,12 @@ type SalarySlip struct {
 	IdempotencyKey       pgtype.Text        `json:"idempotency_key"`
 	CreatedByUserID      pgtype.Int8        `json:"created_by_user_id"`
 	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+}
+
+type SalarySlipDetail struct {
+	SalarySlipID     int64  `json:"salary_slip_id"`
+	Items            []byte `json:"items"`
+	DifferenceReason string `json:"difference_reason"`
 }
 
 type Sale struct {
@@ -3512,6 +3530,12 @@ type StaffMember struct {
 	IdempotencyKey    pgtype.Text        `json:"idempotency_key"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+}
+
+type StaffPaySetup struct {
+	StaffMemberID int64       `json:"staff_member_id"`
+	EffectiveOn   pgtype.Date `json:"effective_on"`
+	Setup         []byte      `json:"setup"`
 }
 
 type StockAdjustment struct {

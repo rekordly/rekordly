@@ -1,7 +1,12 @@
 "use client";
 
+import { KpiCard, KpiRow } from "@/components/ui/cards";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
+
+import { HeaderActions } from "@/components/ui/actions-menu";
+
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowsLeftRight, Plus } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, ArrowsLeftRight, Plus, Receipt } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -35,6 +40,7 @@ export function OwnerTransfersPage() {
   const ownedWorkspaces = workspaces.filter((w) => w.is_owner);
   const anchorWsId = workspaceId ?? ownedWorkspaces[0]?.id ?? 0;
 
+  const [purposeFilter, setPurposeFilter] = useState("all");
   const [isOpen, setIsOpen] = useState(false);
   const transfers = useQuery({
     queryKey: personalKeys.ownerTransfers(),
@@ -109,7 +115,7 @@ export function OwnerTransfersPage() {
   if (!canViewAll) {
     return (
       <Page>
-        <PageHeader title="Owner Transfers" description="Move funds between your Personal and owned Business spaces." />
+        <PageHeader title="Owner transfers" description="Move funds between your Personal and owned Business spaces." />
         <Alert
           status="info"
           description="Owner transfers require owning both a Personal workspace and at least one Business workspace."
@@ -122,18 +128,28 @@ export function OwnerTransfersPage() {
   const fromAccOptions = (fromAccounts.data ?? []).filter((a) => a.is_active).map((a) => ({ key: String(a.id), label: `${a.name} (${a.currency})` }));
   const toAccOptions = (toAccounts.data ?? []).filter((a) => a.is_active).map((a) => ({ key: String(a.id), label: `${a.name} (${a.currency})` }));
 
+  const records = transfers.data ?? [];
+  const initiated = records.filter((row) => row.from_workspace_id === workspaceId);
+  const received = records.filter((row) => row.to_workspace_id === workspaceId);
   return (
     <Page>
       <PageHeader
-        title="Owner Transfers"
+        title="Owner transfers"
         description="Money moved between you and your business."
-        actions={<AppButton startContent={<Plus weight="bold" />} label="New owner transfer" onPress={() => setIsOpen(true)} />}
+        actions={<HeaderActions primary={<AppButton startContent={<Plus weight="bold" />} label="New owner transfer" onPress={() => setIsOpen(true)} />} />}
       />
 
+      <KpiRow>
+        <KpiCard tone="accent" icon={ArrowsLeftRight} label="Transfers in view" value={transfers.data ? String(records.length) : "—"} loading={transfers.isPending} />
+        <KpiCard icon={ArrowUpRight} label="Sent from this space" value={transfers.data ? String(initiated.length) : "—"} loading={transfers.isPending} />
+        <KpiCard icon={ArrowDownLeft} label="Received in this space" value={transfers.data ? String(received.length) : "—"} loading={transfers.isPending} />
+        <KpiCard icon={Receipt} label="Latest transfer" value={records[0] ? formatMinorAmount(records[0].amount_minor, records[0].currency, records[0].currency_exponent) : "—"} loading={transfers.isPending} />
+      </KpiRow>
       <DataView
         selectable={false}
         title="Owner transfers"
-        rows={transfers.data ?? []}
+        rows={records.filter((row) => purposeFilter === "all" || row.purpose === purposeFilter)}
+        filters={<FilterDropdown label="Purpose" value={purposeFilter} onChange={setPurposeFilter} options={[{ key: "all", label: "All" }, ...PURPOSES]} />}
         rowKey={(r) => r.id}
         isLoading={transfers.isPending}
         isError={transfers.isError}
@@ -170,8 +186,8 @@ export function OwnerTransfersPage() {
         empty={
           <EmptyState
             icon={ArrowsLeftRight}
-            title="No owner transfers yet"
-            description="Capital, loans, drawings or reimbursements."
+            title={records.length ? "No transfers match this purpose" : "No owner transfers yet"}
+            description={records.length ? "Change the purpose filter." : "Record money moved between you and your business."}
             action={<AppButton startContent={<Plus weight="bold" />} label="New owner transfer" onPress={() => setIsOpen(true)} />}
           />
         }

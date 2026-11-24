@@ -1,5 +1,7 @@
 "use client";
 
+import { CalendarBlank, Pause, PencilSimple, Play, Stop } from "@phosphor-icons/react";
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -60,8 +62,16 @@ export function BillDetailSheet({ workspaceId, id, name, canWrite, onClose, onPa
           variant={confirm === "end" ? "danger" : "primary"}
           onPress={() => { if (confirm === "skip") skip.mutate(bill); else change.mutate(bill); }} />
       </> : <>
-        <AppButton variant="ghost" label="Close" isDisabled={busy} onPress={close} />
-        {canWrite && bill?.status === "active" && <AppButton label="Pay" isDisabled={busy} onPress={() => onPay(bill)} />}
+        <div className="w-full space-y-3">
+          {bill && <div className="flex flex-wrap justify-between gap-2 text-sm">
+            <span className="text-muted">Bill amount</span>
+            <span className="tabular font-semibold">{bill.amount_minor === "0" ? "Varies" : formatMinorAmount(bill.amount_minor, bill.currency, bill.currency_exponent)}</span>
+          </div>}
+          <div className="flex justify-end gap-2">
+            <AppButton variant="ghost" label="Close" isDisabled={busy} onPress={close} />
+            {canWrite && bill?.status === "active" && <AppButton label="Record payment" isDisabled={busy} onPress={() => onPay(bill)} />}
+          </div>
+        </div>
       </>}
     >
       {confirm === "skip" && <p className="text-sm text-muted">Move to the next due date without recording a payment.</p>}
@@ -74,18 +84,18 @@ export function BillDetailSheet({ workspaceId, id, name, canWrite, onClose, onPa
             <DetailList items={[
               { label: "Supplier", value: bill.payee_name, hidden: !bill.payee_name },
               { label: "Status", value: <StatusPill tone={bill.status === "active" ? "success" : "neutral"}>{bill.status === "active" ? "Active" : bill.status === "paused" ? "Paused" : "Ended"}</StatusPill> },
-              { label: "Amount", value: bill.amount_minor === "0" ? "Varies" : formatMinorAmount(bill.amount_minor, bill.currency, bill.currency_exponent) },
               { label: "Frequency", value: bill.frequency === "custom_days" ? `Every ${bill.interval_days} days` : billFrequencies.find((item) => item.key === bill.frequency)?.label },
               { label: "Next due", value: formatDate(bill.next_due_date), hidden: bill.status === "ended" },
               { label: "Notes", value: bill.notes, hidden: !bill.notes },
             ]} />
             {canWrite && bill.status !== "ended" && (
-              <div className="flex flex-wrap gap-2">
-                <AppButton label="Edit bill" variant="secondary" size="sm" isDisabled={busy} onPress={() => onEdit(bill)} />
-                <AppButton label={bill.status === "active" ? "Pause" : "Resume"} variant="ghost" size="sm" isLoading={change.isPending} onPress={() => change.mutate(bill)} />
-                {bill.status === "active" && <AppButton label="Skip due date" variant="ghost" size="sm" isDisabled={busy} onPress={() => setConfirm("skip")} />}
-                <AppButton label="End" variant="ghost" size="sm" isDisabled={busy} onPress={() => setConfirm("end")} />
-              </div>
+              <HeaderActions items={[
+                { key: "edit", label: "Edit bill", icon: <PencilSimple />, disabled: busy, onClick: () => onEdit(bill) },
+                { key: "pause", label: bill.status === "active" ? "Pause bill" : "Resume bill",
+                  icon: bill.status === "active" ? <Pause /> : <Play />, disabled: busy, onClick: () => change.mutate(bill) },
+                bill.status === "active" && { key: "skip", label: "Skip due date", icon: <CalendarBlank />, disabled: busy, onClick: () => setConfirm("skip") },
+                { key: "end", label: "End bill", icon: <Stop />, danger: true, disabled: busy, onClick: () => setConfirm("end") },
+              ]} />
             )}
             <section>
               <h3 className="mb-2 font-semibold">Payment history</h3>

@@ -1,5 +1,7 @@
 "use client";
 
+import { HeaderActions } from "@/components/ui/actions-menu";
+
 import { Armchair, ChartLineDown, Coins, HandCoins, Plus } from "@phosphor-icons/react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -61,7 +63,7 @@ function AssetsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
 
   return (
     <Page>
-      <PageHeader title="Assets" description="Track what you own, its value, and the rent it earns." actions={addButton} />
+      <PageHeader title="Assets" description="Track what you own, its value, and the rent it earns." actions={<HeaderActions primary={addButton} />} />
       <KpiRow>
         <KpiCard tone="accent" icon={Armchair} label="Total cost" value={totalMoney(totals?.cost_minor ?? "0")} loading={assets.isPending} />
         <KpiCard icon={Coins} label="Book value" value={totalMoney(totals?.book_value_minor ?? "0")} loading={assets.isPending} />

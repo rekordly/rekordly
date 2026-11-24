@@ -1,19 +1,17 @@
 "use client";
 
-import { DownloadSimple } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowsLeftRight, ArrowUpRight, ChartBar, DownloadSimple, MagnifyingGlass, PiggyBank, Tag } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { endOfMonth, format, startOfMonth, subMonths } from "date-fns";
 import { useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
-import { AppButton } from "@/components/ui/app-button";
-import { DashboardCard } from "@/components/ui/dashboard-card";
-import { Page, PageHeader, SectionHeader, Segmented, StatusPill } from "@/components/ui/page";
-import { ArrowDownLeft, ArrowsLeftRight, ArrowUpRight, PiggyBank } from "@phosphor-icons/react";
+import { AppInput } from "@/components/ui/app-input";
+import { HeaderActions } from "@/components/ui/actions-menu";
 
-import { KpiCard } from "@/components/ui/cards";
+import { Page, PageHeader, Segmented } from "@/components/ui/page";
 
-import { KpiRow } from "../finance/dashboard-parts";
+import { CardFrame, CardHeader, CardSkeleton, KpiCard, KpiRow, ProgressListCard } from "@/components/ui/cards";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
 import { personalApi, personalKeys } from "@/lib/personal-finance";
@@ -29,7 +27,88 @@ const PERIODS = [
 
 type Period = (typeof PERIODS)[number]["key"];
 
+const REPORT_SECTIONS = [
+  { key: "spending", label: "Spending" },
+  { key: "accounts", label: "Accounts" },
+  { key: "budgets", label: "Budgets" },
+  { key: "loans", label: "Loans" },
+  { key: "investments", label: "Investments" },
+  { key: "assets", label: "Assets" },
+] as const;
+
+type ReportSection = (typeof REPORT_SECTIONS)[number]["key"];
+type ReportRow = { id: number | string; name: string; detail?: string; amount: string; note?: string };
+
+function ReportCards({ title, rows, loading, error }: { title: string; rows: ReportRow[]; loading: boolean; error: boolean }) {
+  const [search, setSearch] = useState("");
+  const term = search.trim().toLocaleLowerCase();
+  const visible = rows.filter(({ name, detail, note }) => [name, detail, note].join(" ").toLocaleLowerCase().includes(term));
+
+  return <section aria-label={title} className="space-y-4">
+    <CardFrame className="gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <CardHeader title={title} />
+      <AppInput type="search" aria-label={`Search ${title.toLowerCase()}`} placeholder={`Search ${title.toLowerCase()}`}
+        size="sm" startContent={<MagnifyingGlass />} containerClassName="sm:max-w-64"
+        value={search} onChange={(event) => setSearch(event.target.value)} />
+      {!loading && !error && !visible.length &&
+        <p role="status" className="text-sm text-muted">{term ? "No results match your search." : "Nothing to show yet."}</p>}
+    </CardFrame>
+    {error && <Alert status="error" description={`Unable to load ${title.toLowerCase()}.`} />}
+    {loading && <CardSkeleton lines={4} />}
+    {!loading && !error && visible.length > 0 && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {visible.map(({ id, name, detail, amount, note }) => <CardFrame key={id}>
+        <CardHeader title={name} />
+        {detail && <p className="mt-1 text-sm text-muted capitalize">{detail}</p>}
+        <p className="mt-3 break-words text-xl font-semibold tabular">{amount}</p>
+        {note && <p className="mt-1 text-sm text-muted">{note}</p>}
+      </CardFrame>)}
+    </div>}
+  </section>;
+}
+
+type ComparisonMetric = { label: string; current: string; previous?: string };
+
+function PeriodComparisonCard({ metrics, currentDates, previousDates, show, loading, previousError }: {
+  metrics: ComparisonMetric[];
+  currentDates: string;
+  previousDates: string;
+  show: (value: string) => string;
+  loading: boolean;
+  previousError: boolean;
+}) {
+  if (loading) return <CardSkeleton lines={6} />;
+  const magnitude = (value?: string) => {
+    const amount = BigInt(value ?? 0);
+    return amount < BigInt(0) ? -amount : amount;
+  };
+  const peak = metrics.flatMap(({ current, previous }) => [current, previous])
+    .reduce((max, value) => magnitude(value) > max ? magnitude(value) : max, BigInt(1));
+
+  return <CardFrame>
+    <CardHeader icon={ChartBar} title="Period comparison" />
+    <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
+      <span className="inline-flex items-center gap-2"><span className="size-2.5 rounded-full bg-primary" aria-hidden="true" />{currentDates}</span>
+      {metrics.some(({ previous }) => previous !== undefined) &&
+        <span className="inline-flex items-center gap-2"><span className="size-2.5 rounded-full bg-muted" aria-hidden="true" />{previousDates}</span>}
+    </div>
+    {previousError && <p role="status" className="mt-3 text-sm text-muted">The previous period could not be loaded.</p>}
+    <ul className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2">
+      {metrics.map(({ label, current, previous }) => <li key={label} className="min-w-0">
+        <h3 className="text-sm font-medium">{label}</h3>
+        {[{ label: "Current period", value: current, fill: "bg-primary" }, { label: "Previous period", value: previous, fill: "bg-muted" }]
+          .map(({ label, value, fill }) => value !== undefined && <div key={label} className="mt-2">
+            <p className="mb-1 text-xs text-muted tabular"><span className="sr-only">{label} </span>{show(value)}</p>
+            <div aria-hidden="true" className="h-1.5 rounded-full bg-surface-secondary">
+              <div className={`h-full rounded-full ${fill}`} style={{ width: `${Number(magnitude(value) * BigInt(10000) / peak) / 100}%` }} />
+            </div>
+          </div>)}
+      </li>)}
+    </ul>
+  </CardFrame>;
+}
+
 function PersonalReportsContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
+  const [section, setSection] = useState<ReportSection>("spending");
   const [period, setPeriod] = useState<Period>("1");
   const months = Number(period);
   const now = new Date();
@@ -80,7 +159,7 @@ function PersonalReportsContent({ workspaceId, currency, isBusiness }: Workspace
   if (isBusiness) {
     return (
       <Page>
-        <PageHeader title="Personal Reports" description="Switch to your Personal space to view Personal reports." />
+        <PageHeader title="Personal reports" description="Switch to your Personal space to view Personal reports." />
         <Alert status="info" description="Personal reports are strictly separated from Business books." />
       </Page>
     );
@@ -91,6 +170,14 @@ function PersonalReportsContent({ workspaceId, currency, isBusiness }: Workspace
   const exp = d?.currency_exponent ?? 2;
   const show = (val?: string) => formatMinorAmount(val ?? "0", d?.currency ?? currency, exp);
   const loading = currentDash.isPending;
+  const categories = d?.spending_by_category ?? [];
+  const categoryTotal = categories.reduce((sum, row) => sum + BigInt(row.total_minor), BigInt(0));
+  const metrics = d ? [
+    { label: "Cash inflow", current: d.cash_inflow_minor, previous: p?.cash_inflow_minor },
+    { label: "Cash outflow", current: d.cash_outflow_minor, previous: p?.cash_outflow_minor },
+    { label: "Income", current: d.income_minor, previous: p?.income_minor },
+    { label: "Expenses", current: d.expense_minor, previous: p?.expense_minor },
+  ] : [];
 
   const exportCsv = () => {
     if (!d) return;
@@ -127,235 +214,71 @@ function PersonalReportsContent({ workspaceId, currency, isBusiness }: Workspace
   return (
     <Page>
       <PageHeader
-        title="Personal Reports"
+        title="Personal reports"
         description="How your money moved this period."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Segmented size="sm" aria-label="Report period" options={PERIODS} value={period} onChange={setPeriod} />
-            <AppButton
-              size="sm"
-              variant="secondary"
-              startContent={<DownloadSimple size={16} weight="bold" />}
-              label="Export CSV"
-              isDisabled={!d}
-              onPress={exportCsv}
-            />
-          </div>
-        }
+        actions={<HeaderActions items={[{ key: "export", label: "Export CSV", icon: <DownloadSimple />, disabled: !d, onClick: exportCsv }]} /> }
       />
+
+      <Segmented size="sm" aria-label="Report period" options={PERIODS} value={period} onChange={setPeriod} />
 
       {currentDash.isError ? (
         <Alert status="error" description="Unable to load Personal report figures. Please retry." />
       ) : null}
 
-      {/* 1. Cash movement & 2. Income vs Expense */}
-      <div className="space-y-3">
-        <SectionHeader
-          title="Cash movement vs Income & Expense"
-          description={d ? `${formatDate(d.from_date)} to ${formatDate(d.to_date)} · ${d.currency}` : "Selected period"}
-        />
-        <KpiRow>
-          <KpiCard loading={loading} tone="accent" icon={ArrowsLeftRight} label="Net cash movement" value={show(d?.net_cash_movement_minor)} hint="Inflow minus outflow" />
-          <KpiCard loading={loading} icon={ArrowDownLeft} label="Cash inflow" value={show(d?.cash_inflow_minor)} hint="All money that came in" />
-          <KpiCard loading={loading} icon={ArrowUpRight} label="Cash outflow" value={show(d?.cash_outflow_minor)} hint="All money that went out" />
-          <KpiCard loading={loading} icon={ArrowDownLeft} label="Income" value={show(d?.income_minor)} hint="Excludes loans and transfers" />
-          <KpiCard loading={loading} icon={ArrowUpRight} label="Expense" value={show(d?.expense_minor)} hint="Excludes loans and transfers" />
-          <KpiCard loading={loading} icon={PiggyBank} label="Net income" value={show(d?.net_income_minor)} hint="Income minus expense" />
-        </KpiRow>
-      </div>
+      <KpiRow>
+        <KpiCard loading={loading} tone="accent" icon={ArrowsLeftRight} label="Net cash movement" value={d ? show(d.net_cash_movement_minor) : "—"} hint="Inflow minus outflow" />
+        <KpiCard loading={loading} icon={ArrowDownLeft} label="Cash inflow" value={d ? show(d.cash_inflow_minor) : "—"} hint="All money that came in" />
+        <KpiCard loading={loading} icon={ArrowUpRight} label="Cash outflow" value={d ? show(d.cash_outflow_minor) : "—"} hint="All money that went out" />
+        <KpiCard loading={loading} icon={PiggyBank} label="Net income" value={d ? show(d.net_income_minor) : "—"} hint="Income minus expenses" />
+      </KpiRow>
 
-      {/* 3. Period Comparison */}
-      <DashboardCard>
-        <h3 className="text-sm font-semibold mb-3">
-          Period comparison ({fromDate} – {toDate} vs {prevFromDate} – {prevToDate})
-        </h3>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
-          <div className="rounded-2xl border border-border/60 p-3">
-            <p className="text-muted">Cash inflow</p>
-            <p className="tabular font-semibold mt-1">{show(d?.cash_inflow_minor)}</p>
-            <p className="text-muted mt-0.5">Prev: {show(p?.cash_inflow_minor)}</p>
-          </div>
-          <div className="rounded-2xl border border-border/60 p-3">
-            <p className="text-muted">Cash outflow</p>
-            <p className="tabular font-semibold mt-1">{show(d?.cash_outflow_minor)}</p>
-            <p className="text-muted mt-0.5">Prev: {show(p?.cash_outflow_minor)}</p>
-          </div>
-          <div className="rounded-2xl border border-border/60 p-3">
-            <p className="text-muted">Income</p>
-            <p className="tabular font-semibold mt-1">{show(d?.income_minor)}</p>
-            <p className="text-muted mt-0.5">Prev: {show(p?.income_minor)}</p>
-          </div>
-          <div className="rounded-2xl border border-border/60 p-3">
-            <p className="text-muted">Expense</p>
-            <p className="tabular font-semibold mt-1">{show(d?.expense_minor)}</p>
-            <p className="text-muted mt-0.5">Prev: {show(p?.expense_minor)}</p>
-          </div>
+      <Segmented aria-label="Report section" options={REPORT_SECTIONS} value={section} onChange={setSection} />
+      {section === "spending" && !currentDash.isError && <div className="grid items-start gap-4 xl:grid-cols-5">
+        <div className="min-w-0 xl:col-span-3">
+          <PeriodComparisonCard metrics={metrics} show={show} loading={loading} previousError={previousDash.isError}
+            currentDates={`${formatDate(fromDate)} – ${formatDate(toDate)}`}
+            previousDates={`${formatDate(prevFromDate)} – ${formatDate(prevToDate)}`} />
         </div>
-      </DashboardCard>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* 4. Spending by category */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Spending by category</h3>
-          {d?.spending_by_category.length ? (
-            <div className="space-y-2 text-xs">
-              {d.spending_by_category.map((c) => (
-                <div key={c.category_name} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <span className="font-medium">{c.category_name}</span>
-                  <span className="tabular font-semibold">{show(c.total_minor)}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No lifestyle spending recorded in this period.</p>
-          )}
-        </DashboardCard>
-
-        {/* 5. Account balances */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Account balances</h3>
-          {d?.accounts.length ? (
-            <div className="space-y-2 text-xs">
-              {d.accounts.map((a) => (
-                <div key={a.id} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium">{a.name}</span>
-                    <span className="text-muted capitalize">{a.account_type.replace(/_/g, " ")}</span>
-                    {!a.is_active ? <StatusPill tone="neutral">Archived</StatusPill> : null}
-                  </div>
-                  <span className="tabular font-semibold">{formatMinorAmount(a.current_balance_minor, a.currency, a.currency_exponent)}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No accounts yet.</p>
-          )}
-        </DashboardCard>
-
-        {/* 6. Budget vs Actual */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Budget vs actual</h3>
-          {budgets.data?.length ? (
-            <div className="space-y-2.5 text-xs">
-              {budgets.data.map((b) => (
-                <div key={b.budget.id} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <div>
-                    <p className="font-medium">{b.budget.name}</p>
-                    <p className="text-muted">
-                      {formatDate(b.budget.start_date)} – {formatDate(b.budget.end_date)} · {b.usage_percentage_formatted}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="tabular font-semibold">
-                      {formatMinorAmount(b.actual_spending_minor, b.budget.currency, b.budget.currency_exponent)} /{" "}
-                      {formatMinorAmount(b.budget_amount_minor, b.budget.currency, b.budget.currency_exponent)}
-                    </p>
-                    <p className="text-muted">
-                      Remaining: {formatMinorAmount(b.remaining_minor, b.budget.currency, b.budget.currency_exponent)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No budgets created yet.</p>
-          )}
-        </DashboardCard>
-
-        {/* 7. Loan balances */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Loans (borrowed & lent)</h3>
-          {loans.data?.length ? (
-            <div className="space-y-2 text-xs">
-              {loans.data.map((l) => (
-                <div key={l.loan.id} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <div>
-                    <p className="font-medium">{l.loan.counterparty_name}</p>
-                    <p className="text-muted capitalize">
-                      {l.loan.direction} · {l.derived_status.replace(/_/g, " ")}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="tabular font-semibold">
-                      {formatMinorAmount(l.loan.outstanding_principal_minor, l.loan.currency, l.loan.currency_exponent)}
-                    </p>
-                    <p className="text-muted">
-                      of {formatMinorAmount(l.loan.principal_minor, l.loan.currency, l.loan.currency_exponent)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No loans recorded.</p>
-          )}
-        </DashboardCard>
-
-        {/* 8. Investments */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Investments (cost, manual value & income)</h3>
-          {investments.data?.length ? (
-            <div className="space-y-2 text-xs">
-              {investments.data.map((inv) => (
-                <div key={inv.id} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <div>
-                    <p className="font-medium">{inv.name}</p>
-                    <p className="text-muted">
-                      Cost: {formatMinorAmount(inv.cost_basis_minor, inv.currency, inv.currency_exponent)} · Income:{" "}
-                      {formatMinorAmount(inv.total_income_minor, inv.currency, inv.currency_exponent)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="tabular font-semibold">
-                      {inv.latest_manual_value_minor
-                        ? formatMinorAmount(inv.latest_manual_value_minor, inv.currency, inv.currency_exponent)
-                        : "Not valued"}
-                    </p>
-                    <p className="text-[11px] text-muted">
-                      {inv.latest_valuation_date ? `Manual est. ${formatDate(inv.latest_valuation_date)}` : "Manual estimate"}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No investments recorded.</p>
-          )}
-        </DashboardCard>
-
-        {/* 9. Assets */}
-        <DashboardCard>
-          <h3 className="text-sm font-semibold mb-3">Personal assets (cost, manual value & disposal)</h3>
-          {assets.data?.length ? (
-            <div className="space-y-2 text-xs">
-              {assets.data.map((ast) => (
-                <div key={ast.id} className="flex items-center justify-between py-1.5 border-b border-border/50 last:border-0">
-                  <div>
-                    <p className="font-medium">{ast.name}</p>
-                    <p className="text-muted capitalize">
-                      {ast.status} · Cost: {formatMinorAmount(ast.acquisition_cost_minor, ast.currency, ast.currency_exponent)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="tabular font-semibold">
-                      {ast.disposal_proceeds_minor
-                        ? `Disposed: ${formatMinorAmount(ast.disposal_proceeds_minor, ast.currency, ast.currency_exponent)}`
-                        : ast.latest_manual_value_minor
-                          ? formatMinorAmount(ast.latest_manual_value_minor, ast.currency, ast.currency_exponent)
-                          : "Not valued"}
-                    </p>
-                    <p className="text-[11px] text-muted">
-                      {ast.latest_valuation_date ? `Manual est. ${formatDate(ast.latest_valuation_date)}` : "Manual estimate"}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-muted">No personal assets recorded.</p>
-          )}
-        </DashboardCard>
-      </div>
+        <ProgressListCard className="xl:col-span-2" icon={Tag} title="Spending by category" meaning="share" loading={loading}
+          empty="No spending recorded for this period."
+          items={categories.map((category) => ({
+            key: String(category.category_id ?? category.category_name),
+            label: category.category_name,
+            detail: show(category.total_minor),
+            progress: categoryTotal > BigInt(0) ? Number(BigInt(category.total_minor) * BigInt(10000) / categoryTotal) / 10000 : 0,
+          }))} />
+      </div>}
+      {section === "accounts" && <ReportCards title="Account balances" loading={loading} error={currentDash.isError}
+        rows={(d?.accounts ?? []).map((row) => ({ id: row.id, name: row.name,
+          detail: `${row.account_type.replace(/_/g, " ")}${row.is_active ? "" : " · Archived"}`,
+          amount: formatMinorAmount(row.current_balance_minor, row.currency, row.currency_exponent),
+        }))} />}
+      {section === "budgets" && <ReportCards title="Budget vs actual" loading={budgets.isPending} error={budgets.isError}
+        rows={(budgets.data ?? []).map(({ budget, ...row }) => ({
+          id: budget.id, name: budget.name, detail: `${formatDate(budget.start_date)} – ${formatDate(budget.end_date)} · ${row.usage_percentage_formatted}`,
+          amount: `${formatMinorAmount(row.actual_spending_minor, budget.currency, budget.currency_exponent)} of ${formatMinorAmount(row.budget_amount_minor, budget.currency, budget.currency_exponent)}`,
+          note: `${formatMinorAmount(row.remaining_minor, budget.currency, budget.currency_exponent)} remaining`,
+        }))} />}
+      {section === "loans" && <ReportCards title="Loans" loading={loans.isPending} error={loans.isError}
+        rows={(loans.data ?? []).map(({ loan, derived_status }) => ({
+          id: loan.id, name: loan.counterparty_name, detail: `${loan.direction} · ${derived_status.replace(/_/g, " ")}`,
+          amount: formatMinorAmount(loan.outstanding_principal_minor, loan.currency, loan.currency_exponent),
+          note: `Original ${formatMinorAmount(loan.principal_minor, loan.currency, loan.currency_exponent)}`,
+        }))} />}
+      {section === "investments" && <ReportCards title="Investments" loading={investments.isPending} error={investments.isError}
+        rows={(investments.data ?? []).map((row) => ({
+          id: row.id, name: row.name,
+          detail: `Cost ${formatMinorAmount(row.cost_basis_minor, row.currency, row.currency_exponent)} · Income ${formatMinorAmount(row.total_income_minor, row.currency, row.currency_exponent)}`,
+          amount: row.latest_manual_value_minor ? formatMinorAmount(row.latest_manual_value_minor, row.currency, row.currency_exponent) : "Not valued",
+          note: row.latest_valuation_date ? `Manual estimate · ${formatDate(row.latest_valuation_date)}` : undefined,
+        }))} />}
+      {section === "assets" && <ReportCards title="Personal assets" loading={assets.isPending} error={assets.isError}
+        rows={(assets.data ?? []).map((row) => ({
+          id: row.id, name: row.name, detail: `${row.status} · Cost ${formatMinorAmount(row.acquisition_cost_minor, row.currency, row.currency_exponent)}`,
+          amount: row.disposal_proceeds_minor ? formatMinorAmount(row.disposal_proceeds_minor, row.currency, row.currency_exponent)
+            : row.latest_manual_value_minor ? formatMinorAmount(row.latest_manual_value_minor, row.currency, row.currency_exponent) : "Not valued",
+          note: row.disposal_proceeds_minor ? "Disposal proceeds" : row.latest_valuation_date ? `Manual estimate · ${formatDate(row.latest_valuation_date)}` : undefined,
+        }))} />}
 
       {d ? (
         <p className="text-[11px] text-muted">

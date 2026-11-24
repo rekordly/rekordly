@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowCounterClockwise, ArrowSquareOut, ArrowUUpLeft, Envelope, FileText, HandCoins, MinusCircle, PencilSimple, PlusCircle, Receipt, ShoppingCart, Truck } from "@phosphor-icons/react";
+import { CalendarBlank, Tag, Wallet, ArrowCounterClockwise, ArrowSquareOut, ArrowUUpLeft, Envelope, FileText, HandCoins, MinusCircle, PencilSimple, PlusCircle, Receipt, ShoppingCart, Truck } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,8 +10,7 @@ import { AppButton } from "@/components/ui/app-button";
 import { PermissionGuard, usePermission } from "@/components/auth/can";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SendInvoiceModal } from "./send-invoice-modal";
-import { KpiCard, KpiRow } from "@/components/ui/cards";
-import { DetailList, Page, PageHeader } from "@/components/ui/page";
+import { CardFrame, CardHeader, KpiCard } from "@/components/ui/cards";
 import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
 
@@ -23,7 +22,7 @@ import { SaleReturnSheet } from "./sale-return-sheet";
 import { ConfirmSaleModal } from "./confirm-sale-modal";
 import { FulfillSaleDialog } from "./fulfill-sale-dialog";
 import { PaymentDrawer } from "./payment-drawer";
-import { ActivityCard, DetailsPanel, DocumentActions, DocumentError, DocumentItemsCard, DocumentShell, DocumentSkeleton, ItemsTable, SummaryRow, minorToInput } from "./document-page";
+import { ActivityCard, CollapsibleCard, DetailsPanel, DocumentActions, DocumentError, DocumentItemsCard, DocumentShell, DocumentSkeleton, ItemsTable, SummaryRow, minorToInput } from "./document-page";
 import { StatusBadge, useAccountOptions, useCategoryOptions, useFinanceAction, WorkspaceGate } from "./shared";
 
 export function MoneyRecordPage({ id, income }: { id: number; income: boolean }) {
@@ -50,22 +49,29 @@ function MoneyRecord({ workspaceId, id, income }: { workspaceId: number; id: num
   const purpose = record.purpose !== "other" ? record.purpose : undefined;
   const title = income ? record.counterparty_name : purpose || category;
 
-  return <Page>
-    <PageHeader title={title || `${kind} #${id}`} back={<Link href={back.href}>{back.label}</Link>}
-      badge={<StatusBadge status={record.status} />} />
-    <KpiRow>
-      <KpiCard tone="accent" icon={Receipt} label={!income && record.status === "posted" ? "Amount paid" : `${kind} amount`} value={formatMinorAmount(record.amount_minor, record.currency, record.currency_exponent)} />
-    </KpiRow>
-    <DetailList items={[
-      { label: "Date", value: formatDate(record.effective_date) },
-      { label: "Category", value: category ?? "—" },
-      { label: "Supplier", value: record.counterparty_name, hidden: income || !record.counterparty_name },
-      { label: "Account", value: accounts.data?.find((account) => account.id === record.money_account_id)?.name ?? "—" },
-      { label: "Purpose", value: record.purpose || "—" },
-      { label: "Reference", value: record.reference, hidden: !record.reference },
-      { label: "Notes", value: record.notes, hidden: !record.notes },
-    ]} />
-  </Page>;
+  const account = accounts.data?.find((entry) => entry.id === record.money_account_id)?.name;
+  const subtitle = [record.counterparty_name, record.reference].filter(Boolean).join(" · ");
+  const date = formatDate(record.effective_date);
+
+  return <DocumentShell back={back} title={title || `${kind} #${id}`} subtitle={subtitle}
+    status={<StatusBadge status={record.status} />}
+    kpis={<>
+      <KpiCard tone="accent" icon={Receipt} label={`${kind} amount`} value={formatMinorAmount(record.amount_minor, record.currency, record.currency_exponent)} />
+      <KpiCard icon={CalendarBlank} label="Date" value={date} />
+      <KpiCard icon={Wallet} label="Account" value={account ?? "—"} loading={accounts.isPending} />
+      <KpiCard icon={Tag} label="Category" value={category ?? "—"} />
+    </>}
+    aside={<DetailsPanel>
+      <SummaryRow label="Status"><StatusBadge status={record.status} /></SummaryRow>
+      {record.reference && <SummaryRow label="Reference">{record.reference}</SummaryRow>}
+    </DetailsPanel>}>
+      {(record.counterparty_name || purpose) && <CardFrame className="gap-3">
+        <CardHeader icon={Receipt} title="Record details" />
+        {record.counterparty_name && <SummaryRow label={income ? "Received from" : "Supplier"}>{record.counterparty_name}</SummaryRow>}
+        {purpose && <SummaryRow label="Purpose">{purpose}</SummaryRow>}
+      </CardFrame>}
+      {record.notes && <CollapsibleCard title="Notes" defaultOpen><p className="whitespace-pre-wrap break-words text-sm">{record.notes}</p></CollapsibleCard>}
+  </DocumentShell>;
 }
 
 export function InvoiceRecordPage({ id, action }: { id: number; action?: string }) {

@@ -2,7 +2,9 @@ package finance
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strconv"
@@ -33,9 +35,15 @@ type PaySetup struct {
 	OtherDeductions string    `json:"other_deductions,omitempty"`
 }
 
-func payItemTotals(items []PayItem, exponent int) (earnings, deductions int64, err error) {
-	if len(items) > 50 {
-		return 0, 0, errors.New("use at most 50 pay items")
+const (
+	staffPayItemLimit = 50
+	// Allow all 50 existing items plus the three legacy fixed deductions.
+	salaryPayItemLimit = staffPayItemLimit + 3
+)
+
+func payItemTotals(items []PayItem, exponent, limit int) (earnings, deductions int64, err error) {
+	if len(items) > limit {
+		return 0, 0, fmt.Errorf("use at most %d pay items", limit)
 	}
 	for _, item := range items {
 		if strings.TrimSpace(item.Name) == "" || len(item.Name) > 150 {
@@ -64,7 +72,11 @@ func payItemTotals(items []PayItem, exponent int) (earnings, deductions int64, e
 }
 
 func (p PaySetup) validate(exponent int, requireTakeHome bool) error {
-	earnings, deductions, err := payItemTotals(p.Items, exponent)
+	limit := staffPayItemLimit
+	if requireTakeHome {
+		limit = salaryPayItemLimit
+	}
+	earnings, deductions, err := payItemTotals(p.Items, exponent, limit)
 	if err != nil {
 		return err
 	}
@@ -209,13 +221,12 @@ func (h *Handler) salarySetup(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	if c.Request.Method == http.MethodGet {
-		var setup PaySetup
-		err := h.service.pool.QueryRow(ctx, `SELECT setup FROM salary_setups WHERE workspace_id=$1`, ws.WorkspaceID).Scan(&setup)
+		setup, err := h.service.queries.GetLatestSalarySetup(ctx, ws.WorkspaceID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			peopleResponse(c, "setup", nil, nil)
 			return
 		}
-		peopleResponse(c, "setup", setup, err)
+		peopleResponse(c, "setup", json.RawMessage(setup), err)
 		return
 	}
 	var setup PaySetup
@@ -227,14 +238,56 @@ func (h *Handler) salarySetup(c *gin.Context) {
 	if err == nil {
 		err = setup.validate(CurrencyExponent(acc.Currency), true)
 	}
-	if err == nil && strings.TrimSpace(setup.EmployerName) == "" {
+	setup.EmployerName = strings.TrimSpace(setup.EmployerName)
+	if err == nil && setup.EmployerName == "" {
 		err = errors.New("enter your employer")
 	}
 	if err == nil {
-		_, err = h.service.pool.Exec(ctx, `INSERT INTO salary_setups (workspace_id,setup) VALUES ($1,$2)
-  ON CONFLICT (workspace_id) DO UPDATE SET setup=excluded.setup`, ws.WorkspaceID, setup)
+		err = saveSalarySetup(ctx, h.service.queries, ws.WorkspaceID, setup)
 	}
 	peopleResponse(c, "setup", setup, err)
+}
+
+func saveSalarySetup(ctx context.Context, q *db.Queries, workspaceID int64, setup PaySetup) error {
+	data, err := json.Marshal(setup)
+	if err != nil {
+		return err
+	}
+	return q.UpsertSalarySetup(ctx, db.UpsertSalarySetupParams{WorkspaceID: workspaceID, Setup: data})
+}
+
+func (h *Handler) listSalarySetups(c *gin.Context) {
+	ws, ok := requirePermission(c, "money.view")
+	if !ok {
+		return
+	}
+	if ws.Kind != "personal" {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	rows, err := h.service.queries.ListSalarySetups(c.Request.Context(), db.ListSalarySetupsParams{
+		WorkspaceID: ws.WorkspaceID,
+		AfterKey:    c.Query("after_key"),
+	})
+	if err != nil {
+		peopleResponse(c, "", nil, err)
+		return
+	}
+	const pageSize = 100
+	var nextKey string
+	if len(rows) > pageSize {
+		rows = rows[:pageSize]
+		nextKey = rows[len(rows)-1].EmployerKey.String
+	}
+	type savedSetup struct {
+		Key   string          `json:"key"`
+		Setup json.RawMessage `json:"setup"`
+	}
+	setups := make([]savedSetup, 0, len(rows))
+	for _, row := range rows {
+		setups = append(setups, savedSetup{Key: row.EmployerKey.String, Setup: json.RawMessage(row.Setup)})
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"setups": setups, "next_key": nextKey}})
 }
 
 func (h *Handler) payRunBankExport(c *gin.Context) {

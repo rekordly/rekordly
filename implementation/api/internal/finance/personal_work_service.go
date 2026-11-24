@@ -255,7 +255,7 @@ func (s *Service) CreateSalarySlip(ctx context.Context, workspaceID, userID int6
 		BasePay: FormatMinorToMajor(gross, exponent), WithholdPAYE: tax > 0, PAYE: FormatMinorToMajor(tax, exponent),
 		EmployerName: employerName, MoneyAccountID: acc.ID, Items: in.Items, Pension: FormatMinorToMajor(pension, exponent), NHF: FormatMinorToMajor(nhf, exponent), OtherDeductions: FormatMinorToMajor(otherDed, exponent),
 	}
-	earnings, deductions, err := payItemTotals(in.Items, exponent)
+	earnings, deductions, err := payItemTotals(in.Items, exponent, salaryPayItemLimit)
 	if err != nil {
 		return db.SalarySlip{}, err
 	}
@@ -431,7 +431,7 @@ func (s *Service) CreateSalarySlip(ctx context.Context, workspaceID, userID int6
 		}
 	}
 	if in.SaveSetup {
-		if _, err := tx.Exec(ctx, `INSERT INTO salary_setups (workspace_id,setup) VALUES ($1,$2) ON CONFLICT (workspace_id) DO UPDATE SET setup=excluded.setup`, workspaceID, setup); err != nil {
+		if err := saveSalarySetup(ctx, qtx, workspaceID, setup); err != nil {
 			return db.SalarySlip{}, err
 		}
 	}
