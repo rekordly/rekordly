@@ -772,7 +772,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
         {shareLink ? <div className="space-y-3 text-sm"><p className="text-muted">Order {shareLink.order.order_number || `#${shareLink.order.id}`}</p><AppInput label="Link" value={`${window.location.origin}/purchase-orders/share/${shareLink.token}`} readOnly /><p className="text-muted">Expires {formatDate(shareLink.expiresAt)}</p></div> : null}
       </FormDrawer>
 
-      <PaymentDrawer workspaceId={workspaceId} currency={currency} isOpen={Boolean(paymentBill)} onClose={() => setPaymentBill(null)} preset={paymentBill ? { direction: "outgoing", linkedType: "supplier_bill", linkedId: paymentBill.id, partyName: "Supplier", summary: `Settle supplier bill #${paymentBill.id}. This reduces Accounts Payable and does not create another expense.` } : undefined} />
+      <PaymentDrawer workspaceId={workspaceId} currency={currency} isOpen={Boolean(paymentBill)} onClose={() => setPaymentBill(null)} preset={paymentBill ? { direction: "outgoing", linkedType: "supplier_bill", linkedId: paymentBill.id, partyName: "Supplier", summary: `Supplier bill #${paymentBill.id}` } : undefined} />
     </Page>
   );
 }

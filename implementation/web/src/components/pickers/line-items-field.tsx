@@ -194,128 +194,183 @@ function ItemForm({
     });
   };
 
+  const unitMinor = toMinor(line.unit_price, exponent);
+  const totalMinor = lineTotal(line, exponent);
+  const costMinor = showCost ? timesQuantity(line.quantity, toMinor(line.cost, exponent)) : BigInt(0);
+  const profitMinor = totalMinor - costMinor;
+  const catalogue = variant ?? product;
+  const cataloguePrice = catalogue ? (context === "purchase" ? catalogue.cost_price_minor : catalogue.selling_price_minor) : null;
+  const stockText = inStock !== null
+    ? context === "purchase"
+      ? `${stockNumber(stockQuantity)} in stock · adds ${quantity || 0}`
+      : short
+        ? `Only ${stockNumber(stockQuantity)} left`
+        : `${stockNumber(stockQuantity)} ${unitWord(product?.unit_name ?? "")} in stock`
+    : null;
+
   return (
-    <div className="space-y-4">
-      {sections && sections.length > 1 ? (
-        <AppSelect
-          label="Section"
-          options={sections.map((section) => ({ key: section.key, label: section.label }))}
-          selectedKey={line.section ?? sections[0].key}
-          onSelectionChange={(key) => setLine({ ...line, section: key })}
-        />
-      ) : null}
-      <AppInput
-        label="Item"
-        isRequired
-        autoFocus={!product}
-        placeholder={words.placeholder}
-        value={line.description}
-        onChange={(event) => setLine({ ...line, description: event.target.value })}
-        errorMessage={errors.description}
-      />
-
-      <div className="grid grid-cols-[auto_1fr] gap-3">
-        <div className="space-y-1.5">
-          <p className="text-[13px] font-medium">Quantity</p>
-          <div data-invalid={errors.quantity ? true : undefined} className="field-shell flex h-11 items-center">
-            <button type="button" aria-label="Decrease quantity" onClick={() => step(-1)} className="grid h-full w-10 cursor-pointer place-items-center text-muted transition-colors hover:text-foreground">
-              <Minus size={14} weight="bold" aria-hidden="true" />
-            </button>
-            <input
-              aria-label="Quantity"
-              inputMode="numeric"
-              value={line.quantity}
-              onChange={(event) => setLine({ ...line, quantity: decimalQuantity ? event.target.value.replace(/[^\d.]/g, "").slice(0, 10) : event.target.value.replace(/\D/g, "").slice(0, 6) })}
-              className="w-12 bg-transparent text-center text-[14px] font-semibold tabular outline-none"
-            />
-            <button type="button" aria-label="Increase quantity" onClick={() => step(1)} className="grid h-full w-10 cursor-pointer place-items-center text-muted transition-colors hover:text-foreground">
-              <Plus size={14} weight="bold" aria-hidden="true" />
-            </button>
+    <div className="flex min-h-full flex-col">
+      <div className="flex-1 space-y-5 pb-4">
+        {catalogue ? (
+          <div className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary-soft text-[14px] font-bold text-primary-soft-foreground">
+              {(line.description || product?.name || "?").slice(0, 1).toUpperCase()}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold">{variant ? `${product?.name} · ${variant.name}` : product?.name}</span>
+              {stockText ? (
+                <span className={`flex items-center gap-1 text-[12px] ${short ? "font-medium text-danger" : "text-muted"}`}>
+                  {short ? <WarningCircle size={13} weight="fill" aria-hidden="true" /> : null}
+                  {stockText}
+                </span>
+              ) : null}
+            </span>
+            {cataloguePrice ? (
+              <span className="shrink-0 text-right">
+                <span className="block text-[15px] font-bold tabular">{show(BigInt(cataloguePrice))}</span>
+                <span className="block text-[11px] text-muted">{context === "purchase" ? "usual cost" : "list price"}</span>
+              </span>
+            ) : null}
           </div>
-        </div>
-        <MoneyInput
-          label={words.price}
+        ) : null}
+
+        {sections && sections.length > 1 ? (
+          <div className="space-y-1.5">
+            <p className="text-[13px] font-medium">Section</p>
+            <div className="flex flex-wrap gap-2">
+              {sections.map((section) => {
+                const active = (line.section ?? sections[0].key) === section.key;
+                return (
+                  <button key={section.key} type="button" onClick={() => setLine({ ...line, section: section.key })}
+                    className={`h-9 cursor-pointer rounded-full border px-3.5 text-[13px] font-medium transition-colors ${active ? "border-primary bg-primary-soft text-primary-soft-foreground" : "border-border text-muted hover:text-foreground"}`}>
+                    {section.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        <AppInput
+          label="Item"
           isRequired
-          currency={currency}
-          exponent={exponent}
-          placeholder="0.00"
-          value={line.unit_price}
-          onValueChange={(value) => setLine({ ...line, unit_price: value })}
-          errorMessage={errors.price}
+          autoFocus={!product}
+          placeholder={words.placeholder}
+          value={line.description}
+          onChange={(event) => setLine({ ...line, description: event.target.value })}
+          errorMessage={errors.description}
         />
-      </div>
-      {errors.quantity ? <p className="animate-fade-up -mt-2 text-[12px] font-medium text-danger">{errors.quantity}</p> : null}
 
-      {showCost ? (
-        <MoneyInput
-          label="Your cost"
-          currency={currency}
-          exponent={exponent}
-          placeholder="Optional · only you see this"
-          value={line.cost ?? ""}
-          onValueChange={(value) => setLine({ ...line, cost: value })}
-        />
-      ) : null}
-
-      {inStock !== null ? (
-        <p className={`flex items-center gap-1.5 text-[12px] ${short ? "font-medium text-danger" : "text-muted"}`}>
-          {short ? <WarningCircle size={14} weight="fill" aria-hidden="true" /> : null}
-          {context === "purchase"
-            ? `${stockNumber(stockQuantity)} ${unitWord(product?.unit_name ?? "")} in stock now. This purchase adds ${quantity || 0}.`
-            : short
-              ? `Only ${stockNumber(stockQuantity)} ${variant?.name ?? product?.name} left in stock. Add stock first, or lower the quantity.`
-              : context === "invoice" ? `${stockNumber(stockQuantity)} ${unitWord(product?.unit_name ?? "")} in stock.`
-                : `${stockNumber(stockQuantity)} ${unitWord(product?.unit_name ?? "")} in stock. Saving takes ${quantity || 0} out.`}
-        </p>
-      ) : null}
-
-      {context !== "purchase" ? (
-        showDiscount ? (
-          <div className="animate-fade-up">
-            <DiscountInput
-              label="Discount"
-              currency={currency}
-              exponent={exponent}
-              baseMinor={grossMinor}
-              placeholder="0.00"
-              value={discount}
-              onValueChange={(value) => { setDiscount(value); setErrors((current) => ({ ...current, discount: undefined })); }}
-              errorMessage={errors.discount}
-            />
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <p className="text-[13px] font-medium">Quantity</p>
+            <div data-invalid={errors.quantity ? true : undefined} className="field-shell flex h-11 items-center justify-between">
+              <button type="button" aria-label="Decrease quantity" onClick={() => step(-1)} className="grid h-full w-10 cursor-pointer place-items-center text-muted transition-colors hover:text-foreground">
+                <Minus size={14} weight="bold" aria-hidden="true" />
+              </button>
+              <input
+                aria-label="Quantity"
+                inputMode={decimalQuantity ? "decimal" : "numeric"}
+                value={line.quantity}
+                onChange={(event) => setLine({ ...line, quantity: decimalQuantity ? event.target.value.replace(/[^\d.]/g, "").slice(0, 10) : event.target.value.replace(/\D/g, "").slice(0, 6) })}
+                className="w-full min-w-0 bg-transparent text-center text-[15px] font-semibold tabular outline-none"
+              />
+              <button type="button" aria-label="Increase quantity" onClick={() => step(1)} className="grid h-full w-10 cursor-pointer place-items-center text-muted transition-colors hover:text-foreground">
+                <Plus size={14} weight="bold" aria-hidden="true" />
+              </button>
+            </div>
+            {errors.quantity ? <p className="animate-fade-up text-[12px] font-medium text-danger">{errors.quantity}</p> : null}
           </div>
-        ) : (
-          <button type="button" onClick={() => setShowDiscount(true)} className="cursor-pointer text-[13px] font-semibold text-primary hover:underline">
-            + Discount
-          </button>
-        )
-      ) : null}
-
-      {canSaveToProducts ? (
-        <div className="space-y-3 rounded-xl border border-border p-3">
-          <AppSwitch isSelected={saveToProducts} onChange={setSaveToProducts} label="Save to my products" />
-          {saveToProducts ? (
-            <Segmented
-              aria-label="Product or service"
-              size="sm"
-              options={[{ key: "non_stock", label: "Product" }, { key: "service", label: "Service" }]}
-              value={kind}
-              onChange={setKind}
-            />
-          ) : null}
-          {errors.save ? <p className="animate-fade-up text-[12px] font-medium text-danger">{errors.save}</p> : null}
+          <MoneyInput
+            label={words.price}
+            isRequired
+            currency={currency}
+            exponent={exponent}
+            placeholder="0.00"
+            value={line.unit_price}
+            onValueChange={(value) => setLine({ ...line, unit_price: value })}
+            errorMessage={errors.price}
+          />
         </div>
-      ) : null}
 
-      <div className="flex items-center justify-between rounded-xl bg-surface-secondary px-4 py-3">
-        <span className="text-[13px] text-muted">Line total</span>
-        <span key={lineTotal(line, exponent).toString()} className="animate-fade-up text-[18px] font-bold tabular">
-          {show(lineTotal(line, exponent))}
-        </span>
+        {showCost || context !== "purchase" ? (
+          <div className="grid grid-cols-2 gap-3">
+            {showCost ? (
+              <MoneyInput
+                label="Your cost each"
+                currency={currency}
+                exponent={exponent}
+                placeholder="Only you see this"
+                value={line.cost ?? ""}
+                onValueChange={(value) => setLine({ ...line, cost: value })}
+              />
+            ) : null}
+            {context !== "purchase" ? (
+              showDiscount ? (
+                <div className={`animate-fade-up ${showCost ? "" : "col-span-2"}`}>
+                  <DiscountInput
+                    label="Discount"
+                    currency={currency}
+                    exponent={exponent}
+                    baseMinor={grossMinor}
+                    placeholder="0.00"
+                    value={discount}
+                    onValueChange={(value) => { setDiscount(value); setErrors((current) => ({ ...current, discount: undefined })); }}
+                    errorMessage={errors.discount}
+                  />
+                </div>
+              ) : (
+                <div className={`flex items-end ${showCost ? "" : "col-span-2"}`}>
+                  <button type="button" onClick={() => setShowDiscount(true)} className="h-11 cursor-pointer text-[13px] font-semibold text-primary hover:underline">
+                    + Add discount
+                  </button>
+                </div>
+              )
+            ) : null}
+          </div>
+        ) : null}
+
+        {canSaveToProducts ? (
+          <div className="space-y-3 rounded-xl border border-border p-3">
+            <AppSwitch isSelected={saveToProducts} onChange={setSaveToProducts} label="Save to my products" />
+            {saveToProducts ? (
+              <Segmented
+                aria-label="Product or service"
+                size="sm"
+                options={[{ key: "non_stock", label: "Product" }, { key: "service", label: "Service" }]}
+                value={kind}
+                onChange={setKind}
+              />
+            ) : null}
+            {errors.save ? <p className="animate-fade-up text-[12px] font-medium text-danger">{errors.save}</p> : null}
+          </div>
+        ) : null}
       </div>
 
-      <div className="flex gap-2 pt-1">
-        <AppButton variant="ghost" label="Back" className="flex-1" onPress={onCancel} />
-        <AppButton label={isEditing ? "Update item" : words.add} className="flex-[2]" isLoading={saving} onPress={() => void submit()} />
+      <div className="sticky bottom-0 -mx-5 -mb-5 mt-auto border-t border-border bg-overlay px-5 pt-4 pb-5">
+        <dl className="space-y-1.5 text-[13px]">
+          <div className="flex justify-between gap-3 text-muted">
+            <dt className="tabular">{line.quantity || 0} × {show(unitMinor)}</dt>
+            <dd className="tabular">{show(grossMinor)}</dd>
+          </div>
+          {discountMinor > BigInt(0) ? (
+            <div className="flex justify-between gap-3 text-muted"><dt>Discount</dt><dd className="tabular">−{show(discountMinor)}</dd></div>
+          ) : null}
+          {showCost && costMinor > BigInt(0) ? <>
+            <div className="flex justify-between gap-3 text-muted"><dt>Your cost</dt><dd className="tabular">{show(costMinor)}</dd></div>
+            <div className={`flex justify-between gap-3 font-medium ${profitMinor < BigInt(0) ? "text-danger" : "text-success"}`}>
+              <dt>Profit on this line</dt><dd className="tabular">{show(profitMinor)}</dd>
+            </div>
+          </> : null}
+        </dl>
+        <div className="mt-3 flex items-baseline justify-between gap-3 border-t border-separator pt-3">
+          <span className="text-[14px] font-semibold">Line total</span>
+          <span key={totalMinor.toString()} className="animate-fade-up text-[22px] font-bold tracking-[-0.02em] tabular">{show(totalMinor)}</span>
+        </div>
+        <div className="mt-4 flex gap-2">
+          <AppButton variant="ghost" label="Back" className="flex-1" onPress={onCancel} />
+          <AppButton label={isEditing ? "Update item" : words.add} className="flex-[2]" isLoading={saving} onPress={() => void submit()} />
+        </div>
       </div>
     </div>
   );

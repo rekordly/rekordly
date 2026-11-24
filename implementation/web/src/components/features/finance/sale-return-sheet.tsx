@@ -123,10 +123,29 @@ export function SaleReturnSheet({
       title="Return items"
       description={returnable.customer_name}
       footer={
-        <>
-          <AppButton variant="ghost" label="Cancel" onPress={onClose} />
-          <AppButton label={picked.length ? `Return ${money(estimate)}` : "Return items"} isDisabled={!ready} isLoading={save.isPending} onPress={() => save.mutate()} />
-        </>
+        <div className="w-full space-y-4">
+          {picked.length ? (
+            <dl className="space-y-1.5 text-[13px]">
+              {moneyBack > BigInt(0) ? (
+                <div className="flex justify-between gap-3 text-muted">
+                  <dt>{action === "refund" ? "Refunded now" : action === "refund_later" ? "Refund later" : "Added as credit"}</dt>
+                  <dd className="tabular">{money(moneyBack)}</dd>
+                </div>
+              ) : null}
+              {owedLess > BigInt(0) ? (
+                <div className="flex justify-between gap-3 text-muted"><dt>Off what they owe</dt><dd className="tabular">{money(owedLess)}</dd></div>
+              ) : null}
+              <div className="flex items-baseline justify-between gap-3 border-t border-separator pt-2.5">
+                <dt className="text-[15px] font-semibold">Return value</dt>
+                <dd className="tabular text-[24px] font-bold tracking-[-0.02em]">{money(estimate)}</dd>
+              </div>
+            </dl>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <AppButton variant="ghost" label="Cancel" onPress={onClose} />
+            <AppButton label="Return items" isDisabled={!ready} isLoading={save.isPending} onPress={() => save.mutate()} />
+          </div>
+        </div>
       }
     >
       <div className="grid gap-5">
@@ -194,8 +213,7 @@ export function SaleReturnSheet({
           {action === "refund" && moneyBack > BigInt(0) ? (
             <>
               {canCredit && <MoneyInput label="Refund amount" currency={currency} exponent={exp} value={refundAmount}
-                onValueChange={setRefundAmount} placeholder={minorToInput(moneyBack, exp)} />}
-              {canCredit && <p className="text-xs text-muted">Leave blank to refund the full amount. If you refund less, the rest becomes store credit.</p>}
+                onValueChange={setRefundAmount} placeholder={`${minorToInput(moneyBack, exp)} · less becomes store credit`} />}
               <PaymentMethodAccount accounts={accounts.data} currency={currency} method={method} accountId={chosenAccount}
                 onChange={(next, account) => { setMethod(next); setAccountId(account); }} label="Refund from" isRequired />
               <p className="text-[12px] text-muted">
@@ -204,12 +222,6 @@ export function SaleReturnSheet({
             </>
           ) : action === "customer_credit" && moneyBack > BigInt(0) ? (
             <p className="text-[13px] text-muted">The amount is added to {returnable.customer_name}&apos;s credit to use on a later invoice.</p>
-          ) : null}
-          {owedLess > BigInt(0) ? (
-            <p className="text-[13px] text-muted">
-              {moneyBack > BigInt(0) ? `${money(moneyBack)} comes back${action === "refund" ? "" : action === "refund_later" ? " later" : " as credit"}. ` : ""}
-              {money(owedLess)} comes off what {returnable.customer_name || "the customer"} still owes.
-            </p>
           ) : null}
         </div>
       </div>
