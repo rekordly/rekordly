@@ -1,12 +1,12 @@
 "use client";
 
 import { AppSelect } from "@/components/ui/app-select";
-import { ChatCircleDots, CheckCircle, Clock, Copy, Envelope, Handshake, PaperPlaneTilt, Printer, Receipt, WhatsappLogo } from "@phosphor-icons/react";
+import { ChatCircleDots, Clock, Copy, Envelope, Handshake, PaperPlaneTilt, Printer, Receipt, WhatsappLogo } from "@phosphor-icons/react";
 import { use, useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
-import { formatDate } from "@/lib/format";
+import { InvoiceDocument } from "@/components/features/finance/invoice-document";
 import { financeApi, formatMinorAmount } from "@/lib/money";
 import type { ExternalMessage, PublicInvoiceView } from "@/types/finance";
 
@@ -149,7 +149,6 @@ export default function PublicInvoicePage({ params }: PageProps) {
 
   const { invoice, items, tax_lines, workspace_name } = data;
   const isPaid = invoice.status === "paid";
-  const balanceDueMinor = BigInt(invoice.total_amount_minor) - BigInt(invoice.paid_amount_minor);
 
   // WhatsApp share link
   const currentUrl = typeof window !== "undefined" ? window.location.href : "";
@@ -216,161 +215,9 @@ export default function PublicInvoicePage({ params }: PageProps) {
           </div>
         </div>
 
-        {/* Printable Invoice Container */}
-        <div className="bg-surface-primary rounded-3xl border border-border p-8 sm:p-12 shadow-sm space-y-8 print:border-none print:shadow-none print:p-0">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 border-b border-border/50 pb-8">
-            <div className="space-y-1">
-              <span className="text-xs font-semibold uppercase tracking-wider text-primary">Invoice From</span>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">{workspace_name}</h1>
-              <p className="text-xs text-muted">Issued with Rekordly</p>
-            </div>
-
-            <div className="sm:text-right space-y-1">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted block">Invoice Number</span>
-              <p className="text-xl font-bold text-foreground font-mono">{invoice.invoice_number}</p>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-primary-soft text-primary">
-                {isPaid ? <CheckCircle size={14} weight="bold" /> : <Clock size={14} />}
-                <span className="uppercase">{invoice.status}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Details Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-xs">
-            <div>
-              <span className="font-semibold text-muted uppercase tracking-wider block mb-1">Billed To</span>
-              <p className="font-semibold text-foreground text-sm">{invoice.customer_name}</p>
-            </div>
-            <div>
-              <span className="font-semibold text-muted uppercase tracking-wider block mb-1">Issue Date</span>
-              <p className="text-foreground">{formatDate(invoice.issue_date)}</p>
-            </div>
-            <div>
-              <span className="font-semibold text-muted uppercase tracking-wider block mb-1">Due Date</span>
-              <p className="font-semibold text-foreground">{formatDate(invoice.due_date)}</p>
-            </div>
-          </div>
-
-          {/* Line Items Table */}
-          <div className="border border-border/60 rounded-2xl overflow-hidden">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-surface-secondary/70 border-b border-border/60">
-                <tr>
-                  <th className="py-3 px-4 font-semibold text-muted uppercase tracking-wider">Item Description</th>
-                  <th className="py-3 px-4 font-semibold text-muted uppercase tracking-wider text-center">Qty</th>
-                  <th className="py-3 px-4 font-semibold text-muted uppercase tracking-wider text-right">Unit Price</th>
-                  <th className="py-3 px-4 font-semibold text-muted uppercase tracking-wider text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/40">
-                {items.map((item) => (
-                  <tr key={item.id} className="text-foreground">
-                    <td className="py-3.5 px-4 font-medium">
-                      {item.description}
-                      {Number(item.discount_minor ?? 0) > 0 && (
-                        <span className="ml-2 text-[11px] text-emerald-600">
-                          (Line disc: -{formatMinorAmount(item.discount_minor ?? 0, invoice.currency, invoice.currency_exponent)})
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-center tabular">{item.quantity}</td>
-                    <td className="py-3.5 px-4 text-right tabular">
-                      {formatMinorAmount(item.unit_price_minor, invoice.currency, invoice.currency_exponent)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-semibold tabular">
-                      {formatMinorAmount(item.amount_minor, invoice.currency, invoice.currency_exponent)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Totals Summary Breakdown */}
-          <div className="flex justify-end">
-            <div className="w-full sm:w-72 space-y-2 text-xs">
-              <div className="flex justify-between text-muted">
-                <span>Subtotal</span>
-                <span className="tabular font-medium text-foreground">
-                  {formatMinorAmount(invoice.subtotal_minor, invoice.currency, invoice.currency_exponent)}
-                </span>
-              </div>
-              {BigInt(invoice.discount_minor ?? 0) > 0 && (
-                <div className="flex justify-between text-emerald-600">
-                  <span>Discount</span>
-                  <span className="tabular font-medium">
-                    -{formatMinorAmount(invoice.discount_minor ?? 0, invoice.currency, invoice.currency_exponent)}
-                  </span>
-                </div>
-              )}
-              {tax_lines && tax_lines.length > 0 ? (
-                tax_lines.map((tl, idx) => (
-                  <div key={idx} className="flex justify-between text-muted">
-                    <span>
-                      {tl.name} ({(tl.rate_bps / 100).toFixed(2).replace(/\.00$/, "")}%{tl.is_compound ? ", compound" : ""})
-                    </span>
-                    <span className="tabular font-medium text-foreground">
-                      {formatMinorAmount(tl.amount_minor, invoice.currency, invoice.currency_exponent)}
-                    </span>
-                  </div>
-                ))
-              ) : (
-                BigInt(invoice.tax_amount_minor) > 0 && (
-                  <div className="flex justify-between text-muted">
-                    <span>Tax / VAT</span>
-                    <span className="tabular font-medium text-foreground">
-                      {formatMinorAmount(invoice.tax_amount_minor, invoice.currency, invoice.currency_exponent)}
-                    </span>
-                  </div>
-                )
-              )}
-              {BigInt(invoice.delivery_fee_minor ?? 0) > 0 && (
-                <div className="flex justify-between text-muted">
-                  <span>Delivery Fee</span>
-                  <span className="tabular font-medium text-foreground">
-                    {formatMinorAmount(invoice.delivery_fee_minor ?? 0, invoice.currency, invoice.currency_exponent)}
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between text-sm font-bold text-foreground border-t border-border pt-2">
-                <span>Total Amount</span>
-                <span className="tabular text-primary font-bold">
-                  {formatMinorAmount(invoice.total_amount_minor, invoice.currency, invoice.currency_exponent)}
-                </span>
-              </div>
-              <div className="flex justify-between text-muted pt-1">
-                <span>Paid to Date</span>
-                <span className="tabular font-medium text-foreground">
-                  {formatMinorAmount(invoice.paid_amount_minor, invoice.currency, invoice.currency_exponent)}
-                </span>
-              </div>
-              <div className="flex justify-between text-sm font-bold text-foreground border-t border-border/60 pt-2 bg-surface-secondary/40 p-2 rounded-xl">
-                <span>Balance Due</span>
-                <span className="tabular font-bold text-danger">
-                  {formatMinorAmount(balanceDueMinor.toString(), invoice.currency, invoice.currency_exponent)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Terms & Notes */}
-          {(invoice.terms || invoice.notes) && (
-            <div className="border-t border-border/50 pt-6 space-y-4 text-xs">
-              {invoice.terms && (
-                <div>
-                  <span className="font-semibold text-foreground uppercase tracking-wider block mb-1">Payment Terms</span>
-                  <p className="text-muted leading-relaxed">{invoice.terms}</p>
-                </div>
-              )}
-              {invoice.notes && (
-                <div>
-                  <span className="font-semibold text-foreground uppercase tracking-wider block mb-1">Notes</span>
-                  <p className="text-muted leading-relaxed">{invoice.notes}</p>
-                </div>
-              )}
-            </div>
-          )}
+        {/* Printable invoice */}
+        <div className="space-y-6">
+          <InvoiceDocument invoice={invoice} items={items} taxLines={tax_lines} from={{ name: workspace_name }} paidMinor={invoice.paid_amount_minor ?? "0"} />
 
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             {!isPaid && invoice.document_kind !== "proforma" && (

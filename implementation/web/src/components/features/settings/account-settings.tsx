@@ -89,7 +89,7 @@ export function ProfileSettings() {
   const profile = profileQuery.data;
 
   return (
-    <SettingsPage title="Profile" description="How you appear to your team.">
+    <SettingsPage title="Profile">
       {profileQuery.isError ? <Alert status="error" description="Couldn't load your profile." /> : null}
 
       {profileQuery.isPending ? <CardSkeleton lines={3} /> : profile ? (
@@ -194,9 +194,9 @@ export function SecuritySettings() {
   const others = (sessionsQuery.data ?? []).filter((session) => !session.current);
 
   return (
-    <SettingsPage title="Security" description="Your password and the devices you're signed in on.">
+    <SettingsPage title="Security">
       <SettingsPanel icon={Key} title="Password">
-        <ActionRow title="Change password" description="We'll email you a secure link to set a new one.">
+        <ActionRow title="Change password">
           <Link href={AUTH_ROUTES.FORGOT_PASSWORD}><AppButton size="sm" variant="secondary" startContent={<LockKey size={15} />} label="Send reset link" /></Link>
         </ActionRow>
       </SettingsPanel>
@@ -316,9 +316,9 @@ export function PrivacySettings() {
   const exports = exportsQuery.data ?? [];
 
   return (
-    <SettingsPage title="Privacy & data" description="Download your records, or delete your account.">
+    <SettingsPage title="Privacy & data">
       <SettingsPanel icon={DownloadSimple} title="Your data">
-        <ActionRow title="Download all your data" description="A complete copy of your records. Changing plan never removes this.">
+        <ActionRow title="Download all your data">
           <AppButton size="sm" variant="secondary" startContent={<DownloadSimple size={15} />} label="Request export" isLoading={createExport.isPending} onPress={() => createExport.mutate()} />
         </ActionRow>
         {privacyQuery.data ? (
@@ -360,7 +360,7 @@ export function PrivacySettings() {
         <ActionRow
           tone="danger"
           title={activeWs?.kind === "personal" ? "Delete personal workspace" : "Delete my account"}
-          description="You have 60 days to change your mind."
+          description="You can undo it for 60 days."
         >
           <AppButton size="sm" variant="danger" startContent={<Trash size={15} />} label="Delete" onPress={() => { setDeleteOpen(true); previewDel.mutate(); }} />
         </ActionRow>

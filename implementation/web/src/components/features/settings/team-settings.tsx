@@ -8,7 +8,7 @@
 // Staff on payroll are free; only people who can log in use a seat.
 // Every edit and confirmation is a drawer, never a modal.
 
-import { CaretRight, Check, Copy, Envelope, Eye, IdentificationBadge, Plus, Trash, UserMinus, UserPlus, UsersThree, WhatsappLogo } from "@phosphor-icons/react";
+import { Check, Copy, Envelope, Eye, IdentificationBadge, Plus, Trash, UserMinus, UserPlus, UsersThree, WhatsappLogo } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -171,7 +171,6 @@ export function InviteMemberDrawer({ workspaceId, isOpen, onClose, defaultEmail 
         <div className="space-y-5">
           <AppInput label="Email" type="email" isRequired placeholder="name@example.com" value={email} onChange={(event) => setEmail(event.target.value)} autoFocus={!defaultEmail} />
           {team.isPending ? <div className="h-40 animate-pulse rounded-xl bg-surface-secondary" /> : <RoleChoice roles={roles} value={role} onChange={setRoleCode} />}
-          <p className="text-[12.5px] text-muted">Already on Rekordly? This business is added to their account. Their own records stay private.</p>
         </div>
       )}
     </FormDrawer>
@@ -236,7 +235,6 @@ export function MembersSettings({ workspaceId }: { workspaceId: number }) {
   return (
     <SettingsPage
       title="Members"
-      description="People who can log in to this business."
       actions={canManage ? <AppButton startContent={<UserPlus size={16} weight="bold" />} label="Invite member" onPress={() => setInviteOpen(true)} /> : undefined}
     >
       {!canManage ? (
@@ -250,7 +248,7 @@ export function MembersSettings({ workspaceId }: { workspaceId: number }) {
               action={canBuy ? <Link href="/plans"><AppButton size="sm" variant={seatsFull ? "primary" : "secondary"} label={seatsFull ? "Add seats" : "Change plan"} /></Link> : undefined}
             >
               <UsageMeterRow label="Seats in use" used={seats.consumed} limit={seats.limit}
-                hint={seatsFull ? "All seats are in use." : "Staff on payroll are free. Only people who log in use a seat."} />
+                hint={seatsFull ? "All seats are in use." : "Payroll staff are free."} />
             </SettingsPanel>
           ) : null}
 
@@ -483,7 +481,6 @@ export function RolesSettings({ workspaceId }: { workspaceId: number }) {
   return (
     <SettingsPage
       title="Roles & access"
-      description="Create a role for each kind of job, then give each member one."
       actions={canManage ? <AppButton startContent={<Plus size={16} weight="bold" />} label="New role" onPress={() => open(null)} /> : undefined}
     >
       {!canManage ? (
@@ -531,7 +528,6 @@ export function RolesSettings({ workspaceId }: { workspaceId: number }) {
           )}
         />
       )}
-      <p className="flex items-center gap-1.5 text-[12.5px] text-muted"><CaretRight size={12} aria-hidden="true" />The owner always has full access and isn&apos;t listed here.</p>
       {editing ? <RoleDrawer key={editing.key} workspaceId={workspaceId} role={editing.role} roles={roles} onClose={() => setEditing(null)} /> : null}
     </SettingsPage>
   );

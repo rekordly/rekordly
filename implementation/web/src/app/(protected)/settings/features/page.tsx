@@ -11,7 +11,7 @@ export default function WorkspaceFeaturesPage() {
   const canManage = hasWorkspacePermission(scope, PERMISSIONS.SETTINGS_MANAGE);
 
   return (
-    <SettingsPage title="Features" description="Show only what you use. Sales, records and reports are always on.">
+    <SettingsPage title="Features">
       <WorkspaceGate>
         {({ workspaceId }) => (
           <div>

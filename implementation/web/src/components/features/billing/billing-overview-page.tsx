@@ -78,7 +78,7 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
 
   if (!canViewBilling) {
     return (
-      <SettingsPage title="Plan & billing" description="Your plan, what you've used and how you pay.">
+      <SettingsPage title="Plan & billing">
         <Alert status="error" title="Permission required" description="Ask the owner for billing access." />
       </SettingsPage>
     );
@@ -99,10 +99,7 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
   const renewal = sub?.cancel_at_period_end ? "Ends" : "Renews";
 
   return (
-    <SettingsPage
-      title="Plan & billing"
-      description={scope.active?.name ? `Your plan, usage and payments for ${scope.active.name}.` : "Your plan, what you've used and how you pay."}
-    >
+    <SettingsPage title="Plan & billing">
       {snapQ.isError || subjectQ.isError ? <Alert status="warning" title="Couldn't load your plan" description="Refresh the page to try again." /> : null}
       {snap?.scheduled_change ? (
         <Alert status="info" title="Plan change scheduled" description={`You move to ${snap.scheduled_change.plan_name} on ${formatDate(snap.scheduled_change.effective_at)}.`} />
@@ -191,7 +188,7 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
         <SettingsPanel icon={XCircle} title="Change or cancel">
           <div className="border-t border-separator pt-3.5">
             {isPaidPlan ? (
-              <ActionRow title="Move to a smaller plan" description="See what changes first. Nothing is deleted.">
+              <ActionRow title="Move to a smaller plan">
                 <Link href="/billing/downgrade"><AppButton size="sm" variant="secondary" label="Preview downgrade" /></Link>
               </ActionRow>
             ) : null}

@@ -78,7 +78,7 @@ function WorkspaceGeneral({ workspaceId, isBusiness }: WorkspaceInfo) {
   ];
 
   return (
-    <SettingsPage title="General" description="Your workspace's name, location and contact details.">
+    <SettingsPage title="General">
       {profile.isError ? <Alert status="error" description="Couldn't load workspace details." /> : null}
       {profile.isPending ? (
         <><CardSkeleton lines={5} /><CardSkeleton lines={4} /></>

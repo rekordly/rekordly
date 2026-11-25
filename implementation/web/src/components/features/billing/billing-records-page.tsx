@@ -2,7 +2,7 @@
 
 import { AppSelect } from "@/components/ui/app-select";
 import { toast } from "@heroui/react";
-import { DownloadSimple, FileText, Receipt, ShieldCheck, WarningCircle } from "@phosphor-icons/react";
+import { Check, DownloadSimple, FileText, Receipt, ShieldCheck, SquaresFour, WarningCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -11,7 +11,10 @@ import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { EmptyState, StatusPill } from "@/components/ui/page";
-import { SettingsPage } from "@/components/ui/settings";
+import { SettingsPage, SettingsPanel } from "@/components/ui/settings";
+import { CardSkeleton } from "@/components/ui/cards";
+import { planName } from "@/lib/billing-plans";
+import { PLAN_FEATURE_GROUPS, entitlementRowValue } from "@/lib/plan-features";
 import { RecordCard } from "@/components/ui/record-card";
 import { billingApi, billingKeys } from "@/lib/billing";
 import { formatDate } from "@/lib/format";
@@ -39,14 +42,14 @@ function BillingTransactionsContent({ workspaceId }: WorkspaceInfo) {
 
   if (!canViewDocs) {
     return (
-      <SettingsPage title="Payments" description="Rekordly subscription charges and refunds.">
+      <SettingsPage title="Payments">
         <Alert status="error" title="Permission required" description="Staff cannot view billing instruments or receipts by default (billing.view_documents required)." />
       </SettingsPage>
     );
   }
 
   return (
-    <SettingsPage title="Payments" description="Verified subscription charges, renewals, and refunds.">
+    <SettingsPage title="Payments">
       <DataView<BillingTransaction>
         selectable={false}
         title="Transactions"
@@ -95,14 +98,14 @@ function BillingDocumentsContent({ workspaceId }: WorkspaceInfo) {
 
   if (!canViewDocs) {
     return (
-      <SettingsPage title="Receipts" description="Rekordly subscription receipts and invoices.">
+      <SettingsPage title="Receipts">
         <Alert status="error" title="Permission required" description="Staff cannot view billing documents (billing.view_documents required)." />
       </SettingsPage>
     );
   }
 
   return (
-    <SettingsPage title="Receipts" description="Downloadable Rekordly receipts, separate from your Business customer invoices.">
+    <SettingsPage title="Receipts">
       <DataView<BillingDocument>
         selectable={false}
         title="Documents"
@@ -190,7 +193,7 @@ function DowngradeImpactContent({ workspaceId }: WorkspaceInfo) {
 
   if (!canViewBilling) {
     return (
-      <SettingsPage title="Downgrade preview" description="Preview restrictions before changing plans.">
+      <SettingsPage title="Downgrade preview">
         <Alert status="error" title="Permission required" description="You lack billing.view permission." />
       </SettingsPage>
     );
@@ -199,7 +202,6 @@ function DowngradeImpactContent({ workspaceId }: WorkspaceInfo) {
   return (
     <SettingsPage
       title="Downgrade preview"
-      description="A downgrade limits new records above the new plan's limits. It never deletes anything."
       actions={
         <Link href="/reports/accounting">
           <AppButton variant="tertiary" label="Export all records" />
@@ -277,52 +279,70 @@ function EntitlementsMatrixContent({ workspaceId }: WorkspaceInfo) {
 
   if (!canViewBilling) {
     return (
-      <SettingsPage title="Plan features" description="Server-resolved feature keys.">
-        <Alert status="error" title="Permission required" description="You lack billing.view permission." />
+      <SettingsPage title="Plan features">
+        <Alert status="error" title="Permission required" description="Ask the owner for billing access." />
       </SettingsPage>
     );
   }
 
-  const rows = Object.values(snapQ.data?.features ?? {});
+  const features = snapQ.data?.features;
+  const plan = snapQ.data?.plan;
+  const groups = PLAN_FEATURE_GROUPS.map((group) => ({ ...group, rows: group.rows.filter((row) => row.always || entitlementRowValue(features, row) !== undefined) }))
+    .filter((group) => group.rows.length > 0);
+  const [limits, ...rest] = groups;
 
   return (
-    <SettingsPage title="Plan features" description="Authoritative server-resolved feature keys for this workspace.">
-      <DataView
-        selectable={false}
-        title="Resolved feature keys"
-        rows={rows}
-        rowKey={(r) => r.feature_key}
-        isLoading={snapQ.isPending}
-        isError={snapQ.isError}
-        searchPlaceholder="Search feature or source"
-        getSearchText={(r) => `${r.feature_key} ${r.grant_type} ${r.source}`}
-        columns={[
-          { key: "k", label: "Feature key", render: (r) => <span className="font-mono text-xs">{r.feature_key}</span> },
-          { key: "t", label: "Type", render: (r) => r.grant_type },
-          {
-            key: "v",
-            label: "Granted value",
-            render: (r) =>
-              r.grant_type === "boolean" ? (
-                <StatusPill tone={r.bool_value ? "success" : "neutral"}>{r.bool_value ? "Enabled" : "Not included"}</StatusPill>
-              ) : r.grant_type === "enum" ? (
-                r.text_value
-              ) : (
-                String(r.int_value)
-              ),
-          },
-          { key: "s", label: "Source", render: (r) => <span className="text-xs text-default-500">{r.source}</span> },
-        ]}
-        renderCard={(r) => (
-          <RecordCard
-            icon={<ShieldCheck size={18} weight="duotone" />}
-            reference={r.source}
-            title={r.feature_key}
-            amount={r.grant_type === "boolean" ? (r.bool_value ? "Enabled" : "Locked") : r.grant_type === "enum" ? r.text_value : String(r.int_value)}
-          />
-        )}
-        empty={<EmptyState icon={ShieldCheck} title="No entitlements loaded" description="Select a workspace to inspect entitlements." />}
-      />
+    <SettingsPage
+      title="Plan features"
+      actions={<Link href="/plans"><AppButton size="sm" startContent={<SquaresFour size={15} />} label="Compare plans" /></Link>}
+    >
+      {snapQ.isError ? <Alert status="error" description="Couldn't load your plan." /> : null}
+      {snapQ.isPending ? (
+        <><CardSkeleton lines={4} /><CardSkeleton lines={4} /></>
+      ) : !features ? (
+        <EmptyState icon={ShieldCheck} title="No plan loaded" description="Open a workspace to see its plan." />
+      ) : (
+        <>
+          {limits && limits.title === "Overview" ? (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {limits.rows.map((row) => {
+                const value = entitlementRowValue(features, row);
+                return (
+                  <div key={row.label} className="rounded-2xl border border-border bg-surface px-4 py-3.5">
+                    <p className="text-[12.5px] text-muted">{row.label}</p>
+                    <p className="mt-1 text-[20px] font-semibold tabular">
+                      {typeof value === "number" ? (value < 0 ? "Unlimited" : row.format ? row.format(value) : value.toLocaleString()) : "—"}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+          {(limits && limits.title === "Overview" ? rest : groups).map((group) => (
+            <SettingsPanel key={group.title} title={group.title}>
+              <ul className="grid border-t border-separator sm:grid-cols-2 sm:gap-x-8">
+                {group.rows.map((row) => {
+                  const value = entitlementRowValue(features, row);
+                  const on = typeof value === "boolean" ? value : typeof value === "number" ? value !== 0 : false;
+                  return (
+                    <li key={row.label} className="flex items-center justify-between gap-3 border-b border-separator py-2.5 text-[13.5px]">
+                      <span className={on ? "" : "text-muted"}>{row.label}</span>
+                      {typeof value === "number" && value !== 0 ? (
+                        <span className="font-medium tabular">{value < 0 ? "Unlimited" : row.format ? row.format(value) : value.toLocaleString()}</span>
+                      ) : on ? (
+                        <span className="grid size-5 place-items-center rounded-full bg-success/15 text-success" aria-label="Included"><Check size={11} weight="bold" /></span>
+                      ) : (
+                        <Link href="/plans" className="text-[12px] font-semibold text-primary hover:underline">Upgrade</Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </SettingsPanel>
+          ))}
+          {plan ? <p className="text-[12.5px] text-muted">On {planName(plan)}.</p> : null}
+        </>
+      )}
     </SettingsPage>
   );
 }

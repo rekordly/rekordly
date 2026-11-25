@@ -15,7 +15,8 @@ export interface PlanVersion {
   plan_code: string;
   version: number;
   display_name: string;
-  subject_type: "personal" | "business";
+  /** "account" plans cover the owner's personal space and businesses together. */
+  subject_type: "personal" | "business" | "account";
   billing_interval: BillingInterval;
   currency: string;
   price_minor: string;

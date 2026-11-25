@@ -31,11 +31,10 @@ export function SettingsShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="mx-auto w-full max-w-[1180px]">
-      <h1 className="pt-2 font-heading text-[26px] font-semibold tracking-[-0.02em]">Settings</h1>
-      <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:gap-10">
-        <nav aria-label="Settings" className="lg:sticky lg:top-6 lg:w-56 lg:shrink-0 lg:self-start">
+      <div className="flex flex-col gap-5 lg:flex-row lg:gap-8">
+        <nav aria-label="Settings" className="sticky top-0 z-10 -mx-4 bg-background px-4 py-2 lg:mx-0 lg:w-52 lg:shrink-0 lg:self-start lg:px-0 lg:py-0 lg:pt-1">
           {/* Phones and tablets: one scrolling row of pills. */}
-          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden">
+          <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden">
             {groups.flatMap((group) => group.items).map((item) => (
               <Link
                 key={item.href}
@@ -50,7 +49,7 @@ export function SettingsShell({ children }: { children: ReactNode }) {
             ))}
           </div>
           {/* Desktop: grouped list. */}
-          <div className="hidden space-y-5 lg:block">
+          <div className="hidden space-y-4 lg:block">
             {groups.map((group) => (
               <div key={group.title}>
                 <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{group.title}</p>
@@ -63,7 +62,7 @@ export function SettingsShell({ children }: { children: ReactNode }) {
                         <Link
                           href={item.href}
                           aria-current={active ? "page" : undefined}
-                          className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] transition-colors ${
+                          className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13.5px] transition-colors ${
                             active ? "bg-surface-tertiary font-semibold text-foreground" : "text-muted hover:bg-surface-secondary hover:text-foreground"
                           }`}
                         >
@@ -78,7 +77,7 @@ export function SettingsShell({ children }: { children: ReactNode }) {
             ))}
           </div>
         </nav>
-        <div className="min-w-0 flex-1 pb-6">{children}</div>
+        <div className="min-w-0 flex-1 pb-6 lg:pt-1">{children}</div>
       </div>
     </div>
   );
@@ -87,11 +86,11 @@ export function SettingsShell({ children }: { children: ReactNode }) {
 /** One settings page: a title, one short line, optional actions, then panels. */
 export function SettingsPage({ title, description, actions, children }: { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
-    <div className="max-w-[880px] space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3 pb-1">
+    <div className="max-w-[860px] space-y-4">
+      <header className="flex min-h-10 flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[20px] font-semibold tracking-[-0.01em]">{title}</h2>
-          {description ? <p className="mt-0.5 text-[13.5px] text-muted">{description}</p> : null}
+          <h1 className="text-[20px] font-semibold tracking-[-0.01em]">{title}</h1>
+          {description ? <p className="mt-0.5 text-[13px] text-muted">{description}</p> : null}
         </div>
         {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </header>
@@ -108,7 +107,7 @@ export function SettingsPanel({ icon, title, action, children, className = "" }:
   return (
     <CardFrame className={className}>
       <CardHeader icon={icon} title={title} action={action} />
-      {children ? <div className="mt-4">{children}</div> : null}
+      {children ? <div className="mt-3">{children}</div> : null}
     </CardFrame>
   );
 }
@@ -121,7 +120,7 @@ export function FieldList({ children }: { children: ReactNode }) {
 export function FieldRow({ label, children }: { label: ReactNode; children: ReactNode }) {
   const empty = children === null || children === undefined || children === "";
   return (
-    <div className="grid gap-0.5 py-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-4">
+    <div className="grid gap-0.5 py-2.5 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">
       <dt className="text-[13px] text-muted">{label}</dt>
       <dd className={`min-w-0 text-[14px] break-words ${empty ? "text-muted" : "font-medium"}`}>{empty ? "Not set" : children}</dd>
     </div>

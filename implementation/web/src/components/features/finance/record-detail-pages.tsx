@@ -22,7 +22,8 @@ import { SaleReturnSheet } from "./sale-return-sheet";
 import { ConfirmSaleModal } from "./confirm-sale-modal";
 import { FulfillSaleDialog } from "./fulfill-sale-dialog";
 import { PaymentDrawer } from "./payment-drawer";
-import { ActivityCard, CollapsibleCard, DetailsPanel, DocumentActions, DocumentError, DocumentItemsCard, DocumentShell, DocumentSkeleton, ItemsTable, SummaryRow, minorToInput } from "./document-page";
+import { ActivityCard, CollapsibleCard, DetailsPanel, DocumentActions, DocumentError, DocumentShell, DocumentSkeleton, SummaryRow, minorToInput } from "./document-page";
+import { InvoiceDocument } from "./invoice-document";
 import { RecordStatus } from "./record-status";
 import { StatusBadge, useAccountOptions, useCategoryOptions, useFinanceAction, WorkspaceGate } from "./shared";
 
@@ -158,6 +159,14 @@ function InvoiceRecord({ workspaceId, id, action }: { workspaceId: number; id: n
     queryFn: () => posApi.returnable(workspaceId, linkedSaleId!),
     enabled: Boolean(linkedSaleId),
   });
+  const business = useQuery({ queryKey: ["settings-profile", workspaceId], queryFn: () => financeApi.getWorkspaceSettings(workspaceId), staleTime: 5 * 60_000 });
+  const customerId = query.data?.invoice.customer_id;
+  const customer = useQuery({
+    queryKey: [...moneyKeys.workspace(workspaceId), "customer-detail", customerId],
+    queryFn: () => financeApi.getCustomerDetail(workspaceId, customerId!),
+    enabled: Boolean(customerId),
+    staleTime: 5 * 60_000,
+  });
   const deliveries = useQuery({
     queryKey: [...moneyKeys.workspace(workspaceId), "invoice-deliveries", id],
     queryFn: () => docsSharingApi.listDeliveries(workspaceId, "invoice", id),
@@ -219,28 +228,14 @@ function InvoiceRecord({ workspaceId, id, action }: { workspaceId: number; id: n
       {invoice.notes && <SummaryRow label="Notes">{invoice.notes}</SummaryRow>}
     </DetailsPanel>}
   >
-    <DocumentItemsCard
-      count={items?.length}
-      totals={[
-        { label: "Subtotal", value: money(invoice.subtotal_minor ?? invoice.total_amount_minor) },
-        ...(BigInt(invoice.discount_minor ?? 0) > BigInt(0) ? [{ label: "Discount", value: `−${money(invoice.discount_minor ?? 0)}` }] : []),
-        ...(BigInt(invoice.delivery_fee_minor ?? 0) > BigInt(0) ? [{ label: "Delivery", value: money(invoice.delivery_fee_minor ?? 0) }] : []),
-        ...(BigInt(invoice.tax_amount_minor ?? 0) > BigInt(0) ? [{ label: "Tax", value: money(invoice.tax_amount_minor ?? 0) }] : []),
-        { label: "Total", value: money(invoice.total_amount_minor) },
-        { label: "Paid", value: money(BigInt(invoice.paid_amount_minor ?? 0) - BigInt(reduction)) },
-        ...(BigInt(reduction) > BigInt(0) ? [{ label: "Reduced by returns", value: `−${money(reduction)}` }] : []),
-        { label: remaining > BigInt(0) ? "Balance due" : "Balance", value: money(remaining > BigInt(0) ? remaining : BigInt(0)), strong: true, tone: remaining > BigInt(0) ? undefined : ("success" as const) },
-      ]}
-    >
-      <ItemsTable rows={items ?? []} rowKey={(row) => row.id}
-        columns={[
-          { key: "description", label: "Item", render: (row) => <span className="font-semibold">{row.description}</span> },
-          { key: "quantity", label: "Quantity", align: "right", render: (row) => row.quantity },
-          { key: "price", label: "Unit price", align: "right", render: (row) => money(row.unit_price_minor) },
-          { key: "amount", label: "Amount", align: "right", render: (row) => <span className="font-semibold">{money(row.amount_minor)}</span> },
-        ]}
-        card={(row) => ({ title: row.description, sub: `${row.quantity} × ${money(row.unit_price_minor)}`, amount: money(row.amount_minor) })} />
-    </DocumentItemsCard>
+    <InvoiceDocument
+      invoice={invoice}
+      items={items ?? []}
+      taxLines={query.data.tax_lines}
+      from={{ name: business.data?.name ?? "Your business", address: business.data?.address, email: business.data?.contact_email, phone: business.data?.contact_phone }}
+      to={{ name: invoice.customer_name, email: customer.data?.customer.email, phone: customer.data?.customer.phone }}
+      paidMinor={BigInt(invoice.paid_amount_minor ?? 0) - BigInt(reduction)}
+    />
     <ActivityCard
       empty={returnable.isPending ? "Loading activity…" : "No payments or returns yet."}
       items={[
