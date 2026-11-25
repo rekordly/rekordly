@@ -472,6 +472,7 @@ const createSubscription = `-- name: CreateSubscription :one
 INSERT INTO subscriptions (
     billing_subject_id, plan_version_id, state, billing_interval, paid_through_at, state_reason
 ) VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (billing_subject_id) DO NOTHING
 RETURNING id, billing_subject_id, plan_version_id, state, billing_interval, current_period_start, paid_through_at, grace_ends_at, cancel_at_period_end, cancelled_at, provider_sub_ref, entitlement_revision, state_reason, last_event_at, created_at, updated_at
 `
 

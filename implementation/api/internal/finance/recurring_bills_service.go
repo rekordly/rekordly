@@ -313,6 +313,13 @@ func (s *Service) SettleRecurringBill(ctx context.Context, workspaceID, userID, 
 	if err != nil {
 		return db.RecurringBillPayment{}, errRecurringBillDue
 	}
+	var limit int64
+	if !skip {
+		limit, err = s.activeResourceLimit(ctx, workspaceID, FeatRecordsConfirmedMonthly)
+		if err != nil {
+			return db.RecurringBillPayment{}, err
+		}
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return db.RecurringBillPayment{}, err
@@ -355,6 +362,9 @@ func (s *Service) SettleRecurringBill(ctx context.Context, workspaceID, userID, 
 		IdempotencyKey: operationKey, CreatedByUserID: pgtype.Int8{Int64: userID, Valid: true},
 	}
 	if !skip {
+		if err := checkRecordCapacity(ctx, tx, q, workspaceID, limit); err != nil {
+			return db.RecurringBillPayment{}, err
+		}
 		if err := s.postRecurringBillPayment(ctx, q, workspaceID, userID, bill, in, &post); err != nil {
 			return db.RecurringBillPayment{}, err
 		}

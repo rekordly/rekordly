@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/rekordly/rekordly-api/internal/db"
 )
@@ -187,6 +188,9 @@ func (s *Service) ResolveSubjectForWorkspace(ctx context.Context, workspaceID in
 			PaidThroughAt:    paidThrough,
 			StateReason:      "initial_workspace_grant",
 		})
+		if isNoRows(err) {
+			sub, err = s.queries.GetSubscriptionBySubject(ctx, subj.ID)
+		}
 		if err != nil {
 			return db.BillingSubject{}, db.Subscription{}, err
 		}
@@ -650,7 +654,20 @@ func (s *Service) GetUsageSummary(ctx context.Context, subjectID int64) ([]Usage
 		limit := def.IntValue
 		var purchased *int64
 		// For active-count resources, read real active counts from workspace
+		meterStart, meterEnd := pStart, pEnd
 		switch fk {
+		case FeatRecordsConfirmedMonthly:
+			profile, err := s.queries.GetWorkspaceProfile(ctx, snap.Subject.WorkspaceID)
+			if err != nil {
+				return nil, err
+			}
+			monthStart, monthEnd := recordUsageMonth(now, profile.Timezone)
+			meterStart, meterEnd = monthStart, monthEnd.Add(-time.Second)
+			used, err = countConfirmedRecords(ctx, s.pool, snap.Subject.WorkspaceID, monthStart, monthEnd)
+			if err != nil {
+				return nil, err
+			}
+			c.Reserved, c.ManualAdjustment = 0, 0
 		case FeatAIDraftMonthly:
 			usage, err := s.GetAIUsage(ctx, snap.Subject.WorkspaceID, 0)
 			if err != nil {
@@ -690,7 +707,7 @@ func (s *Service) GetUsageSummary(ctx context.Context, subjectID int64) ([]Usage
 		}
 		out = append(out, UsageMeter{
 			FeatureKey: fk, Consumed: reportedUsed, Reserved: c.Reserved, ManualAdjustment: c.ManualAdjustment,
-			Limit: limit, PercentUsed: pct, WarningLevel: warn, PeriodStart: pStart, PeriodEnd: pEnd,
+			Limit: limit, PercentUsed: pct, WarningLevel: warn, PeriodStart: meterStart, PeriodEnd: meterEnd,
 			PurchasedCreditsRemaining: purchased,
 		})
 	}
@@ -862,4 +879,51 @@ func (s *Service) InvitationSeatLimit(ctx context.Context, workspaceID int64, ro
 		feature = FeatBusinessAccountantMax
 	}
 	return s.activeResourceLimit(ctx, workspaceID, feature)
+}
+
+func recordUsageMonth(now time.Time, timezone string) (time.Time, time.Time) {
+	location, err := time.LoadLocation(timezone)
+	if err != nil {
+		location = time.UTC
+	}
+	local := now.In(location)
+	start := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, location)
+	return start.UTC(), start.AddDate(0, 1, 0).UTC()
+}
+
+func countConfirmedRecords(ctx context.Context, conn interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, workspaceID int64, start, end time.Time) (int64, error) {
+	var count int64
+	err := conn.QueryRow(ctx, `
+		SELECT (
+			SELECT count(*) FROM money_records record
+			WHERE record.workspace_id = $1 AND record.confirmed_at >= $2 AND record.confirmed_at < $3
+		) + (
+			SELECT count(*) FROM money_transactions txn
+			WHERE txn.workspace_id = $1 AND txn.posted_at >= $2 AND txn.posted_at < $3
+			  AND txn.reversal_of_id IS NULL
+			  AND NOT EXISTS (SELECT 1 FROM money_records record
+				WHERE record.workspace_id = txn.workspace_id AND record.transaction_id = txn.id)
+		)`, workspaceID, start, end).Scan(&count)
+	return count, err
+}
+
+func checkRecordCapacity(ctx context.Context, tx pgx.Tx, q *db.Queries, workspaceID, limit int64) error {
+	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
+		return err
+	}
+	profile, err := q.GetWorkspaceProfile(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	start, end := recordUsageMonth(time.Now(), profile.Timezone)
+	count, err := countConfirmedRecords(ctx, tx, workspaceID, start, end)
+	if err != nil {
+		return err
+	}
+	if count >= limit {
+		return ErrPlanLimitReached
+	}
+	return nil
 }

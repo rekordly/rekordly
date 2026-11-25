@@ -283,6 +283,10 @@ func (h *Handler) createTransaction(c *gin.Context) {
 	}
 
 	detail, err := h.service.CreateTransaction(c.Request.Context(), wsCtx.WorkspaceID, wsCtx.UserID, in)
+	if errors.Is(err, ErrPlanLimitReached) {
+		writeBlueprint13Error(c, err)
+		return
+	}
 	if err != nil {
 		code := "TRANSACTION_FAILED"
 		status := http.StatusBadRequest

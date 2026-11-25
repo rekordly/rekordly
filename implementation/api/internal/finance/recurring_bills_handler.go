@@ -19,6 +19,8 @@ func (h *Handler) RegisterRecurringBillRoutes(protected *gin.RouterGroup) {
 
 func recurringBillError(c *gin.Context, err error) {
 	switch {
+	case errors.Is(err, ErrPlanLimitReached):
+		writeBlueprint13Error(c, err)
 	case errors.Is(err, ErrNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": "Could not find this bill."}})
 	case errors.Is(err, ErrForbiddenAccount), errors.Is(err, ErrForbiddenCategory):

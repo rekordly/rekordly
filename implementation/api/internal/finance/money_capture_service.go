@@ -422,6 +422,10 @@ func (s *Service) ConfirmMoneyRecord(ctx context.Context, workspaceID, userID in
 		return MoneyRecordConfirmation{}, ErrDraftVersionConflict
 	}
 
+	limit, err := s.activeResourceLimit(ctx, workspaceID, FeatRecordsConfirmedMonthly)
+	if err != nil {
+		return MoneyRecordConfirmation{}, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return MoneyRecordConfirmation{}, err
@@ -486,6 +490,10 @@ func (s *Service) ConfirmMoneyRecord(ctx context.Context, workspaceID, userID in
 	}
 	if draft.State != "saved" && draft.State != "needs_review" && draft.State != "failed" {
 		return MoneyRecordConfirmation{}, ErrDraftNotConfirmable
+	}
+
+	if err := checkRecordCapacity(ctx, tx, qtx, workspaceID, limit); err != nil {
+		return MoneyRecordConfirmation{}, err
 	}
 
 	normalized, _, err := s.normalizeMoneyRecordDraft(ctx, qtx, workspaceID, workspaceKind, draftToInput(draft), true)

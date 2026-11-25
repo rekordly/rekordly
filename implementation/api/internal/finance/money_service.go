@@ -524,6 +524,17 @@ func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int
 		}
 	}
 
+	status := strings.ToLower(strings.TrimSpace(in.Status))
+	posting := status == "" || status == "posted"
+	var limit int64
+	if posting {
+		var err error
+		limit, err = s.activeResourceLimit(ctx, workspaceID, FeatRecordsConfirmedMonthly)
+		if err != nil {
+			return TransactionDetail{}, err
+		}
+	}
+
 	// Execute within database transaction
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -531,7 +542,13 @@ func (s *Service) CreateTransaction(ctx context.Context, workspaceID, userID int
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	detail, err := s.createTransactionInTx(ctx, s.queries.WithTx(tx), workspaceID, userID, in)
+	q := s.queries.WithTx(tx)
+	if posting {
+		if err := checkRecordCapacity(ctx, tx, q, workspaceID, limit); err != nil {
+			return TransactionDetail{}, err
+		}
+	}
+	detail, err := s.createTransactionInTx(ctx, q, workspaceID, userID, in)
 	if err != nil {
 		return TransactionDetail{}, err
 	}

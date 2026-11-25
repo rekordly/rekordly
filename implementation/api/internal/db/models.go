@@ -97,6 +97,11 @@ type AiDraft struct {
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
 }
 
+type AiPackReservation struct {
+	ReservationID   int64 `json:"reservation_id"`
+	AddonInstanceID int64 `json:"addon_instance_id"`
+}
+
 type AiProviderUsageLog struct {
 	ID              int64              `json:"id"`
 	WorkspaceID     int64              `json:"workspace_id"`

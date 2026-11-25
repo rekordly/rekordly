@@ -461,3 +461,51 @@ func TestBlueprint13_ActiveAccountLimit(t *testing.T) {
 	require.True(t, restored.Account.IsActive)
 	require.Equal(t, firstID, restored.Account.ID)
 }
+
+func TestBlueprint13_MonthlyRecordLimit(t *testing.T) {
+	pool, workspaceID, _, ownerID, _ := createBlueprint13Env(t, "bp13-record-limit")
+	ctx := context.Background()
+	svc := finance.NewService(pool)
+	account, err := svc.CreatePersonalAccount(ctx, workspaceID, finance.CreateAccountInput{Name: "Main account", AccountType: "bank"})
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM ledger_lines WHERE workspace_id = $1`, workspaceID)
+		_, _ = pool.Exec(ctx, `DELETE FROM ledger_entries WHERE workspace_id = $1`, workspaceID)
+		_, _ = pool.Exec(ctx, `DELETE FROM money_transactions WHERE workspace_id = $1`, workspaceID)
+	})
+	_, err = pool.Exec(ctx, `INSERT INTO money_transactions
+		(workspace_id, direction, status, amount_minor, currency, effective_date, money_account_id, posted_at)
+		SELECT $1, 'money_in', 'posted', 100, 'NGN', current_date, $2, now() FROM generate_series(1, 99)`,
+		workspaceID, account.ID)
+	require.NoError(t, err)
+
+	input := finance.CreateTransactionInput{
+		Direction: "money_in", Status: "posted", AmountMinor: 100, Currency: "NGN",
+		EffectiveDate: time.Now().UTC().Format("2006-01-02"), MoneyAccountID: account.ID, IdempotencyKey: "last-slot",
+	}
+	posted, err := svc.CreateTransaction(ctx, workspaceID, ownerID, input)
+	require.NoError(t, err)
+	replay, err := svc.CreateTransaction(ctx, workspaceID, ownerID, input)
+	require.NoError(t, err)
+	require.Equal(t, posted.Transaction.ID, replay.Transaction.ID)
+
+	input.IdempotencyKey = "over-limit"
+	_, err = svc.CreateTransaction(ctx, workspaceID, ownerID, input)
+	require.ErrorIs(t, err, finance.ErrPlanLimitReached)
+	input.Status, input.IdempotencyKey = "draft", "draft-over-limit"
+	_, err = svc.CreateTransaction(ctx, workspaceID, ownerID, input)
+	require.NoError(t, err)
+
+	subject, _, err := svc.ResolveSubjectForWorkspace(ctx, workspaceID)
+	require.NoError(t, err)
+	meters, err := svc.GetUsageSummary(ctx, subject.ID)
+	require.NoError(t, err)
+	for _, meter := range meters {
+		if meter.FeatureKey == finance.FeatRecordsConfirmedMonthly {
+			require.EqualValues(t, 100, meter.Consumed)
+			require.EqualValues(t, 100, meter.Limit)
+			return
+		}
+	}
+	t.Fatal("monthly record meter missing")
+}
