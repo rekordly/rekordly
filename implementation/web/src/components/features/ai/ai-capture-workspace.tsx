@@ -8,6 +8,7 @@
 
 import { toast } from "@heroui/react";
 import {
+  ArrowClockwise,
   ArrowSquareOut,
   CheckCircle,
   ClockCounterClockwise,
@@ -417,10 +418,20 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
                   <div className="h-24 w-full max-w-xl animate-pulse rounded-2xl bg-surface-secondary" />
                 </div>
               ) : null}
-              {messages.map((msg) => {
+              {messages.map((msg, idx) => {
                 const linkedDraft = msg.ai_draft_id ? (draftsById.get(msg.ai_draft_id) ?? msg.draft) : msg.draft;
                 const receipt = msg.role === "assistant" && msg.metadata?.action === "draft_confirmed" && Boolean(msg.metadata?.confirmed_record_id);
+                const isErrorReply = msg.role === "assistant" && msg.metadata?.action === "error";
                 const msgTasks = msg.role === "assistant" ? msg.metadata?.tasks : undefined;
+                let retryText = "";
+                if (isErrorReply) {
+                  for (let j = idx - 1; j >= 0; j--) {
+                    if (messages[j].role === "user" && messages[j].content.trim()) {
+                      retryText = messages[j].content;
+                      break;
+                    }
+                  }
+                }
                 return (
                   <Message
                     key={msg.id}
@@ -444,6 +455,26 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
                           <Link href={msg.metadata.confirmed_record_route || "/transactions"} className="inline-flex items-center gap-1 font-medium text-foreground hover:underline">
                             View record <ArrowSquareOut size={14} />
                           </Link>
+                        </div>
+                      ) : isErrorReply ? (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          {retryText ? (
+                            <AppButton
+                              size="sm"
+                              variant="secondary"
+                              startContent={<ArrowClockwise size={14} />}
+                              label="Retry"
+                              isDisabled={blocked || sendMessageMutation.isPending}
+                              onPress={() => send(retryText)}
+                            />
+                          ) : null}
+                          <AppButton
+                            size="sm"
+                            variant="ghost"
+                            startContent={<Receipt size={14} />}
+                            label="Add manually"
+                            onPress={openManual}
+                          />
                         </div>
                       ) : (
                         <>
@@ -482,7 +513,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
                       <Task
                         title="Reading your message"
                         streaming
-                        steps={[{ title: "Checking accounts and categories", status: "running" }]}
+                        steps={[{ title: "Understanding your request", status: "running" }]}
                       />
                     </TaskList>
                   }

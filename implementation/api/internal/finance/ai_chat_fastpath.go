@@ -19,13 +19,139 @@ func isChatGreetingOrHelp(msg string) bool {
 	switch norm {
 	case "hi", "hello", "hey", "hiya", "yo", "sup", "start",
 		"good morning", "good afternoon", "good evening", "good day",
-		"how are you", "how far", "what's up", "whats up",
+		"how are you", "how are you doing", "how you doing", "how's it going", "hows it going",
+		"how far", "what's up", "whats up",
 		"help", "what can you do", "menu", "options",
 		"thanks", "thank you", "ok", "okay", "cool", "got it", "great":
 		return true
 	default:
 		return false
 	}
+}
+
+// financeIntentKeywords are transaction/record words that signal the user is trying to log
+// or edit a financial entry rather than asking an unrelated general-purpose question.
+var financeIntentKeywords = []string{
+	"bought", "buy", "buying", "purchase", "purchased", "paid", "pay", "paying", "payment",
+	"spent", "spend", "spending", "expense", "expenses", "cost", "fee", "fees", "charge", "charges",
+	"received", "receive", "receiving", "income", "earned", "earn", "salary", "wage", "wages",
+	"sold", "sell", "selling", "sale", "sales", "invoice", "bill", "bills", "rent", "utility", "utilities",
+	"transfer", "transferred", "sent", "send", "deposit", "deposited", "withdraw", "withdrew", "withdrawal",
+	"refund", "refunded", "loan", "repaid", "repay", "borrowed", "lent", "subscription", "renewed",
+	"gig", "freelance", "client", "customer", "supplier", "vendor", "shop", "store", "market",
+	"fuel", "diesel", "petrol", "transport", "uber", "bolt", "data", "airtime", "internet", "power", "nepa", "phcn",
+	"groceries", "food", "lunch", "dinner", "drug", "drugs", "medicine", "hospital", "clinic", "school",
+	"paper", "stationery", "office", "phone", "laptop", "stock", "goods", "inventory", "materials",
+	"naira", "ngn", "usd", "gbp", "eur", "cash", "bank", "pos", "wallet", "gtb", "gtbank", "opay", "kuda", "zenith", "uba", "access",
+}
+
+var financeOverviewPhrases = []string{
+	"how much did i spend", "how much have i spent", "total spending", "total expenses",
+	"how much did i make", "how much did i earn", "total income", "my balance", "account balance",
+	"my profit", "net profit", "cash flow", "cashflow", "financial overview", "finance overview",
+	"summary of my", "spending summary", "expense report", "income report", "monthly report",
+}
+
+// classifyZeroTokenGuardrail runs before loading workspace accounts/categories or calling any LLM.
+// Returns:
+//   - "finance_summary_soon" if the user is asking for a financial overview/summary (coming soon)
+//   - "off_topic" if the message has no financial/record intent (e.g. "how are you doing 670", "write a poem")
+//   - "" if the message should proceed to the financial draft AI pipeline
+func classifyZeroTokenGuardrail(msg string) string {
+	low := strings.ToLower(strings.TrimSpace(msg))
+	if low == "" {
+		return "off_topic"
+	}
+
+	// 1. Check if the user is asking for a finance overview / report (planned future capability).
+	for _, phrase := range financeOverviewPhrases {
+		if strings.Contains(low, phrase) {
+			return "finance_summary_soon"
+		}
+	}
+
+	// 2. Check for explicit currency symbols (₦, $, £, €).
+	if strings.ContainsAny(low, "₦$£€") {
+		return ""
+	}
+
+	// 3. Check for any financial/record keyword as a whole word.
+	words := strings.FieldsFunc(low, func(r rune) bool {
+		return !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'))
+	})
+	wordSet := make(map[string]bool, len(words))
+	for _, w := range words {
+		wordSet[w] = true
+	}
+	for _, kw := range financeIntentKeywords {
+		if wordSet[kw] {
+			return ""
+		}
+	}
+
+	// No financial verb, item, account, or currency symbol -> block off-topic general chat at 0 tokens.
+	return "off_topic"
+}
+
+func (s *Service) handleZeroTokenGuardrailTurn(
+	ctx context.Context,
+	workspaceID int64,
+	conv db.AiConversation,
+	userMsgRow db.AiMessage,
+	guardrailKind, scopeHint string,
+) (AIChatTurnResult, error) {
+	wsKind := strings.ToLower(strings.TrimSpace(scopeHint))
+	if wsKind != "business" && wsKind != "personal" {
+		_ = s.pool.QueryRow(ctx, `SELECT kind FROM workspaces WHERE id = $1`, workspaceID).Scan(&wsKind)
+	}
+
+	var reply string
+	if guardrailKind == "finance_summary_soon" {
+		reply = "Financial summaries and insights in chat are coming soon. Right now I can help you record expenses, income, sales, and bills — or you can check your numbers on Reports."
+	} else {
+		reply = "I'm Rekordly's finance assistant, so I can only help with recording expenses, income, sales, and bills right now (financial overviews are coming soon). Describe a transaction to draft it, or pick an example below."
+	}
+
+	var suggestions []string
+	if wsKind == "personal" {
+		suggestions = []string{
+			"Spent ₦12,000 on groceries",
+			"Paid ₦8,000 for data",
+			"Received my salary today",
+		}
+	} else {
+		suggestions = []string{
+			"Bought office supplies ₦12,000",
+			"Paid ₦45,000 for diesel",
+			"Received ₦150,000 from customer",
+		}
+	}
+
+	meta := AIMessageMetadata{
+		Action:         "guardrail",
+		CreditsCharged: 0,
+		Suggestions:    suggestions,
+	}
+	metaBytes, _ := json.Marshal(meta)
+
+	assistRow, err := s.queries.CreateAIMessage(ctx, db.CreateAIMessageParams{
+		ConversationID: conv.ID,
+		WorkspaceID:    workspaceID,
+		Role:           "assistant",
+		Content:        reply,
+		Metadata:       metaBytes,
+	})
+	if err != nil {
+		return AIChatTurnResult{}, err
+	}
+	_ = s.queries.TouchAIConversation(ctx, db.TouchAIConversationParams{ID: conv.ID, WorkspaceID: workspaceID})
+
+	return AIChatTurnResult{
+		Conversation:     toAIConversationDTO(conv),
+		UserMessage:      toAIMessageDTO(userMsgRow, nil),
+		AssistantMessage: toAIMessageDTO(assistRow, nil),
+		Drafts:           []AIDraftDTO{},
+	}, nil
 }
 
 func (s *Service) handleZeroTokenGreetingTurn(

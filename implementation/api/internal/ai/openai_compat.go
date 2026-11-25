@@ -92,6 +92,15 @@ func (p *OpenAICompatProvider) ParseMoneyDraft(ctx context.Context, req ParseMon
 			{"role": "user", "content": buildDynamicTurnJSON(req)},
 		},
 	}
+	// Z.ai GLM-4.7 thinking models can burn max_tokens on reasoning instead of JSON unless
+	// thinking is disabled for low/medium effort.
+	if p.providerName == "zai" {
+		if req.Effort == "high" {
+			bodyObj["thinking"] = map[string]string{"type": "enabled"}
+		} else {
+			bodyObj["thinking"] = map[string]string{"type": "disabled"}
+		}
+	}
 
 	bodyBytes, err := json.Marshal(bodyObj)
 	if err != nil {

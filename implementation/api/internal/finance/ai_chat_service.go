@@ -1109,6 +1109,14 @@ func (s *Service) SendAIChatMessage(
 		return s.handleZeroTokenGreetingTurn(ctx, workspaceID, conv, userMsgRow, cleanedMsg, in.ScopeHint)
 	}
 
+	// Layer 0b: Off-topic & coming-soon guardrail (0 tokens, 0 credits, never loads accounts/categories or calls LLM).
+	// Only applied when there is no open draft awaiting a follow-up reply.
+	if activeDraftRow == nil {
+		if guard := classifyZeroTokenGuardrail(cleanedMsg); guard != "" {
+			return s.handleZeroTokenGuardrailTurn(ctx, workspaceID, conv, userMsgRow, guard, in.ScopeHint)
+		}
+	}
+
 	// Layer 1: If there is an open draft missing an account or category and the user replied with an exact
 	// account/category name (e.g. clicking a suggestion chip or typing "Cash" / "GTBank"), update the draft
 	// directly in Go without spending an LLM call or AI credit.

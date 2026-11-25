@@ -130,7 +130,7 @@ export interface AIMessageMetadata {
   warnings?: string[];
   suggestions?: string[];
   tasks?: AITask[];
-  action?: "draft_created" | "draft_updated" | "draft_confirmed" | "clarification_needed" | "greeting" | "error";
+  action?: "draft_created" | "draft_updated" | "draft_confirmed" | "clarification_needed" | "greeting" | "guardrail" | "error";
   confirmed_record_id?: number;
   confirmed_record_route?: string;
 }
