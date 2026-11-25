@@ -152,26 +152,26 @@ export function DraftConfirmationCard({
         : "Ready to confirm";
 
   const detail = (label: string, value: React.ReactNode) => (
-    <div className="flex items-start justify-between gap-4 py-2 text-[13px]">
-      <dt className="shrink-0 text-muted">{label}</dt>
-      <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{value}</dd>
+    <div className="min-w-0">
+      <dt className="text-[12px] text-muted">{label}</dt>
+      <dd className="truncate text-[13px] font-medium">{value}</dd>
     </div>
   );
 
   return (
-    <div className={`overflow-hidden rounded-2xl border bg-surface ${isConfirmed ? "border-primary/40" : hasScopeMismatch ? "border-secondary/50" : "border-border"}`}>
-      <div className="flex items-start justify-between gap-4 px-4 pt-4">
-        <div className="min-w-0 space-y-1">
+    <div className={`max-w-xl overflow-hidden rounded-2xl border bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${isConfirmed ? "border-primary/40" : hasScopeMismatch ? "border-secondary/50" : "border-border"}`}>
+      <div className="flex items-start justify-between gap-4 px-4 pt-3.5">
+        <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-[15px] font-semibold">{draft.description || draft.purpose.replaceAll("_", " ")}</p>
+            <p className="text-[14px] font-semibold">{draft.description || draft.purpose.replaceAll("_", " ")}</p>
             <StatusPill tone={tone}>{statusLabel}</StatusPill>
           </div>
-          <p className="text-[13px] text-muted">
+          <p className="text-[12px] text-muted">
             {draft.direction === "money_in" ? "Income" : draft.direction === "money_out" ? "Expense" : "Record"}
             {draft.effective_date ? ` · ${formatDate(draft.effective_date)}` : " · Date needed"}
           </p>
         </div>
-        <p className={`shrink-0 text-[20px] font-bold tracking-[-0.02em] tabular ${draft.amount_major ? "" : "text-secondary"}`}>{formattedAmount}</p>
+        <p className={`shrink-0 text-[18px] font-semibold tracking-[-0.02em] tabular ${draft.amount_major ? "" : "text-secondary"}`}>{formattedAmount}</p>
       </div>
 
       {hasScopeMismatch && isEditable ? (
@@ -206,10 +206,10 @@ export function DraftConfirmationCard({
       ) : null}
 
       {!editing ? (
-        <dl className="mx-4 mt-2 divide-y divide-separator">
+        <dl className="mx-4 mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-separator pt-3">
           {detail("Category", draft.category_path || draft.category_name || <span className="text-secondary">Choose one</span>)}
-          {detail(draft.direction === "money_in" ? "From" : "Paid to", draft.supplier_name || "—")}
           {detail(draft.direction === "money_in" ? "Into" : "From account", draft.account_name || <span className="text-secondary">Choose one</span>)}
+          {detail(draft.direction === "money_in" ? "From" : "Paid to", draft.supplier_name || "—")}
           {detail("Space", <span className="capitalize">{draft.scope}</span>)}
         </dl>
       ) : (
@@ -242,7 +242,7 @@ export function DraftConfirmationCard({
           </Link>
         </div>
       ) : isEditable && !editing ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-separator px-3 py-2.5">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-separator px-2 py-2">
           <div className="flex items-center gap-0.5">
             <AppButton size="sm" variant="ghost" startContent={<PencilSimple size={14} />} label="Edit" onPress={openEditor} />
             <AppButton size="sm" variant="ghost" startContent={<Scales size={14} />} label="Ledger preview" onPress={() => onPreview(draft.id)} />

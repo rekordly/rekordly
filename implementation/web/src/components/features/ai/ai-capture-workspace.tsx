@@ -285,16 +285,16 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         placeholder={empty ? "Describe a sale, expense or income" : "Reply or ask for a change"}
         quickActions={empty ? [] : quickReplyChips}
         onQuickAction={(chip) => { if (!blocked) sendMessageMutation.mutate(chip); }}
-        leading={<span className="rounded-full bg-surface-secondary px-2.5 py-1 text-[12px] font-medium text-muted">{isBusiness ? "Business" : "Personal"} · {currency}</span>}
+        leading={<span className="ml-1 rounded-full border border-border px-2.5 py-0.5 text-[12px] font-medium text-muted">{isBusiness ? "Business" : "Personal"} · {currency}</span>}
         trailing={<CreditsContext usage={usage.data} />}
       />
-      <p className="text-center text-[12px] text-muted">AI-assisted · Nothing is recorded until you confirm.</p>
+      <p className="text-center text-[11px] text-muted">AI-assisted · Nothing is recorded until you confirm.</p>
     </div>
   );
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-6.5rem)] w-full max-w-[1280px] flex-col">
-      <div className="flex items-center justify-between gap-3">
+    <div className="mx-auto -mb-6 flex h-[calc(100dvh-6rem)] w-full max-w-[1280px] flex-col overflow-hidden rounded-3xl border border-border bg-surface lg:-mb-4 lg:h-[calc(100dvh-3rem)]">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-3 px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-1">
           <button type="button" aria-label="Chat history" onClick={() => setHistoryOpen(true)}
             className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-surface-secondary hover:text-foreground">
@@ -325,15 +325,14 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         </ConversationEmptyState>
       ) : (
         <>
-          <div className="flex-1 pt-6">
-            {conversationDetail.isError ? (
-              <div className="mx-auto max-w-3xl"><Alert status="error" description="This chat couldn't load. Start a new one." /></div>
-            ) : null}
-            <Conversation>
+          {conversationDetail.isError ? (
+            <div className="mx-auto w-full max-w-3xl px-4 sm:px-6"><Alert status="error" description="This chat couldn't load. Start a new one." /></div>
+          ) : null}
+          <Conversation busy={sendMessageMutation.isPending}>
               {conversationDetail.isPending && activeConvId !== null && !optimisticUserText ? (
                 <div className="space-y-4" aria-label="Loading chat">
-                  <div className="ml-auto h-10 w-2/3 animate-pulse rounded-3xl bg-surface-secondary" />
-                  <div className="h-24 w-full animate-pulse rounded-2xl bg-surface-secondary" />
+                  <div className="ml-auto h-10 w-2/3 animate-pulse rounded-[20px] bg-surface-secondary" />
+                  <div className="h-24 w-full max-w-xl animate-pulse rounded-2xl bg-surface-secondary" />
                 </div>
               ) : null}
               {messages.map((msg) => {
@@ -343,7 +342,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
                   <Message key={msg.id} role={msg.role} content={msg.content}>
                     {msg.role === "assistant" ? (
                       receipt ? (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-primary-soft/60 px-4 py-3 text-[13px]">
+                        <div className="flex max-w-xl flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary-soft/50 px-3.5 py-2.5 text-[13px]">
                           <span className="inline-flex items-center gap-1.5 font-medium text-primary"><CheckCircle size={16} weight="fill" />Recorded</span>
                           <Link href={msg.metadata.confirmed_record_route || "/transactions"} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
                             View record <ArrowSquareOut size={14} />
@@ -378,9 +377,8 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
               })}
               {optimisticUserText ? <Message role="user" content={optimisticUserText} /> : null}
               {sendMessageMutation.isPending ? <MessageThinking /> : null}
-            </Conversation>
-          </div>
-          <div className="sticky bottom-0 z-10 -mx-4 bg-gradient-to-t from-background from-70% to-transparent px-4 pt-6 pb-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          </Conversation>
+          <div className="shrink-0 px-4 pb-3 sm:px-6">
             <div className="mx-auto w-full max-w-3xl">{composer}</div>
           </div>
         </>

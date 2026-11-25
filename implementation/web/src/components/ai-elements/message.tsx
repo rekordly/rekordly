@@ -1,7 +1,7 @@
 "use client";
 
-import { Sparkle } from "@phosphor-icons/react";
-import React from "react";
+import { Check, Copy } from "@phosphor-icons/react";
+import React, { useState } from "react";
 
 export interface MessageProps {
   role: "user" | "assistant" | "system";
@@ -10,50 +10,63 @@ export interface MessageProps {
   children?: React.ReactNode;
 }
 
-function AssistantMark({ pulse = false }: { pulse?: boolean }) {
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
   return (
-    <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-primary-soft text-primary" aria-hidden="true">
-      <Sparkle size={15} weight="fill" className={pulse ? "animate-pulse" : undefined} />
-    </span>
+    <button
+      type="button"
+      aria-label={copied ? "Copied" : "Copy reply"}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+      className="grid size-7 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+    >
+      {copied ? <Check size={14} weight="bold" /> : <Copy size={14} />}
+    </button>
   );
 }
 
 /**
- * AI Elements `Message`: your turns are soft bubbles on the right; Rekordly's
- * replies are plain text on the page with a small mark, and any draft card
- * sits right under the reply.
+ * AI Elements `Message`: your turns are grey bubbles on the right; Rekordly's
+ * replies are plain text on the page, with any draft card right under them
+ * and a small copy action.
  */
 export function Message({ role, content, timestamp, children }: MessageProps) {
   if (role === "user") {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-3xl bg-surface-secondary px-4 py-2.5 text-[15px] leading-relaxed">
+        <div className="max-w-[80%] rounded-[20px] bg-surface-tertiary px-4 py-2 text-[15px] leading-relaxed">
           <p className="whitespace-pre-wrap break-words">{content}</p>
         </div>
       </div>
     );
   }
   return (
-    <div className="flex gap-3">
-      <AssistantMark />
-      <div className="min-w-0 flex-1 space-y-3">
-        {content ? <p className="whitespace-pre-wrap break-words pt-0.5 text-[15px] leading-relaxed">{content}</p> : null}
-        {children}
-        {timestamp ? <p className="text-[11px] text-muted">{timestamp}</p> : null}
-      </div>
+    <div className="group/message min-w-0 space-y-3">
+      {content ? <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{content}</p> : null}
+      {children}
+      {content || timestamp ? (
+        <div className="-ml-1.5 -mt-1 flex items-center gap-1 transition-opacity sm:opacity-0 sm:group-hover/message:opacity-100 sm:focus-within:opacity-100">
+          {content ? <CopyButton text={content} /> : null}
+          {timestamp ? <span className="px-1 text-[11px] text-muted">{timestamp}</span> : null}
+        </div>
+      ) : null}
     </div>
   );
 }
 
 export function MessageThinking() {
   return (
-    <div className="flex items-center gap-3">
-      <AssistantMark pulse />
-      <span className="inline-flex items-center gap-1" aria-label="Thinking">
+    <div className="flex items-center gap-2 text-[14px] text-muted" aria-label="Thinking">
+      <span className="inline-flex items-center gap-1">
         {[0, 1, 2].map((dot) => (
           <span key={dot} className="size-1.5 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${dot * 120}ms` }} />
         ))}
       </span>
+      <span>Thinking</span>
     </div>
   );
 }

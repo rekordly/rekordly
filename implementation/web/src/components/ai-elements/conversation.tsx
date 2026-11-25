@@ -1,51 +1,65 @@
 "use client";
 
 import { ArrowDown } from "@phosphor-icons/react";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface ConversationProps {
   children: React.ReactNode;
   className?: string;
+  /** True while a reply is on its way (sets aria-busy). */
+  busy?: boolean;
 }
 
+const NEAR_BOTTOM = 96;
+
 /**
- * AI Elements `Conversation`: a centred thread that scrolls with the page.
- * Follows new messages while you're at the bottom, and offers a
- * "Latest" pill when you've scrolled up.
+ * AI Elements `Conversation` (Message Scroller pattern): fills its parent and
+ * scrolls on its own. It follows new messages while you're at the bottom,
+ * lets go as soon as you scroll up, and shows a round "jump to latest" button
+ * when there's more below.
  */
-export function Conversation({ children, className = "" }: ConversationProps) {
-  const endRef = useRef<HTMLDivElement>(null);
+export function Conversation({ children, className = "", busy = false }: ConversationProps) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
   const [away, setAway] = useState(false);
 
-  const nearBottom = useCallback(() => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 200, []);
+  const toEnd = useCallback((behavior: ScrollBehavior = "smooth") => {
+    const el = viewportRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior });
+  }, []);
 
-  useEffect(() => {
-    const onScroll = () => setAway(!nearBottom());
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [nearBottom]);
+  const onScroll = () => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM;
+    pinned.current = atEnd;
+    setAway(!atEnd);
+  };
 
+  // Open at the latest message.
+  useLayoutEffect(() => toEnd("auto"), [toEnd]);
+
+  // Follow new content only while pinned to the bottom.
   useEffect(() => {
-    if (nearBottom()) endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [children, nearBottom]);
+    if (pinned.current) toEnd();
+  }, [children, toEnd]);
 
   return (
-    <div className={`relative mx-auto w-full max-w-3xl ${className}`} role="log" aria-live="polite">
-      <div className="flex flex-col gap-8 pt-2 pb-6">{children}</div>
-      <div ref={endRef} />
-      {away ? (
-        <div className="pointer-events-none sticky bottom-40 z-20 flex justify-center">
-          <button
-            type="button"
-            onClick={() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })}
-            aria-label="Scroll to latest message"
-            className="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-[12px] font-medium shadow-md transition-colors hover:bg-surface-secondary"
-          >
-            <ArrowDown size={14} weight="bold" />
-            Latest
-          </button>
+    <div className={`relative min-h-0 flex-1 ${className}`}>
+      <div ref={viewportRef} onScroll={onScroll} role="region" aria-label="Messages" className="h-full overflow-y-auto overscroll-contain">
+        <div role="log" aria-relevant="additions" aria-busy={busy} className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-6 pb-8 sm:px-6">
+          {children}
         </div>
-      ) : null}
+      </div>
+      <button
+        type="button"
+        onClick={() => toEnd()}
+        aria-label="Scroll to latest message"
+        tabIndex={away ? 0 : -1}
+        className={`absolute bottom-3 left-1/2 grid size-8 -translate-x-1/2 cursor-pointer place-items-center rounded-full border border-border bg-surface text-foreground shadow-md transition-all hover:bg-surface-secondary ${away ? "opacity-100" : "pointer-events-none translate-y-2 opacity-0"}`}
+      >
+        <ArrowDown size={15} weight="bold" />
+      </button>
     </div>
   );
 }
@@ -59,10 +73,12 @@ export interface ConversationEmptyStateProps {
 /** The start screen: a greeting, then whatever is passed (composer, suggestions). */
 export function ConversationEmptyState({ title, subtitle, children }: ConversationEmptyStateProps) {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center py-10">
-      <h1 className="text-center text-[28px] font-semibold tracking-[-0.02em] sm:text-[32px]">{title}</h1>
-      {subtitle ? <p className="mt-2 text-center text-[15px] text-muted">{subtitle}</p> : null}
-      <div className="mt-8 w-full">{children}</div>
+    <div className="flex min-h-0 flex-1 overflow-y-auto">
+      <div className="m-auto w-full max-w-2xl px-4 py-10 sm:px-6">
+        <h1 className="text-center text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{title}</h1>
+        {subtitle ? <p className="mt-1.5 text-center text-[15px] text-muted">{subtitle}</p> : null}
+        <div className="mt-7 w-full">{children}</div>
+      </div>
     </div>
   );
 }
@@ -72,19 +88,19 @@ export interface SuggestionItem {
   icon: React.ReactNode;
 }
 
-/** Starter prompts under the composer, Gemini-style: one tidy row each. */
+/** Starter prompts under the composer: one tidy row each. */
 export function Suggestions({ items, onSelect, disabled }: { items: SuggestionItem[]; onSelect: (text: string) => void; disabled?: boolean }) {
   return (
-    <ul className="mt-5 space-y-1 px-2">
+    <ul className="mt-4 divide-y divide-separator px-1">
       {items.map((item) => (
         <li key={item.text}>
           <button
             type="button"
             disabled={disabled}
             onClick={() => onSelect(item.text)}
-            className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14px] text-foreground transition-colors hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[14px] text-muted transition-colors hover:bg-surface-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span className="grid size-5 shrink-0 place-items-center text-muted [&>svg]:size-[18px]" aria-hidden="true">{item.icon}</span>
+            <span className="grid size-5 shrink-0 place-items-center [&>svg]:size-[17px]" aria-hidden="true">{item.icon}</span>
             <span className="min-w-0 truncate">{item.text}</span>
           </button>
         </li>

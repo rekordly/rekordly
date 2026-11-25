@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretDown, CaretRight, Cpu, FolderOpen, Scales, Tag } from "@phosphor-icons/react";
+import { CaretDown, CaretRight, Cpu, FolderOpen } from "@phosphor-icons/react";
 import React, { useState } from "react";
 
 import type { AIDraft, AIMessageMetadata } from "@/types/ai-imports";
@@ -36,7 +36,7 @@ export function ClassificationTrace({ draft, metadata }: ClassificationTraceProp
   const scopeLabel = scope === "business" ? "Business" : scope === "personal" ? "Personal" : "Unclear scope";
   const hasScopeWarning = (draft?.warnings ?? metadata?.warnings ?? []).includes("scope_mismatch_with_workspace");
 
-  const chip = "inline-flex items-center gap-1 rounded-full bg-surface-secondary px-2.5 py-0.5 text-[12px] text-foreground";
+  const summary = [scopeLabel, directionLabel, categoryPath].filter(Boolean).join(" · ");
 
   return (
     <div className="text-[13px]">
@@ -44,23 +44,19 @@ export function ClassificationTrace({ draft, metadata }: ClassificationTraceProp
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex cursor-pointer items-center gap-1.5 text-muted transition-colors hover:text-foreground"
+        className="inline-flex max-w-full cursor-pointer items-center gap-1.5 text-muted transition-colors hover:text-foreground"
       >
-        {open ? <CaretDown size={13} /> : <CaretRight size={13} />}
-        How Rekordly read this
+        {open ? <CaretDown size={12} className="shrink-0" /> : <CaretRight size={12} className="shrink-0" />}
+        <span className="shrink-0">Read as</span>
+        <span className={`truncate font-medium ${hasScopeWarning ? "text-secondary" : "text-foreground"}`}>{summary}</span>
       </button>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        <span className={`${chip} ${hasScopeWarning ? "bg-secondary-soft text-secondary" : ""}`}><Scales size={12} />{scopeLabel}</span>
-        <span className={chip}>{directionLabel}</span>
-        {categoryPath ? <span className={chip}><Tag size={12} />{categoryPath}</span> : null}
-      </div>
       {open ? (
-        <dl className="animate-fade-up mt-3 grid gap-x-6 gap-y-2 rounded-2xl bg-surface-secondary/60 p-3.5 sm:grid-cols-2">
-          <div><dt className="text-[12px] text-muted">Scope and direction</dt><dd className="font-medium">{scopeLabel} · {directionLabel}</dd></div>
-          <div><dt className="text-[12px] text-muted">Category</dt><dd className="font-medium">{categoryPath || "Needs choosing"}</dd></div>
-          <div><dt className="flex items-center gap-1 text-[12px] text-muted"><FolderOpen size={12} />Recorded in</dt><dd className="font-medium capitalize">{matchedModule || "money"}{supplierName ? ` · ${supplierName}` : ""}</dd></div>
+        <dl className="animate-fade-up mt-2 space-y-1.5 border-l-2 border-separator pl-3.5">
+          <div className="flex gap-3"><dt className="w-24 shrink-0 text-muted">Scope</dt><dd className="min-w-0 font-medium">{scopeLabel} · {directionLabel}</dd></div>
+          <div className="flex gap-3"><dt className="w-24 shrink-0 text-muted">Category</dt><dd className="min-w-0 font-medium">{categoryPath || "Needs choosing"}</dd></div>
+          <div className="flex gap-3"><dt className="flex w-24 shrink-0 items-center gap-1 text-muted"><FolderOpen size={12} />Recorded in</dt><dd className="min-w-0 font-medium capitalize">{matchedModule || "money"}{supplierName ? ` · ${supplierName}` : ""}</dd></div>
           {totalTokens > 0 ? (
-            <div><dt className="flex items-center gap-1 text-[12px] text-muted"><Cpu size={12} />Tokens</dt><dd className="font-medium tabular">{totalTokens.toLocaleString()} <span className="font-normal text-muted">({inputTokens} in · {outputTokens} out)</span></dd></div>
+            <div className="flex gap-3"><dt className="flex w-24 shrink-0 items-center gap-1 text-muted"><Cpu size={12} />Tokens</dt><dd className="min-w-0 font-medium tabular">{totalTokens.toLocaleString()} <span className="font-normal text-muted">({inputTokens} in · {outputTokens} out)</span></dd></div>
           ) : null}
         </dl>
       ) : null}
