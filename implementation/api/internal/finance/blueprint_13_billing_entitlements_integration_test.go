@@ -324,13 +324,26 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 	_, err = svc.CreateCheckoutIntent(ctx, subject.ID, ownerID, "second-checkout", finance.CreateCheckoutInput{PlanVersionID: planID})
 	require.ErrorIs(t, err, finance.ErrRecurringPlanChange)
 
+	router := gin.New()
+	finance.NewHandler(svc, nil).RegisterBlueprint13Routes(router.Group("/api/v1"), router.Group("/protected"))
+
 	deliver := func(event, invoice, reference string, paidAt, nextPayment time.Time) string {
 		t.Helper()
 		body := []byte(fmt.Sprintf(`{"event":%q,"data":{"invoice_code":%q,"paid":true,"paid_at":%q,"subscription":{"subscription_code":%q,"next_payment_date":%q},"customer":{"customer_code":"CUS_fixture"},"transaction":{"status":"success","reference":%q,"currency":"NGN","amount":150000}}}`,
 			event, invoice, paidAt.Format(time.RFC3339), subscriptionCode, nextPayment.Format(time.RFC3339), reference))
-		result, err := svc.ProcessPaystackWebhook(ctx, body, signPaystack(secret, body))
-		require.NoError(t, err)
-		return result
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/webhooks/paystack", strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("x-paystack-signature", signPaystack(secret, body))
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		var result struct {
+			Data struct {
+				Status string `json:"status"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
+		return result.Data.Status
 	}
 
 	charge := []byte(fmt.Sprintf(`{"event":"charge.success","data":{"id":101,"reference":%q,"amount":150000,"currency":"NGN","paid_at":%q}}`,
