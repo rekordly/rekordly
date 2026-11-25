@@ -335,6 +335,7 @@ func (service *Service) CreateInitialWorkspaces(ctx context.Context, rawSession,
 	var savedFlowVersion int32
 	var savedSpaceChoice pgtype.Text
 	var savedPrefsRaw []byte
+	var v2Answer *onboardingV2Answer
 	err = tx.QueryRow(ctx, `SELECT flow_version, selected_space_choice, preferences FROM onboarding_progress WHERE user_id = $1`, session.UserID).
 		Scan(&savedFlowVersion, &savedSpaceChoice, &savedPrefsRaw)
 	if err == nil && savedFlowVersion == 2 {
@@ -367,6 +368,7 @@ func (service *Service) CreateInitialWorkspaces(ctx context.Context, rawSession,
 				return CreateWorkspacesResult{}, invalidOnboarding("Business type does not match your saved onboarding profile.")
 			}
 		}
+		v2Answer = &ans
 	} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return CreateWorkspacesResult{}, err
 	}
@@ -376,9 +378,14 @@ func (service *Service) CreateInitialWorkspaces(ctx context.Context, rawSession,
 	}
 	result := CreateWorkspacesResult{Workspaces: []CreatedWorkspace{}, RecommendedRoute: "/dashboard"}
 	if input.SpaceChoice == "personal" || input.SpaceChoice == "all" {
-		workspace, err := ensureOwnedWorkspace(ctx, tx, session.UserID, "personal", *input.Personal)
+		workspace, created, err := ensureOwnedWorkspace(ctx, tx, session.UserID, "personal", *input.Personal)
 		if err != nil {
 			return CreateWorkspacesResult{}, err
+		}
+		if created && v2Answer != nil {
+			if err := seedNewWorkspaceModules(ctx, tx, workspace.ID, session.UserID, "personal", "", *v2Answer); err != nil {
+				return CreateWorkspacesResult{}, err
+			}
 		}
 		result.Workspaces = append(result.Workspaces, workspace)
 		if result.PreferredWorkspaceID == 0 {
@@ -386,9 +393,14 @@ func (service *Service) CreateInitialWorkspaces(ctx context.Context, rawSession,
 		}
 	}
 	if input.SpaceChoice == "business" || input.SpaceChoice == "all" {
-		workspace, err := ensureOwnedWorkspace(ctx, tx, session.UserID, "business", *input.Business)
+		workspace, created, err := ensureOwnedWorkspace(ctx, tx, session.UserID, "business", *input.Business)
 		if err != nil {
 			return CreateWorkspacesResult{}, err
+		}
+		if created && v2Answer != nil {
+			if err := seedNewWorkspaceModules(ctx, tx, workspace.ID, session.UserID, "business", input.Business.BusinessType, *v2Answer); err != nil {
+				return CreateWorkspacesResult{}, err
+			}
 		}
 		result.Workspaces = append(result.Workspaces, workspace)
 		result.PreferredWorkspaceID = workspace.ID
@@ -420,26 +432,26 @@ func (service *Service) CreateInitialWorkspaces(ctx context.Context, rawSession,
 	return result, nil
 }
 
-func ensureOwnedWorkspace(ctx context.Context, tx pgx.Tx, userID int64, kind string, setup WorkspaceSetup) (CreatedWorkspace, error) {
+func ensureOwnedWorkspace(ctx context.Context, tx pgx.Tx, userID int64, kind string, setup WorkspaceSetup) (CreatedWorkspace, bool, error) {
 	var existing CreatedWorkspace
 	err := tx.QueryRow(ctx, `SELECT id, kind, name FROM workspaces WHERE owner_user_id = $1 AND kind = $2 AND status = 'active' ORDER BY id LIMIT 1`, userID, kind).Scan(&existing.ID, &existing.Kind, &existing.Name)
 	if err == nil {
-		return existing, nil
+		return existing, false, nil
 	}
 	if err != pgx.ErrNoRows {
-		return CreatedWorkspace{}, err
+		return CreatedWorkspace{}, false, err
 	}
 	slug := fmt.Sprintf("%s-%s-%d", slugify(setup.Name), kind, userID)
 	var workspaceID int64
 	if err := tx.QueryRow(ctx, `INSERT INTO workspaces (kind, name, slug, base_currency, timezone, owner_user_id, business_type, country_code) VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), NULLIF($8, '')) RETURNING id`, kind, setup.Name, slug, setup.BaseCurrency, setup.Timezone, userID, setup.BusinessType, setup.Country).Scan(&workspaceID); err != nil {
-		return CreatedWorkspace{}, err
+		return CreatedWorkspace{}, false, err
 	}
 	var ownerRoleID int64
 	if err := tx.QueryRow(ctx, `INSERT INTO roles (workspace_id, code, name) VALUES ($1, 'owner', 'Owner') RETURNING id`, workspaceID).Scan(&ownerRoleID); err != nil {
-		return CreatedWorkspace{}, err
+		return CreatedWorkspace{}, false, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_code) VALUES ($1, '*') ON CONFLICT DO NOTHING`, ownerRoleID); err != nil {
-		return CreatedWorkspace{}, err
+		return CreatedWorkspace{}, false, err
 	}
 	// Seed prebuilt Blueprint 02 role templates for the workspace
 	for code, def := range RoleTemplateDefinitions() {
@@ -448,18 +460,18 @@ func ensureOwnedWorkspace(ctx context.Context, tx pgx.Tx, userID int64, kind str
 		}
 		var rID int64
 		if err := tx.QueryRow(ctx, `INSERT INTO roles (workspace_id, code, name) VALUES ($1, $2, $3) ON CONFLICT (workspace_id, code) WHERE NOT is_system DO UPDATE SET name = EXCLUDED.name RETURNING id`, workspaceID, code, def.Name).Scan(&rID); err != nil {
-			return CreatedWorkspace{}, err
+			return CreatedWorkspace{}, false, err
 		}
 		for _, pCode := range def.Permissions {
 			if _, err := tx.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_code) VALUES ($1, $2) ON CONFLICT DO NOTHING`, rID, pCode); err != nil {
-				return CreatedWorkspace{}, err
+				return CreatedWorkspace{}, false, err
 			}
 		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO memberships (workspace_id, user_id, role_id, is_owner) VALUES ($1, $2, $3, true)`, workspaceID, userID, ownerRoleID); err != nil {
-		return CreatedWorkspace{}, err
+		return CreatedWorkspace{}, false, err
 	}
-	return CreatedWorkspace{ID: workspaceID, Kind: kind, Name: setup.Name}, nil
+	return CreatedWorkspace{ID: workspaceID, Kind: kind, Name: setup.Name}, true, nil
 }
 
 func slugify(value string) string {

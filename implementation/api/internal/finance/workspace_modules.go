@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/rekordly/rekordly-api/internal/auth"
 	"github.com/rekordly/rekordly-api/internal/db"
 )
 
@@ -16,56 +17,11 @@ import (
 // them in Settings → Features. Core pages (sales, invoices, customers, records,
 // accounts, reports) are always on and are not modules.
 //
-// Only the owner's choices are stored (workspace_modules). Everything else
-// follows the defaults below, so a new business type, or a new module, needs
-// a change here and nowhere else.
+// The single authoritative catalog and default policy live in internal/auth
+// (workspace_modules_policy.go) so onboarding provisioning and Settings -> Features
+// always agree.
 
 var ErrUnknownModule = errors.New("that feature does not exist for this kind of space")
-
-type moduleDef struct {
-	Key  string
-	Kind string // "business" or "personal"
-}
-
-// The order here is the order shown in Settings → Features.
-var moduleCatalog = []moduleDef{
-	{Key: "pos", Kind: "business"},
-	{Key: "store", Kind: "business"},
-	{Key: "stock", Kind: "business"},
-	{Key: "purchases", Kind: "business"},
-	{Key: "procurement", Kind: "business"},
-	{Key: "budgets", Kind: "business"},
-	{Key: "wallets", Kind: "business"},
-	{Key: "accounting", Kind: "business"},
-	{Key: "ai_capture", Kind: "business"},
-	{Key: "automation", Kind: "business"},
-	{Key: "jobs", Kind: "business"},
-	{Key: "payroll", Kind: "business"},
-	{Key: "contractors", Kind: "business"},
-	{Key: "assets", Kind: "business"},
-	{Key: "subscriptions", Kind: "business"},
-
-	{Key: "budgets", Kind: "personal"},
-	{Key: "loans", Kind: "personal"},
-	{Key: "investments", Kind: "personal"},
-	{Key: "assets", Kind: "personal"},
-	{Key: "ai_capture", Kind: "personal"},
-	{Key: "salary", Kind: "personal"},
-	{Key: "gigs", Kind: "personal"},
-	{Key: "subscriptions", Kind: "personal"},
-}
-
-// Business types offered at onboarding and in Settings. Anything else
-// (including the older "small_business" and "general_business", or no type)
-// gets every module, so existing workspaces keep the pages they have today.
-var businessTypeModules = map[string][]string{
-	"retail":        {"pos", "stock", "purchases", "budgets", "ai_capture", "contractors", "payroll", "subscriptions"},
-	"online_seller": {"store", "pos", "stock", "purchases", "ai_capture", "subscriptions"},
-	"service":       {"purchases", "budgets", "ai_capture", "jobs", "contractors", "assets", "subscriptions"},
-	"maker":         {"stock", "purchases", "budgets", "ai_capture", "jobs", "contractors", "assets", "subscriptions"},
-	"rental":        {"purchases", "budgets", "ai_capture", "jobs", "contractors", "assets", "subscriptions"},
-	"wholesale":     {"stock", "purchases", "procurement", "wallets", "accounting", "ai_capture", "payroll", "assets"},
-}
 
 func moduleKind(workspaceKind string) string {
 	if workspaceKind == "business" {
@@ -75,29 +31,12 @@ func moduleKind(workspaceKind string) string {
 }
 
 func isKnownModule(kind, key string) bool {
-	for _, m := range moduleCatalog {
-		if m.Kind == kind && m.Key == key {
-			return true
-		}
-	}
-	return false
+	return auth.IsKnownModule(kind, key)
 }
 
 // moduleDefault says whether a module starts on for this kind of workspace and business type.
 func moduleDefault(kind, businessType, key string) bool {
-	if kind != "business" {
-		return true
-	}
-	keys, ok := businessTypeModules[strings.TrimSpace(businessType)]
-	if !ok {
-		return true
-	}
-	for _, k := range keys {
-		if k == key {
-			return true
-		}
-	}
-	return false
+	return auth.LegacyModuleDefault(kind, businessType, key)
 }
 
 type WorkspaceModuleView struct {
@@ -131,7 +70,7 @@ func (s *Service) GetWorkspaceModules(ctx context.Context, workspaceID int64) (W
 	kind := moduleKind(profile.Kind)
 	businessType := strings.TrimSpace(profile.BusinessType.String)
 	out := WorkspaceModulesView{Kind: kind, BusinessType: businessType, Modules: []WorkspaceModuleView{}}
-	for _, m := range moduleCatalog {
+	for _, m := range auth.ModuleCatalog() {
 		if m.Kind != kind {
 			continue
 		}
