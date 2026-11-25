@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/shopspring/decimal"
 )
 
 const createAttachmentMetadata = `-- name: CreateAttachmentMetadata :one
@@ -59,7 +60,7 @@ INSERT INTO categories (
     workspace_id, name, direction, scope, account_class, is_system, is_active
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7
-) RETURNING id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color
+) RETURNING id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color, supports_items
 `
 
 type CreateCategoryParams struct {
@@ -100,27 +101,29 @@ func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) 
 		&i.DisplayOrder,
 		&i.Icon,
 		&i.Color,
+		&i.SupportsItems,
 	)
 	return i, err
 }
 
 const createChildCategory = `-- name: CreateChildCategory :one
 INSERT INTO categories (
-    workspace_id, name, direction, scope, account_class, is_system, is_active, parent_id, display_order
+    workspace_id, name, direction, scope, account_class, is_system, is_active, parent_id, display_order, supports_items
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, true, $8, $7
-) RETURNING id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color
+    $1, $2, $3, $4, $5, $6, true, $9, $7, $8
+) RETURNING id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color, supports_items
 `
 
 type CreateChildCategoryParams struct {
-	WorkspaceID  int64       `json:"workspace_id"`
-	Name         string      `json:"name"`
-	Direction    string      `json:"direction"`
-	Scope        string      `json:"scope"`
-	AccountClass string      `json:"account_class"`
-	IsSystem     bool        `json:"is_system"`
-	DisplayOrder int32       `json:"display_order"`
-	ParentID     pgtype.Int8 `json:"parent_id"`
+	WorkspaceID   int64       `json:"workspace_id"`
+	Name          string      `json:"name"`
+	Direction     string      `json:"direction"`
+	Scope         string      `json:"scope"`
+	AccountClass  string      `json:"account_class"`
+	IsSystem      bool        `json:"is_system"`
+	DisplayOrder  int32       `json:"display_order"`
+	SupportsItems bool        `json:"supports_items"`
+	ParentID      pgtype.Int8 `json:"parent_id"`
 }
 
 func (q *Queries) CreateChildCategory(ctx context.Context, arg CreateChildCategoryParams) (Category, error) {
@@ -132,6 +135,7 @@ func (q *Queries) CreateChildCategory(ctx context.Context, arg CreateChildCatego
 		arg.AccountClass,
 		arg.IsSystem,
 		arg.DisplayOrder,
+		arg.SupportsItems,
 		arg.ParentID,
 	)
 	var i Category
@@ -152,6 +156,7 @@ func (q *Queries) CreateChildCategory(ctx context.Context, arg CreateChildCatego
 		&i.DisplayOrder,
 		&i.Icon,
 		&i.Color,
+		&i.SupportsItems,
 	)
 	return i, err
 }
@@ -394,6 +399,49 @@ func (q *Queries) CreateMoneyTransaction(ctx context.Context, arg CreateMoneyTra
 	return i, err
 }
 
+const createMoneyTransactionItem = `-- name: CreateMoneyTransactionItem :one
+INSERT INTO money_transaction_items (
+    workspace_id, money_transaction_id, position, item_name, quantity, unit_rate_minor, line_total_minor
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7
+) RETURNING id, workspace_id, money_transaction_id, position, item_name, quantity, unit_rate_minor, line_total_minor, created_at
+`
+
+type CreateMoneyTransactionItemParams struct {
+	WorkspaceID        int64           `json:"workspace_id"`
+	MoneyTransactionID int64           `json:"money_transaction_id"`
+	Position           int32           `json:"position"`
+	ItemName           string          `json:"item_name"`
+	Quantity           decimal.Decimal `json:"quantity"`
+	UnitRateMinor      int64           `json:"unit_rate_minor"`
+	LineTotalMinor     int64           `json:"line_total_minor"`
+}
+
+func (q *Queries) CreateMoneyTransactionItem(ctx context.Context, arg CreateMoneyTransactionItemParams) (MoneyTransactionItem, error) {
+	row := q.db.QueryRow(ctx, createMoneyTransactionItem,
+		arg.WorkspaceID,
+		arg.MoneyTransactionID,
+		arg.Position,
+		arg.ItemName,
+		arg.Quantity,
+		arg.UnitRateMinor,
+		arg.LineTotalMinor,
+	)
+	var i MoneyTransactionItem
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.MoneyTransactionID,
+		&i.Position,
+		&i.ItemName,
+		&i.Quantity,
+		&i.UnitRateMinor,
+		&i.LineTotalMinor,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const createReversalTransaction = `-- name: CreateReversalTransaction :one
 INSERT INTO money_transactions (
     workspace_id, direction, status, amount_minor, currency, currency_exponent,
@@ -474,8 +522,28 @@ func (q *Queries) CreateReversalTransaction(ctx context.Context, arg CreateRever
 	return i, err
 }
 
+const deactivateUnusedSystemCategory = `-- name: DeactivateUnusedSystemCategory :exec
+UPDATE categories c
+SET is_active = false, updated_at = now()
+WHERE c.id = $1
+  AND c.workspace_id = $2
+  AND c.is_system = true
+  AND NOT EXISTS (SELECT 1 FROM money_transactions mt WHERE mt.workspace_id = c.workspace_id AND mt.category_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM categories ch WHERE ch.workspace_id = c.workspace_id AND ch.parent_id = c.id AND ch.is_active = true)
+`
+
+type DeactivateUnusedSystemCategoryParams struct {
+	ID          int64 `json:"id"`
+	WorkspaceID int64 `json:"workspace_id"`
+}
+
+func (q *Queries) DeactivateUnusedSystemCategory(ctx context.Context, arg DeactivateUnusedSystemCategoryParams) error {
+	_, err := q.db.Exec(ctx, deactivateUnusedSystemCategory, arg.ID, arg.WorkspaceID)
+	return err
+}
+
 const getCategoryByID = `-- name: GetCategoryByID :one
-SELECT id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color FROM categories
+SELECT id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color, supports_items FROM categories
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -504,12 +572,13 @@ func (q *Queries) GetCategoryByID(ctx context.Context, arg GetCategoryByIDParams
 		&i.DisplayOrder,
 		&i.Icon,
 		&i.Color,
+		&i.SupportsItems,
 	)
 	return i, err
 }
 
 const getCategoryByNameAndDirection = `-- name: GetCategoryByNameAndDirection :one
-SELECT id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color FROM categories
+SELECT id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color, supports_items FROM categories
 WHERE workspace_id = $1 AND lower(name) = lower($2) AND direction = $3
 `
 
@@ -539,6 +608,7 @@ func (q *Queries) GetCategoryByNameAndDirection(ctx context.Context, arg GetCate
 		&i.DisplayOrder,
 		&i.Icon,
 		&i.Color,
+		&i.SupportsItems,
 	)
 	return i, err
 }
@@ -869,7 +939,7 @@ func (q *Queries) ListAttachmentsByTransactionID(ctx context.Context, arg ListAt
 }
 
 const listCategories = `-- name: ListCategories :many
-SELECT id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color FROM categories
+SELECT id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color, supports_items FROM categories
 WHERE workspace_id = $1
   AND ($2::text IS NULL OR direction = $2 OR direction = 'both')
   AND ($3::text IS NULL OR scope = $3 OR scope = 'both')
@@ -915,6 +985,7 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 			&i.DisplayOrder,
 			&i.Icon,
 			&i.Color,
+			&i.SupportsItems,
 		); err != nil {
 			return nil, err
 		}
@@ -927,18 +998,20 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 }
 
 const listCategoryNamesForSeed = `-- name: ListCategoryNamesForSeed :many
-SELECT id, name, direction, parent_id, is_system FROM categories
+SELECT id, name, direction, parent_id, is_system, is_active, supports_items FROM categories
 WHERE workspace_id = $1
 ORDER BY id
 LIMIT 2000
 `
 
 type ListCategoryNamesForSeedRow struct {
-	ID        int64       `json:"id"`
-	Name      string      `json:"name"`
-	Direction string      `json:"direction"`
-	ParentID  pgtype.Int8 `json:"parent_id"`
-	IsSystem  bool        `json:"is_system"`
+	ID            int64       `json:"id"`
+	Name          string      `json:"name"`
+	Direction     string      `json:"direction"`
+	ParentID      pgtype.Int8 `json:"parent_id"`
+	IsSystem      bool        `json:"is_system"`
+	IsActive      bool        `json:"is_active"`
+	SupportsItems bool        `json:"supports_items"`
 }
 
 func (q *Queries) ListCategoryNamesForSeed(ctx context.Context, workspaceID int64) ([]ListCategoryNamesForSeedRow, error) {
@@ -956,6 +1029,8 @@ func (q *Queries) ListCategoryNamesForSeed(ctx context.Context, workspaceID int6
 			&i.Direction,
 			&i.ParentID,
 			&i.IsSystem,
+			&i.IsActive,
+			&i.SupportsItems,
 		); err != nil {
 			return nil, err
 		}
@@ -1006,6 +1081,47 @@ func (q *Queries) ListMoneyAccounts(ctx context.Context, arg ListMoneyAccountsPa
 			&i.Color,
 			&i.ArchivedAt,
 			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMoneyTransactionItems = `-- name: ListMoneyTransactionItems :many
+SELECT id, workspace_id, money_transaction_id, position, item_name, quantity, unit_rate_minor, line_total_minor, created_at FROM money_transaction_items
+WHERE workspace_id = $1 AND money_transaction_id = $2
+ORDER BY position ASC, id ASC
+`
+
+type ListMoneyTransactionItemsParams struct {
+	WorkspaceID        int64 `json:"workspace_id"`
+	MoneyTransactionID int64 `json:"money_transaction_id"`
+}
+
+func (q *Queries) ListMoneyTransactionItems(ctx context.Context, arg ListMoneyTransactionItemsParams) ([]MoneyTransactionItem, error) {
+	rows, err := q.db.Query(ctx, listMoneyTransactionItems, arg.WorkspaceID, arg.MoneyTransactionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MoneyTransactionItem{}
+	for rows.Next() {
+		var i MoneyTransactionItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.MoneyTransactionID,
+			&i.Position,
+			&i.ItemName,
+			&i.Quantity,
+			&i.UnitRateMinor,
+			&i.LineTotalMinor,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1188,6 +1304,23 @@ func (q *Queries) PostMoneyTransaction(ctx context.Context, arg PostMoneyTransac
 	return i, err
 }
 
+const reparentSystemCategory = `-- name: ReparentSystemCategory :exec
+UPDATE categories
+SET parent_id = $3, is_active = true, updated_at = now()
+WHERE id = $1 AND workspace_id = $2 AND is_system = true
+`
+
+type ReparentSystemCategoryParams struct {
+	ID          int64       `json:"id"`
+	WorkspaceID int64       `json:"workspace_id"`
+	ParentID    pgtype.Int8 `json:"parent_id"`
+}
+
+func (q *Queries) ReparentSystemCategory(ctx context.Context, arg ReparentSystemCategoryParams) error {
+	_, err := q.db.Exec(ctx, reparentSystemCategory, arg.ID, arg.WorkspaceID, arg.ParentID)
+	return err
+}
+
 const setCategoryParent = `-- name: SetCategoryParent :exec
 UPDATE categories
 SET parent_id = $3, updated_at = now()
@@ -1202,6 +1335,23 @@ type SetCategoryParentParams struct {
 
 func (q *Queries) SetCategoryParent(ctx context.Context, arg SetCategoryParentParams) error {
 	_, err := q.db.Exec(ctx, setCategoryParent, arg.ID, arg.WorkspaceID, arg.ParentID)
+	return err
+}
+
+const setCategorySupportsItems = `-- name: SetCategorySupportsItems :exec
+UPDATE categories
+SET supports_items = $3, updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+`
+
+type SetCategorySupportsItemsParams struct {
+	ID            int64 `json:"id"`
+	WorkspaceID   int64 `json:"workspace_id"`
+	SupportsItems bool  `json:"supports_items"`
+}
+
+func (q *Queries) SetCategorySupportsItems(ctx context.Context, arg SetCategorySupportsItemsParams) error {
+	_, err := q.db.Exec(ctx, setCategorySupportsItems, arg.ID, arg.WorkspaceID, arg.SupportsItems)
 	return err
 }
 

@@ -53,6 +53,7 @@ function MoneyRecord({ workspaceId, id, income }: { workspaceId: number; id: num
   const account = accounts.data?.find((entry) => entry.id === record.money_account_id)?.name;
   const subtitle = [record.counterparty_name, record.reference].filter(Boolean).join(" · ");
   const date = formatDate(record.effective_date);
+  const items = query.data?.items ?? [];
 
   return <DocumentShell back={back} title={title || `${kind} #${id}`} subtitle={subtitle}
     status={<StatusBadge status={record.status} />}
@@ -66,6 +67,35 @@ function MoneyRecord({ workspaceId, id, income }: { workspaceId: number; id: num
       <SummaryRow label="Status"><StatusBadge status={record.status} /></SummaryRow>
       {record.reference && <SummaryRow label="Reference">{record.reference}</SummaryRow>}
     </DetailsPanel>}>
+      {items.length > 0 && <CardFrame className="gap-3">
+        <CardHeader icon={Receipt} title={`Items (${items.length})`} />
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-[12px] text-muted">
+                <th className="py-2 pr-3 font-medium">Item</th>
+                <th className="py-2 px-3 text-right font-medium">Qty</th>
+                <th className="py-2 px-3 text-right font-medium">Rate</th>
+                <th className="py-2 pl-3 text-right font-medium">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {items.map((item) => (
+                <tr key={item.id}>
+                  <td className="py-2.5 pr-3 font-medium text-foreground">{item.item_name}</td>
+                  <td className="py-2.5 px-3 text-right tabular text-muted">{item.quantity}</td>
+                  <td className="py-2.5 px-3 text-right tabular text-muted">
+                    {formatMinorAmount(item.unit_rate_minor, record.currency, record.currency_exponent)}
+                  </td>
+                  <td className="py-2.5 pl-3 text-right tabular font-semibold text-foreground">
+                    {formatMinorAmount(item.line_total_minor, record.currency, record.currency_exponent)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </CardFrame>}
       {(record.counterparty_name || purpose) && <CardFrame className="gap-3">
         <CardHeader icon={Receipt} title="Record details" />
         {record.counterparty_name && <SummaryRow label={income ? "Received from" : "Supplier"}>{record.counterparty_name}</SummaryRow>}

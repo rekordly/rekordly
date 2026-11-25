@@ -628,7 +628,7 @@ func (s *Service) persistValidatedAIDraft(
 		convPG = pgtype.Int8{Int64: *conversationID, Valid: true}
 	}
 
-	return s.queries.CreateAIDraft(ctx, db.CreateAIDraftParams{
+	createdDraft, err := s.queries.CreateAIDraft(ctx, db.CreateAIDraftParams{
 		WorkspaceID:           workspaceID,
 		UserID:                userID,
 		AiRequestID:           aiRequestID,
@@ -661,6 +661,16 @@ func (s *Service) persistValidatedAIDraft(
 		RouteToManualFlow:     pgtype.Text{String: routeFlow, Valid: routeFlow != ""},
 		Status:                status,
 	})
+	if err != nil {
+		return db.AiDraft{}, err
+	}
+	if len(rec.LineItems) > 0 {
+		if itemsJSON, mErr := json.Marshal(rec.LineItems); mErr == nil {
+			_, _ = s.pool.Exec(ctx, `UPDATE ai_drafts SET line_items = $1 WHERE id = $2 AND workspace_id = $3`, itemsJSON, createdDraft.ID, workspaceID)
+			createdDraft.LineItems = itemsJSON
+		}
+	}
+	return createdDraft, nil
 }
 
 func containsString(items []string, target string) bool {
@@ -984,6 +994,23 @@ func (s *Service) ConfirmAIDraftWithOptions(
 		}
 	}
 
+	var txItems []MoneyTransactionItemInput
+	if len(d.LineItems) > 0 {
+		var draftItems []ai.DraftLineItem
+		if json.Unmarshal(d.LineItems, &draftItems) == nil {
+			for _, it := range draftItems {
+				if strings.TrimSpace(it.ItemName) == "" {
+					continue
+				}
+				txItems = append(txItems, MoneyTransactionItemInput{
+					ItemName:      it.ItemName,
+					Quantity:      it.Quantity,
+					UnitRateMajor: it.UnitRateMajor,
+				})
+			}
+		}
+	}
+
 	txDetail, err := s.CreateTransaction(ctx, workspaceID, userID, CreateTransactionInput{
 		Direction:        d.Direction,
 		Status:           "posted",
@@ -997,6 +1024,7 @@ func (s *Service) ConfirmAIDraftWithOptions(
 		Notes:            d.Description,
 		Reference:        fmt.Sprintf("ai-draft-%d", d.ID),
 		IdempotencyKey:   canonicalIdemp,
+		Items:            txItems,
 	})
 	if err != nil {
 		return TransactionDetail{}, err

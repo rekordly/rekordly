@@ -156,13 +156,13 @@ ORDER BY id ASC;
 
 -- name: CreateChildCategory :one
 INSERT INTO categories (
-    workspace_id, name, direction, scope, account_class, is_system, is_active, parent_id, display_order
+    workspace_id, name, direction, scope, account_class, is_system, is_active, parent_id, display_order, supports_items
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, true, sqlc.narg('parent_id'), $7
+    $1, $2, $3, $4, $5, $6, true, sqlc.narg('parent_id'), $7, $8
 ) RETURNING *;
 
 -- name: ListCategoryNamesForSeed :many
-SELECT id, name, direction, parent_id, is_system FROM categories
+SELECT id, name, direction, parent_id, is_system, is_active, supports_items FROM categories
 WHERE workspace_id = $1
 ORDER BY id
 LIMIT 2000;
@@ -171,3 +171,34 @@ LIMIT 2000;
 UPDATE categories
 SET parent_id = $3, updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND parent_id IS NULL;
+
+-- name: ReparentSystemCategory :exec
+UPDATE categories
+SET parent_id = $3, is_active = true, updated_at = now()
+WHERE id = $1 AND workspace_id = $2 AND is_system = true;
+
+-- name: SetCategorySupportsItems :exec
+UPDATE categories
+SET supports_items = $3, updated_at = now()
+WHERE id = $1 AND workspace_id = $2;
+
+-- name: DeactivateUnusedSystemCategory :exec
+UPDATE categories c
+SET is_active = false, updated_at = now()
+WHERE c.id = $1
+  AND c.workspace_id = $2
+  AND c.is_system = true
+  AND NOT EXISTS (SELECT 1 FROM money_transactions mt WHERE mt.workspace_id = c.workspace_id AND mt.category_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM categories ch WHERE ch.workspace_id = c.workspace_id AND ch.parent_id = c.id AND ch.is_active = true);
+
+-- name: CreateMoneyTransactionItem :one
+INSERT INTO money_transaction_items (
+    workspace_id, money_transaction_id, position, item_name, quantity, unit_rate_minor, line_total_minor
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7
+) RETURNING *;
+
+-- name: ListMoneyTransactionItems :many
+SELECT * FROM money_transaction_items
+WHERE workspace_id = $1 AND money_transaction_id = $2
+ORDER BY position ASC, id ASC;

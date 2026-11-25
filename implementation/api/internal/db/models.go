@@ -113,6 +113,7 @@ type AiDraft struct {
 	MatchedModule         string             `json:"matched_module"`
 	AssistantSummary      string             `json:"assistant_summary"`
 	ClarificationQuestion string             `json:"clarification_question"`
+	LineItems             []byte             `json:"line_items"`
 }
 
 type AiMessage struct {
@@ -539,22 +540,23 @@ type BudgetVersion struct {
 }
 
 type Category struct {
-	ID           int64              `json:"id"`
-	WorkspaceID  int64              `json:"workspace_id"`
-	Name         string             `json:"name"`
-	Direction    string             `json:"direction"`
-	Scope        string             `json:"scope"`
-	AccountClass string             `json:"account_class"`
-	IsSystem     bool               `json:"is_system"`
-	IsActive     bool               `json:"is_active"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
-	ParentID     pgtype.Int8        `json:"parent_id"`
-	IsArchived   bool               `json:"is_archived"`
-	ArchivedAt   pgtype.Timestamptz `json:"archived_at"`
-	DisplayOrder int32              `json:"display_order"`
-	Icon         pgtype.Text        `json:"icon"`
-	Color        pgtype.Text        `json:"color"`
+	ID            int64              `json:"id"`
+	WorkspaceID   int64              `json:"workspace_id"`
+	Name          string             `json:"name"`
+	Direction     string             `json:"direction"`
+	Scope         string             `json:"scope"`
+	AccountClass  string             `json:"account_class"`
+	IsSystem      bool               `json:"is_system"`
+	IsActive      bool               `json:"is_active"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	ParentID      pgtype.Int8        `json:"parent_id"`
+	IsArchived    bool               `json:"is_archived"`
+	ArchivedAt    pgtype.Timestamptz `json:"archived_at"`
+	DisplayOrder  int32              `json:"display_order"`
+	Icon          pgtype.Text        `json:"icon"`
+	Color         pgtype.Text        `json:"color"`
+	SupportsItems bool               `json:"supports_items"`
 }
 
 type ChargePreset struct {
@@ -2246,6 +2248,18 @@ type MoneyTransaction struct {
 	OutletID             pgtype.Int8        `json:"outlet_id"`
 	Tags                 []byte             `json:"tags"`
 	Version              int32              `json:"version"`
+}
+
+type MoneyTransactionItem struct {
+	ID                 int64              `json:"id"`
+	WorkspaceID        int64              `json:"workspace_id"`
+	MoneyTransactionID int64              `json:"money_transaction_id"`
+	Position           int32              `json:"position"`
+	ItemName           string             `json:"item_name"`
+	Quantity           decimal.Decimal    `json:"quantity"`
+	UnitRateMinor      int64              `json:"unit_rate_minor"`
+	LineTotalMinor     int64              `json:"line_total_minor"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
 }
 
 type Notification struct {

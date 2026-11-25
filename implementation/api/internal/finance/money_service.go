@@ -454,12 +454,15 @@ type CreateTransactionInput struct {
 	Reference            string            `json:"reference"`
 	IdempotencyKey       string            `json:"idempotency_key"`
 	Attachments          []AttachmentInput `json:"attachments"`
+	// Optional non-stock itemized rows (e.g. "3 x Yam @ 2500"). Never alters inventory/stock.
+	Items []MoneyTransactionItemInput `json:"items"`
 	// Charges kept on the form (bank fee, stamp duty…). Posted only with a posted record.
 	Charges []PaymentChargeInput `json:"charges"`
 }
 
 type TransactionDetail struct {
 	Transaction db.MoneyTransaction       `json:"transaction"`
+	Items       []MoneyTransactionItemDTO `json:"items"`
 	Attachments []db.AttachmentsMetadatum `json:"attachments"`
 	LedgerEntry *db.LedgerEntry           `json:"ledger_entry,omitempty"`
 	LedgerLines []db.LedgerLine           `json:"ledger_lines,omitempty"`
@@ -526,6 +529,12 @@ func (s *Service) createTransactionInTx(ctx context.Context, qtx *db.Queries, wo
 	}
 	exponent := CurrencyExponent(currency)
 
+	// Normalize optional non-stock itemized rows first so their sum can supply amountMinor.
+	normItems, itemsTotalMinor, err := normalizeTransactionItems(in.Items, exponent)
+	if err != nil {
+		return TransactionDetail{}, err
+	}
+
 	// Validate amount
 	amountMinor := in.AmountMinor
 	if in.AmountMajor != "" {
@@ -534,6 +543,9 @@ func (s *Service) createTransactionInTx(ctx context.Context, qtx *db.Queries, wo
 			return TransactionDetail{}, err
 		}
 		amountMinor = parsed
+	}
+	if amountMinor <= 0 && itemsTotalMinor > 0 {
+		amountMinor = itemsTotalMinor
 	}
 	if amountMinor <= 0 {
 		return TransactionDetail{}, ErrNegativeAmount
@@ -666,8 +678,27 @@ func (s *Service) createTransactionInTx(ctx context.Context, qtx *db.Queries, wo
 		attachments = append(attachments, savedAtt)
 	}
 
+	// Persist optional non-stock itemized rows atomically with the transaction.
+	savedItemRows := make([]db.MoneyTransactionItem, 0, len(normItems))
+	for _, it := range normItems {
+		row, iErr := qtx.CreateMoneyTransactionItem(ctx, db.CreateMoneyTransactionItemParams{
+			WorkspaceID:        workspaceID,
+			MoneyTransactionID: txnRecord.ID,
+			Position:           it.Position,
+			ItemName:           it.ItemName,
+			Quantity:           it.Quantity,
+			UnitRateMinor:      it.UnitRateMinor,
+			LineTotalMinor:     it.LineTotalMinor,
+		})
+		if iErr != nil {
+			return TransactionDetail{}, fmt.Errorf("record transaction item: %w", iErr)
+		}
+		savedItemRows = append(savedItemRows, row)
+	}
+
 	return TransactionDetail{
 		Transaction: txnRecord,
+		Items:       toMoneyTransactionItemDTOs(savedItemRows),
 		Attachments: attachments,
 		LedgerEntry: ledgerEntry,
 		LedgerLines: ledgerLines,
@@ -1140,8 +1171,17 @@ func (s *Service) GetTransaction(ctx context.Context, workspaceID, transactionID
 		return TransactionDetail{}, err
 	}
 
+	itemRows, err := s.queries.ListMoneyTransactionItems(ctx, db.ListMoneyTransactionItemsParams{
+		WorkspaceID:        workspaceID,
+		MoneyTransactionID: txn.ID,
+	})
+	if err != nil {
+		return TransactionDetail{}, err
+	}
+
 	return TransactionDetail{
 		Transaction: txn,
+		Items:       toMoneyTransactionItemDTOs(itemRows),
 		Attachments: attachments,
 		LedgerEntry: ledgerEntry,
 		LedgerLines: ledgerLines,

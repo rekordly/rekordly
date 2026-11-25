@@ -21,6 +21,39 @@ export interface MoneyCategory {
   /** Set on sub-categories: the main category they sit under. */
   parent_id?: number | null;
   display_order?: number;
+  /** True when the category/sub-category naturally benefits from itemized (name, qty, rate) entry. */
+  supports_items?: boolean;
+}
+
+export interface MoneyTransactionItem {
+  id: number;
+  position: number;
+  item_name: string;
+  quantity: string;
+  unit_rate_minor: string;
+  line_total_minor: string;
+}
+
+export interface MoneyActivityRow {
+  row_key: string;
+  record_type: "money_transaction" | "supplier_bill" | "purchase" | "pay_run" | "contractor_payout" | "sale";
+  record_id: number;
+  direction: "money_in" | "money_out";
+  source: string;
+  source_label: string;
+  category_id?: number;
+  category_name?: string;
+  title: string;
+  counterparty_name?: string;
+  effective_date: string;
+  status: string;
+  amount_minor: string;
+  paid_minor?: string;
+  balance_minor?: string;
+  currency: string;
+  currency_exponent: number;
+  item_count: number;
+  href: string;
 }
 
 /** A business catalogue item with its default sellable variant. */

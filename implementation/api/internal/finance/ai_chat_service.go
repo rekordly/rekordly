@@ -611,14 +611,14 @@ func selectRelevantCategories(cats []catContextEntry, narration string, limit in
 }
 
 var domainSynonymMap = map[string][]string{
-	"printer":     {"stationery", "office", "supplies"},
-	"paper":       {"stationery", "office", "supplies"},
-	"photocopy":   {"printing", "office", "supplies"},
+	"printer":     {"stationery"},
+	"paper":       {"stationery"},
+	"photocopy":   {"printing"},
 	"flyer":       {"printing", "promotional"},
-	"toner":       {"stationery", "office", "supplies"},
-	"ink":         {"stationery", "office", "supplies"},
-	"pen":         {"stationery", "office", "supplies"},
-	"notebook":    {"stationery", "office", "supplies"},
+	"toner":       {"stationery"},
+	"ink":         {"stationery"},
+	"pen":         {"stationery"},
+	"notebook":    {"stationery"},
 	"fuel":        {"fuel", "diesel", "petrol", "generator", "transport"},
 	"diesel":      {"fuel", "diesel", "generator", "power", "utilities"},
 	"petrol":      {"fuel", "petrol", "transport"},
@@ -627,14 +627,26 @@ var domainSynonymMap = map[string][]string{
 	"wifi":        {"internet", "data", "utilities"},
 	"uber":        {"transport", "delivery", "ride", "commute"},
 	"bolt":        {"transport", "delivery", "ride", "commute"},
-	"groceries":   {"groceries", "food", "household", "personal"},
-	"supermarket": {"groceries", "food", "household"},
-	"rent":        {"rent", "lease", "accommodation", "housing"},
-	"salary":      {"salary", "payroll", "wages", "staff"},
-	"school":      {"education", "school", "tuition", "family"},
+	"groceries":   {"groceries", "foodstuff", "food"},
+	"foodstuff":   {"foodstuff", "groceries", "food"},
+	"yam":         {"foodstuff", "groceries", "food"},
+	"rice":        {"foodstuff", "groceries", "food"},
+	"beans":       {"foodstuff", "groceries", "food"},
+	"garri":       {"foodstuff", "groceries", "food"},
+	"supermarket": {"groceries", "foodstuff", "food"},
+	"drugs":       {"drugs", "medication", "health"},
+	"medicine":    {"drugs", "medication", "health"},
+	"medication":  {"drugs", "medication", "health"},
+	"paracetamol": {"drugs", "medication", "health"},
+	"clinic":      {"hospital", "clinic", "health"},
+	"dentist":     {"dental", "optical", "health"},
+	"rent":        {"rent", "housing", "workspace"},
+	"salary":      {"salary", "payroll", "wages", "staff", "employment"},
+	"school":      {"education", "school", "tuition"},
 	"tuition":     {"education", "school", "tuition"},
-	"hospital":    {"health", "medical", "healthcare"},
-	"pharmacy":    {"health", "medical", "healthcare"},
+	"books":       {"books", "supplies", "education"},
+	"hospital":    {"health", "hospital", "clinic"},
+	"pharmacy":    {"drugs", "medication", "health"},
 	"delivery":    {"delivery", "logistics", "shipping", "dispatch"},
 	"dispatch":    {"delivery", "logistics", "shipping"},
 	"electricity": {"electricity", "power", "utilities", "nepa", "phcn"},
@@ -644,12 +656,22 @@ var domainSynonymMap = map[string][]string{
 var tokenCleanRe = regexp.MustCompile(`[^a-z0-9]+`)
 var fromSupplierRe = regexp.MustCompile(`(?i)\b(?:from|at|to)\s+([A-Z][A-Za-z0-9&'.-]*(?:\s+[A-Z][A-Za-z0-9&'.-]*){0,3})`)
 
+var searchStopWords = map[string]struct{}{
+	"for": {}, "from": {}, "the": {}, "and": {}, "with": {}, "into": {}, "onto": {},
+	"this": {}, "that": {}, "was": {}, "were": {}, "are": {}, "bought": {}, "buy": {},
+	"paid": {}, "pay": {}, "spent": {}, "spend": {}, "received": {}, "got": {}, "get": {},
+	"today": {}, "yesterday": {}, "ngn": {}, "usd": {}, "naira": {}, "item": {}, "items": {},
+}
+
 func extractSearchTokens(text string) []string {
 	parts := tokenCleanRe.Split(strings.ToLower(text), -1)
 	seen := make(map[string]struct{}, len(parts))
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
 		if len(p) < 3 {
+			continue
+		}
+		if _, stop := searchStopWords[p]; stop {
 			continue
 		}
 		if _, ok := seen[p]; !ok {

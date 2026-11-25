@@ -127,6 +127,12 @@ type FieldSignal struct {
 	Source     string `json:"source"`     // explicit, inferred, missing
 }
 
+type DraftLineItem struct {
+	ItemName      string `json:"item_name"`
+	Quantity      string `json:"quantity"`
+	UnitRateMajor string `json:"unit_rate_major"`
+}
+
 type DraftRecord struct {
 	Scope                 string                 `json:"scope"`     // personal, business, unknown
 	Direction             string                 `json:"direction"` // money_in, money_out, transfer, unknown
@@ -139,6 +145,7 @@ type DraftRecord struct {
 	CounterpartyAlias     *string                `json:"counterparty_alias"`
 	SupplierName          string                 `json:"supplier_name,omitempty"`
 	ItemSummary           string                 `json:"item_summary,omitempty"`
+	LineItems             []DraftLineItem        `json:"line_items,omitempty"`
 	MatchedModule         string                 `json:"matched_module,omitempty"`
 	Description           string                 `json:"description"`
 	AssistantSummary      string                 `json:"assistant_summary,omitempty"`

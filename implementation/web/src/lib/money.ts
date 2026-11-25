@@ -138,6 +138,8 @@ export interface CreateTransactionInput extends WorkspaceScoped {
   counterparty_name?: string;
   notes?: string;
   status?: "draft" | "posted";
+  /** Optional non-stock itemized rows (name, qty, rate). Never touches inventory/stock. */
+  items?: { item_name: string; quantity: string; unit_rate: string }[];
   /** Charges kept on the form (amounts are major strings; amount includes vat). */
   charges?: { label: string; category_key: string; amount: string; vat?: string; preset_id?: number }[];
 }
@@ -157,7 +159,27 @@ export const moneyApi = {
     return result.categories;
   },
   getTransaction: (workspaceId: number, id: number) =>
-    scopedGet<{ transaction: MoneyTransaction }>(workspaceId, `/api/v1/transactions/${id}`),
+    scopedGet<{ transaction: MoneyTransaction; items?: import("../types/finance.ts").MoneyTransactionItem[] }>(
+      workspaceId,
+      `/api/v1/transactions/${id}`,
+    ),
+  async listMoneyActivity(
+    workspaceId: number,
+    params: {
+      direction: "money_in" | "money_out";
+      source?: string;
+      category_id?: number;
+      status?: string;
+      search?: string;
+      limit?: number;
+    },
+  ) {
+    const result = await apiClient.get<{ items: import("../types/finance.ts").MoneyActivityRow[] }>(
+      `/api/v1/money-activity${buildQueryString(params)}`,
+      { headers: workspaceHeaders(workspaceId) },
+    );
+    return result.items;
+  },
   async listTransactions({
     workspaceId,
     direction,

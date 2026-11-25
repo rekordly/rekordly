@@ -4,7 +4,7 @@ import { PaymentFields } from "@/components/ui/payment-fields";
 
 import { toast } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, ArrowsLeftRight, Money } from "@phosphor-icons/react";
+import { ArrowRight, ArrowsLeftRight, Money, Plus, Trash } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { Fragment, useId, useRef, useState } from "react";
@@ -25,6 +25,9 @@ import { formatDraftAmount, moneyApi, moneyKeys } from "@/lib/money";
 import { moneyCaptureSchema, type MoneyCaptureValues } from "@/lib/schemas/money.schemas";
 import { createIdempotencyKey } from "@/lib/utils";
 import { useActiveWorkspace } from "@/stores/workspace-store";
+import type { MoneyCategory } from "@/types/finance";
+
+import { useJobCost } from "./jobs/job-cost-field";
 
 const DIRECTION_OPTIONS = [
   { key: "money_in", label: "Income" },
@@ -32,13 +35,41 @@ const DIRECTION_OPTIONS = [
   { key: "transfer", label: "Transfer" },
 ] as const;
 
+interface LineItemDraft {
+  id: string;
+  item_name: string;
+  quantity: string;
+  unit_rate: string;
+}
+
+function emptyLineItem(): LineItemDraft {
+  return { id: createIdempotencyKey(), item_name: "", quantity: "1", unit_rate: "" };
+}
+
+function parsePositiveDecimal(raw: string): number {
+  const n = Number(raw.replace(/,/g, "").trim());
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function computeItemsTotalMajor(rows: LineItemDraft[], exponent: number): string {
+  const factor = 10 ** exponent;
+  let totalMinor = 0;
+  for (const row of rows) {
+    const qty = parsePositiveDecimal(row.quantity);
+    const rate = parsePositiveDecimal(row.unit_rate);
+    if (qty > 0 && rate > 0) {
+      totalMinor += Math.round(qty * Math.round(rate * factor));
+    }
+  }
+  if (totalMinor <= 0) return "";
+  return (totalMinor / factor).toFixed(exponent);
+}
+
 function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
 export type CaptureDirection = MoneyCaptureValues["direction"];
-
-import { useJobCost } from "./jobs/job-cost-field";
 
 export function MoneyCaptureForm({
   onCreated,
@@ -58,7 +89,7 @@ export function MoneyCaptureForm({
   businessExpense?: boolean;
   initialDirection?: CaptureDirection;
 }) {
-  const { workspaceId } = useActiveWorkspace();
+  const { workspaceId, active } = useActiveWorkspace();
 
   if (workspaceId === null) {
     return (
@@ -70,13 +101,29 @@ export function MoneyCaptureForm({
     );
   }
 
+  const isBusiness = active?.kind === "business" || businessExpense;
+
   // Keyed by workspace: switching spaces resets the form, so accounts picked in
   // one workspace can never be submitted against another.
-  return <CaptureForm key={workspaceId} workspaceId={workspaceId} onCreated={onCreated} onCancel={onCancel} bare={bare} recordPage={recordPage} initialDirection={initialDirection} initialJobId={initialJobId} businessExpense={businessExpense} />;
+  return (
+    <CaptureForm
+      key={workspaceId}
+      workspaceId={workspaceId}
+      isBusiness={isBusiness}
+      onCreated={onCreated}
+      onCancel={onCancel}
+      bare={bare}
+      recordPage={recordPage}
+      initialDirection={initialDirection}
+      initialJobId={initialJobId}
+      businessExpense={isBusiness}
+    />
+  );
 }
 
 function CaptureForm({
   workspaceId,
+  isBusiness,
   onCreated,
   onCancel,
   bare,
@@ -86,6 +133,7 @@ function CaptureForm({
   businessExpense,
 }: {
   workspaceId: number;
+  isBusiness: boolean;
   initialJobId: string | null;
   businessExpense: boolean;
   onCreated?: () => void;
@@ -104,6 +152,10 @@ function CaptureForm({
   const queryClient = useQueryClient();
   const [categoryEntry, setCategoryEntry] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Optional non-stock itemized breakdown (available on any Expense or Income category).
+  const [addAsItems, setAddAsItems] = useState(false);
+  const [userToggledItems, setUserToggledItems] = useState(false);
+  const [lineItems, setLineItems] = useState<LineItemDraft[]>([emptyLineItem()]);
   // One key per intended record, so a retry can never post it twice.
   const idempotencyKey = useRef(createIdempotencyKey());
 
@@ -126,7 +178,6 @@ function CaptureForm({
   const supplierName = useWatch({ control: form.control, name: "counterparty_name" });
   const accountId = useWatch({ control: form.control, name: "money_account_id" });
   const amount = useWatch({ control: form.control, name: "amount" });
-  // Charges kept on the form (pre-filled from Settings → Charges, editable).
   const [charges, setCharges] = useState<FormCharge[]>([]);
 
   const accounts = useQuery({
@@ -142,9 +193,41 @@ function CaptureForm({
     label: `${account.name} · ${account.currency}`,
   }));
 
+  const syncItemsToAmount = (nextRows: LineItemDraft[]) => {
+    setLineItems(nextRows);
+    const total = computeItemsTotalMajor(nextRows, exponent);
+    form.setValue("amount", total, { shouldValidate: true });
+  };
+
+  const handleCategoryChange = (cat: MoneyCategory | undefined) => {
+    if (!userToggledItems && cat?.supports_items) {
+      setAddAsItems(true);
+    }
+  };
+
   const mutation = useMutation({
     mutationFn: async (values: MoneyCaptureValues) => {
       jobCost.check();
+      const cleanedItems = addAsItems && values.direction !== "transfer"
+        ? lineItems
+            .map((row) => ({
+              item_name: row.item_name.trim(),
+              quantity: row.quantity.trim() || "1",
+              unit_rate: row.unit_rate.trim(),
+            }))
+            .filter((row) => row.item_name !== "" || row.unit_rate !== "")
+        : [];
+      if (addAsItems && values.direction !== "transfer") {
+        if (cleanedItems.length === 0) {
+          throw new Error("Add at least one item or uncheck 'Add as items'.");
+        }
+        for (const item of cleanedItems) {
+          if (!item.item_name) throw new Error("Every item row needs an item name.");
+          if (parsePositiveDecimal(item.quantity) <= 0) throw new Error(`Quantity for "${item.item_name}" must be greater than 0.`);
+          if (parsePositiveDecimal(item.unit_rate) <= 0) throw new Error(`Rate for "${item.item_name}" must be greater than 0.`);
+        }
+      }
+
       const categoryId = await resolveCategoryEntry(queryClient, workspaceId, values.direction, values.category_id, categoryEntry);
       if (categoryId !== values.category_id) {
         form.setValue("category_id", categoryId);
@@ -162,9 +245,10 @@ function CaptureForm({
           values.direction === "transfer" ? Number(values.destination_account_id) : undefined,
         category_id:
           values.direction !== "transfer" && categoryId ? Number(categoryId) : undefined,
-        purpose: values.purpose || "other",
+        purpose: values.purpose || (cleanedItems.length > 0 ? cleanedItems.map((i) => i.item_name).slice(0, 3).join(", ") : "other"),
         counterparty_name: values.counterparty_name || undefined,
         notes: values.notes || undefined,
+        items: cleanedItems.length > 0 ? cleanedItems : undefined,
         charges: chargesForSubmit(charges),
       });
       return values.direction === "money_out" ? jobCost.finish("money_transaction", created.transaction.id) : undefined;
@@ -208,8 +292,8 @@ function CaptureForm({
       name="counterparty_name"
       render={({ field }) => (
         <AppInput
-          label={isExpensePage ? "Supplier" : "Customer or supplier"}
-          placeholder={isExpensePage ? "Enter supplier name" : "Optional external party"}
+          label={isExpensePage ? "Supplier / vendor" : direction === "money_in" ? "Received from" : "Customer or supplier"}
+          placeholder={isExpensePage ? "e.g. OfficeMart, Shoprite" : direction === "money_in" ? "Who paid you?" : "Optional external party"}
           value={field.value}
           onChange={(event) => field.onChange(event.target.value)}
           onBlur={field.onBlur}
@@ -228,13 +312,117 @@ function CaptureForm({
             key={direction}
             workspaceId={workspaceId}
             direction={direction}
+            isBusiness={isBusiness}
             value={field.value}
             onChange={field.onChange}
+            onCategoryChange={handleCategoryChange}
             error={fieldState.error?.message}
-            entryText={categoryEntry} onEntryTextChange={setCategoryEntry}
+            entryText={categoryEntry}
+            onEntryTextChange={setCategoryEntry}
           />
         )}
       />
+    </div>
+  ) : null;
+
+  const itemizedToggleAndList = direction !== "transfer" ? (
+    <div className="space-y-3">
+      <label className="inline-flex cursor-pointer items-center gap-2.5 text-[13.5px] font-medium text-foreground">
+        <input
+          type="checkbox"
+          className="size-4 rounded border-border accent-primary"
+          checked={addAsItems}
+          onChange={(e) => {
+            const next = e.target.checked;
+            setUserToggledItems(true);
+            setAddAsItems(next);
+            if (next) {
+              const total = computeItemsTotalMajor(lineItems, exponent);
+              if (total) form.setValue("amount", total, { shouldValidate: true });
+            }
+          }}
+        />
+        <span>Add as items (name, qty, rate — does not affect stock)</span>
+      </label>
+
+      {addAsItems ? (
+        <div className="space-y-3 rounded-2xl border border-border bg-surface-secondary/40 p-3.5">
+          <div className="space-y-2.5">
+            {lineItems.map((row, idx) => {
+              const qty = parsePositiveDecimal(row.quantity);
+              const rate = parsePositiveDecimal(row.unit_rate);
+              const lineTotal = qty > 0 && rate > 0 ? (qty * rate).toFixed(exponent) : "";
+              return (
+                <div key={row.id} className="grid gap-2.5 sm:grid-cols-[minmax(0,2fr)_88px_130px_110px_auto] sm:items-end">
+                  <AppInput
+                    label={idx === 0 ? "Item name" : undefined}
+                    aria-label="Item name"
+                    placeholder={direction === "money_out" ? "e.g. Yam, Printer paper, Paracetamol" : "e.g. Logo design, Consulting hour"}
+                    value={row.item_name}
+                    onChange={(e) => {
+                      const next = lineItems.map((it) => (it.id === row.id ? { ...it, item_name: e.target.value } : it));
+                      syncItemsToAmount(next);
+                    }}
+                  />
+                  <AppInput
+                    label={idx === 0 ? "Qty" : undefined}
+                    aria-label="Quantity"
+                    type="number"
+                    placeholder="1"
+                    value={row.quantity}
+                    onChange={(e) => {
+                      const next = lineItems.map((it) => (it.id === row.id ? { ...it, quantity: e.target.value } : it));
+                      syncItemsToAmount(next);
+                    }}
+                  />
+                  <MoneyInput
+                    label={idx === 0 ? "Rate" : undefined}
+                    aria-label="Unit rate"
+                    currency={currency}
+                    exponent={exponent}
+                    placeholder="0.00"
+                    value={row.unit_rate}
+                    onValueChange={(val) => {
+                      const next = lineItems.map((it) => (it.id === row.id ? { ...it, unit_rate: val } : it));
+                      syncItemsToAmount(next);
+                    }}
+                  />
+                  <div className="flex h-11 items-center justify-end rounded-xl border border-border bg-surface px-3 font-mono text-[13px] font-semibold text-foreground">
+                    {lineTotal ? formatDraftAmount(lineTotal, currency, exponent) : "—"}
+                  </div>
+                  <div className="flex h-11 items-center justify-end">
+                    <AppButton
+                      size="sm"
+                      variant="ghost"
+                      isIconOnly
+                      aria-label="Remove item"
+                      isDisabled={lineItems.length === 1}
+                      startContent={<Trash size={15} />}
+                      onPress={() => {
+                        const next = lineItems.filter((it) => it.id !== row.id);
+                        syncItemsToAmount(next.length > 0 ? next : [emptyLineItem()]);
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <AppButton
+              size="sm"
+              variant="secondary"
+              startContent={<Plus size={14} />}
+              label="Add item"
+              onPress={() => setLineItems((prev) => [...prev, emptyLineItem()])}
+            />
+            <span className="text-[13px] font-semibold text-foreground">
+              Items total: <span className="font-mono">{formatDraftAmount(amount, currency, exponent)}</span>
+            </span>
+          </div>
+        </div>
+      ) : null}
     </div>
   ) : null;
 
@@ -245,35 +433,38 @@ function CaptureForm({
       render={({ field }) => (
         <div>
           <p className="mb-2 text-[13px] font-medium text-foreground">What happened?</p>
-          <Segmented aria-label="Record type" options={DIRECTION_OPTIONS} value={field.value} onChange={(value) => { field.onChange(value); form.setValue("category_id", ""); setCategoryEntry(null); }} />
+          <Segmented aria-label="Record type" options={DIRECTION_OPTIONS} value={field.value} onChange={(value) => { field.onChange(value); form.setValue("category_id", ""); setCategoryEntry(null); setUserToggledItems(false); setAddAsItems(false); }} />
         </div>
       )}
     />}
-
   </>;
 
-  const amountFields = <>
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Controller
-        control={form.control}
-        name="amount"
-        render={({ field, fieldState }) => (
-          <MoneyInput
-            label={isExpensePage ? "Amount paid" : "Amount"}
-            placeholder="0.00"
-            isRequired
-            currency={currency}
-            exponent={exponent}
-            value={field.value}
-            onValueChange={field.onChange}
-            onBlur={field.onBlur}
-            errorMessage={fieldState.error?.message}
+  const amountFields = (
+    <div className="space-y-4">
+      {itemizedToggleAndList}
+      {!addAsItems ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Controller
+            control={form.control}
+            name="amount"
+            render={({ field, fieldState }) => (
+              <MoneyInput
+                label={isExpensePage ? "Amount paid" : "Amount"}
+                placeholder="0.00"
+                isRequired
+                currency={currency}
+                exponent={exponent}
+                value={field.value}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                errorMessage={fieldState.error?.message}
+              />
+            )}
           />
-        )}
-      />
+        </div>
+      ) : null}
     </div>
-
-  </>;
+  );
 
   const paymentFields = <>
     <div className="grid gap-4 sm:grid-cols-2">
@@ -323,7 +514,6 @@ function CaptureForm({
         onChange={setCharges}
       />
     ) : null}
-
   </>;
 
   const recordDetails = <>
@@ -349,7 +539,7 @@ function CaptureForm({
         control={form.control}
         name="purpose"
         render={({ field }) => (
-          <AppInput label="Purpose" placeholder="What was this for?" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
+          <AppInput label="Purpose / title" placeholder="What was this for?" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
         )}
       />
       {counterpartyField}
@@ -363,14 +553,15 @@ function CaptureForm({
         <AppTextarea label="Note" placeholder="Optional note or reference" value={field.value} onChange={(event) => field.onChange(event.target.value)} onBlur={field.onBlur} />
       )}
     />
-
   </>;
 
   if (recordPage) {
+    const activeItemCount = addAsItems ? lineItems.filter((it) => it.item_name.trim() !== "").length : 0;
     return (
       <RecordFormFlow title={recordTitle} back={overview} pending={mutation.isPending}
         aside={<SummaryPanel rows={[
           ...(isExpensePage ? [{ label: "Supplier", value: supplierName || "—" }] : []),
+          ...(activeItemCount > 0 ? [{ label: "Items", value: `${activeItemCount} line${activeItemCount === 1 ? "" : "s"}` }] : []),
           { label: "Account", value: selectedAccount?.name ?? "—" },
         ]}
           total={{ label: isExpensePage ? "Amount paid" : "Amount", value: formatDraftAmount(amount, currency, exponent) }} />}
@@ -380,17 +571,16 @@ function CaptureForm({
         })}
         steps={[
           {
-            label: "Item & amount",
+            label: "Category & amount",
             validate: () => form.trigger(["amount"]),
             sections: [
-              ...(direction !== "transfer" ? [{ title: isExpensePage ? "Expense item" : "Category and item", fields: categoryFields }] : []),
-              { title: "Amount", fields: amountFields },
+              ...(direction !== "transfer" ? [{ title: isExpensePage ? "Expense category" : "Income category", fields: categoryFields }] : []),
+              { title: addAsItems ? "Items & total" : "Amount", fields: amountFields },
             ],
           },
           { label: "Contact & details", validate: () => form.trigger(["effective_date"]), fields: recordDetails },
           { label: "Payment", fields: <>{errorAlert}{paymentFields}</> },
         ]}
-
       />
     );
   }
