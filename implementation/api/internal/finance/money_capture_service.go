@@ -508,7 +508,7 @@ func (s *Service) ConfirmMoneyRecord(ctx context.Context, workspaceID, userID in
 		WorkspaceID: workspaceID, Direction: normalized.Direction, Status: "posted", AmountMinor: normalized.AmountMinor,
 		Currency: normalized.Currency, CurrencyExponent: normalized.CurrencyExponent, EffectiveDate: normalized.EffectiveDate,
 		MoneyAccountID: normalized.MoneyAccountID, DestinationAccountID: normalized.DestinationAccountID,
-		CategoryID: normalized.CategoryID, CounterpartyName: normalized.CounterpartyName, Purpose: normalized.Purpose,
+		CategoryID: normalized.CategoryID, CounterpartyID: normalized.CounterpartyID, CounterpartyName: normalized.CounterpartyName, Purpose: normalized.Purpose,
 		Notes: normalized.Description, Reference: normalized.Reference,
 		IdempotencyKey: pgtype.Text{String: key, Valid: true}, CreatedByUserID: pgtype.Int8{Int64: userID, Valid: true},
 		PostedAt: pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true},

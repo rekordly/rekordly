@@ -127,18 +127,41 @@ func TestCategoriesRefactorItemizedTransactionsAndUnifiedActivity(t *testing.T) 
 	}
 	require.NotZero(t, stationeryID)
 
+	// 4. Unified business expense activity + stored counterparty_id on money_transactions.
+	var supplierID int64
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO counterparties (workspace_id, name, party_type) VALUES ($1, 'OfficeMart', 'supplier') RETURNING id`, businessWS).Scan(&supplierID))
+	var otherWSPartyID int64
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO counterparties (workspace_id, name, party_type) VALUES ($1, 'Personal Contact', 'supplier') RETURNING id`, personalWS).Scan(&otherWSPartyID))
+
+	// Cross-workspace counterparty_id must be rejected.
 	_, err = svc.CreateTransaction(ctx, businessWS, ownerID, finance.CreateTransactionInput{
-		Direction:        "money_out",
-		Status:           "posted",
-		Currency:         "NGN",
-		EffectiveDate:    "2026-11-25",
-		MoneyAccountID:   bAccID,
-		CategoryID:       &stationeryID,
-		CounterpartyName: "OfficeMart",
-		Purpose:          "Printer paper",
-		Items:            []finance.MoneyTransactionItemInput{{ItemName: "Printer paper", Quantity: "2", UnitRateMajor: "6000"}},
+		Direction:      "money_out",
+		Status:         "posted",
+		AmountMajor:    "5000",
+		Currency:       "NGN",
+		EffectiveDate:  "2026-11-25",
+		MoneyAccountID: bAccID,
+		CategoryID:     &stationeryID,
+		CounterpartyID: &otherWSPartyID,
+		Purpose:        "Wrong workspace contact",
+	})
+	require.ErrorIs(t, err, finance.ErrForbiddenParty)
+
+	bizExp, err := svc.CreateTransaction(ctx, businessWS, ownerID, finance.CreateTransactionInput{
+		Direction:      "money_out",
+		Status:         "posted",
+		Currency:       "NGN",
+		EffectiveDate:  "2026-11-25",
+		MoneyAccountID: bAccID,
+		CategoryID:     &stationeryID,
+		CounterpartyID: &supplierID,
+		Purpose:        "Printer paper",
+		Items:          []finance.MoneyTransactionItemInput{{ItemName: "Printer paper", Quantity: "2", UnitRateMajor: "6000"}},
 	})
 	require.NoError(t, err)
+	require.True(t, bizExp.Transaction.CounterpartyID.Valid)
+	require.Equal(t, supplierID, bizExp.Transaction.CounterpartyID.Int64)
+	require.Equal(t, "OfficeMart", bizExp.Transaction.CounterpartyName.String)
 
 	_, err = pool.Exec(ctx, `INSERT INTO purchases (workspace_id, supplier_name, purchase_date, total_amount_minor, paid_amount_minor, currency, currency_exponent, status, reference) VALUES ($1, 'Wholesale Depot', '2026-11-24', 25000000, 25000000, 'NGN', 2, 'paid', 'PO-101')`, businessWS)
 	require.NoError(t, err)
@@ -156,4 +179,7 @@ func TestCategoriesRefactorItemizedTransactionsAndUnifiedActivity(t *testing.T) 
 	require.NoError(t, err)
 	require.Len(t, otherOnly, 1)
 	require.Equal(t, 1, otherOnly[0].ItemCount)
+	require.NotNil(t, otherOnly[0].CounterpartyID)
+	require.Equal(t, supplierID, *otherOnly[0].CounterpartyID)
+	require.Equal(t, "OfficeMart", otherOnly[0].CounterpartyName)
 }

@@ -448,6 +448,7 @@ type CreateTransactionInput struct {
 	MoneyAccountID       int64             `json:"money_account_id" binding:"required"`
 	DestinationAccountID *int64            `json:"destination_account_id"` // required for transfer
 	CategoryID           *int64            `json:"category_id"`
+	CounterpartyID       *int64            `json:"counterparty_id"`
 	CounterpartyName     string            `json:"counterparty_name"`
 	Purpose              string            `json:"purpose"`
 	Notes                string            `json:"notes"`
@@ -603,6 +604,22 @@ func (s *Service) createTransactionInTx(ctx context.Context, qtx *db.Queries, wo
 		catID = pgtype.Int8{Int64: cat.ID, Valid: true}
 	}
 
+	var counterpartyID pgtype.Int8
+	counterpartyName := strings.TrimSpace(in.CounterpartyName)
+	if in.CounterpartyID != nil && *in.CounterpartyID > 0 {
+		cp, err := qtx.GetCounterpartyByID(ctx, db.GetCounterpartyByIDParams{
+			ID:          *in.CounterpartyID,
+			WorkspaceID: workspaceID,
+		})
+		if err != nil {
+			return TransactionDetail{}, ErrForbiddenParty
+		}
+		counterpartyID = pgtype.Int8{Int64: cp.ID, Valid: true}
+		if counterpartyName == "" {
+			counterpartyName = cp.Name
+		}
+	}
+
 	purpose := strings.TrimSpace(in.Purpose)
 	if purpose == "" {
 		purpose = "other"
@@ -629,7 +646,8 @@ func (s *Service) createTransactionInTx(ctx context.Context, qtx *db.Queries, wo
 		MoneyAccountID:       pgtype.Int8{Int64: sourceAcc.ID, Valid: true},
 		DestinationAccountID: destAccID,
 		CategoryID:           catID,
-		CounterpartyName:     optionalPgText(in.CounterpartyName),
+		CounterpartyID:       counterpartyID,
+		CounterpartyName:     optionalPgText(counterpartyName),
 		Purpose:              purpose,
 		Notes:                optionalPgText(in.Notes),
 		Reference:            optionalPgText(in.Reference),
@@ -937,6 +955,7 @@ func (s *Service) VoidTransaction(ctx context.Context, workspaceID, userID, tran
 		MoneyAccountID:       origTxn.MoneyAccountID,
 		DestinationAccountID: origTxn.DestinationAccountID,
 		CategoryID:           origTxn.CategoryID,
+		CounterpartyID:       origTxn.CounterpartyID,
 		CounterpartyName:     origTxn.CounterpartyName,
 		Purpose:              "reversal",
 		Notes:                pgtype.Text{String: "Reversal of txn #" + fmt.Sprint(origTxn.ID) + ": " + reason, Valid: true},

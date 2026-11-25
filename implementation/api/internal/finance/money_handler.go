@@ -279,7 +279,7 @@ func (h *Handler) createTransaction(c *gin.Context) {
 	if err != nil {
 		code := "TRANSACTION_FAILED"
 		status := http.StatusBadRequest
-		if errors.Is(err, ErrForbiddenAccount) || errors.Is(err, ErrForbiddenCategory) {
+		if errors.Is(err, ErrForbiddenAccount) || errors.Is(err, ErrForbiddenCategory) || errors.Is(err, ErrForbiddenParty) {
 			code = "FORBIDDEN_ENTITY"
 			status = http.StatusForbidden
 		} else if errors.Is(err, ErrLedgerUnbalanced) {

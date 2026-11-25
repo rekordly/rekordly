@@ -263,7 +263,7 @@ INSERT INTO money_transactions (
     effective_date, money_account_id, destination_account_id, purpose, notes, reference, idempotency_key, posted_at
 ) VALUES (
     $1, 'transfer', 'posted', $2, $3, $4, $5, $6, $7, 'payout', $8, $9, $10, now()
-) RETURNING id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version
+) RETURNING id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version, counterparty_id
 `
 
 type CreatePayoutMoneyTransactionParams struct {
@@ -321,6 +321,7 @@ func (q *Queries) CreatePayoutMoneyTransaction(ctx context.Context, arg CreatePa
 		&i.OutletID,
 		&i.Tags,
 		&i.Version,
+		&i.CounterpartyID,
 	)
 	return i, err
 }

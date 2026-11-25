@@ -98,7 +98,20 @@ function MoneyRecord({ workspaceId, id, income }: { workspaceId: number; id: num
       </CardFrame>}
       {(record.counterparty_name || purpose) && <CardFrame className="gap-3">
         <CardHeader icon={Receipt} title="Record details" />
-        {record.counterparty_name && <SummaryRow label={income ? "Received from" : "Supplier"}>{record.counterparty_name}</SummaryRow>}
+        {record.counterparty_name && (
+          <SummaryRow label={income ? "Received from" : "Supplier"}>
+            {record.counterparty_id ? (
+              <Link
+                href={income ? `/customers/${record.counterparty_id}` : `/suppliers/${record.counterparty_id}`}
+                className="font-medium text-primary hover:underline"
+              >
+                {record.counterparty_name}
+              </Link>
+            ) : (
+              record.counterparty_name
+            )}
+          </SummaryRow>
+        )}
         {purpose && <SummaryRow label="Purpose">{purpose}</SummaryRow>}
       </CardFrame>}
       {record.notes && <CollapsibleCard title="Notes" defaultOpen><p className="whitespace-pre-wrap break-words text-sm">{record.notes}</p></CollapsibleCard>}

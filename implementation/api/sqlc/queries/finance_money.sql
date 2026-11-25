@@ -52,10 +52,10 @@ ORDER BY is_system DESC, name ASC;
 INSERT INTO money_transactions (
     workspace_id, direction, status, amount_minor, currency, currency_exponent,
     effective_date, money_account_id, destination_account_id, category_id,
-    counterparty_name, purpose, notes, reference, idempotency_key,
+    counterparty_id, counterparty_name, purpose, notes, reference, idempotency_key,
     created_by_user_id, posted_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
 ) RETURNING *;
 
 -- name: GetMoneyTransactionByID :one
@@ -100,10 +100,10 @@ RETURNING *;
 INSERT INTO money_transactions (
     workspace_id, direction, status, amount_minor, currency, currency_exponent,
     effective_date, money_account_id, destination_account_id, category_id,
-    counterparty_name, purpose, notes, reference, reversal_of_id,
+    counterparty_id, counterparty_name, purpose, notes, reference, reversal_of_id,
     created_by_user_id, posted_at
 ) VALUES (
-    $1, $2, 'reversed', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now()
+    $1, $2, 'reversed', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now()
 ) RETURNING *;
 
 -- name: CreateLedgerEntry :one

@@ -44,6 +44,7 @@ export interface MoneyActivityRow {
   category_id?: number;
   category_name?: string;
   title: string;
+  counterparty_id?: number | null;
   counterparty_name?: string;
   effective_date: string;
   status: string;
@@ -615,6 +616,7 @@ export interface MoneyTransaction {
   money_account_id?: number;
   destination_account_id?: number;
   category_id?: number;
+  counterparty_id?: number | null;
   counterparty_name?: string;
   purpose: string;
   notes?: string;

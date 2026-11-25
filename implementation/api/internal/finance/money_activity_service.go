@@ -171,6 +171,7 @@ type MoneyActivityRow struct {
 	CategoryID       *int64 `json:"category_id,omitempty"`
 	CategoryName     string `json:"category_name,omitempty"`
 	Title            string `json:"title"`
+	CounterpartyID   *int64 `json:"counterparty_id,omitempty"`
 	CounterpartyName string `json:"counterparty_name,omitempty"`
 	EffectiveDate    string `json:"effective_date"`
 	Status           string `json:"status"`
@@ -310,6 +311,11 @@ func (s *Service) ListMoneyActivity(ctx context.Context, workspaceID int64, wsKi
 		if dir == "money_in" {
 			href = fmt.Sprintf("/income/%d", t.ID)
 		}
+		var cpID *int64
+		if t.CounterpartyID.Valid {
+			v := t.CounterpartyID.Int64
+			cpID = &v
+		}
 		row := MoneyActivityRow{
 			RowKey:           fmt.Sprintf("tx-%d", t.ID),
 			RecordType:       "money_transaction",
@@ -320,6 +326,7 @@ func (s *Service) ListMoneyActivity(ctx context.Context, workspaceID int64, wsKi
 			CategoryID:       cID,
 			CategoryName:     cName,
 			Title:            title,
+			CounterpartyID:   cpID,
 			CounterpartyName: t.CounterpartyName.String,
 			EffectiveDate:    t.EffectiveDate.Time.Format("2006-01-02"),
 			Status:           t.Status,

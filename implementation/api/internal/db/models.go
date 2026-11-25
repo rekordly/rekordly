@@ -2248,6 +2248,7 @@ type MoneyTransaction struct {
 	OutletID             pgtype.Int8        `json:"outlet_id"`
 	Tags                 []byte             `json:"tags"`
 	Version              int32              `json:"version"`
+	CounterpartyID       pgtype.Int8        `json:"counterparty_id"`
 }
 
 type MoneyTransactionItem struct {

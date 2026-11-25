@@ -135,6 +135,7 @@ export interface CreateTransactionInput extends WorkspaceScoped {
   destination_account_id?: number;
   category_id?: number;
   purpose: string;
+  counterparty_id?: number;
   counterparty_name?: string;
   notes?: string;
   status?: "draft" | "posted";

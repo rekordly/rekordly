@@ -319,11 +319,11 @@ const createMoneyTransaction = `-- name: CreateMoneyTransaction :one
 INSERT INTO money_transactions (
     workspace_id, direction, status, amount_minor, currency, currency_exponent,
     effective_date, money_account_id, destination_account_id, category_id,
-    counterparty_name, purpose, notes, reference, idempotency_key,
+    counterparty_id, counterparty_name, purpose, notes, reference, idempotency_key,
     created_by_user_id, posted_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
-) RETURNING id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
+) RETURNING id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version, counterparty_id
 `
 
 type CreateMoneyTransactionParams struct {
@@ -337,6 +337,7 @@ type CreateMoneyTransactionParams struct {
 	MoneyAccountID       pgtype.Int8        `json:"money_account_id"`
 	DestinationAccountID pgtype.Int8        `json:"destination_account_id"`
 	CategoryID           pgtype.Int8        `json:"category_id"`
+	CounterpartyID       pgtype.Int8        `json:"counterparty_id"`
 	CounterpartyName     pgtype.Text        `json:"counterparty_name"`
 	Purpose              string             `json:"purpose"`
 	Notes                pgtype.Text        `json:"notes"`
@@ -358,6 +359,7 @@ func (q *Queries) CreateMoneyTransaction(ctx context.Context, arg CreateMoneyTra
 		arg.MoneyAccountID,
 		arg.DestinationAccountID,
 		arg.CategoryID,
+		arg.CounterpartyID,
 		arg.CounterpartyName,
 		arg.Purpose,
 		arg.Notes,
@@ -395,6 +397,7 @@ func (q *Queries) CreateMoneyTransaction(ctx context.Context, arg CreateMoneyTra
 		&i.OutletID,
 		&i.Tags,
 		&i.Version,
+		&i.CounterpartyID,
 	)
 	return i, err
 }
@@ -446,11 +449,11 @@ const createReversalTransaction = `-- name: CreateReversalTransaction :one
 INSERT INTO money_transactions (
     workspace_id, direction, status, amount_minor, currency, currency_exponent,
     effective_date, money_account_id, destination_account_id, category_id,
-    counterparty_name, purpose, notes, reference, reversal_of_id,
+    counterparty_id, counterparty_name, purpose, notes, reference, reversal_of_id,
     created_by_user_id, posted_at
 ) VALUES (
-    $1, $2, 'reversed', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now()
-) RETURNING id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version
+    $1, $2, 'reversed', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now()
+) RETURNING id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version, counterparty_id
 `
 
 type CreateReversalTransactionParams struct {
@@ -463,6 +466,7 @@ type CreateReversalTransactionParams struct {
 	MoneyAccountID       pgtype.Int8 `json:"money_account_id"`
 	DestinationAccountID pgtype.Int8 `json:"destination_account_id"`
 	CategoryID           pgtype.Int8 `json:"category_id"`
+	CounterpartyID       pgtype.Int8 `json:"counterparty_id"`
 	CounterpartyName     pgtype.Text `json:"counterparty_name"`
 	Purpose              string      `json:"purpose"`
 	Notes                pgtype.Text `json:"notes"`
@@ -482,6 +486,7 @@ func (q *Queries) CreateReversalTransaction(ctx context.Context, arg CreateRever
 		arg.MoneyAccountID,
 		arg.DestinationAccountID,
 		arg.CategoryID,
+		arg.CounterpartyID,
 		arg.CounterpartyName,
 		arg.Purpose,
 		arg.Notes,
@@ -518,6 +523,7 @@ func (q *Queries) CreateReversalTransaction(ctx context.Context, arg CreateRever
 		&i.OutletID,
 		&i.Tags,
 		&i.Version,
+		&i.CounterpartyID,
 	)
 	return i, err
 }
@@ -808,7 +814,7 @@ func (q *Queries) GetMoneyAccountByName(ctx context.Context, arg GetMoneyAccount
 }
 
 const getMoneyTransactionByID = `-- name: GetMoneyTransactionByID :one
-SELECT id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version FROM money_transactions
+SELECT id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version, counterparty_id FROM money_transactions
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -848,12 +854,13 @@ func (q *Queries) GetMoneyTransactionByID(ctx context.Context, arg GetMoneyTrans
 		&i.OutletID,
 		&i.Tags,
 		&i.Version,
+		&i.CounterpartyID,
 	)
 	return i, err
 }
 
 const getMoneyTransactionByIdempotency = `-- name: GetMoneyTransactionByIdempotency :one
-SELECT id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version FROM money_transactions
+SELECT id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version, counterparty_id FROM money_transactions
 WHERE workspace_id = $1 AND idempotency_key = $2 AND status <> 'voided'
 `
 
@@ -893,6 +900,7 @@ func (q *Queries) GetMoneyTransactionByIdempotency(ctx context.Context, arg GetM
 		&i.OutletID,
 		&i.Tags,
 		&i.Version,
+		&i.CounterpartyID,
 	)
 	return i, err
 }
@@ -1134,7 +1142,7 @@ func (q *Queries) ListMoneyTransactionItems(ctx context.Context, arg ListMoneyTr
 }
 
 const listMoneyTransactions = `-- name: ListMoneyTransactions :many
-SELECT id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version FROM money_transactions
+SELECT id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version, counterparty_id FROM money_transactions
 WHERE workspace_id = $1
   AND ($3::date IS NULL OR effective_date >= $3)
   AND ($4::date IS NULL OR effective_date <= $4)
@@ -1203,6 +1211,7 @@ func (q *Queries) ListMoneyTransactions(ctx context.Context, arg ListMoneyTransa
 			&i.OutletID,
 			&i.Tags,
 			&i.Version,
+			&i.CounterpartyID,
 		); err != nil {
 			return nil, err
 		}
@@ -1261,7 +1270,7 @@ SET status = 'posted',
     posted_at = now(),
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status = 'draft'
-RETURNING id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version
+RETURNING id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version, counterparty_id
 `
 
 type PostMoneyTransactionParams struct {
@@ -1300,6 +1309,7 @@ func (q *Queries) PostMoneyTransaction(ctx context.Context, arg PostMoneyTransac
 		&i.OutletID,
 		&i.Tags,
 		&i.Version,
+		&i.CounterpartyID,
 	)
 	return i, err
 }
@@ -1403,7 +1413,7 @@ SET status = 'voided',
     void_reason = $3,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status = 'posted'
-RETURNING id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version
+RETURNING id, workspace_id, direction, status, amount_minor, currency, currency_exponent, effective_date, money_account_id, destination_account_id, category_id, counterparty_name, purpose, notes, reference, idempotency_key, is_void, voided_at, void_reason, reversal_of_id, created_by_user_id, posted_at, created_at, updated_at, outlet_id, tags, version, counterparty_id
 `
 
 type VoidMoneyTransactionParams struct {
@@ -1443,6 +1453,7 @@ func (q *Queries) VoidMoneyTransaction(ctx context.Context, arg VoidMoneyTransac
 		&i.OutletID,
 		&i.Tags,
 		&i.Version,
+		&i.CounterpartyID,
 	)
 	return i, err
 }

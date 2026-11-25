@@ -443,6 +443,7 @@ function CaptureForm({
         category_id:
           values.direction !== "transfer" && categoryId ? Number(categoryId) : undefined,
         purpose: values.purpose || (cleanedItems.length > 0 ? cleanedItems.map((i) => i.item_name).slice(0, 3).join(", ") : "other"),
+        counterparty_id: values.direction !== "transfer" && contactId ? Number(contactId) : undefined,
         counterparty_name: values.counterparty_name || undefined,
         notes: values.notes || undefined,
         items: cleanedItems.length > 0 ? cleanedItems : undefined,
@@ -663,6 +664,8 @@ function CaptureForm({
               field.onChange(value);
               form.setValue("category_id", "");
               form.clearErrors("category_id");
+              form.setValue("counterparty_name", "");
+              setContactId(null);
               setSelectedCategoryName("");
               setCategoryEntry(null);
               setUserToggledItems(false);
