@@ -106,6 +106,9 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
     if (Number(plan.price_minor) === 0) {
       return <Link href="/billing/downgrade"><AppButton size="sm" variant="secondary" label="Review downgrade" /></Link>;
     }
+    if (plan.addon_type === "ai_credit_pack" && (subscriptionQ.data?.features["ai.draft.monthly"]?.int_value ?? 0) <= 0) {
+      return <StatusPill tone="neutral">Requires AI draft access</StatusPill>;
+    }
     const canAutoRenew = modeQ.data?.mode === "paid_pilot" && plan.auto_renew_available && Boolean(subjectQ.data?.subject.billing_email);
     return (
       <div className="flex flex-wrap items-center justify-end gap-3">

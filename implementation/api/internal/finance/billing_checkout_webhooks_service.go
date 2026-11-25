@@ -177,6 +177,15 @@ func (s *Service) CreateCheckoutIntent(ctx context.Context, subjectID, actorUser
 		return db.CheckoutIntent{}, ErrCheckoutNotAvailable
 	}
 
+	if plan.IsAddon && plan.AddonType == "ai_credit_pack" {
+		snapshot, err := s.ResolveEntitlements(ctx, subj.ID)
+		if err != nil {
+			return db.CheckoutIntent{}, err
+		}
+		if snapshot.Features[FeatAIDraftMonthly].IntValue <= 0 {
+			return db.CheckoutIntent{}, ErrFeatureNotIncluded
+		}
+	}
 	if !plan.IsAddon && !in.AutoRenew {
 		var recurring bool
 		err := s.pool.QueryRow(ctx, `SELECT EXISTS (
