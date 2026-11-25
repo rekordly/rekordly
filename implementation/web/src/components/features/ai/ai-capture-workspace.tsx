@@ -60,6 +60,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
     queryKey: aiImportsKeys.aiUsage(workspaceId),
     queryFn: () => aiImportsApi.getAIUsage(workspaceId),
     enabled: canUseAI,
+    refetchOnWindowFocus: true,
   });
 
   const conversations = useQuery({
@@ -250,7 +251,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         description="Describe what happened in plain language. Review the draft before anything is recorded."
         badge={
           <StatusPill tone="neutral">
-            {isBusiness ? "Business workspace" : "Personal workspace"}
+            AI-assisted · {isBusiness ? "Business workspace" : "Personal workspace"}
           </StatusPill>
         }
         actions={
@@ -264,7 +265,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
               onPress={() => createConversationMutation.mutate()}
             />
             <Link href="/transactions/new">
-              <AppButton size="sm" variant="tertiary" label="Manual entry" />
+              <AppButton size="sm" variant="tertiary" label="Switch to manual entry" />
             </Link>
           </div>
         }
@@ -329,23 +330,43 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
       ) : null}
 
       {planBlocked ? (
-        <Alert
-          status="warning"
-          title="AI chat is not included on your current plan"
-          description="Upgrade your plan in Billing to unlock AI capture. Your existing records and manual entry stay fully available."
-        />
+        <div className="space-y-2">
+          <Alert
+            status="warning"
+            title="AI chat is not included on your current plan"
+            description="Upgrade your plan in Billing to unlock AI capture. Your existing drafts, saved records, and manual entry stay available."
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/plans">
+              <AppButton size="sm" label="View plans & upgrade" />
+            </Link>
+            <Link href="/transactions/new">
+              <AppButton size="sm" variant="tertiary" label="Use manual entry" />
+            </Link>
+          </div>
+        </div>
       ) : null}
 
       {creditsExhausted ? (
-        <Alert
-          status="warning"
-          title="AI credits exhausted for this period"
-          description={
-            u?.can_buy_pack
-              ? "Add an AI credit pack or upgrade in Billing to continue chatting, or switch to manual entry anytime."
-              : "Upgrade your plan in Billing or wait for your allowance reset. Manual entry remains available."
-          }
-        />
+        <div className="space-y-2">
+          <Alert
+            status="warning"
+            title="AI credits exhausted for this period"
+            description={
+              u?.can_buy_pack
+                ? `Your monthly allowance${u.reset_at ? ` resets ${formatDate(u.reset_at)}` : ""}. Add an AI credit pack or upgrade in Billing, or switch to manual entry anytime.`
+                : `Your monthly allowance${u?.reset_at ? ` resets ${formatDate(u.reset_at)}` : ""}. Upgrade in Billing to raise your allowance, or switch to manual entry anytime.`
+            }
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={u?.can_buy_pack ? "/billing" : "/plans"}>
+              <AppButton size="sm" label={u?.can_buy_pack ? "Add AI credit pack" : "Upgrade plan"} />
+            </Link>
+            <Link href="/transactions/new">
+              <AppButton size="sm" variant="tertiary" label="Use manual entry" />
+            </Link>
+          </div>
+        </div>
       ) : null}
 
       {dailyExhausted ? (
@@ -406,6 +427,13 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
 
         {/* Active Chat Canvas */}
         <section className="flex min-h-[540px] flex-col gap-3 lg:h-[640px]">
+          {conversationDetail.isError ? (
+            <Alert
+              status="error"
+              title="Could not load conversation"
+              description="Refresh or start a new chat — manual entry remains available."
+            />
+          ) : null}
           <Conversation>
             {messages.length === 0 && !optimisticUserText ? (
               <ConversationEmptyState
@@ -444,10 +472,10 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
                               Saved record #{msg.metadata.confirmed_record_id}
                             </span>
                             <Link
-                              href={msg.metadata.confirmed_record_route || "/money"}
+                              href={msg.metadata.confirmed_record_route || "/transactions"}
                               className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                             >
-                              Open in Money
+                              View saved record
                               <ArrowSquareOut size={14} />
                             </Link>
                           </div>

@@ -163,11 +163,14 @@ func (s *Service) executeClaimedJob(ctx context.Context, j db.Job) error {
 	switch j.JobType {
 	case "ai_parse_money_draft":
 		var p struct {
-			AIRequestID   int64  `json:"ai_request_id"`
-			ReservationID int64  `json:"reservation_id"`
-			Narration     string `json:"narration"`
-			ScopeHint     string `json:"scope_hint"`
-			DirectionHint string `json:"direction_hint"`
+			AIRequestID          int64  `json:"ai_request_id"`
+			ReservationID        int64  `json:"reservation_id"`
+			BillingSubjectID     int64  `json:"billing_subject_id"`
+			BillingReservationID int64  `json:"billing_reservation_id"`
+			BillingBucket        string `json:"billing_bucket"`
+			Narration            string `json:"narration"`
+			ScopeHint            string `json:"scope_hint"`
+			DirectionHint        string `json:"direction_hint"`
 		}
 		if err := json.Unmarshal(j.Payload, &p); err != nil {
 			return err
@@ -176,7 +179,11 @@ func (s *Service) executeClaimedJob(ctx context.Context, j db.Job) error {
 		if err != nil {
 			return err
 		}
-		_, err = s.executeAIParse(ctx, j.WorkspaceID, reqRow.UserID, reqRow, p.ReservationID, p.Narration, p.ScopeHint, p.DirectionHint)
+		_, err = s.executeAIParse(ctx, j.WorkspaceID, reqRow.UserID, reqRow, p.ReservationID, aiBillingReservation{
+			SubjectID:            p.BillingSubjectID,
+			BillingReservationID: p.BillingReservationID,
+			Bucket:               p.BillingBucket,
+		}, p.Narration, p.ScopeHint, p.DirectionHint)
 		return err
 
 	case "import_analyze_batch":

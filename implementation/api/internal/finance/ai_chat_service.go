@@ -195,6 +195,17 @@ type domainContextResult struct {
 	WorkspaceMeta   wsContextMeta
 }
 
+func confirmedTransactionRoute(direction string, recordID int64) string {
+	switch strings.ToLower(strings.TrimSpace(direction)) {
+	case "money_out":
+		return fmt.Sprintf("/expenses/%d", recordID)
+	case "money_in":
+		return fmt.Sprintf("/income/%d", recordID)
+	default:
+		return "/transactions"
+	}
+}
+
 func toAIRequestDTO(r db.AiRequest) AIRequestDTO {
 	dto := AIRequestDTO{
 		ID:              r.ID,
@@ -363,7 +374,7 @@ func (s *Service) BuildAIDraftDTOs(ctx context.Context, workspaceID int64, draft
 		if d.ConfirmedRecordID.Valid {
 			v := d.ConfirmedRecordID.Int64
 			dto.ConfirmedRecordID = &v
-			dto.ConfirmedRecordRoute = fmt.Sprintf("/money?highlight=%d", v)
+			dto.ConfirmedRecordRoute = confirmedTransactionRoute(d.Direction, v)
 		}
 		_ = json.Unmarshal(d.FieldConfidence, &dto.FieldConfidence)
 		_ = json.Unmarshal(d.MissingFields, &dto.MissingFields)
@@ -600,10 +611,12 @@ func selectRelevantCategories(cats []catContextEntry, narration string, limit in
 }
 
 var domainSynonymMap = map[string][]string{
-	"printer":     {"stationery", "printing", "office", "supplies"},
-	"paper":       {"stationery", "printing", "office", "supplies"},
-	"toner":       {"stationery", "printing", "office", "supplies"},
-	"ink":         {"stationery", "printing", "office", "supplies"},
+	"printer":     {"stationery", "office", "supplies"},
+	"paper":       {"stationery", "office", "supplies"},
+	"photocopy":   {"printing", "office", "supplies"},
+	"flyer":       {"printing", "promotional"},
+	"toner":       {"stationery", "office", "supplies"},
+	"ink":         {"stationery", "office", "supplies"},
 	"pen":         {"stationery", "office", "supplies"},
 	"notebook":    {"stationery", "office", "supplies"},
 	"fuel":        {"fuel", "diesel", "petrol", "generator", "transport"},
@@ -675,16 +688,22 @@ func scoreCategoryMatch(c catContextEntry, tokens []string) int {
 	return score
 }
 
+func normalizeCategoryDirection(dir string) string {
+	switch strings.ToLower(strings.TrimSpace(dir)) {
+	case "money_in", "income":
+		return "money_in"
+	case "money_out", "expense":
+		return "money_out"
+	default:
+		return ""
+	}
+}
+
 // matchDeterministicCategory attempts to match a workspace category matching the draft direction
 // when the provider omitted a category. Returns matched entry (if clear winner) and candidate labels if ambiguous.
 func matchDeterministicCategory(cats []catContextEntry, direction, narration, itemSummary string) (*catContextEntry, []string) {
-	wantDir := ""
-	switch direction {
-	case "money_in":
-		wantDir = "income"
-	case "money_out":
-		wantDir = "expense"
-	default:
+	wantDir := normalizeCategoryDirection(direction)
+	if wantDir == "" {
 		return nil, nil
 	}
 	tokens := extractSearchTokens(narration + " " + itemSummary)
@@ -697,7 +716,8 @@ func matchDeterministicCategory(cats []catContextEntry, direction, narration, it
 	}
 	var matches []cand
 	for _, c := range cats {
-		if c.Direction != "" && c.Direction != wantDir {
+		cDir := normalizeCategoryDirection(c.Direction)
+		if cDir != "" && cDir != wantDir {
 			continue
 		}
 		sc := scoreCategoryMatch(c, tokens)
@@ -714,8 +734,9 @@ func matchDeterministicCategory(cats []catContextEntry, direction, narration, it
 		}
 		return matches[i].entry.ParentID > matches[j].entry.ParentID
 	})
-	// Clear single winner or dominant top score
-	if len(matches) == 1 || matches[0].score >= matches[1].score+3 {
+	// Clear single winner, dominant top score, or top child beating its own parent category.
+	if len(matches) == 1 || matches[0].score >= matches[1].score+3 ||
+		(matches[0].entry.ParentID != 0 && matches[0].entry.ParentID == matches[1].entry.ID) {
 		winner := matches[0].entry
 		return &winner, nil
 	}
@@ -1261,7 +1282,7 @@ func (s *Service) handleChatConfirmationTurn(
 			return AIChatTurnResult{}, gErr
 		}
 		dto := s.BuildAIDraftDTO(ctx, workspaceID, *target)
-		route := fmt.Sprintf("/money?highlight=%d", txDetail.Transaction.ID)
+		route := confirmedTransactionRoute(txDetail.Transaction.Direction, txDetail.Transaction.ID)
 		recID := txDetail.Transaction.ID
 		metaBytes, _ := json.Marshal(AIMessageMetadata{
 			Action:               "draft_confirmed",
@@ -1360,6 +1381,6 @@ func toConfirmedRecordSummary(detail TransactionDetail) *ConfirmedRecordSummary 
 		EffectiveDate:    eff,
 		CounterpartyName: t.CounterpartyName.String,
 		Notes:            t.Notes.String,
-		Route:            fmt.Sprintf("/money?highlight=%d", t.ID),
+		Route:            confirmedTransactionRoute(t.Direction, t.ID),
 	}
 }

@@ -31,15 +31,34 @@ type CreateAIMoneyDraftInput struct {
 }
 
 type AIUsageSummary struct {
-	PlanEntitled       bool   `json:"plan_entitled"`
-	MonthlyCreditLimit int32  `json:"monthly_credit_limit"`
-	CreditsUsed        int32  `json:"credits_used"`
-	CreditsReserved    int32  `json:"credits_reserved"`
-	CreditsRemaining   int32  `json:"credits_remaining"`
-	PerUserDailyLimit  int32  `json:"per_user_daily_limit"`
-	UserDailyUsed      int64  `json:"user_daily_used"`
-	DefaultProvider    string `json:"default_provider"`
-	ProviderConfigured bool   `json:"provider_configured"`
+	PlanEntitled          bool       `json:"plan_entitled"`
+	PlanCode              string     `json:"plan_code"`
+	SubscriptionState     string     `json:"subscription_state"`
+	ModuleEnabled         bool       `json:"module_enabled"`
+	MonthlyCreditLimit    int32      `json:"monthly_credit_limit"`
+	CreditsUsed           int32      `json:"credits_used"`
+	CreditsReserved       int32      `json:"credits_reserved"`
+	CreditsRemaining      int32      `json:"credits_remaining"`
+	RecurringLimit        int64      `json:"recurring_limit"`
+	RecurringUsed         int64      `json:"recurring_used"`
+	RecurringReserved     int64      `json:"recurring_reserved"`
+	RecurringRemaining    int64      `json:"recurring_remaining"`
+	PackLimit             int64      `json:"pack_limit"`
+	PackUsed              int64      `json:"pack_used"`
+	PackReserved          int64      `json:"pack_reserved"`
+	PackRemaining         int64      `json:"pack_remaining"`
+	TotalCreditsRemaining int64      `json:"total_credits_remaining"`
+	ResetAt               *time.Time `json:"reset_at,omitempty"`
+	CanBuyPack            bool       `json:"can_buy_pack"`
+	UpgradeOptions        []string   `json:"upgrade_options"`
+	PeriodInputTokens     int64      `json:"period_input_tokens"`
+	PeriodOutputTokens    int64      `json:"period_output_tokens"`
+	PeriodTotalTokens     int64      `json:"period_total_tokens"`
+	PeriodRequestCount    int64      `json:"period_request_count"`
+	PerUserDailyLimit     int32      `json:"per_user_daily_limit"`
+	UserDailyUsed         int64      `json:"user_daily_used"`
+	DefaultProvider       string     `json:"default_provider"`
+	ProviderConfigured    bool       `json:"provider_configured"`
 }
 
 type AIMoneyDraftResult struct {
@@ -77,7 +96,7 @@ var complexManualFlowPurposes = map[string]string{
 }
 
 func (s *Service) GetAIUsage(ctx context.Context, workspaceID, userID int64) (AIUsageSummary, error) {
-	quota, err := s.queries.EnsureWorkspaceAIQuota(ctx, workspaceID)
+	al, err := s.resolveEffectiveAIAllowance(ctx, workspaceID)
 	if err != nil {
 		return AIUsageSummary{}, err
 	}
@@ -88,20 +107,55 @@ func (s *Service) GetAIUsage(ctx context.Context, workspaceID, userID int64) (AI
 	if err != nil {
 		return AIUsageSummary{}, err
 	}
-	rem := quota.MonthlyCreditLimit - quota.CreditsUsed - quota.CreditsReserved
-	if rem < 0 {
-		rem = 0
+
+	tokUsage, _ := s.queries.GetWorkspaceAITokenUsageSince(ctx, db.GetWorkspaceAITokenUsageSinceParams{
+		WorkspaceID: workspaceID,
+		CreatedAt:   pgtype.Timestamptz{Time: al.PeriodStart, Valid: true},
+	})
+
+	recRem := al.RecurringLimit - al.RecurringUsed - al.RecurringReserved
+	if recRem < 0 {
+		recRem = 0
 	}
+	packRem := al.PackLimit - al.PackUsed - al.PackReserved
+	if packRem < 0 {
+		packRem = 0
+	}
+	totalRem := recRem + packRem
+	totalLimit := al.RecurringLimit + al.PackLimit
+	totalUsed := al.RecurringUsed + al.PackUsed
+	totalReserved := al.RecurringReserved + al.PackReserved
+	resetAt := al.ResetAt
+
 	return AIUsageSummary{
-		PlanEntitled:       quota.PlanEntitled,
-		MonthlyCreditLimit: quota.MonthlyCreditLimit,
-		CreditsUsed:        quota.CreditsUsed,
-		CreditsReserved:    quota.CreditsReserved,
-		CreditsRemaining:   rem,
-		PerUserDailyLimit:  quota.PerUserDailyLimit,
-		UserDailyUsed:      dailyUsed,
-		DefaultProvider:    "server-configured",
-		ProviderConfigured: s.aiOrchestrator != nil,
+		PlanEntitled:          al.PlanEntitled,
+		PlanCode:              al.PlanCode,
+		SubscriptionState:     al.SubscriptionState,
+		ModuleEnabled:         al.ModuleEnabled,
+		MonthlyCreditLimit:    int32(totalLimit),
+		CreditsUsed:           int32(totalUsed),
+		CreditsReserved:       int32(totalReserved),
+		CreditsRemaining:      int32(totalRem),
+		RecurringLimit:        al.RecurringLimit,
+		RecurringUsed:         al.RecurringUsed,
+		RecurringReserved:     al.RecurringReserved,
+		RecurringRemaining:    recRem,
+		PackLimit:             al.PackLimit,
+		PackUsed:              al.PackUsed,
+		PackReserved:          al.PackReserved,
+		PackRemaining:         packRem,
+		TotalCreditsRemaining: totalRem,
+		ResetAt:               &resetAt,
+		CanBuyPack:            al.CanBuyPack,
+		UpgradeOptions:        al.UpgradeOptions,
+		PeriodInputTokens:     tokUsage.InputTokens,
+		PeriodOutputTokens:    tokUsage.OutputTokens,
+		PeriodTotalTokens:     tokUsage.InputTokens + tokUsage.OutputTokens,
+		PeriodRequestCount:    tokUsage.RequestCount,
+		PerUserDailyLimit:     al.PerUserDailyLimit,
+		UserDailyUsed:         dailyUsed,
+		DefaultProvider:       "server-configured",
+		ProviderConfigured:    s.aiOrchestrator != nil,
 	}, nil
 }
 
@@ -148,32 +202,9 @@ func (s *Service) parseAIMoneyDraftWithContext(
 		return AIMoneyDraftResult{}, err
 	}
 
-	quota, err := s.queries.EnsureWorkspaceAIQuota(ctx, workspaceID)
+	// Single authoritative Billing + module + daily rate-limit gate with atomic reservation.
+	billRes, err := s.reserveAICreditThroughBilling(ctx, workspaceID, userID, idempKey)
 	if err != nil {
-		return AIMoneyDraftResult{}, err
-	}
-	if !quota.PlanEntitled {
-		return AIMoneyDraftResult{}, ErrAINotEntitled
-	}
-	dailyUsed, err := s.queries.CountUserDailyAIRequests(ctx, db.CountUserDailyAIRequestsParams{
-		WorkspaceID: workspaceID,
-		UserID:      userID,
-	})
-	if err != nil {
-		return AIMoneyDraftResult{}, err
-	}
-	if dailyUsed >= int64(quota.PerUserDailyLimit) {
-		return AIMoneyDraftResult{}, ErrAIRateLimited
-	}
-
-	// Atomic credit reservation prevents concurrent requests from exceeding the limit.
-	if _, err := s.queries.ReserveWorkspaceAICredit(ctx, db.ReserveWorkspaceAICreditParams{
-		WorkspaceID:     workspaceID,
-		CreditsReserved: 1,
-	}); err != nil {
-		if isNoRows(err) {
-			return AIMoneyDraftResult{}, ErrAICreditLimitReached
-		}
 		return AIMoneyDraftResult{}, err
 	}
 
@@ -200,7 +231,7 @@ func (s *Service) parseAIMoneyDraftWithContext(
 		RedactedSummary: redacted,
 	})
 	if err != nil {
-		_, _ = s.queries.ReleaseWorkspaceAICredit(ctx, db.ReleaseWorkspaceAICreditParams{WorkspaceID: workspaceID, CreditsReserved: 1})
+		s.releaseAIBillingReservation(ctx, workspaceID, 0, billRes, "request_create_failed")
 		return AIMoneyDraftResult{}, err
 	}
 
@@ -212,17 +243,20 @@ func (s *Service) parseAIMoneyDraftWithContext(
 		CreditsReserved: 1,
 	})
 	if err != nil {
-		_, _ = s.queries.ReleaseWorkspaceAICredit(ctx, db.ReleaseWorkspaceAICreditParams{WorkspaceID: workspaceID, CreditsReserved: 1})
+		s.releaseAIBillingReservation(ctx, workspaceID, 0, billRes, "reservation_log_failed")
 		return AIMoneyDraftResult{}, err
 	}
 
 	if in.Async {
 		payloadBytes, _ := json.Marshal(map[string]any{
-			"ai_request_id":  reqRow.ID,
-			"reservation_id": resRow.ID,
-			"narration":      cleanedNarration,
-			"scope_hint":     in.ScopeHint,
-			"direction_hint": in.DirectionHint,
+			"ai_request_id":          reqRow.ID,
+			"reservation_id":         resRow.ID,
+			"billing_subject_id":     billRes.SubjectID,
+			"billing_reservation_id": billRes.BillingReservationID,
+			"billing_bucket":         billRes.Bucket,
+			"narration":              cleanedNarration,
+			"scope_hint":             in.ScopeHint,
+			"direction_hint":         in.DirectionHint,
 		})
 		jobRow, jErr := s.queries.CreateJob(ctx, db.CreateJobParams{
 			WorkspaceID:    workspaceID,
@@ -237,7 +271,7 @@ func (s *Service) parseAIMoneyDraftWithContext(
 			IdempotencyKey: pgtype.Text{String: "ai-job:" + idempKey, Valid: true},
 		})
 		if jErr != nil {
-			s.releaseReservation(ctx, workspaceID, resRow.ID)
+			s.releaseAIBillingReservation(ctx, workspaceID, resRow.ID, billRes, "job_enqueue_failed")
 			return AIMoneyDraftResult{}, jErr
 		}
 		updatedReq, _ := s.queries.UpdateAIRequestResult(ctx, db.UpdateAIRequestResultParams{
@@ -249,7 +283,7 @@ func (s *Service) parseAIMoneyDraftWithContext(
 		return AIMoneyDraftResult{Request: updatedReq, Drafts: []db.AiDraft{}, Job: &jobRow}, nil
 	}
 
-	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, resRow.ID, cleanedNarration, in.ScopeHint, in.DirectionHint, conversationID, history, activeDraft)
+	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, resRow.ID, billRes, cleanedNarration, in.ScopeHint, in.DirectionHint, conversationID, history, activeDraft)
 }
 
 func (s *Service) executeAIParse(
@@ -257,9 +291,10 @@ func (s *Service) executeAIParse(
 	workspaceID, userID int64,
 	reqRow db.AiRequest,
 	reservationID int64,
+	billRes aiBillingReservation,
 	narration, scopeHint, directionHint string,
 ) (AIMoneyDraftResult, error) {
-	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, reservationID, narration, scopeHint, directionHint, nil, nil, nil)
+	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, reservationID, billRes, narration, scopeHint, directionHint, nil, nil, nil)
 }
 
 func (s *Service) executeAIParseWithContext(
@@ -267,13 +302,14 @@ func (s *Service) executeAIParseWithContext(
 	workspaceID, userID int64,
 	reqRow db.AiRequest,
 	reservationID int64,
+	billRes aiBillingReservation,
 	narration, scopeHint, directionHint string,
 	conversationID *int64,
 	history []ai.ConversationTurn,
 	activeDraft *ai.ActiveDraftContext,
 ) (AIMoneyDraftResult, error) {
 	if s.aiOrchestrator == nil {
-		s.releaseReservation(ctx, workspaceID, reservationID)
+		s.releaseAIBillingReservation(ctx, workspaceID, reservationID, billRes, "provider_unavailable")
 		updated, _ := s.queries.UpdateAIRequestResult(ctx, db.UpdateAIRequestResultParams{
 			ID:           reqRow.ID,
 			WorkspaceID:  workspaceID,
@@ -287,7 +323,7 @@ func (s *Service) executeAIParseWithContext(
 
 	domCtx, err := s.buildDomainAIContext(ctx, workspaceID, narration, scopeHint, directionHint, history, activeDraft)
 	if err != nil {
-		s.releaseReservation(ctx, workspaceID, reservationID)
+		s.releaseAIBillingReservation(ctx, workspaceID, reservationID, billRes, "context_error")
 		return AIMoneyDraftResult{}, err
 	}
 
@@ -313,8 +349,8 @@ func (s *Service) executeAIParseWithContext(
 	}
 
 	if callErr != nil {
-		s.releaseReservation(ctx, workspaceID, reservationID)
 		cls := ai.ClassifyError(callErr)
+		s.releaseAIBillingReservation(ctx, workspaceID, reservationID, billRes, string(cls))
 		updated, _ := s.queries.UpdateAIRequestResult(ctx, db.UpdateAIRequestResultParams{
 			ID:              reqRow.ID,
 			WorkspaceID:     workspaceID,
@@ -339,8 +375,8 @@ func (s *Service) executeAIParseWithContext(
 		}
 	}
 
-	// Provider succeeded -> consume reservation exactly once.
-	s.consumeReservation(ctx, workspaceID, reservationID)
+	// Provider succeeded -> consume Billing reservation exactly once.
+	s.consumeAIBillingReservation(ctx, workspaceID, reservationID, billRes)
 
 	updatedReq, _ := s.queries.UpdateAIRequestResult(ctx, db.UpdateAIRequestResultParams{
 		ID:              reqRow.ID,
@@ -468,17 +504,13 @@ func (s *Service) persistValidatedAIDraft(
 	var categoryID pgtype.Int8
 	var categoryAlias pgtype.Text
 	var categoryPath string
-	wantCatDir := ""
-	if direction == "money_in" {
-		wantCatDir = "income"
-	} else if direction == "money_out" {
-		wantCatDir = "expense"
-	}
+	wantCatDir := normalizeCategoryDirection(direction)
 	if rec.CategoryAlias != nil && strings.TrimSpace(*rec.CategoryAlias) != "" {
 		al := strings.TrimSpace(*rec.CategoryAlias)
 		if id, ok := domCtx.CatMap[al]; ok {
 			entry := domCtx.CatEntries[id]
-			if wantCatDir != "" && entry.Direction != "" && entry.Direction != wantCatDir {
+			entryDir := normalizeCategoryDirection(entry.Direction)
+			if wantCatDir != "" && entryDir != "" && entryDir != wantCatDir {
 				warnings = append(warnings, "category_direction_mismatch_cleared")
 				missing = append(missing, "category")
 			} else {
@@ -988,7 +1020,7 @@ func (s *Service) ConfirmAIDraftWithOptions(
 	}
 
 	if d.ConversationID.Valid {
-		route := fmt.Sprintf("/money?highlight=%d", txDetail.Transaction.ID)
+		route := confirmedTransactionRoute(txDetail.Transaction.Direction, txDetail.Transaction.ID)
 		recID := txDetail.Transaction.ID
 		metaBytes, _ := json.Marshal(AIMessageMetadata{
 			Action:               "draft_confirmed",

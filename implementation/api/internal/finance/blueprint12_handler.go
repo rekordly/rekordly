@@ -1,7 +1,6 @@
 package finance
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 
@@ -259,7 +258,7 @@ func (h *Handler) confirmAIDraft(c *gin.Context) {
 		"ledger_lines":           res.LedgerLines,
 		"charges":                res.Charges,
 		"confirmed_record":       toConfirmedRecordSummary(res),
-		"confirmed_record_route": fmt.Sprintf("/money?highlight=%d", res.Transaction.ID),
+		"confirmed_record_route": confirmedTransactionRoute(res.Transaction.Direction, res.Transaction.ID),
 	}})
 }
 

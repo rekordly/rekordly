@@ -104,8 +104,9 @@ export function DraftConfirmationCard({
   const hasScopeMismatch = draft.warnings.includes("scope_mismatch_with_workspace");
 
   const filteredCategories = categories.filter((c) => {
-    if (direction === "money_in") return c.direction === "income";
-    if (direction === "money_out") return c.direction === "expense";
+    const cDir = c.direction.toLowerCase();
+    if (direction === "money_in") return cDir === "money_in" || cDir === "income";
+    if (direction === "money_out") return cDir === "money_out" || cDir === "expense";
     return true;
   });
 
@@ -335,7 +336,7 @@ export function DraftConfirmationCard({
             Saved to your records (#{draft.confirmed_record_id})
           </span>
           <Link
-            href={draft.confirmed_record_route || "/money"}
+            href={draft.confirmed_record_route || "/transactions"}
             className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
           >
             View saved record
