@@ -196,12 +196,6 @@ func (s *Service) CreateBudget(ctx context.Context, workspaceID, userID int64, i
 		}
 	}
 
-	// Plan limit check
-	checker := s.getPlanLimitChecker()
-	if err := checker.CheckBudgetLimit(ctx, workspaceID); err != nil {
-		return BudgetDetail{}, err
-	}
-
 	// Category workspace verification
 	var categoryIDParam pgtype.Int8
 	if in.CategoryID != nil && *in.CategoryID > 0 {
@@ -222,7 +216,20 @@ func (s *Service) CreateBudget(ctx context.Context, workspaceID, userID int64, i
 		idempParam = pgtype.Text{String: in.IdempotencyKey, Valid: true}
 	}
 
-	record, err := s.queries.CreateBudget(ctx, db.CreateBudgetParams{
+	limit, err := s.budgetLimit(ctx, workspaceID)
+	if err != nil {
+		return BudgetDetail{}, err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return BudgetDetail{}, err
+	}
+	defer tx.Rollback(ctx)
+	q := s.queries.WithTx(tx)
+	if err := checkBudgetCapacity(ctx, tx, q, workspaceID, limit); err != nil {
+		return BudgetDetail{}, err
+	}
+	record, err := q.CreateBudget(ctx, db.CreateBudgetParams{
 		WorkspaceID:      workspaceID,
 		Name:             in.Name,
 		CategoryID:       categoryIDParam,
@@ -242,7 +249,7 @@ func (s *Service) CreateBudget(ctx context.Context, workspaceID, userID int64, i
 		return BudgetDetail{}, fmt.Errorf("create budget: %w", err)
 	}
 
-	return BudgetDetail{Budget: record}, nil
+	return BudgetDetail{Budget: record}, tx.Commit(ctx)
 }
 
 func (s *Service) GetBudget(ctx context.Context, workspaceID, budgetID int64) (BudgetDetail, error) {
@@ -351,7 +358,24 @@ func (s *Service) UpdateBudget(ctx context.Context, workspaceID, userID, budgetI
 		isActive = *in.IsActive
 	}
 
-	updated, err := s.queries.UpdateBudget(ctx, db.UpdateBudgetParams{
+	q := s.queries
+	var tx pgx.Tx
+	if isActive && !orig.IsActive {
+		limit, err := s.budgetLimit(ctx, workspaceID)
+		if err != nil {
+			return BudgetDetail{}, err
+		}
+		tx, err = s.pool.Begin(ctx)
+		if err != nil {
+			return BudgetDetail{}, err
+		}
+		defer tx.Rollback(ctx)
+		q = s.queries.WithTx(tx)
+		if err := checkBudgetCapacity(ctx, tx, q, workspaceID, limit); err != nil {
+			return BudgetDetail{}, err
+		}
+	}
+	updated, err := q.UpdateBudget(ctx, db.UpdateBudgetParams{
 		ID:          budgetID,
 		WorkspaceID: workspaceID,
 		Name:        name,
@@ -365,6 +389,11 @@ func (s *Service) UpdateBudget(ctx context.Context, workspaceID, userID, budgetI
 		return BudgetDetail{}, fmt.Errorf("update budget: %w", err)
 	}
 
+	if tx != nil {
+		if err := tx.Commit(ctx); err != nil {
+			return BudgetDetail{}, err
+		}
+	}
 	return BudgetDetail{Budget: db.Budget(updated)}, nil
 }
 
@@ -649,4 +678,27 @@ func (s *Service) UpdateTaxSettings(ctx context.Context, workspaceID int64, in U
 		DefaultVatRateBasisPoints: saved.DefaultVatRateBasisPoints,
 		IsVatRegistered:           saved.IsVatRegistered,
 	}, nil
+}
+
+func (s *Service) budgetLimit(ctx context.Context, workspaceID int64) (int64, error) {
+	if s.planLimitChecker != nil {
+		if err := s.planLimitChecker.CheckBudgetLimit(ctx, workspaceID); err != nil {
+			return 0, err
+		}
+	}
+	return s.activeResourceLimit(ctx, workspaceID, FeatBudgetsActiveMax)
+}
+
+func checkBudgetCapacity(ctx context.Context, tx pgx.Tx, q *db.Queries, workspaceID, limit int64) error {
+	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
+		return err
+	}
+	count, err := q.CountActiveBudgets(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	if count >= limit {
+		return ErrPlanLimitExceeded
+	}
+	return nil
 }

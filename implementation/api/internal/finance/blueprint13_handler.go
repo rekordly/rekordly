@@ -67,7 +67,7 @@ func (h *Handler) requireBillingSubjectAccess(c *gin.Context, subjectID int64, r
 		var allowed bool
 		err := h.service.pool.QueryRow(c.Request.Context(), `
 			SELECT count(DISTINCT rp.permission_code) = cardinality($3::text[])
-			FROM workspace_memberships wm
+			FROM memberships wm
 			JOIN role_permissions rp ON rp.role_id = wm.role_id
 			WHERE wm.workspace_id = $1 AND wm.user_id = $2 AND wm.status = 'active'
 			  AND rp.permission_code = ANY($3::text[])`, subj.WorkspaceID, userID, requiredPerms).Scan(&allowed)

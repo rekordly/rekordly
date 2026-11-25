@@ -335,6 +335,33 @@ func TestInvitationSeatLimitIsRecheckedAtAcceptance(t *testing.T) {
 	require.ErrorIs(t, invitee.service.AcceptInvitation(context.Background(), proof.Token, proof.CSRFToken, token), ErrSeatLimitReached)
 }
 
+func TestInvitationUsesEffectiveBillingSeatLimit(t *testing.T) {
+	ctx := context.Background()
+	owner := newAuthFixture(t)
+	invitee := newAuthFixture(t)
+	workspaceID, roleID := createInvitationWorkspace(t, owner, 0)
+	proof := createFullSession(t, invitee, "billing-seat-limit-session")
+	token := fmt.Sprintf("billing-seat-limit-token-%d", time.Now().UnixNano())
+	_, err := owner.pool.Exec(ctx, `
+		INSERT INTO invitations (workspace_id, invited_by_user_id, role_id, destination_normalized, destination_digest, token_digest, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, now() + interval '1 hour')`,
+		workspaceID, owner.userID, roleID, invitee.email, invitee.service.recipientDigest(invitee.email), digest(token))
+	require.NoError(t, err)
+
+	var effectiveLimit int64
+	invitee.service.SetInvitationSeatLimit(func(_ context.Context, id int64, code string) (int64, error) {
+		require.Equal(t, workspaceID, id)
+		require.NotEqual(t, "accountant", code)
+		return effectiveLimit, nil
+	})
+	require.ErrorIs(t, invitee.service.AcceptInvitation(ctx, proof.Token, proof.CSRFToken, token), ErrSeatLimitReached)
+
+	effectiveLimit = 1
+	require.NoError(t, invitee.service.AcceptInvitation(ctx, proof.Token, proof.CSRFToken, token))
+	effectiveLimit = 0
+	require.NoError(t, invitee.service.AcceptInvitation(ctx, proof.Token, proof.CSRFToken, token))
+}
+
 func TestGoogleDisconnectRequiresAnotherRecoveryMethod(t *testing.T) {
 	fixture := newAuthFixture(t)
 	proof := createFullSession(t, fixture, "google-disconnect-session")

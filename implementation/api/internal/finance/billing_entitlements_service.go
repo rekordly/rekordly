@@ -667,7 +667,7 @@ func (s *Service) GetUsageSummary(ctx context.Context, subjectID int64) ([]Usage
 		case FeatBudgetsActiveMax:
 			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM budgets WHERE workspace_id = $1 AND is_active = true`, snap.Subject.WorkspaceID).Scan(&used)
 		case FeatBusinessStaffMax:
-			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM workspace_memberships wm JOIN roles r ON r.id = wm.role_id WHERE wm.workspace_id = $1 AND wm.status = 'active' AND r.code = 'staff'`, snap.Subject.WorkspaceID).Scan(&used)
+			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM memberships wm JOIN roles r ON r.id = wm.role_id WHERE wm.workspace_id = $1 AND wm.status = 'active' AND NOT wm.is_owner AND r.code <> 'accountant'`, snap.Subject.WorkspaceID).Scan(&used)
 		case FeatBusinessOutletsMax:
 			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM inventory_locations WHERE workspace_id = $1 AND is_active = true`, snap.Subject.WorkspaceID).Scan(&used)
 		}
@@ -730,6 +730,8 @@ func (s *Service) GetDowngradeImpact(ctx context.Context, subjectID, targetPlanV
 		preservation := "Existing records and audit history remain intact; excess items become restricted/archived without deletion."
 		if m.FeatureKey == FeatBusinessOutletsMax {
 			preservation = "Existing outlets and stock are preserved. Creating or reactivating outlets is restricted at the new limit."
+		} else if m.FeatureKey == FeatBusinessStaffMax {
+			preservation = "Existing staff access is shown here so you can review seats before changing plans."
 		} else if !ok {
 			continue
 		}
@@ -851,4 +853,13 @@ func (s *Service) effectiveAIDraftLimit(ctx context.Context, quota db.WorkspaceA
 		return quota.MonthlyCreditLimit, nil
 	}
 	return int32(limit), nil
+}
+
+// InvitationSeatLimit returns the effective staff or accountant capacity.
+func (s *Service) InvitationSeatLimit(ctx context.Context, workspaceID int64, roleCode string) (int64, error) {
+	feature := FeatBusinessStaffMax
+	if roleCode == "accountant" {
+		feature = FeatBusinessAccountantMax
+	}
+	return s.activeResourceLimit(ctx, workspaceID, feature)
 }

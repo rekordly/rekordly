@@ -207,6 +207,10 @@ func (h *Handler) createCategory(c *gin.Context) {
 	}
 
 	cat, err := h.service.CreateCategory(c.Request.Context(), wsCtx.WorkspaceID, in)
+	if errors.Is(err, ErrPlanLimitReached) {
+		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": ErrPlanLimitReached.Error(), "message": "This workspace has reached its custom category limit."}})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "CREATE_CATEGORY_FAILED", "message": err.Error()}})
 		return

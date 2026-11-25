@@ -284,7 +284,7 @@ func (s *Service) CreateAccount(ctx context.Context, workspaceID int64, in Creat
 		in.OpeningBalance = parsed
 	}
 
-	limit, err := s.moneyAccountLimit(ctx, workspaceID)
+	limit, err := s.activeResourceLimit(ctx, workspaceID, FeatAccountsActiveMax)
 	if err != nil {
 		return db.MoneyAccount{}, err
 	}
@@ -368,11 +368,31 @@ func (s *Service) CreateCategory(ctx context.Context, workspaceID int64, in Crea
 		}
 	}
 
+	limit, err := s.activeResourceLimit(ctx, workspaceID, FeatCategoriesCustomMax)
+	if err != nil {
+		return db.Category{}, err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return db.Category{}, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
+		return db.Category{}, err
+	}
+	q := s.queries.WithTx(tx)
 	if in.ParentID != nil && *in.ParentID > 0 {
-		return s.createSubCategory(ctx, workspaceID, name, *in.ParentID)
+		category, err := s.createSubCategory(ctx, tx, q, workspaceID, name, *in.ParentID, limit)
+		if err != nil {
+			return db.Category{}, err
+		}
+		return category, tx.Commit(ctx)
+	}
+	if err := checkCustomCategoryCapacity(ctx, tx, workspaceID, limit); err != nil {
+		return db.Category{}, err
 	}
 
-	return s.queries.CreateCategory(ctx, db.CreateCategoryParams{
+	category, err := q.CreateCategory(ctx, db.CreateCategoryParams{
 		WorkspaceID:  workspaceID,
 		Name:         name,
 		Direction:    dir,
@@ -381,12 +401,16 @@ func (s *Service) CreateCategory(ctx context.Context, workspaceID int64, in Crea
 		IsSystem:     false,
 		IsActive:     true,
 	})
+	if err != nil {
+		return db.Category{}, err
+	}
+	return category, tx.Commit(ctx)
 }
 
 // createSubCategory adds a user-typed sub-category under a main category. Typing a
 // name that already exists under the same parent returns that sub-category.
-func (s *Service) createSubCategory(ctx context.Context, workspaceID int64, name string, parentID int64) (db.Category, error) {
-	parent, err := s.queries.GetCategoryByID(ctx, db.GetCategoryByIDParams{ID: parentID, WorkspaceID: workspaceID})
+func (s *Service) createSubCategory(ctx context.Context, tx pgx.Tx, q *db.Queries, workspaceID int64, name string, parentID, limit int64) (db.Category, error) {
+	parent, err := q.GetCategoryByID(ctx, db.GetCategoryByIDParams{ID: parentID, WorkspaceID: workspaceID})
 	if isNoRows(err) {
 		return db.Category{}, ErrForbiddenCategory
 	}
@@ -396,7 +420,7 @@ func (s *Service) createSubCategory(ctx context.Context, workspaceID int64, name
 	if parent.ParentID.Valid {
 		return db.Category{}, errors.New("choose a main category for this sub-category")
 	}
-	if found, err := s.queries.GetCategoryByNameAndDirection(ctx, db.GetCategoryByNameAndDirectionParams{
+	if found, err := q.GetCategoryByNameAndDirection(ctx, db.GetCategoryByNameAndDirectionParams{
 		WorkspaceID: workspaceID,
 		Lower:       strings.ToLower(name),
 		Direction:   parent.Direction,
@@ -408,7 +432,10 @@ func (s *Service) createSubCategory(ctx context.Context, workspaceID int64, name
 	} else if !isNoRows(err) {
 		return db.Category{}, err
 	}
-	return s.queries.CreateChildCategory(ctx, db.CreateChildCategoryParams{
+	if err := checkCustomCategoryCapacity(ctx, tx, workspaceID, limit); err != nil {
+		return db.Category{}, err
+	}
+	return q.CreateChildCategory(ctx, db.CreateChildCategoryParams{
 		WorkspaceID:  workspaceID,
 		Name:         name,
 		Direction:    parent.Direction,
@@ -1226,7 +1253,7 @@ func optionalPgText(val string) pgtype.Text {
 	return pgtype.Text{String: val, Valid: true}
 }
 
-func (s *Service) moneyAccountLimit(ctx context.Context, workspaceID int64) (int64, error) {
+func (s *Service) activeResourceLimit(ctx context.Context, workspaceID int64, feature FeatureKey) (int64, error) {
 	subject, _, err := s.ResolveSubjectForWorkspace(ctx, workspaceID)
 	if err != nil {
 		return 0, err
@@ -1235,7 +1262,7 @@ func (s *Service) moneyAccountLimit(ctx context.Context, workspaceID int64) (int
 	if err != nil {
 		return 0, err
 	}
-	return snapshot.Features[FeatAccountsActiveMax].IntValue, nil
+	return snapshot.Features[feature].IntValue, nil
 }
 
 func checkMoneyAccountCapacity(ctx context.Context, tx pgx.Tx, workspaceID, limit int64) error {
@@ -1244,6 +1271,17 @@ func checkMoneyAccountCapacity(ctx context.Context, tx pgx.Tx, workspaceID, limi
 	}
 	var count int64
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM money_accounts WHERE workspace_id = $1 AND is_active`, workspaceID).Scan(&count); err != nil {
+		return err
+	}
+	if count >= limit {
+		return ErrPlanLimitReached
+	}
+	return nil
+}
+
+func checkCustomCategoryCapacity(ctx context.Context, tx pgx.Tx, workspaceID, limit int64) error {
+	var count int64
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM categories WHERE workspace_id = $1 AND is_active AND NOT is_system`, workspaceID).Scan(&count); err != nil {
 		return err
 	}
 	if count >= limit {
