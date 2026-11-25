@@ -98,15 +98,17 @@ RETURNING *;
 
 -- name: CreateAIDraft :one
 INSERT INTO ai_drafts (
-    workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose,
+    workspace_id, user_id, ai_request_id, conversation_id, schema_version, scope, direction, purpose,
     amount_major, amount_minor, currency, currency_exponent, effective_date,
     account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias,
+    supplier_name, category_path, matched_module, assistant_summary, clarification_question,
     description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11, $12,
-    $13, $14, $15, $16, $17, $18,
-    $19, $20, $21, $22, $23, $24, $25
+    $1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10, $11, $12, $13,
+    $14, $15, $16, $17, $18, $19,
+    $20, $21, $22, $23, $24,
+    $25, $26, $27, $28, $29, $30, $31
 )
 RETURNING *;
 
@@ -115,6 +117,12 @@ SELECT *
 FROM ai_drafts
 WHERE workspace_id = $1 AND ai_request_id = $2
 ORDER BY id ASC;
+
+-- name: ListAIDraftsByConversation :many
+SELECT *
+FROM ai_drafts
+WHERE workspace_id = $1 AND conversation_id = $2
+ORDER BY id DESC;
 
 -- name: ListAIDraftsByWorkspace :many
 SELECT *
@@ -142,11 +150,16 @@ SET scope = $3,
     account_id = $11,
     category_id = $12,
     counterparty_id = $13,
-    description = $14,
-    missing_fields = $15,
-    warnings = $16,
-    route_to_manual_flow = $17,
-    status = $18,
+    supplier_name = $14,
+    category_path = $15,
+    description = $16,
+    missing_fields = $17,
+    warnings = $18,
+    clarification_options = $19,
+    clarification_question = $20,
+    route_to_manual_flow = $21,
+    status = $22,
+    revision = revision + 1,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status IN ('draft', 'needs_review')
 RETURNING *;
@@ -160,12 +173,80 @@ SET status = 'confirmed',
 WHERE id = $1 AND workspace_id = $2 AND status IN ('draft', 'needs_review')
 RETURNING *;
 
+-- name: MarkAIDraftConfirmedAtRevision :one
+UPDATE ai_drafts
+SET status = 'confirmed',
+    confirmed_record_type = $4,
+    confirmed_record_id = $5,
+    updated_at = now()
+WHERE id = $1 AND workspace_id = $2 AND revision = $3 AND status IN ('draft', 'needs_review')
+RETURNING *;
+
 -- name: DiscardAIDraft :one
 UPDATE ai_drafts
 SET status = 'discarded',
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status IN ('draft', 'needs_review')
 RETURNING *;
+
+-- ================= AI Chat Conversations & Messages =================
+
+-- name: CreateAIConversation :one
+INSERT INTO ai_conversations (workspace_id, user_id, title)
+VALUES ($1, $2, $3)
+RETURNING *;
+
+-- name: ListAIConversations :many
+SELECT *
+FROM ai_conversations
+WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'
+ORDER BY updated_at DESC, id DESC
+LIMIT $3;
+
+-- name: GetAIConversationByID :one
+SELECT *
+FROM ai_conversations
+WHERE id = $1 AND workspace_id = $2;
+
+-- name: UpdateAIConversationState :one
+UPDATE ai_conversations
+SET title = COALESCE(NULLIF($3, ''), title),
+    active_draft_id = $4,
+    updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+RETURNING *;
+
+-- name: TouchAIConversation :exec
+UPDATE ai_conversations
+SET updated_at = now()
+WHERE id = $1 AND workspace_id = $2;
+
+-- name: CreateAIMessage :one
+INSERT INTO ai_messages (
+    conversation_id, workspace_id, user_id, role, content,
+    ai_request_id, ai_draft_id, draft_revision, metadata
+) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, $9
+)
+RETURNING *;
+
+-- name: ListAIMessagesByConversation :many
+SELECT *
+FROM ai_messages
+WHERE workspace_id = $1 AND conversation_id = $2
+ORDER BY id ASC
+LIMIT $3;
+
+-- name: GetWorkspaceAITokenUsageSince :one
+SELECT
+    COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens,
+    COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens,
+    COUNT(*)::bigint AS request_count
+FROM ai_requests
+WHERE workspace_id = $1
+  AND created_at >= $2
+  AND status <> 'rejected';
 
 -- ================= CSV Imports =================
 

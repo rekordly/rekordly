@@ -191,47 +191,85 @@ func (q *Queries) CountUserDailyAIRequests(ctx context.Context, arg CountUserDai
 	return column_1, err
 }
 
+const createAIConversation = `-- name: CreateAIConversation :one
+
+INSERT INTO ai_conversations (workspace_id, user_id, title)
+VALUES ($1, $2, $3)
+RETURNING id, workspace_id, user_id, title, status, active_draft_id, created_at, updated_at
+`
+
+type CreateAIConversationParams struct {
+	WorkspaceID int64  `json:"workspace_id"`
+	UserID      int64  `json:"user_id"`
+	Title       string `json:"title"`
+}
+
+// ================= AI Chat Conversations & Messages =================
+func (q *Queries) CreateAIConversation(ctx context.Context, arg CreateAIConversationParams) (AiConversation, error) {
+	row := q.db.QueryRow(ctx, createAIConversation, arg.WorkspaceID, arg.UserID, arg.Title)
+	var i AiConversation
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Title,
+		&i.Status,
+		&i.ActiveDraftID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createAIDraft = `-- name: CreateAIDraft :one
 INSERT INTO ai_drafts (
-    workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose,
+    workspace_id, user_id, ai_request_id, conversation_id, schema_version, scope, direction, purpose,
     amount_major, amount_minor, currency, currency_exponent, effective_date,
     account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias,
+    supplier_name, category_path, matched_module, assistant_summary, clarification_question,
     description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11, $12,
-    $13, $14, $15, $16, $17, $18,
-    $19, $20, $21, $22, $23, $24, $25
+    $1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10, $11, $12, $13,
+    $14, $15, $16, $17, $18, $19,
+    $20, $21, $22, $23, $24,
+    $25, $26, $27, $28, $29, $30, $31
 )
-RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at
+RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
 `
 
 type CreateAIDraftParams struct {
-	WorkspaceID          int64       `json:"workspace_id"`
-	UserID               int64       `json:"user_id"`
-	AiRequestID          int64       `json:"ai_request_id"`
-	SchemaVersion        string      `json:"schema_version"`
-	Scope                string      `json:"scope"`
-	Direction            string      `json:"direction"`
-	Purpose              string      `json:"purpose"`
-	AmountMajor          string      `json:"amount_major"`
-	AmountMinor          int64       `json:"amount_minor"`
-	Currency             string      `json:"currency"`
-	CurrencyExponent     int16       `json:"currency_exponent"`
-	EffectiveDate        pgtype.Date `json:"effective_date"`
-	AccountID            pgtype.Int8 `json:"account_id"`
-	AccountAlias         pgtype.Text `json:"account_alias"`
-	CategoryID           pgtype.Int8 `json:"category_id"`
-	CategoryAlias        pgtype.Text `json:"category_alias"`
-	CounterpartyID       pgtype.Int8 `json:"counterparty_id"`
-	CounterpartyAlias    pgtype.Text `json:"counterparty_alias"`
-	Description          string      `json:"description"`
-	FieldConfidence      []byte      `json:"field_confidence"`
-	MissingFields        []byte      `json:"missing_fields"`
-	Warnings             []byte      `json:"warnings"`
-	ClarificationOptions []byte      `json:"clarification_options"`
-	RouteToManualFlow    pgtype.Text `json:"route_to_manual_flow"`
-	Status               string      `json:"status"`
+	WorkspaceID           int64       `json:"workspace_id"`
+	UserID                int64       `json:"user_id"`
+	AiRequestID           int64       `json:"ai_request_id"`
+	ConversationID        pgtype.Int8 `json:"conversation_id"`
+	SchemaVersion         string      `json:"schema_version"`
+	Scope                 string      `json:"scope"`
+	Direction             string      `json:"direction"`
+	Purpose               string      `json:"purpose"`
+	AmountMajor           string      `json:"amount_major"`
+	AmountMinor           int64       `json:"amount_minor"`
+	Currency              string      `json:"currency"`
+	CurrencyExponent      int16       `json:"currency_exponent"`
+	EffectiveDate         pgtype.Date `json:"effective_date"`
+	AccountID             pgtype.Int8 `json:"account_id"`
+	AccountAlias          pgtype.Text `json:"account_alias"`
+	CategoryID            pgtype.Int8 `json:"category_id"`
+	CategoryAlias         pgtype.Text `json:"category_alias"`
+	CounterpartyID        pgtype.Int8 `json:"counterparty_id"`
+	CounterpartyAlias     pgtype.Text `json:"counterparty_alias"`
+	SupplierName          string      `json:"supplier_name"`
+	CategoryPath          string      `json:"category_path"`
+	MatchedModule         string      `json:"matched_module"`
+	AssistantSummary      string      `json:"assistant_summary"`
+	ClarificationQuestion string      `json:"clarification_question"`
+	Description           string      `json:"description"`
+	FieldConfidence       []byte      `json:"field_confidence"`
+	MissingFields         []byte      `json:"missing_fields"`
+	Warnings              []byte      `json:"warnings"`
+	ClarificationOptions  []byte      `json:"clarification_options"`
+	RouteToManualFlow     pgtype.Text `json:"route_to_manual_flow"`
+	Status                string      `json:"status"`
 }
 
 func (q *Queries) CreateAIDraft(ctx context.Context, arg CreateAIDraftParams) (AiDraft, error) {
@@ -239,6 +277,7 @@ func (q *Queries) CreateAIDraft(ctx context.Context, arg CreateAIDraftParams) (A
 		arg.WorkspaceID,
 		arg.UserID,
 		arg.AiRequestID,
+		arg.ConversationID,
 		arg.SchemaVersion,
 		arg.Scope,
 		arg.Direction,
@@ -254,6 +293,11 @@ func (q *Queries) CreateAIDraft(ctx context.Context, arg CreateAIDraftParams) (A
 		arg.CategoryAlias,
 		arg.CounterpartyID,
 		arg.CounterpartyAlias,
+		arg.SupplierName,
+		arg.CategoryPath,
+		arg.MatchedModule,
+		arg.AssistantSummary,
+		arg.ClarificationQuestion,
 		arg.Description,
 		arg.FieldConfidence,
 		arg.MissingFields,
@@ -294,6 +338,65 @@ func (q *Queries) CreateAIDraft(ctx context.Context, arg CreateAIDraftParams) (A
 		&i.ConfirmedRecordID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ConversationID,
+		&i.Revision,
+		&i.SupplierName,
+		&i.CategoryPath,
+		&i.MatchedModule,
+		&i.AssistantSummary,
+		&i.ClarificationQuestion,
+	)
+	return i, err
+}
+
+const createAIMessage = `-- name: CreateAIMessage :one
+INSERT INTO ai_messages (
+    conversation_id, workspace_id, user_id, role, content,
+    ai_request_id, ai_draft_id, draft_revision, metadata
+) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, $9
+)
+RETURNING id, conversation_id, workspace_id, user_id, role, content, ai_request_id, ai_draft_id, draft_revision, metadata, created_at
+`
+
+type CreateAIMessageParams struct {
+	ConversationID int64       `json:"conversation_id"`
+	WorkspaceID    int64       `json:"workspace_id"`
+	UserID         pgtype.Int8 `json:"user_id"`
+	Role           string      `json:"role"`
+	Content        string      `json:"content"`
+	AiRequestID    pgtype.Int8 `json:"ai_request_id"`
+	AiDraftID      pgtype.Int8 `json:"ai_draft_id"`
+	DraftRevision  pgtype.Int4 `json:"draft_revision"`
+	Metadata       []byte      `json:"metadata"`
+}
+
+func (q *Queries) CreateAIMessage(ctx context.Context, arg CreateAIMessageParams) (AiMessage, error) {
+	row := q.db.QueryRow(ctx, createAIMessage,
+		arg.ConversationID,
+		arg.WorkspaceID,
+		arg.UserID,
+		arg.Role,
+		arg.Content,
+		arg.AiRequestID,
+		arg.AiDraftID,
+		arg.DraftRevision,
+		arg.Metadata,
+	)
+	var i AiMessage
+	err := row.Scan(
+		&i.ID,
+		&i.ConversationID,
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Role,
+		&i.Content,
+		&i.AiRequestID,
+		&i.AiDraftID,
+		&i.DraftRevision,
+		&i.Metadata,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -1044,7 +1147,7 @@ UPDATE ai_drafts
 SET status = 'discarded',
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status IN ('draft', 'needs_review')
-RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at
+RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
 `
 
 type DiscardAIDraftParams struct {
@@ -1086,6 +1189,13 @@ func (q *Queries) DiscardAIDraft(ctx context.Context, arg DiscardAIDraftParams) 
 		&i.ConfirmedRecordID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ConversationID,
+		&i.Revision,
+		&i.SupplierName,
+		&i.CategoryPath,
+		&i.MatchedModule,
+		&i.AssistantSummary,
+		&i.ClarificationQuestion,
 	)
 	return i, err
 }
@@ -1142,8 +1252,35 @@ func (q *Queries) FinishJobAttempt(ctx context.Context, arg FinishJobAttemptPara
 	return err
 }
 
+const getAIConversationByID = `-- name: GetAIConversationByID :one
+SELECT id, workspace_id, user_id, title, status, active_draft_id, created_at, updated_at
+FROM ai_conversations
+WHERE id = $1 AND workspace_id = $2
+`
+
+type GetAIConversationByIDParams struct {
+	ID          int64 `json:"id"`
+	WorkspaceID int64 `json:"workspace_id"`
+}
+
+func (q *Queries) GetAIConversationByID(ctx context.Context, arg GetAIConversationByIDParams) (AiConversation, error) {
+	row := q.db.QueryRow(ctx, getAIConversationByID, arg.ID, arg.WorkspaceID)
+	var i AiConversation
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Title,
+		&i.Status,
+		&i.ActiveDraftID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getAIDraftByID = `-- name: GetAIDraftByID :one
-SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at
+SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
 FROM ai_drafts
 WHERE id = $1 AND workspace_id = $2
 `
@@ -1187,6 +1324,13 @@ func (q *Queries) GetAIDraftByID(ctx context.Context, arg GetAIDraftByIDParams) 
 		&i.ConfirmedRecordID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ConversationID,
+		&i.Revision,
+		&i.SupplierName,
+		&i.CategoryPath,
+		&i.MatchedModule,
+		&i.AssistantSummary,
+		&i.ClarificationQuestion,
 	)
 	return i, err
 }
@@ -1618,8 +1762,150 @@ func (q *Queries) GetLatestImportReconciliation(ctx context.Context, arg GetLate
 	return i, err
 }
 
+const getWorkspaceAITokenUsageSince = `-- name: GetWorkspaceAITokenUsageSince :one
+SELECT
+    COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens,
+    COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens,
+    COUNT(*)::bigint AS request_count
+FROM ai_requests
+WHERE workspace_id = $1
+  AND created_at >= $2
+  AND status <> 'rejected'
+`
+
+type GetWorkspaceAITokenUsageSinceParams struct {
+	WorkspaceID int64              `json:"workspace_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type GetWorkspaceAITokenUsageSinceRow struct {
+	InputTokens  int64 `json:"input_tokens"`
+	OutputTokens int64 `json:"output_tokens"`
+	RequestCount int64 `json:"request_count"`
+}
+
+func (q *Queries) GetWorkspaceAITokenUsageSince(ctx context.Context, arg GetWorkspaceAITokenUsageSinceParams) (GetWorkspaceAITokenUsageSinceRow, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceAITokenUsageSince, arg.WorkspaceID, arg.CreatedAt)
+	var i GetWorkspaceAITokenUsageSinceRow
+	err := row.Scan(&i.InputTokens, &i.OutputTokens, &i.RequestCount)
+	return i, err
+}
+
+const listAIConversations = `-- name: ListAIConversations :many
+SELECT id, workspace_id, user_id, title, status, active_draft_id, created_at, updated_at
+FROM ai_conversations
+WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'
+ORDER BY updated_at DESC, id DESC
+LIMIT $3
+`
+
+type ListAIConversationsParams struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	UserID      int64 `json:"user_id"`
+	Limit       int32 `json:"limit"`
+}
+
+func (q *Queries) ListAIConversations(ctx context.Context, arg ListAIConversationsParams) ([]AiConversation, error) {
+	rows, err := q.db.Query(ctx, listAIConversations, arg.WorkspaceID, arg.UserID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AiConversation{}
+	for rows.Next() {
+		var i AiConversation
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.UserID,
+			&i.Title,
+			&i.Status,
+			&i.ActiveDraftID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAIDraftsByConversation = `-- name: ListAIDraftsByConversation :many
+SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
+FROM ai_drafts
+WHERE workspace_id = $1 AND conversation_id = $2
+ORDER BY id DESC
+`
+
+type ListAIDraftsByConversationParams struct {
+	WorkspaceID    int64       `json:"workspace_id"`
+	ConversationID pgtype.Int8 `json:"conversation_id"`
+}
+
+func (q *Queries) ListAIDraftsByConversation(ctx context.Context, arg ListAIDraftsByConversationParams) ([]AiDraft, error) {
+	rows, err := q.db.Query(ctx, listAIDraftsByConversation, arg.WorkspaceID, arg.ConversationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AiDraft{}
+	for rows.Next() {
+		var i AiDraft
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.UserID,
+			&i.AiRequestID,
+			&i.SchemaVersion,
+			&i.Scope,
+			&i.Direction,
+			&i.Purpose,
+			&i.AmountMajor,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.CurrencyExponent,
+			&i.EffectiveDate,
+			&i.AccountID,
+			&i.AccountAlias,
+			&i.CategoryID,
+			&i.CategoryAlias,
+			&i.CounterpartyID,
+			&i.CounterpartyAlias,
+			&i.Description,
+			&i.FieldConfidence,
+			&i.MissingFields,
+			&i.Warnings,
+			&i.ClarificationOptions,
+			&i.RouteToManualFlow,
+			&i.Status,
+			&i.ConfirmedRecordType,
+			&i.ConfirmedRecordID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ConversationID,
+			&i.Revision,
+			&i.SupplierName,
+			&i.CategoryPath,
+			&i.MatchedModule,
+			&i.AssistantSummary,
+			&i.ClarificationQuestion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAIDraftsByRequest = `-- name: ListAIDraftsByRequest :many
-SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at
+SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
 FROM ai_drafts
 WHERE workspace_id = $1 AND ai_request_id = $2
 ORDER BY id ASC
@@ -1670,6 +1956,13 @@ func (q *Queries) ListAIDraftsByRequest(ctx context.Context, arg ListAIDraftsByR
 			&i.ConfirmedRecordID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ConversationID,
+			&i.Revision,
+			&i.SupplierName,
+			&i.CategoryPath,
+			&i.MatchedModule,
+			&i.AssistantSummary,
+			&i.ClarificationQuestion,
 		); err != nil {
 			return nil, err
 		}
@@ -1682,7 +1975,7 @@ func (q *Queries) ListAIDraftsByRequest(ctx context.Context, arg ListAIDraftsByR
 }
 
 const listAIDraftsByWorkspace = `-- name: ListAIDraftsByWorkspace :many
-SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at
+SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
 FROM ai_drafts
 WHERE workspace_id = $1
   AND ($3::text IS NULL OR status = $3::text)
@@ -1736,6 +2029,59 @@ func (q *Queries) ListAIDraftsByWorkspace(ctx context.Context, arg ListAIDraftsB
 			&i.ConfirmedRecordID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ConversationID,
+			&i.Revision,
+			&i.SupplierName,
+			&i.CategoryPath,
+			&i.MatchedModule,
+			&i.AssistantSummary,
+			&i.ClarificationQuestion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAIMessagesByConversation = `-- name: ListAIMessagesByConversation :many
+SELECT id, conversation_id, workspace_id, user_id, role, content, ai_request_id, ai_draft_id, draft_revision, metadata, created_at
+FROM ai_messages
+WHERE workspace_id = $1 AND conversation_id = $2
+ORDER BY id ASC
+LIMIT $3
+`
+
+type ListAIMessagesByConversationParams struct {
+	WorkspaceID    int64 `json:"workspace_id"`
+	ConversationID int64 `json:"conversation_id"`
+	Limit          int32 `json:"limit"`
+}
+
+func (q *Queries) ListAIMessagesByConversation(ctx context.Context, arg ListAIMessagesByConversationParams) ([]AiMessage, error) {
+	rows, err := q.db.Query(ctx, listAIMessagesByConversation, arg.WorkspaceID, arg.ConversationID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AiMessage{}
+	for rows.Next() {
+		var i AiMessage
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.WorkspaceID,
+			&i.UserID,
+			&i.Role,
+			&i.Content,
+			&i.AiRequestID,
+			&i.AiDraftID,
+			&i.DraftRevision,
+			&i.Metadata,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2152,7 +2498,7 @@ SET status = 'confirmed',
     confirmed_record_id = $4,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status IN ('draft', 'needs_review')
-RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at
+RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
 `
 
 type MarkAIDraftConfirmedParams struct {
@@ -2201,6 +2547,82 @@ func (q *Queries) MarkAIDraftConfirmed(ctx context.Context, arg MarkAIDraftConfi
 		&i.ConfirmedRecordID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ConversationID,
+		&i.Revision,
+		&i.SupplierName,
+		&i.CategoryPath,
+		&i.MatchedModule,
+		&i.AssistantSummary,
+		&i.ClarificationQuestion,
+	)
+	return i, err
+}
+
+const markAIDraftConfirmedAtRevision = `-- name: MarkAIDraftConfirmedAtRevision :one
+UPDATE ai_drafts
+SET status = 'confirmed',
+    confirmed_record_type = $4,
+    confirmed_record_id = $5,
+    updated_at = now()
+WHERE id = $1 AND workspace_id = $2 AND revision = $3 AND status IN ('draft', 'needs_review')
+RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
+`
+
+type MarkAIDraftConfirmedAtRevisionParams struct {
+	ID                  int64       `json:"id"`
+	WorkspaceID         int64       `json:"workspace_id"`
+	Revision            int32       `json:"revision"`
+	ConfirmedRecordType pgtype.Text `json:"confirmed_record_type"`
+	ConfirmedRecordID   pgtype.Int8 `json:"confirmed_record_id"`
+}
+
+func (q *Queries) MarkAIDraftConfirmedAtRevision(ctx context.Context, arg MarkAIDraftConfirmedAtRevisionParams) (AiDraft, error) {
+	row := q.db.QueryRow(ctx, markAIDraftConfirmedAtRevision,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.Revision,
+		arg.ConfirmedRecordType,
+		arg.ConfirmedRecordID,
+	)
+	var i AiDraft
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.AiRequestID,
+		&i.SchemaVersion,
+		&i.Scope,
+		&i.Direction,
+		&i.Purpose,
+		&i.AmountMajor,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.CurrencyExponent,
+		&i.EffectiveDate,
+		&i.AccountID,
+		&i.AccountAlias,
+		&i.CategoryID,
+		&i.CategoryAlias,
+		&i.CounterpartyID,
+		&i.CounterpartyAlias,
+		&i.Description,
+		&i.FieldConfidence,
+		&i.MissingFields,
+		&i.Warnings,
+		&i.ClarificationOptions,
+		&i.RouteToManualFlow,
+		&i.Status,
+		&i.ConfirmedRecordType,
+		&i.ConfirmedRecordID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ConversationID,
+		&i.Revision,
+		&i.SupplierName,
+		&i.CategoryPath,
+		&i.MatchedModule,
+		&i.AssistantSummary,
+		&i.ClarificationQuestion,
 	)
 	return i, err
 }
@@ -2491,6 +2913,22 @@ func (q *Queries) SettleAIUsageReservation(ctx context.Context, arg SettleAIUsag
 	return i, err
 }
 
+const touchAIConversation = `-- name: TouchAIConversation :exec
+UPDATE ai_conversations
+SET updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+`
+
+type TouchAIConversationParams struct {
+	ID          int64 `json:"id"`
+	WorkspaceID int64 `json:"workspace_id"`
+}
+
+func (q *Queries) TouchAIConversation(ctx context.Context, arg TouchAIConversationParams) error {
+	_, err := q.db.Exec(ctx, touchAIConversation, arg.ID, arg.WorkspaceID)
+	return err
+}
+
 const touchAutomationRuleRun = `-- name: TouchAutomationRuleRun :exec
 UPDATE automation_rules
 SET last_run_at = now(),
@@ -2508,6 +2946,43 @@ func (q *Queries) TouchAutomationRuleRun(ctx context.Context, arg TouchAutomatio
 	return err
 }
 
+const updateAIConversationState = `-- name: UpdateAIConversationState :one
+UPDATE ai_conversations
+SET title = COALESCE(NULLIF($3, ''), title),
+    active_draft_id = $4,
+    updated_at = now()
+WHERE id = $1 AND workspace_id = $2
+RETURNING id, workspace_id, user_id, title, status, active_draft_id, created_at, updated_at
+`
+
+type UpdateAIConversationStateParams struct {
+	ID            int64       `json:"id"`
+	WorkspaceID   int64       `json:"workspace_id"`
+	Column3       interface{} `json:"column_3"`
+	ActiveDraftID pgtype.Int8 `json:"active_draft_id"`
+}
+
+func (q *Queries) UpdateAIConversationState(ctx context.Context, arg UpdateAIConversationStateParams) (AiConversation, error) {
+	row := q.db.QueryRow(ctx, updateAIConversationState,
+		arg.ID,
+		arg.WorkspaceID,
+		arg.Column3,
+		arg.ActiveDraftID,
+	)
+	var i AiConversation
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Title,
+		&i.Status,
+		&i.ActiveDraftID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const updateAIDraftFields = `-- name: UpdateAIDraftFields :one
 UPDATE ai_drafts
 SET scope = $3,
@@ -2521,35 +2996,44 @@ SET scope = $3,
     account_id = $11,
     category_id = $12,
     counterparty_id = $13,
-    description = $14,
-    missing_fields = $15,
-    warnings = $16,
-    route_to_manual_flow = $17,
-    status = $18,
+    supplier_name = $14,
+    category_path = $15,
+    description = $16,
+    missing_fields = $17,
+    warnings = $18,
+    clarification_options = $19,
+    clarification_question = $20,
+    route_to_manual_flow = $21,
+    status = $22,
+    revision = revision + 1,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status IN ('draft', 'needs_review')
-RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at
+RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
 `
 
 type UpdateAIDraftFieldsParams struct {
-	ID                int64       `json:"id"`
-	WorkspaceID       int64       `json:"workspace_id"`
-	Scope             string      `json:"scope"`
-	Direction         string      `json:"direction"`
-	Purpose           string      `json:"purpose"`
-	AmountMajor       string      `json:"amount_major"`
-	AmountMinor       int64       `json:"amount_minor"`
-	Currency          string      `json:"currency"`
-	CurrencyExponent  int16       `json:"currency_exponent"`
-	EffectiveDate     pgtype.Date `json:"effective_date"`
-	AccountID         pgtype.Int8 `json:"account_id"`
-	CategoryID        pgtype.Int8 `json:"category_id"`
-	CounterpartyID    pgtype.Int8 `json:"counterparty_id"`
-	Description       string      `json:"description"`
-	MissingFields     []byte      `json:"missing_fields"`
-	Warnings          []byte      `json:"warnings"`
-	RouteToManualFlow pgtype.Text `json:"route_to_manual_flow"`
-	Status            string      `json:"status"`
+	ID                    int64       `json:"id"`
+	WorkspaceID           int64       `json:"workspace_id"`
+	Scope                 string      `json:"scope"`
+	Direction             string      `json:"direction"`
+	Purpose               string      `json:"purpose"`
+	AmountMajor           string      `json:"amount_major"`
+	AmountMinor           int64       `json:"amount_minor"`
+	Currency              string      `json:"currency"`
+	CurrencyExponent      int16       `json:"currency_exponent"`
+	EffectiveDate         pgtype.Date `json:"effective_date"`
+	AccountID             pgtype.Int8 `json:"account_id"`
+	CategoryID            pgtype.Int8 `json:"category_id"`
+	CounterpartyID        pgtype.Int8 `json:"counterparty_id"`
+	SupplierName          string      `json:"supplier_name"`
+	CategoryPath          string      `json:"category_path"`
+	Description           string      `json:"description"`
+	MissingFields         []byte      `json:"missing_fields"`
+	Warnings              []byte      `json:"warnings"`
+	ClarificationOptions  []byte      `json:"clarification_options"`
+	ClarificationQuestion string      `json:"clarification_question"`
+	RouteToManualFlow     pgtype.Text `json:"route_to_manual_flow"`
+	Status                string      `json:"status"`
 }
 
 func (q *Queries) UpdateAIDraftFields(ctx context.Context, arg UpdateAIDraftFieldsParams) (AiDraft, error) {
@@ -2567,9 +3051,13 @@ func (q *Queries) UpdateAIDraftFields(ctx context.Context, arg UpdateAIDraftFiel
 		arg.AccountID,
 		arg.CategoryID,
 		arg.CounterpartyID,
+		arg.SupplierName,
+		arg.CategoryPath,
 		arg.Description,
 		arg.MissingFields,
 		arg.Warnings,
+		arg.ClarificationOptions,
+		arg.ClarificationQuestion,
 		arg.RouteToManualFlow,
 		arg.Status,
 	)
@@ -2605,6 +3093,13 @@ func (q *Queries) UpdateAIDraftFields(ctx context.Context, arg UpdateAIDraftFiel
 		&i.ConfirmedRecordID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ConversationID,
+		&i.Revision,
+		&i.SupplierName,
+		&i.CategoryPath,
+		&i.MatchedModule,
+		&i.AssistantSummary,
+		&i.ClarificationQuestion,
 	)
 	return i, err
 }

@@ -58,6 +58,7 @@ type UpdateAIDraftInput struct {
 	AccountID      *int64  `json:"account_id"`
 	CategoryID     *int64  `json:"category_id"`
 	CounterpartyID *int64  `json:"counterparty_id"`
+	SupplierName   *string `json:"supplier_name"`
 	Description    *string `json:"description"`
 }
 
@@ -108,6 +109,18 @@ func (s *Service) GetAIUsage(ctx context.Context, workspaceID, userID int64) (AI
 // invokes the configured provider (or queues a job if Async=true), validates strict JSON,
 // resolves aliases strictly inside workspaceID, and persists untrusted drafts only.
 func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int64, idempKey string, in CreateAIMoneyDraftInput) (AIMoneyDraftResult, error) {
+	return s.parseAIMoneyDraftWithContext(ctx, workspaceID, userID, idempKey, in, nil, nil, nil)
+}
+
+func (s *Service) parseAIMoneyDraftWithContext(
+	ctx context.Context,
+	workspaceID, userID int64,
+	idempKey string,
+	in CreateAIMoneyDraftInput,
+	conversationID *int64,
+	history []ai.ConversationTurn,
+	activeDraft *ai.ActiveDraftContext,
+) (AIMoneyDraftResult, error) {
 	idempKey = strings.TrimSpace(idempKey)
 	if idempKey == "" {
 		idempKey = fmt.Sprintf("ai-%d-%d-%d", workspaceID, userID, time.Now().UnixNano())
@@ -236,7 +249,7 @@ func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int
 		return AIMoneyDraftResult{Request: updatedReq, Drafts: []db.AiDraft{}, Job: &jobRow}, nil
 	}
 
-	return s.executeAIParse(ctx, workspaceID, userID, reqRow, resRow.ID, cleanedNarration, in.ScopeHint, in.DirectionHint)
+	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, resRow.ID, cleanedNarration, in.ScopeHint, in.DirectionHint, conversationID, history, activeDraft)
 }
 
 func (s *Service) executeAIParse(
@@ -245,6 +258,19 @@ func (s *Service) executeAIParse(
 	reqRow db.AiRequest,
 	reservationID int64,
 	narration, scopeHint, directionHint string,
+) (AIMoneyDraftResult, error) {
+	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, reservationID, narration, scopeHint, directionHint, nil, nil, nil)
+}
+
+func (s *Service) executeAIParseWithContext(
+	ctx context.Context,
+	workspaceID, userID int64,
+	reqRow db.AiRequest,
+	reservationID int64,
+	narration, scopeHint, directionHint string,
+	conversationID *int64,
+	history []ai.ConversationTurn,
+	activeDraft *ai.ActiveDraftContext,
 ) (AIMoneyDraftResult, error) {
 	if s.aiOrchestrator == nil {
 		s.releaseReservation(ctx, workspaceID, reservationID)
@@ -259,13 +285,13 @@ func (s *Service) executeAIParse(
 		}
 	}
 
-	minCtx, accMap, catMap, cpMap, wsMeta, err := s.buildMinimalAIContext(ctx, workspaceID, narration, scopeHint, directionHint)
+	domCtx, err := s.buildDomainAIContext(ctx, workspaceID, narration, scopeHint, directionHint, history, activeDraft)
 	if err != nil {
 		s.releaseReservation(ctx, workspaceID, reservationID)
 		return AIMoneyDraftResult{}, err
 	}
 
-	orchRes, callErr := s.aiOrchestrator.Parse(ctx, minCtx)
+	orchRes, callErr := s.aiOrchestrator.Parse(ctx, domCtx.Req)
 	for _, att := range orchRes.Attempts {
 		_, _ = s.queries.CreateAIProviderUsageLog(ctx, db.CreateAIProviderUsageLogParams{
 			WorkspaceID:     workspaceID,
@@ -330,7 +356,7 @@ func (s *Service) executeAIParse(
 
 	drafts := make([]db.AiDraft, 0, len(orchRes.Response.Records))
 	for _, rec := range orchRes.Response.Records {
-		d, dErr := s.persistValidatedAIDraft(ctx, workspaceID, userID, reqRow.ID, rec, accMap, catMap, cpMap, wsMeta)
+		d, dErr := s.persistValidatedAIDraft(ctx, workspaceID, userID, reqRow.ID, conversationID, narration, rec, domCtx)
 		if dErr == nil {
 			drafts = append(drafts, d)
 		}
@@ -341,79 +367,20 @@ func (s *Service) executeAIParse(
 
 type wsContextMeta struct {
 	Kind         string
+	BusinessType string
 	BaseCurrency string
 	Today        string
-}
-
-func (s *Service) buildMinimalAIContext(
-	ctx context.Context,
-	workspaceID int64,
-	narration, scopeHint, directionHint string,
-) (ai.ParseMoneyDraftRequest, map[string]int64, map[string]int64, map[string]int64, wsContextMeta, error) {
-	var wsKind, wsCurrency, wsTimezone string
-	if err := s.pool.QueryRow(ctx, `SELECT kind, base_currency, timezone FROM workspaces WHERE id = $1`, workspaceID).Scan(&wsKind, &wsCurrency, &wsTimezone); err != nil {
-		return ai.ParseMoneyDraftRequest{}, nil, nil, nil, wsContextMeta{}, err
-	}
-	today := time.Now().UTC().Format("2006-01-02")
-
-	accounts, _ := s.queries.ListMoneyAccounts(ctx, db.ListMoneyAccountsParams{WorkspaceID: workspaceID})
-	accAliases := make([]ai.AliasOption, 0, 12)
-	accMap := make(map[string]int64)
-	for i, a := range accounts {
-		if !a.IsActive || i >= 12 {
-			continue
-		}
-		alias := fmt.Sprintf("acc_%d", i+1)
-		accMap[alias] = a.ID
-		accAliases = append(accAliases, ai.AliasOption{Alias: alias, Label: a.Name, Kind: a.AccountType})
-	}
-
-	cats, _ := s.queries.ListCategories(ctx, db.ListCategoriesParams{WorkspaceID: workspaceID})
-	catAliases := make([]ai.AliasOption, 0, 20)
-	catMap := make(map[string]int64)
-	for i, c := range cats {
-		if !c.IsActive || i >= 20 {
-			continue
-		}
-		alias := fmt.Sprintf("cat_%d", i+1)
-		catMap[alias] = c.ID
-		catAliases = append(catAliases, ai.AliasOption{Alias: alias, Label: c.Name, Kind: c.Direction})
-	}
-
-	cps, _ := s.queries.ListCounterparties(ctx, db.ListCounterpartiesParams{WorkspaceID: workspaceID})
-	cpAliases := make([]ai.AliasOption, 0, 15)
-	cpMap := make(map[string]int64)
-	for i, cp := range cps {
-		if !cp.IsActive || i >= 15 {
-			continue
-		}
-		alias := fmt.Sprintf("cp_%d", i+1)
-		cpMap[alias] = cp.ID
-		cpAliases = append(cpAliases, ai.AliasOption{Alias: alias, Label: cp.Name, Kind: cp.PartyType})
-	}
-
-	meta := wsContextMeta{Kind: wsKind, BaseCurrency: wsCurrency, Today: today}
-	return ai.ParseMoneyDraftRequest{
-		WorkspaceKind:       wsKind,
-		BaseCurrency:        wsCurrency,
-		Timezone:            wsTimezone,
-		CurrentDate:         today,
-		Narration:           narration,
-		ScopeHint:           scopeHint,
-		DirectionHint:       directionHint,
-		AccountAliases:      accAliases,
-		CategoryAliases:     catAliases,
-		CounterpartyAliases: cpAliases,
-	}, accMap, catMap, cpMap, meta, nil
 }
 
 func (s *Service) persistValidatedAIDraft(
 	ctx context.Context,
 	workspaceID, userID, aiRequestID int64,
+	conversationID *int64,
+	narration string,
 	rec ai.DraftRecord,
-	accMap, catMap, cpMap map[string]int64,
-	wsMeta wsContextMeta,
+	domCtx domainContextResult,
 ) (db.AiDraft, error) {
+	wsMeta := domCtx.WorkspaceMeta
 	scope := strings.ToLower(strings.TrimSpace(rec.Scope))
 	if scope != "personal" && scope != "business" {
 		scope = "unknown"
@@ -433,8 +400,14 @@ func (s *Service) persistValidatedAIDraft(
 	}
 	exp := int16(CurrencyExponent(currency))
 
+	fields := make(map[string]ai.FieldSignal, len(rec.Fields)+4)
+	for k, v := range rec.Fields {
+		fields[k] = v
+	}
 	missing := append([]string{}, rec.MissingFields...)
 	warnings := append([]string{}, rec.Warnings...)
+	clarOptions := append([]string{}, rec.ClarificationHints...)
+	clarQuestion := strings.TrimSpace(rec.ClarificationQuestion)
 
 	var amountMinor int64
 	amountMajor := strings.TrimSpace(rec.AmountMajor)
@@ -459,6 +432,15 @@ func (s *Service) persistValidatedAIDraft(
 			warnings = append(warnings, "invalid_date_cleared")
 			missing = append(missing, "effective_date")
 		}
+	} else if conversationID != nil && wsMeta.Today != "" {
+		// In conversational capture, default an unstated everyday purchase date to workspace-local today
+		// while explicitly marking it as inferred for user review.
+		if dt, err := parseDateStrict(wsMeta.Today); err == nil {
+			effDate = pgtype.Date{Time: dt, Valid: true}
+			fields["effective_date"] = ai.FieldSignal{Confidence: "medium", Source: "inferred"}
+		} else {
+			missing = append(missing, "effective_date")
+		}
 	} else {
 		missing = append(missing, "effective_date")
 	}
@@ -468,39 +450,104 @@ func (s *Service) persistValidatedAIDraft(
 	var accountAlias pgtype.Text
 	if rec.AccountAlias != nil && strings.TrimSpace(*rec.AccountAlias) != "" {
 		al := strings.TrimSpace(*rec.AccountAlias)
-		if id, ok := accMap[al]; ok {
+		if id, ok := domCtx.AccMap[al]; ok {
 			accountID = pgtype.Int8{Int64: id, Valid: true}
 			accountAlias = pgtype.Text{String: al, Valid: true}
 		} else {
 			warnings = append(warnings, "unknown_or_cross_workspace_account_alias_rejected")
 			missing = append(missing, "account")
 		}
+	} else if conversationID != nil && domCtx.SingleActiveAcc != nil {
+		accountID = pgtype.Int8{Int64: domCtx.SingleActiveAcc.ID, Valid: true}
+		fields["account"] = ai.FieldSignal{Confidence: "medium", Source: "inferred"}
 	} else {
 		missing = append(missing, "account")
 	}
 
+	// Category resolution + direction compatibility + deterministic fallback.
 	var categoryID pgtype.Int8
 	var categoryAlias pgtype.Text
+	var categoryPath string
+	wantCatDir := ""
+	if direction == "money_in" {
+		wantCatDir = "income"
+	} else if direction == "money_out" {
+		wantCatDir = "expense"
+	}
 	if rec.CategoryAlias != nil && strings.TrimSpace(*rec.CategoryAlias) != "" {
 		al := strings.TrimSpace(*rec.CategoryAlias)
-		if id, ok := catMap[al]; ok {
-			categoryID = pgtype.Int8{Int64: id, Valid: true}
-			categoryAlias = pgtype.Text{String: al, Valid: true}
+		if id, ok := domCtx.CatMap[al]; ok {
+			entry := domCtx.CatEntries[id]
+			if wantCatDir != "" && entry.Direction != "" && entry.Direction != wantCatDir {
+				warnings = append(warnings, "category_direction_mismatch_cleared")
+				missing = append(missing, "category")
+			} else {
+				categoryID = pgtype.Int8{Int64: id, Valid: true}
+				categoryAlias = pgtype.Text{String: al, Valid: true}
+				categoryPath = entry.Path
+			}
 		} else {
 			warnings = append(warnings, "unknown_or_cross_workspace_category_alias_rejected")
 		}
 	}
+	if !categoryID.Valid && wantCatDir != "" {
+		if matched, ambigOpts := matchDeterministicCategory(domCtx.AllActiveCats, direction, narration, rec.ItemSummary); matched != nil {
+			categoryID = pgtype.Int8{Int64: matched.ID, Valid: true}
+			categoryPath = matched.Path
+			if _, exists := fields["category"]; !exists {
+				fields["category"] = ai.FieldSignal{Confidence: "medium", Source: "inferred"}
+			}
+		} else if len(ambigOpts) > 0 {
+			missing = append(missing, "category")
+			clarOptions = append(clarOptions, ambigOpts...)
+			if clarQuestion == "" {
+				clarQuestion = fmt.Sprintf("Which category fits best: %s?", strings.Join(ambigOpts, " or "))
+			}
+		}
+	}
 
+	// Counterparty & supplier extraction (preserve explicit vendor name even if new).
 	var cpID pgtype.Int8
 	var cpAlias pgtype.Text
+	supplierName := strings.TrimSpace(rec.SupplierName)
 	if rec.CounterpartyAlias != nil && strings.TrimSpace(*rec.CounterpartyAlias) != "" {
 		al := strings.TrimSpace(*rec.CounterpartyAlias)
-		if id, ok := cpMap[al]; ok {
+		if id, ok := domCtx.CPMap[al]; ok {
 			cpID = pgtype.Int8{Int64: id, Valid: true}
 			cpAlias = pgtype.Text{String: al, Valid: true}
+			if supplierName == "" {
+				supplierName = domCtx.CPNames[id]
+			}
 		} else {
 			warnings = append(warnings, "unknown_or_cross_workspace_counterparty_alias_rejected")
 		}
+	}
+	if supplierName == "" {
+		supplierName = extractSupplierFallback(narration)
+	}
+	if !cpID.Valid && supplierName != "" {
+		if id, ok := domCtx.CPByLowerName[strings.ToLower(supplierName)]; ok {
+			cpID = pgtype.Int8{Int64: id, Valid: true}
+			supplierName = domCtx.CPNames[id]
+		}
+	}
+
+	// Scope mismatch check (Personal vs Business).
+	if mismatched, mismatchQuestion := detectScopeMismatch(wsMeta.Kind, scope, narration); mismatched {
+		warnings = append(warnings, "scope_mismatch_with_workspace")
+		missing = append(missing, "scope")
+		if clarQuestion == "" {
+			clarQuestion = mismatchQuestion
+		}
+		if len(clarOptions) == 0 {
+			clarOptions = append(clarOptions, "Keep in this workspace", "Record in my other workspace instead")
+		}
+	}
+
+	// Module alignment.
+	matchedModule := strings.ToLower(strings.TrimSpace(rec.MatchedModule))
+	if matchedModule == "" {
+		matchedModule = inferMatchedModule(wsMeta.Kind, direction, purpose, domCtx.EnabledModules)
 	}
 
 	routeFlow := strings.TrimSpace(rec.RouteToManualFlow)
@@ -515,51 +562,82 @@ func (s *Service) persistValidatedAIDraft(
 	if direction == "unknown" {
 		missing = append(missing, "direction")
 	}
-	for k, sig := range rec.Fields {
+	for k, sig := range fields {
 		if sig.Confidence == "low" || sig.Confidence == "missing" {
 			missing = append(missing, k)
 		}
 	}
 	missing = uniqueStrings(missing)
 	warnings = uniqueStrings(warnings)
+	clarOptions = uniqueStrings(clarOptions)
+
+	if clarQuestion == "" && len(missing) > 0 {
+		if containsString(missing, "account") {
+			clarQuestion = "Which account did you pay from or receive into?"
+		} else if containsString(missing, "category") {
+			clarQuestion = "Which income or expense category should I use for this record?"
+		} else if containsString(missing, "amount") {
+			clarQuestion = "What was the exact amount?"
+		}
+	}
 
 	status := "draft"
-	if len(missing) > 0 || len(rec.ClarificationHints) > 0 || routeFlow != "" {
+	if len(missing) > 0 || len(clarOptions) > 0 || routeFlow != "" {
 		status = "needs_review"
 	}
 
-	confJSON, _ := json.Marshal(rec.Fields)
+	confJSON, _ := json.Marshal(fields)
 	missJSON, _ := json.Marshal(missing)
 	warnJSON, _ := json.Marshal(warnings)
-	clarJSON, _ := json.Marshal(rec.ClarificationHints)
+	clarJSON, _ := json.Marshal(clarOptions)
+
+	var convPG pgtype.Int8
+	if conversationID != nil && *conversationID > 0 {
+		convPG = pgtype.Int8{Int64: *conversationID, Valid: true}
+	}
 
 	return s.queries.CreateAIDraft(ctx, db.CreateAIDraftParams{
-		WorkspaceID:          workspaceID,
-		UserID:               userID,
-		AiRequestID:          aiRequestID,
-		SchemaVersion:        ai.SchemaVersionV1,
-		Scope:                scope,
-		Direction:            direction,
-		Purpose:              purpose,
-		AmountMajor:          amountMajor,
-		AmountMinor:          amountMinor,
-		Currency:             currency,
-		CurrencyExponent:     exp,
-		EffectiveDate:        effDate,
-		AccountID:            accountID,
-		AccountAlias:         accountAlias,
-		CategoryID:           categoryID,
-		CategoryAlias:        categoryAlias,
-		CounterpartyID:       cpID,
-		CounterpartyAlias:    cpAlias,
-		Description:          strings.TrimSpace(rec.Description),
-		FieldConfidence:      confJSON,
-		MissingFields:        missJSON,
-		Warnings:             warnJSON,
-		ClarificationOptions: clarJSON,
-		RouteToManualFlow:    pgtype.Text{String: routeFlow, Valid: routeFlow != ""},
-		Status:               status,
+		WorkspaceID:           workspaceID,
+		UserID:                userID,
+		AiRequestID:           aiRequestID,
+		ConversationID:        convPG,
+		SchemaVersion:         ai.SchemaVersionV1,
+		Scope:                 scope,
+		Direction:             direction,
+		Purpose:               purpose,
+		AmountMajor:           amountMajor,
+		AmountMinor:           amountMinor,
+		Currency:              currency,
+		CurrencyExponent:      exp,
+		EffectiveDate:         effDate,
+		AccountID:             accountID,
+		AccountAlias:          accountAlias,
+		CategoryID:            categoryID,
+		CategoryAlias:         categoryAlias,
+		CounterpartyID:        cpID,
+		CounterpartyAlias:     cpAlias,
+		SupplierName:          supplierName,
+		CategoryPath:          categoryPath,
+		MatchedModule:         matchedModule,
+		AssistantSummary:      strings.TrimSpace(rec.AssistantSummary),
+		ClarificationQuestion: clarQuestion,
+		Description:           strings.TrimSpace(rec.Description),
+		FieldConfidence:       confJSON,
+		MissingFields:         missJSON,
+		Warnings:              warnJSON,
+		ClarificationOptions:  clarJSON,
+		RouteToManualFlow:     pgtype.Text{String: routeFlow, Valid: routeFlow != ""},
+		Status:                status,
 	})
+}
+
+func containsString(items []string, target string) bool {
+	for _, it := range items {
+		if it == target {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) GetAIRequest(ctx context.Context, workspaceID, requestID int64) (AIMoneyDraftResult, error) {
@@ -652,6 +730,7 @@ func (s *Service) UpdateAIDraft(ctx context.Context, workspaceID, draftID int64,
 	}
 
 	catID := cur.CategoryID
+	catPath := cur.CategoryPath
 	if in.CategoryID != nil {
 		cat, err := s.queries.GetCategoryByID(ctx, db.GetCategoryByIDParams{ID: *in.CategoryID, WorkspaceID: workspaceID})
 		if isNoRows(err) || !cat.IsActive {
@@ -661,11 +740,21 @@ func (s *Service) UpdateAIDraft(ctx context.Context, workspaceID, draftID int64,
 			return db.AiDraft{}, err
 		}
 		catID = pgtype.Int8{Int64: cat.ID, Valid: true}
+		catPath = cat.Name
+		if cat.ParentID.Valid {
+			if pCat, pErr := s.queries.GetCategoryByID(ctx, db.GetCategoryByIDParams{ID: cat.ParentID.Int64, WorkspaceID: workspaceID}); pErr == nil {
+				catPath = pCat.Name + " > " + cat.Name
+			}
+		}
 	}
 
 	cpID := cur.CounterpartyID
+	supplierName := cur.SupplierName
 	if in.CounterpartyID != nil {
 		cpID = pgtype.Int8{Int64: *in.CounterpartyID, Valid: true}
+	}
+	if in.SupplierName != nil {
+		supplierName = strings.TrimSpace(*in.SupplierName)
 	}
 
 	desc := cur.Description
@@ -695,31 +784,59 @@ func (s *Service) UpdateAIDraft(ctx context.Context, workspaceID, draftID int64,
 		routeFlow = target
 	}
 
+	// Re-evaluate warnings & clarification state after user edits.
+	var prevWarnings []string
+	_ = json.Unmarshal(cur.Warnings, &prevWarnings)
+	nextWarnings := make([]string, 0, len(prevWarnings))
+	for _, w := range prevWarnings {
+		if w == "scope_mismatch_with_workspace" && in.Scope != nil {
+			continue
+		}
+		if w == "category_direction_mismatch_cleared" && in.CategoryID != nil {
+			continue
+		}
+		if w == "unknown_or_cross_workspace_account_alias_rejected" && in.AccountID != nil {
+			continue
+		}
+		nextWarnings = append(nextWarnings, w)
+	}
+
 	status := "draft"
 	if len(missing) > 0 || routeFlow != "" {
 		status = "needs_review"
 	}
 
 	missJSON, _ := json.Marshal(missing)
+	warnJSON, _ := json.Marshal(nextWarnings)
+	clarOpts := cur.ClarificationOptions
+	clarQ := cur.ClarificationQuestion
+	if status == "draft" {
+		clarOpts = []byte(`[]`)
+		clarQ = ""
+	}
 	return s.queries.UpdateAIDraftFields(ctx, db.UpdateAIDraftFieldsParams{
-		ID:                draftID,
-		WorkspaceID:       workspaceID,
-		Scope:             scope,
-		Direction:         dir,
-		Purpose:           purpose,
-		AmountMajor:       amtMajor,
-		AmountMinor:       amtMinor,
-		Currency:          currency,
-		CurrencyExponent:  exp,
-		EffectiveDate:     effDate,
-		AccountID:         accID,
-		CategoryID:        catID,
-		CounterpartyID:    cpID,
-		Description:       desc,
-		MissingFields:     missJSON,
-		Warnings:          cur.Warnings,
-		RouteToManualFlow: pgtype.Text{String: routeFlow, Valid: routeFlow != ""},
-		Status:            status,
+		ID:                    draftID,
+		WorkspaceID:           workspaceID,
+		Scope:                 scope,
+		Direction:             dir,
+		Purpose:               purpose,
+		AmountMajor:           amtMajor,
+		AmountMinor:           amtMinor,
+		Currency:              currency,
+		CurrencyExponent:      exp,
+		EffectiveDate:         effDate,
+		AccountID:             accID,
+		CategoryID:            catID,
+		CounterpartyID:        cpID,
+		SupplierName:          supplierName,
+		CategoryPath:          catPath,
+		Description:           desc,
+		MissingFields:         missJSON,
+		Warnings:              warnJSON,
+		ClarificationOptions:  clarOpts,
+		ClarificationQuestion: clarQ,
+		RouteToManualFlow:     pgtype.Text{String: routeFlow, Valid: routeFlow != ""},
+		Status:                status,
 	})
 }
 

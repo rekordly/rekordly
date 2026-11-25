@@ -64,37 +64,69 @@ type AdminRecoveryAction struct {
 	CreatedAt            pgtype.Timestamptz `json:"created_at"`
 }
 
+type AiConversation struct {
+	ID            int64              `json:"id"`
+	WorkspaceID   int64              `json:"workspace_id"`
+	UserID        int64              `json:"user_id"`
+	Title         string             `json:"title"`
+	Status        string             `json:"status"`
+	ActiveDraftID pgtype.Int8        `json:"active_draft_id"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+}
+
 type AiDraft struct {
-	ID                   int64              `json:"id"`
-	WorkspaceID          int64              `json:"workspace_id"`
-	UserID               int64              `json:"user_id"`
-	AiRequestID          int64              `json:"ai_request_id"`
-	SchemaVersion        string             `json:"schema_version"`
-	Scope                string             `json:"scope"`
-	Direction            string             `json:"direction"`
-	Purpose              string             `json:"purpose"`
-	AmountMajor          string             `json:"amount_major"`
-	AmountMinor          int64              `json:"amount_minor"`
-	Currency             string             `json:"currency"`
-	CurrencyExponent     int16              `json:"currency_exponent"`
-	EffectiveDate        pgtype.Date        `json:"effective_date"`
-	AccountID            pgtype.Int8        `json:"account_id"`
-	AccountAlias         pgtype.Text        `json:"account_alias"`
-	CategoryID           pgtype.Int8        `json:"category_id"`
-	CategoryAlias        pgtype.Text        `json:"category_alias"`
-	CounterpartyID       pgtype.Int8        `json:"counterparty_id"`
-	CounterpartyAlias    pgtype.Text        `json:"counterparty_alias"`
-	Description          string             `json:"description"`
-	FieldConfidence      []byte             `json:"field_confidence"`
-	MissingFields        []byte             `json:"missing_fields"`
-	Warnings             []byte             `json:"warnings"`
-	ClarificationOptions []byte             `json:"clarification_options"`
-	RouteToManualFlow    pgtype.Text        `json:"route_to_manual_flow"`
-	Status               string             `json:"status"`
-	ConfirmedRecordType  pgtype.Text        `json:"confirmed_record_type"`
-	ConfirmedRecordID    pgtype.Int8        `json:"confirmed_record_id"`
-	CreatedAt            pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+	ID                    int64              `json:"id"`
+	WorkspaceID           int64              `json:"workspace_id"`
+	UserID                int64              `json:"user_id"`
+	AiRequestID           int64              `json:"ai_request_id"`
+	SchemaVersion         string             `json:"schema_version"`
+	Scope                 string             `json:"scope"`
+	Direction             string             `json:"direction"`
+	Purpose               string             `json:"purpose"`
+	AmountMajor           string             `json:"amount_major"`
+	AmountMinor           int64              `json:"amount_minor"`
+	Currency              string             `json:"currency"`
+	CurrencyExponent      int16              `json:"currency_exponent"`
+	EffectiveDate         pgtype.Date        `json:"effective_date"`
+	AccountID             pgtype.Int8        `json:"account_id"`
+	AccountAlias          pgtype.Text        `json:"account_alias"`
+	CategoryID            pgtype.Int8        `json:"category_id"`
+	CategoryAlias         pgtype.Text        `json:"category_alias"`
+	CounterpartyID        pgtype.Int8        `json:"counterparty_id"`
+	CounterpartyAlias     pgtype.Text        `json:"counterparty_alias"`
+	Description           string             `json:"description"`
+	FieldConfidence       []byte             `json:"field_confidence"`
+	MissingFields         []byte             `json:"missing_fields"`
+	Warnings              []byte             `json:"warnings"`
+	ClarificationOptions  []byte             `json:"clarification_options"`
+	RouteToManualFlow     pgtype.Text        `json:"route_to_manual_flow"`
+	Status                string             `json:"status"`
+	ConfirmedRecordType   pgtype.Text        `json:"confirmed_record_type"`
+	ConfirmedRecordID     pgtype.Int8        `json:"confirmed_record_id"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	ConversationID        pgtype.Int8        `json:"conversation_id"`
+	Revision              int32              `json:"revision"`
+	SupplierName          string             `json:"supplier_name"`
+	CategoryPath          string             `json:"category_path"`
+	MatchedModule         string             `json:"matched_module"`
+	AssistantSummary      string             `json:"assistant_summary"`
+	ClarificationQuestion string             `json:"clarification_question"`
+}
+
+type AiMessage struct {
+	ID             int64              `json:"id"`
+	ConversationID int64              `json:"conversation_id"`
+	WorkspaceID    int64              `json:"workspace_id"`
+	UserID         pgtype.Int8        `json:"user_id"`
+	Role           string             `json:"role"`
+	Content        string             `json:"content"`
+	AiRequestID    pgtype.Int8        `json:"ai_request_id"`
+	AiDraftID      pgtype.Int8        `json:"ai_draft_id"`
+	DraftRevision  pgtype.Int4        `json:"draft_revision"`
+	Metadata       []byte             `json:"metadata"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
 type AiProviderUsageLog struct {

@@ -1,9 +1,28 @@
 export interface AIUsageSummary {
   plan_entitled: boolean;
+  plan_code?: string;
+  subscription_state?: string;
+  module_enabled?: boolean;
   monthly_credit_limit: number;
   credits_used: number;
   credits_reserved: number;
   credits_remaining: number;
+  recurring_limit?: number;
+  recurring_used?: number;
+  recurring_reserved?: number;
+  recurring_remaining?: number;
+  pack_limit?: number;
+  pack_used?: number;
+  pack_reserved?: number;
+  pack_remaining?: number;
+  total_credits_remaining?: number;
+  reset_at?: string | null;
+  can_buy_pack?: boolean;
+  upgrade_options?: string[];
+  period_input_tokens?: number;
+  period_output_tokens?: number;
+  period_total_tokens?: number;
+  period_request_count?: number;
   per_user_daily_limit: number;
   user_daily_used: number;
   default_provider: string;
@@ -19,6 +38,9 @@ export interface AIRequestRecord {
   provider: string | null;
   model: string | null;
   latency_ms: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  total_tokens?: number;
   structured_valid: boolean;
   failure_class: string | null;
   job_id: number | null;
@@ -28,7 +50,9 @@ export interface AIRequestRecord {
 export interface AIDraft {
   id: number;
   workspace_id: number;
+  conversation_id?: number | null;
   ai_request_id: number;
+  revision: number;
   schema_version: string;
   scope: "personal" | "business" | "unknown";
   direction: "money_in" | "money_out" | "transfer" | "unknown";
@@ -40,11 +64,18 @@ export interface AIDraft {
   effective_date: string | null;
   account_id: number | null;
   account_alias: string | null;
+  account_name?: string;
   category_id: number | null;
   category_alias: string | null;
+  category_name?: string;
+  category_path?: string;
   counterparty_id: number | null;
   counterparty_alias: string | null;
+  supplier_name?: string;
+  matched_module?: string;
   description: string;
+  assistant_summary?: string;
+  clarification_question?: string;
   field_confidence: Record<string, { confidence: string; source: string }>;
   missing_fields: string[];
   warnings: string[];
@@ -53,7 +84,77 @@ export interface AIDraft {
   status: "draft" | "needs_review" | "confirmed" | "discarded";
   confirmed_record_type: string | null;
   confirmed_record_id: number | null;
+  confirmed_record_route?: string;
   created_at: string;
+  updated_at?: string;
+}
+
+export interface AIConversation {
+  id: number;
+  workspace_id: number;
+  user_id: number;
+  title: string;
+  status: "active" | "archived";
+  active_draft_id: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AIMessageMetadata {
+  provider?: string;
+  model?: string;
+  input_tokens?: number;
+  output_tokens?: number;
+  total_tokens?: number;
+  latency_ms?: number;
+  scope?: string;
+  direction?: string;
+  category_path?: string;
+  matched_module?: string;
+  supplier_name?: string;
+  warnings?: string[];
+  action?: "draft_created" | "draft_updated" | "draft_confirmed" | "clarification_needed" | "error";
+  confirmed_record_id?: number;
+  confirmed_record_route?: string;
+}
+
+export interface AIMessage {
+  id: number;
+  conversation_id: number;
+  workspace_id: number;
+  role: "user" | "assistant" | "system";
+  content: string;
+  ai_request_id: number | null;
+  ai_draft_id: number | null;
+  draft_revision: number | null;
+  metadata: AIMessageMetadata;
+  draft?: AIDraft;
+  created_at: string;
+}
+
+export interface AIConversationDetail {
+  conversation: AIConversation;
+  messages: AIMessage[];
+  drafts: AIDraft[];
+}
+
+export interface AIChatTurnResult {
+  conversation: AIConversation;
+  user_message: AIMessage;
+  assistant_message: AIMessage;
+  request?: AIRequestRecord;
+  drafts: AIDraft[];
+  confirmed?: {
+    transaction?: {
+      id: number;
+      direction: string;
+      amount_minor: string;
+      currency: string;
+      effective_date: string;
+      counterparty_name?: string;
+      notes?: string;
+    };
+  };
 }
 
 export interface AIMoneyDraftResult {

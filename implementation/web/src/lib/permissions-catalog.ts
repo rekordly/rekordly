@@ -1,9 +1,11 @@
 /** Capability codes the app shell checks. The API remains the enforcement point. */
 export const PERMISSIONS = {
   MONEY_VIEW: "money.view",
+  MONEY_CREATE: "money.create",
   SALES_VIEW: "sales.view",
   SALES_CREATE: "sales.create",
   PURCHASES_VIEW: "purchases.view",
+  PURCHASES_CREATE: "purchases.create",
   INVENTORY_VIEW_QUANTITY: "inventory.view_quantity",
   STOREFRONT_VIEW: "storefront.view",
   REPORTS_VIEW_BASIC: "reports.view_basic",
