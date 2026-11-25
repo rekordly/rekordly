@@ -4,7 +4,6 @@
 // business type decides which start on; a switch that differs from it is
 // marked "Changed", and "Use default" puts it back.
 
-import { toast } from "@heroui/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Alert } from "@/components/ui/alert";
@@ -25,7 +24,6 @@ export function WorkspaceFeaturesPanel({ workspaceId, canManage }: { workspaceId
   const save = useMutation({
     mutationFn: ({ key, enabled }: { key: ModuleKey; enabled: boolean }) => workspaceModulesApi.set(workspaceId, key, enabled),
     onSuccess: (data) => queryClient.setQueryData(workspaceModulesKey(workspaceId), data),
-    onError: (error: Error) => toast.danger(error.message),
   });
 
   if (query.isPending) return <DashboardCard><p className="text-sm text-muted">Loading features…</p></DashboardCard>;
@@ -44,11 +42,11 @@ export function WorkspaceFeaturesPanel({ workspaceId, canManage }: { workspaceId
             : "Turn on only what you use. Records, accounts and reports are always on."}
         </p>
       </div>
+      {save.isError ? <Alert status="error" description={save.error.message} /> : null}
       {!canManage ? <Alert status="info" description="Only people who can manage workspace settings can change features." /> : null}
       <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
         {data.modules.map((feature) => {
           const text = MODULE_TEXT[feature.key] ?? { label: feature.key, description: "" };
-          const busy = save.isPending && save.variables?.key === feature.key;
           return (
             <li key={feature.key} className="flex items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
@@ -57,7 +55,7 @@ export function WorkspaceFeaturesPanel({ workspaceId, canManage }: { workspaceId
                   {feature.custom ? (
                     <button
                       type="button"
-                      disabled={!canManage || busy}
+                      disabled={!canManage || save.isPending}
                       onClick={() => save.mutate({ key: feature.key, enabled: feature.default })}
                       className="cursor-pointer rounded-full bg-surface-secondary px-2 py-0.5 text-[11px] font-medium text-muted hover:text-foreground disabled:cursor-default"
                       title="Go back to what your business type gives"
@@ -73,7 +71,7 @@ export function WorkspaceFeaturesPanel({ workspaceId, canManage }: { workspaceId
               <AppSwitch
                 aria-label={`${text.label} ${feature.enabled ? "on" : "off"}`}
                 isSelected={feature.enabled}
-                isDisabled={!canManage || busy}
+                isDisabled={!canManage || save.isPending}
                 onChange={(enabled) => save.mutate({ key: feature.key, enabled })}
               />
             </li>

@@ -3,11 +3,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, Storefront, UserCircle } from "@phosphor-icons/react";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
-import { onboardingApi, type OnboardingRole, type SpaceChoice } from "@/lib/auth";
+import { buildOnboardingRequests, onboardingApi, sessionApi, type OnboardingPurpose, type OnboardingRole, type SpaceChoice } from "@/lib/auth";
 import { sessionQueryKey } from "@/components/providers/session-provider";
-import { useAuthStore } from "@/stores/auth-store";
+import { createSubmissionGuard, useAuthStore } from "@/stores/auth-store";
+import { useWorkspaceStore } from "@/stores/workspace-store";
+import { createIdempotencyKey } from "@/lib/utils";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
@@ -32,7 +34,7 @@ function StepHeader({ step, title, description }: { step: string; title: string;
   );
 }
 
-export function OnboardingScreen() {
+function LegacyOnboardingScreen() {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -115,4 +117,80 @@ export function OnboardingScreen() {
       <div className="mt-8 flex items-center justify-between"><AppButton variant="ghost" onPress={() => router.back()}>Back</AppButton><AppButton size="lg" endContent={<ArrowRight />} isDisabled={(wantsPersonal && personalName.trim().length < 2) || (wantsBusiness && (businessName.trim().length < 2 || !businessType)) || workspaceMutation.isPending} onPress={() => workspaceMutation.mutate()}>Create spaces</AppButton></div>
     </div>
   );
+}
+
+const purposes = [
+  { key: "personal", label: "Personal money", description: "My income and everyday spending." },
+  { key: "sole_owner", label: "My own business", description: "A sole-owner business or registered business name." },
+  { key: "company", label: "Company or partnership", description: "Books for a limited company or partnership." },
+] as const;
+
+const incomeProfiles = [
+  { key: "salary", label: "Regular salary" },
+  { key: "freelance", label: "Freelance income" },
+  { key: "both", label: "Salary and freelance income" },
+  { key: "other", label: "Other income" },
+];
+
+export function OnboardingScreen() {
+  const path = usePathname();
+  const onboarding = useAuthStore((state) => state.user?.onboarding);
+  if (path.endsWith("/spaces") && onboarding?.flow_version !== 2) return <LegacyOnboardingScreen />;
+  return <GuidedOnboarding />;
+}
+
+function GuidedOnboarding() {
+  const router = useRouter();
+  const client = useQueryClient();
+  const progress = useAuthStore((state) => state.user?.onboarding);
+  const prefs = progress?.preferences;
+  const initial = purposes.find((item) => item.key === prefs?.purpose)?.key;
+  const [purpose, setPurpose] = useState<OnboardingPurpose | "">(initial ?? "");
+  const [details, setDetails] = useState(Boolean(initial));
+  const [profile, setProfile] = useState(typeof prefs?.profile === "string" ? prefs.profile : "");
+  const [name, setName] = useState(typeof prefs?.business_name === "string" ? prefs.business_name : "");
+  const personal = purpose === "personal";
+  const [guard] = useState(createSubmissionGuard);
+  const attempt = useRef<{ signature: string; key: string; preferencesSaved?: boolean; result?: Awaited<ReturnType<typeof onboardingApi.createInitialWorkspaces>> } | null>(null);
+  const creation = useMutation({
+    mutationFn: async () => {
+      const signature = JSON.stringify([purpose, profile, name.trim()]);
+      if (attempt.current?.signature !== signature) {
+        attempt.current = { signature, key: createIdempotencyKey("onboarding") };
+      }
+      const current = attempt.current;
+      if (!purpose) throw new Error("Choose what you want to track.");
+      const requests = buildOnboardingRequests(purpose, profile, name);
+      if (!current.preferencesSaved) {
+        await onboardingApi.savePreferences(requests.preferences);
+        current.preferencesSaved = true;
+      }
+      current.result ??= await onboardingApi.createInitialWorkspaces(requests.workspaces, current.key);
+      const user = await sessionApi.getCurrentUser();
+      const preferred = current.result.preferred_workspace_id
+        ?? current.result.workspaces.find(({ kind }) => kind === (personal ? "personal" : "business"))?.id;
+      if (!user.workspaces.some(({ id }) => id === preferred) || preferred === undefined) {
+        throw new Error("Your workspace is still being prepared. Try again.");
+      }
+      useWorkspaceStore.getState().select(user.id, preferred);
+      client.setQueryData(sessionQueryKey, user);
+      useAuthStore.getState().setAuthenticated(user);
+      router.replace("/dashboard");
+    },
+  });
+  if (creation.isPending || creation.isSuccess) return <div role="status" className="mx-auto py-20 text-center text-xl font-semibold">Creating your workspace…</div>;
+  return <div className="mx-auto max-w-3xl py-10 sm:py-16">
+    <StepHeader step={details ? "2 of 2" : "1 of 2"} title={!details ? "What are you keeping track of?" : personal ? "Where does your income come from?" : "What kind of work do you do?"}
+      description={details ? "You can adjust your features later in Settings." : "Choose how you’ll use Rekordly."} />
+    {creation.isError && <Alert status="error" description={creation.error.message} className="mb-5" />}
+    {details && !personal && <AppInput label="Business name" isRequired value={name} containerClassName="mb-5" onChange={(e) => setName(e.target.value)} />}
+    {details ? <ChoiceCards label={personal ? "Income source" : "Business type"} options={personal ? incomeProfiles : BUSINESS_TYPES.map(({key,label}) => ({key,label}))}
+      value={profile} onChange={setProfile} /> : <ChoiceCards label="Purpose" options={[...purposes]} value={purpose}
+      onChange={(next) => { if (next !== purpose) setProfile(""); setPurpose(next); }} />}
+    <div className="mt-8 flex justify-end gap-3">
+      {details && <AppButton variant="ghost" onPress={() => { creation.reset(); setDetails(false); }}>Back</AppButton>}
+      <AppButton isDisabled={details ? !profile || (!personal && name.trim().length < 2) : !purpose}
+        onPress={() => details ? void guard.run(() => creation.mutateAsync()).catch(() => {}) : setDetails(true)}>{details ? "Create workspace" : "Continue"}</AppButton>
+    </div>
+  </div>;
 }

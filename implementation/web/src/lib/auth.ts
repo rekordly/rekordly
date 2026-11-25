@@ -32,7 +32,7 @@ export const ONBOARDING_ROUTES = {
   ROOT: "/onboarding",
   IDENTITY_VERIFIED: "/onboarding/use-case",
   PREFERENCES_SAVED: "/onboarding/spaces",
-  CORE_CREATING: "/onboarding/setup",
+  CORE_CREATING: "/onboarding/spaces",
 } as const;
 
 export const PROTECTED_APP_ENTRY_ROUTE = "/dashboard" as const;
@@ -436,6 +436,28 @@ export interface CreateInitialWorkspacesInput {
   business?: WorkspaceSetupInput;
 }
 
+export type OnboardingPurpose = "personal" | "sole_owner" | "company";
+
+export function buildOnboardingRequests(purpose: OnboardingPurpose, profile: string, name: string) {
+  const personal = purpose === "personal";
+  const choice: SpaceChoice = personal ? "personal" : purpose === "sole_owner" ? "all" : "business";
+  const role: OnboardingRole = personal ? (profile === "freelance" ? "freelancer" : "personal")
+    : purpose === "sole_owner" ? "small_business" : "general_business";
+  const workspaceDefaults = { base_currency: "NGN", timezone: "Africa/Lagos" };
+  const preferences: SaveOnboardingPreferencesInput = {
+    flow_version: 2,
+    space_choice: choice,
+    selected_roles: personal && profile === "both" ? ["personal", "freelancer"] : [role],
+    preferences: { purpose, profile, ...(!personal && { business_name: name.trim() }) },
+  };
+  const workspaces: CreateInitialWorkspacesInput = {
+    space_choice: choice,
+    personal: choice !== "business" ? { ...workspaceDefaults, name: "Personal finance" } : undefined,
+    business: !personal ? { ...workspaceDefaults, name: name.trim(), business_type: profile, country: "NG" } : undefined,
+  };
+  return { preferences, workspaces };
+}
+
 export const onboardingApi = {
   savePreferences(input: SaveOnboardingPreferencesInput) {
     return apiClient.put<SaveOnboardingPreferencesInput, unknown>(
@@ -443,11 +465,11 @@ export const onboardingApi = {
       input,
     );
   },
-  createInitialWorkspaces(input: CreateInitialWorkspacesInput) {
-    return apiClient.post<CreateInitialWorkspacesInput, unknown>(
+  createInitialWorkspaces(input: CreateInitialWorkspacesInput, idempotencyKey = createIdempotencyKey("onboarding")) {
+    return apiClient.post<CreateInitialWorkspacesInput, { workspaces: { id: number; kind: string }[]; preferred_workspace_id?: number }>(
       "/api/v1/me/onboarding/workspaces",
       input,
-      { headers: { "Idempotency-Key": createIdempotencyKey("onboarding") } },
+      { headers: { "Idempotency-Key": idempotencyKey } },
     );
   },
 };
