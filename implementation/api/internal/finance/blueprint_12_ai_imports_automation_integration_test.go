@@ -276,10 +276,17 @@ func TestBlueprint12_CSVImportDuplicatesConfirmReconcileUndoAndExport(t *testing
 	require.NoError(t, err)
 	require.Equal(t, 1, undoDone.ReversedCount)
 
-	// Locked period blocks undo when applicable.
+	// The reversal retains the import reference, so identify the original explicitly.
+	var originalID int64
 	var txStatus string
-	require.NoError(t, pool.QueryRow(ctx, `SELECT status FROM money_transactions WHERE workspace_id = $1 AND reference = $2`, wsID, fmt.Sprintf("import-b%d-r1", up.Batch.ID)).Scan(&txStatus))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id, status FROM money_transactions
+		WHERE workspace_id = $1 AND reference = $2 AND reversal_of_id IS NULL`,
+		wsID, fmt.Sprintf("import-b%d-r1", up.Batch.ID)).Scan(&originalID, &txStatus))
 	require.Equal(t, "voided", txStatus)
+	var reversalCount int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM money_transactions
+		WHERE workspace_id = $1 AND reversal_of_id = $2 AND status = 'reversed'`, wsID, originalID).Scan(&reversalCount))
+	require.Equal(t, 1, reversalCount)
 }
 
 func TestBlueprint12_JobsConcurrencyDeadLetterAndAutomation(t *testing.T) {
