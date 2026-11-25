@@ -243,10 +243,22 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 	pool, workspaceID, _, ownerID, _ := createBlueprint13Env(t, "bp13-recurring")
 	ctx := context.Background()
 	const secret = "sk_test_bp13_recurring"
-	var disableCalls, enableCalls atomic.Int32
+	suffix := time.Now().UnixNano()
+	planCode := fmt.Sprintf("PLN_fixture_%d", suffix)
+	var disableCalls, enableCalls, initializeCalls atomic.Int32
 	paystackMock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
+		case "/plan/" + planCode:
+			_, _ = fmt.Fprintf(w, `{"status":true,"data":{"plan_code":%q,"amount":150000,"currency":"NGN","interval":"monthly"}}`, planCode)
+		case "/transaction/initialize":
+			var request billing.InitializeCheckoutRequest
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.PlanCode != planCode || request.AmountMinor != 150000 {
+				http.Error(w, `{"status":false,"message":"invalid recurring checkout"}`, http.StatusBadRequest)
+				return
+			}
+			initializeCalls.Add(1)
+			_, _ = fmt.Fprintf(w, `{"status":true,"data":{"authorization_url":"https://checkout.paystack.test/recurring","access_code":"fixture","reference":%q}}`, request.Reference)
 		case "/subscription/disable":
 			disableCalls.Add(1)
 			_, _ = w.Write([]byte(`{"status":true}`))
@@ -271,25 +283,32 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 	subject, _, err := svc.ResolveSubjectForWorkspace(ctx, workspaceID)
 	require.NoError(t, err)
 
-	var planID, intentID int64
+	_, err = svc.SetCommercialMode(ctx, "paid_pilot", ownerID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE billing_subjects SET billing_email = 'billing-test@example.test' WHERE id = $1`, subject.ID)
+	require.NoError(t, err)
+	var planID int64
 	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'personal_plus_monthly' AND version = 1`).Scan(&planID))
-	suffix := time.Now().UnixNano()
-	planCode := fmt.Sprintf("PLN_fixture_%d", suffix)
 	subscriptionCode := fmt.Sprintf("SUB_fixture_%d", suffix)
-	initialReference := fmt.Sprintf("rk_fixture_initial_%d", suffix)
 	renewalReference := fmt.Sprintf("rk_fixture_renewal_%d", suffix)
-	require.NoError(t, pool.QueryRow(ctx, `
-		INSERT INTO checkout_intents (billing_subject_id, plan_version_id, reference, amount_minor, idempotency_key, created_by_user_id)
-		VALUES ($1, $2, $3, 150000, $3, $4) RETURNING id`, subject.ID, planID, initialReference, ownerID).Scan(&intentID))
-	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO paystack_billing_plans (plan_version_id, provider_plan_code)
-		VALUES ($1, $2) RETURNING plan_version_id`, planID, planCode).Scan(&planID))
+	_, err = pool.Exec(ctx, `INSERT INTO paystack_billing_plans (plan_version_id, provider_plan_code) VALUES ($1, $2)`, planID, planCode)
+	require.NoError(t, err)
+	var intentID int64
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM paystack_billing_subscriptions WHERE checkout_intent_id = $1`, intentID)
 		_, _ = pool.Exec(ctx, `DELETE FROM paystack_recurring_checkouts WHERE checkout_intent_id = $1`, intentID)
 		_, _ = pool.Exec(ctx, `DELETE FROM paystack_billing_plans WHERE provider_plan_code = $1`, planCode)
 	})
-	_, err = pool.Exec(ctx, `INSERT INTO paystack_recurring_checkouts (checkout_intent_id, provider_plan_code) VALUES ($1,$2)`, intentID, planCode)
+	input := finance.CreateCheckoutInput{PlanVersionID: planID, AutoRenew: true}
+	intent, err := svc.CreateCheckoutIntent(ctx, subject.ID, ownerID, "recurring-checkout", input)
 	require.NoError(t, err)
+	intentID, initialReference := intent.ID, intent.Reference
+	replayed, err := svc.CreateCheckoutIntent(ctx, subject.ID, ownerID, "recurring-checkout", input)
+	require.NoError(t, err)
+	require.Equal(t, intentID, replayed.ID)
+	require.EqualValues(t, 1, initializeCalls.Load())
+	_, err = svc.CreateCheckoutIntent(ctx, subject.ID, ownerID, "second-checkout", finance.CreateCheckoutInput{PlanVersionID: planID})
+	require.ErrorIs(t, err, finance.ErrRecurringPlanChange)
 
 	deliver := func(event, invoice, reference string, paidAt, nextPayment time.Time) string {
 		t.Helper()
