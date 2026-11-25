@@ -8,7 +8,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Alert } from "@/components/ui/alert";
 import { AppSwitch } from "@/components/ui/app-switch";
-import { DashboardCard } from "@/components/ui/dashboard-card";
+import { SquaresFour } from "@phosphor-icons/react";
+
+import { CardSkeleton } from "@/components/ui/cards";
+import { SettingsPanel } from "@/components/ui/settings";
 import {
   businessTypeLabel,
   MODULE_TEXT,
@@ -26,31 +29,26 @@ export function WorkspaceFeaturesPanel({ workspaceId, canManage }: { workspaceId
     onSuccess: (data) => queryClient.setQueryData(workspaceModulesKey(workspaceId), data),
   });
 
-  if (query.isPending) return <DashboardCard><p className="text-sm text-muted">Loading features…</p></DashboardCard>;
+  if (query.isPending) return <CardSkeleton lines={6} />;
   if (query.isError || !query.data) {
     return <Alert status="error" title="Could not load features" description={query.error?.message ?? "Try again in a moment."} />;
   }
   const data = query.data;
 
   return (
-    <DashboardCard className="gap-4">
-      <div>
-        <h2 className="font-heading text-sm font-bold text-foreground">Features</h2>
-        <p className="mt-1 text-[13px] text-muted">
-          {data.kind === "business"
-            ? `Choose which optional features appear in this workspace’s menu. ${businessTypeLabel(data.business_type)} starts with the ones marked default. Sales, invoices, customers, records and reports are always on.`
-            : "Choose which optional features appear in this workspace’s menu. Records, accounts and reports are always on."}
-        </p>
-      </div>
+    <SettingsPanel
+      icon={SquaresFour}
+      title={data.kind === "business" ? `Optional features · ${businessTypeLabel(data.business_type)}` : "Optional features"}
+    >
       {save.isError ? <Alert status="error" description={save.error.message} /> : null}
       {!canManage ? <Alert status="info" description="Only people who can manage workspace settings can change features." /> : null}
-      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+      <ul className="divide-y divide-separator border-t border-separator">
         {data.modules.map((feature) => {
           const text = MODULE_TEXT[feature.key] ?? { label: feature.key, description: "" };
           return (
-            <li key={feature.key} className="flex items-center gap-3 px-4 py-3">
+            <li key={feature.key} className="flex items-center gap-4 py-3.5">
               <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 text-[14px] font-semibold">
+                <p className="flex flex-wrap items-center gap-2 text-[14px] font-medium">
                   {text.label}
                   {feature.custom ? (
                     <button
@@ -66,7 +64,7 @@ export function WorkspaceFeaturesPanel({ workspaceId, canManage }: { workspaceId
                     <span className="rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-medium text-primary">Default</span>
                   ) : null}
                 </p>
-                <p className="text-[12.5px] text-muted">{text.description}</p>
+                <p className="mt-0.5 text-[12.5px] text-muted">{text.description}</p>
               </div>
               <AppSwitch
                 aria-label={`${text.label} ${feature.enabled ? "on" : "off"}`}
@@ -78,6 +76,6 @@ export function WorkspaceFeaturesPanel({ workspaceId, canManage }: { workspaceId
           );
         })}
       </ul>
-    </DashboardCard>
+    </SettingsPanel>
   );
 }

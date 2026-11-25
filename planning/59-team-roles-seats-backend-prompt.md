@@ -58,6 +58,13 @@ PART 4. Staff ↔ login, and people who already use Rekordly
 14. POST /api/v1/workspaces/:id/invitations accepts optional staff_member_id (same workspace, active). When the invite is accepted, link staff_members.membership_id to the new membership. The staff detail page has a "Give app access" action that opens the invite drawer with the staff email.
 15. Existing users: when the invited email already belongs to a Rekordly user (with their own personal and/or business workspaces), accepting adds one membership to this business and creates no new account. The user then has another workspace in their switcher. Their own workspaces are untouched and stay invisible to this business. Accepting requires being signed in as a user whose verified email matches the invite. Check the existing accept flow does this end to end and fix any gap.
 
+PART 5. Roles are made by the business (update, 26 Nov 2026)
+16. New businesses start with NO assignable roles: only the owner membership. Stop seeding or offering the built-in roles (admin, accountant, sales, cashier, …) for new invitations. The web app offers role templates client-side and calls POST /settings/team/roles to create the business's own role.
+17. Existing members and pending invites keep their built-in role and keep working. GET /settings/team still returns those system roles, with member_count, so the app can show them.
+18. POST /api/v1/workspaces/:id/invitations must accept a custom role's code (role_code = the slug from step 6). Reject role_code "owner".
+19. Tests: a new business's team response has only the owner role; inviting with a freshly created custom role works; inviting with "owner" is rejected.
+20. The Settings → Taxes page was removed from the web app (it wasn't used by any form). Leave the /api/v1/settings/taxes endpoints as they are.
+
 TESTS (integration, rekordly_test only)
 - Plans: ListPlans returns all 4 periods for each paid tier with correct prices, tier fields, limits and features; free is included; -1 means unlimited in limit checks.
 - Checkout and renewal set paid_through_at correctly for quarterly and half_yearly; Paystack mapping exists for each new plan.
@@ -65,6 +72,7 @@ TESTS (integration, rekordly_test only)
 - Members: change role (owner → 403/422), remove (owner/self → 422), removed member's next request is denied for that workspace.
 - Seats: with limit 2, a third invite → 409 SEAT_LIMIT_REACHED; accepting when full → 409; removing a member frees a seat; owner and payroll staff don't count; addon_staff raises the limit.
 - Staff link: invite with staff_member_id then accept → staff_members.membership_id set.
+- Roles start empty: see PART 5 tests.
 - Existing user: user A (own personal + business) accepts an invite from business B → A has 3 workspaces; A's own data isn't visible from B; wrong signed-in email → rejected.
 Run: go test ./... (against rekordly_test), plus go vet. Then run the web checks from implementation/web: npx tsc --noEmit, npm test, npm run build. All must pass.
 

@@ -11,7 +11,7 @@ export default function ChargePresetsPage() {
   const canManage = hasWorkspacePermission(scope, PERMISSIONS.SETTINGS_MANAGE);
 
   return (
-    <SettingsPage title="Charges" description="Manage the charges you can apply to transactions.">
+    <SettingsPage title="Charges" description="Bank and transfer fees suggested when you record a payment. Nothing is charged on its own.">
       <WorkspaceGate>
         {({ workspaceId }) => (
           <div>

@@ -21,7 +21,6 @@ import {
   Lifebuoy,
   LockKey,
   Package,
-  Percent,
   Receipt,
   ShieldCheck,
   ShoppingCart,
@@ -280,7 +279,6 @@ const SETTINGS_NAV: { title: string; items: SettingsNavItem[] }[] = [
       { label: "General", href: "/settings", icon: Buildings },
       { label: "Features", href: "/settings/features", icon: SquaresFour },
       { label: "Charges", href: "/settings/charges", icon: Receipt },
-      { label: "Taxes", href: "/settings/taxes", icon: Percent, businessOnly: true },
     ],
   },
   {

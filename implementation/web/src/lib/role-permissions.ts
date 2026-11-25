@@ -83,3 +83,15 @@ export function accessAreas(permissions: string[]) {
     .map((group) => group.label)
     .join(", ");
 }
+
+/**
+ * Starting points for a new role. Nothing is created until the owner saves;
+ * they rename it and tick or untick anything.
+ */
+export const ROLE_TEMPLATES: { key: string; name: string; description: string; permissions: string[] }[] = [
+  { key: "cashier", name: "Cashier", description: "Sells at the counter and takes payments", permissions: ["sales.view", "sales.create", "contacts.view", "inventory.view_quantity"] },
+  { key: "sales", name: "Sales staff", description: "Sells, invoices and looks after customers", permissions: ["sales.view", "sales.create", "invoices.view", "invoices.create", "contacts.view", "contacts.manage", "inventory.view_quantity"] },
+  { key: "storekeeper", name: "Store keeper", description: "Receives stock and records purchases", permissions: ["inventory.view_quantity", "purchases.view", "purchases.create", "contacts.view"] },
+  { key: "accountant", name: "Accountant", description: "Keeps the books, reconciles and reports", permissions: ["money.view", "money.create", "money.void", "reconcile.manage", "sales.view", "purchases.view", "invoices.view", "contacts.view", "reports.view_basic", "reports.tax"] },
+  { key: "viewer", name: "Viewer", description: "Can look at everything, change nothing", permissions: ["money.view", "sales.view", "purchases.view", "invoices.view", "contacts.view", "inventory.view_quantity", "reports.view_basic"] },
+];

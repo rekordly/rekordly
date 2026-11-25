@@ -4,7 +4,7 @@
 // They never charge anything on their own; they only fill the form.
 
 import { toast } from "@heroui/react";
-import { Plus, Trash } from "@phosphor-icons/react";
+import { Plus, Receipt, Trash } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -13,7 +13,7 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppSwitch } from "@/components/ui/app-switch";
-import { DashboardCard } from "@/components/ui/dashboard-card";
+import { SettingsPanel } from "@/components/ui/settings";
 import { ChipMultiSelect, ChoiceCards } from "@/components/ui/form-kit";
 import { ListAddRow, ListItemRow, ListRowIconButton } from "@/components/ui/list-rows";
 import { MoneyInput } from "@/components/ui/money-input";
@@ -155,13 +155,9 @@ export function ChargePresetsPanel({ workspaceId, canManage }: { workspaceId: nu
   const set = (patch: Partial<Draft>) => setDraft((current) => (current ? { ...current, ...patch } : current));
 
   return (
-    <DashboardCard className="gap-4">
-      <div>
-        <h2 className="font-heading text-sm font-bold text-foreground">Charges</h2>
-        <p className="mt-1 text-[13px] text-muted">These fill the Charges row when you record a payment. You can change or remove them each time. Nothing is charged on its own.</p>
-      </div>
+    <SettingsPanel icon={Receipt} title="Payment charges">
       {presets.isError ? <Alert status="error" description={presets.error.message} /> : null}
-      <ul className="space-y-0.5">
+      <ul className="-mx-2 space-y-0.5">
         {(presets.data ?? []).map((preset) => (
           <ListItemRow
             key={preset.id}
@@ -179,8 +175,9 @@ export function ChargePresetsPanel({ workspaceId, canManage }: { workspaceId: nu
           />
         ))}
         {presets.isPending ? <li className="px-2 py-3 text-[13px] text-muted">Loading charges…</li> : null}
+        {!presets.isPending && (presets.data ?? []).length === 0 ? <li className="px-2 py-3 text-[13px] text-muted">No charges yet.</li> : null}
       </ul>
-      {canManage ? <ListAddRow label="Add a charge" onPress={() => setDraft(toDraft())} /> : null}
+      {canManage ? <div className="mt-3"><ListAddRow label="Add a charge" onPress={() => setDraft(toDraft())} /></div> : null}
 
       <SideSheet
         isOpen={draft !== null}
@@ -262,6 +259,6 @@ export function ChargePresetsPanel({ workspaceId, canManage }: { workspaceId: nu
           </div>
         ) : null}
       </SideSheet>
-    </DashboardCard>
+    </SettingsPanel>
   );
 }

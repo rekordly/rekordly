@@ -167,7 +167,7 @@ function ChatHistoryPanel({ chats, isLoading, activeId, workspaceName, onSelect,
         className="mx-1 flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-border bg-surface px-3 text-[13.5px] font-medium transition-colors hover:bg-surface-secondary">
         <NotePencil size={16} /> New chat
       </button>
-      <label className="mx-1 mt-2 flex h-9 items-center gap-2 rounded-xl px-3 text-muted focus-within:bg-surface">
+      <label className="mx-1 mt-2 flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-muted transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary-soft">
         <MagnifyingGlass size={15} aria-hidden="true" />
         <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search chats" aria-label="Search chats"
           className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted" />

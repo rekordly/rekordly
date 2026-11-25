@@ -8,7 +8,8 @@ import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { EmptyState, StatusPill } from "@/components/ui/page";
-import { SettingsCard, SettingsPage, SettingsRow, SettingsSection, UsageMeterRow } from "@/components/ui/settings";
+import { CardSkeleton } from "@/components/ui/cards";
+import { ActionRow, FieldList, FieldRow, SettingsPage, SettingsPanel, UsageMeterRow } from "@/components/ui/settings";
 import { billingApi, billingKeys } from "@/lib/billing";
 import { intervalInfo, planName } from "@/lib/billing-plans";
 import { capitalise, formatDate } from "@/lib/format";
@@ -113,47 +114,51 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
       {sub?.state === "expired" ? <Alert status="warning" title="Your paid plan has ended" description="Everything you recorded is still here. Choose a plan to get paid features back." /> : null}
       {sub?.state === "pending" ? <Alert status="info" title="Confirming your payment" description="We're checking with Paystack. Please don't pay again." /> : null}
 
-      <SettingsSection title="Current plan">
-        <SettingsCard>
-          {isLoadingPlan ? (
-            <div className="space-y-2 px-5 py-5"><div className="h-5 w-40 animate-pulse rounded bg-surface-secondary" /><div className="h-4 w-64 animate-pulse rounded bg-surface-secondary" /></div>
-          ) : plan ? (
+      {isLoadingPlan ? <CardSkeleton lines={3} /> : (
+        <SettingsPanel
+          icon={CreditCard}
+          title="Current plan"
+          action={plan ? <Link href="/plans"><AppButton size="sm" startContent={<SquaresFour size={15} />} label={isPaidPlan ? "Change plan" : "Upgrade"} /></Link> : undefined}
+        >
+          {plan ? (
             <>
-              <div className="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-end justify-between gap-4 border-t border-separator pt-4">
                 <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-2 text-[16px] font-semibold">
+                  <p className="flex flex-wrap items-center gap-2 text-[18px] font-semibold">
                     {planName(plan)}
                     {sub ? <StatusPill tone={sub.state === "active" || sub.state === "trialing" ? "success" : sub.state === "cancel_at_period_end" ? "warning" : "neutral"}>{stateLabel(sub.state)}</StatusPill> : null}
                   </p>
                   <p className="mt-1 text-[13.5px] text-muted">
-                    {isPaidPlan ? <>{formatMinorAmount(plan.price_minor, plan.currency, 2)}{period ? ` / ${period.short}` : ""}</> : "Free"}
-                    {snap?.commercial_mode === "controlled_beta" ? " · Free beta access" : ""}
-                    {sub?.paid_through_at ? ` · ${renewal} ${formatDate(sub.paid_through_at)}` : ""}
+                    {snap?.commercial_mode === "controlled_beta" ? "Free beta access" : sub?.paid_through_at ? `${renewal} ${formatDate(sub.paid_through_at)}` : "No renewal date"}
                   </p>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {canResume ? <AppButton size="sm" variant="secondary" startContent={<ArrowCounterClockwise size={15} />} label="Keep my plan" isLoading={resumeMut.isPending} onPress={() => resumeMut.mutate()} /> : null}
-                  <Link href="/plans"><AppButton size="sm" startContent={<SquaresFour size={15} />} label={isPaidPlan ? "Change plan" : "Upgrade"} /></Link>
-                </div>
+                <p className="text-right">
+                  <span className="font-heading text-[26px] font-semibold tracking-[-0.02em] tabular">{isPaidPlan ? formatMinorAmount(plan.price_minor, plan.currency, 0) : "Free"}</span>
+                  {isPaidPlan && period ? <span className="ml-1 text-[13px] text-muted">/ {period.short}</span> : null}
+                </p>
               </div>
-              {!isPaidPlan ? (
-                <SettingsRow title="Need more room?" description="Paid plans add more records, AI credits, staff logins and outlets." />
+              {canResume ? (
+                <div className="mt-4 border-t border-separator pt-4">
+                  <ActionRow title="Your plan is set to end" description={sub?.paid_through_at ? `On ${formatDate(sub.paid_through_at)}.` : undefined}>
+                    <AppButton size="sm" variant="secondary" startContent={<ArrowCounterClockwise size={15} />} label="Keep my plan" isLoading={resumeMut.isPending} onPress={() => resumeMut.mutate()} />
+                  </ActionRow>
+                </div>
               ) : null}
             </>
           ) : (
             <EmptyState icon={CreditCard} title="No plan yet" description="Choose a plan to get started." />
           )}
-        </SettingsCard>
-      </SettingsSection>
+        </SettingsPanel>
+      )}
 
-      <SettingsSection title={period && period.key !== "monthly" ? "Usage this period" : "Usage this month"}>
-        <SettingsCard>
+      <SettingsPanel icon={Gauge} title={period && period.key !== "monthly" ? "Usage this period" : "Usage this month"}>
+        <div className="border-t border-separator pt-4">
           {usageLoading ? (
-            <div className="space-y-3 px-5 py-5">{[0, 1, 2].map((row) => <div key={row} className="h-4 animate-pulse rounded bg-surface-secondary" />)}</div>
+            <div className="space-y-3">{[0, 1, 2].map((row) => <div key={row} className="h-4 animate-pulse rounded bg-surface-secondary" />)}</div>
           ) : usageQ.isError ? (
-            <div className="p-5"><Alert status="error" description="Couldn't load usage." /></div>
+            <Alert status="error" description="Couldn't load usage." />
           ) : meters.length === 0 ? (
-            <EmptyState icon={Gauge} title="Nothing used yet" description="Usage shows up as you record and use AI." />
+            <EmptyState icon={Gauge} title="Nothing used yet" description="Usage shows up as you record." />
           ) : (
             <>
               {meters.map((meter) => (
@@ -165,41 +170,38 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
                   hint={meter.purchased_credits_remaining ? `${meter.purchased_credits_remaining.toLocaleString()} purchased credits left` : undefined}
                 />
               ))}
-              {resetsOn ? <p className="px-5 py-3.5 text-[13px] text-muted">Usage resets on {formatDate(resetsOn)}.</p> : null}
+              {resetsOn ? <p className="border-t border-separator pt-3 text-[12.5px] text-muted">Resets on {formatDate(resetsOn)}.</p> : null}
             </>
           )}
-        </SettingsCard>
-      </SettingsSection>
+        </div>
+      </SettingsPanel>
 
-      <SettingsSection title="Billing details">
-        <SettingsCard>
-          <SettingsRow title="Billed to" description={[snap?.subject.billing_name || scope.active?.name, snap?.subject.billing_email].filter(Boolean).join(" · ") || "No billing details yet. They appear after you upgrade."} />
-          {canViewDocs ? (
-            <SettingsRow title="Payments and receipts" description="Every charge, renewal and refund, with downloadable receipts.">
-              <Link href="/billing/transactions"><AppButton size="sm" variant="secondary" startContent={<Receipt size={15} />} label="View payments" /></Link>
-            </SettingsRow>
-          ) : null}
-          <SettingsRow title="What your plan includes" description="Every feature and limit on your current plan.">
-            <Link href="/settings/entitlements"><AppButton size="sm" variant="ghost" startContent={<ListChecks size={15} />} label="Plan features" /></Link>
-          </SettingsRow>
-        </SettingsCard>
-      </SettingsSection>
+      <SettingsPanel icon={Receipt} title="Billing details">
+        <FieldList>
+          <FieldRow label="Billed to">{snap?.subject.billing_name || scope.active?.name}</FieldRow>
+          <FieldRow label="Billing email">{snap?.subject.billing_email}</FieldRow>
+        </FieldList>
+        <div className="mt-2 flex flex-wrap gap-2 border-t border-separator pt-4">
+          {canViewDocs ? <Link href="/billing/transactions"><AppButton size="sm" variant="secondary" startContent={<Receipt size={15} />} label="Payments & receipts" /></Link> : null}
+          <Link href="/settings/entitlements"><AppButton size="sm" variant="ghost" startContent={<ListChecks size={15} />} label="Plan features" /></Link>
+        </div>
+      </SettingsPanel>
 
       {isPaidPlan || canCancel ? (
-        <SettingsSection title="Change or cancel">
-          <SettingsCard>
+        <SettingsPanel icon={XCircle} title="Change or cancel">
+          <div className="border-t border-separator pt-3.5">
             {isPaidPlan ? (
-              <SettingsRow title="Move to a smaller plan" description="See what changes first. Nothing you've recorded is deleted.">
+              <ActionRow title="Move to a smaller plan" description="See what changes first. Nothing is deleted.">
                 <Link href="/billing/downgrade"><AppButton size="sm" variant="secondary" label="Preview downgrade" /></Link>
-              </SettingsRow>
+              </ActionRow>
             ) : null}
             {canCancel ? (
-              <SettingsRow tone="danger" title="Cancel plan" description={`You keep paid features until ${sub?.paid_through_at ? formatDate(sub.paid_through_at) : "the end of this period"}. Your records stay.`}>
-                <AppButton size="sm" variant="danger" startContent={<XCircle size={15} />} label="Cancel plan" isLoading={cancelMut.isPending} onPress={() => cancelMut.mutate()} />
-              </SettingsRow>
+              <ActionRow tone="danger" title="Cancel plan" description={`Paid features stay until ${sub?.paid_through_at ? formatDate(sub.paid_through_at) : "the end of this period"}.`}>
+                <AppButton size="sm" variant="danger" label="Cancel plan" isLoading={cancelMut.isPending} onPress={() => cancelMut.mutate()} />
+              </ActionRow>
             ) : null}
-          </SettingsCard>
-        </SettingsSection>
+          </div>
+        </SettingsPanel>
       ) : null}
     </SettingsPage>
   );

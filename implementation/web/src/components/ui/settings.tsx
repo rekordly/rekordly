@@ -12,14 +12,17 @@
 //   └────────────────┘  │ muted description                 │
 //                       └───────────────────────────────────┘
 //
-// Rows put the label on the left and the control on the right. Lists of
-// people, roles or devices use a table (DataView), never stacked cards.
+// Each page is a stack of white panels (CardFrame + CardHeader). Details show
+// as label → value rows with one Edit button that opens a FormDrawer. Lists of
+// people, roles or devices use DataView. No modals: every edit is a drawer.
 
+import { type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { useSettingsNavigation } from "@/components/layout/use-navigation";
+import { CardFrame, CardHeader } from "@/components/ui/cards";
 
 export function SettingsShell({ children }: { children: ReactNode }) {
   const groups = useSettingsNavigation();
@@ -81,14 +84,14 @@ export function SettingsShell({ children }: { children: ReactNode }) {
   );
 }
 
-/** One settings page: a quiet title, one line, optional actions, then sections. */
+/** One settings page: a title, one short line, optional actions, then panels. */
 export function SettingsPage({ title, description, actions, children }: { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
-    <div className="max-w-[860px] space-y-8">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+    <div className="max-w-[880px] space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3 pb-1">
         <div className="min-w-0">
-          <h2 className="text-[18px] font-semibold tracking-[-0.01em]">{title}</h2>
-          {description ? <p className="mt-1 text-[13.5px] text-muted">{description}</p> : null}
+          <h2 className="text-[20px] font-semibold tracking-[-0.01em]">{title}</h2>
+          {description ? <p className="mt-0.5 text-[13.5px] text-muted">{description}</p> : null}
         </div>
         {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </header>
@@ -97,31 +100,38 @@ export function SettingsPage({ title, description, actions, children }: { title:
   );
 }
 
-/** A label above a card (or a table). */
-export function SettingsSection({ title, description, actions, children }: { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+/**
+ * A white card with an icon title and an optional action (usually "Edit").
+ * Built on CardFrame + CardHeader so settings look like the rest of the app.
+ */
+export function SettingsPanel({ icon, title, action, children, className = "" }: { icon?: PhosphorIcon; title: ReactNode; action?: ReactNode; children?: ReactNode; className?: string }) {
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-[14px] font-semibold">{title}</h3>
-          {description ? <p className="mt-0.5 text-[13px] text-muted">{description}</p> : null}
-        </div>
-        {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
-      </div>
-      {children}
-    </section>
+    <CardFrame className={className}>
+      <CardHeader icon={icon} title={title} action={action} />
+      {children ? <div className="mt-4">{children}</div> : null}
+    </CardFrame>
   );
 }
 
-/** White card with hairline dividers between rows. */
-export function SettingsCard({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface ${className}`}>{children}</div>;
+/** Read-only label → value list inside a panel. Edit happens in a drawer. */
+export function FieldList({ children }: { children: ReactNode }) {
+  return <dl className="divide-y divide-separator border-t border-separator">{children}</dl>;
 }
 
-/** Label and description on the left, the control on the right (stacks on phones). */
-export function SettingsRow({ title, description, children, tone }: { title: ReactNode; description?: ReactNode; children?: ReactNode; tone?: "danger" }) {
+export function FieldRow({ label, children }: { label: ReactNode; children: ReactNode }) {
+  const empty = children === null || children === undefined || children === "";
   return (
-    <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+    <div className="grid gap-0.5 py-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-4">
+      <dt className="text-[13px] text-muted">{label}</dt>
+      <dd className={`min-w-0 text-[14px] break-words ${empty ? "text-muted" : "font-medium"}`}>{empty ? "Not set" : children}</dd>
+    </div>
+  );
+}
+
+/** A thing you can do: title and one line on the left, a button on the right. */
+export function ActionRow({ title, description, children, tone }: { title: ReactNode; description?: ReactNode; children?: ReactNode; tone?: "danger" }) {
+  return (
+    <div className="flex flex-col gap-3 border-t border-separator py-3.5 first:border-t-0 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <div className="min-w-0">
         <p className={`text-[14px] font-medium ${tone === "danger" ? "text-danger" : ""}`}>{title}</p>
         {description ? <p className="mt-0.5 text-[13px] text-muted">{description}</p> : null}
@@ -131,109 +141,25 @@ export function SettingsRow({ title, description, children, tone }: { title: Rea
   );
 }
 
-/** Padded free content inside a SettingsCard (forms, notes). */
-export function SettingsBody({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`px-5 py-5 ${className}`}>{children}</div>;
-}
-
-/** "Projects ▬▬▬▬▬▬░░ 3 / 3 used" */
+/** "Records ▬▬▬▬▬░░ 26 / 30" */
 export function UsageMeterRow({ label, used, limit, hint }: { label: string; used: number; limit: number; hint?: string }) {
   const unlimited = limit < 0;
   const ratio = unlimited || limit === 0 ? (used > 0 ? 1 : 0) : Math.min(used / limit, 1);
   const tone = ratio >= 1 ? "bg-danger" : ratio >= 0.8 ? "bg-warning" : "bg-primary";
   return (
-    <div className="px-5 py-3.5">
+    <div className="border-t border-separator py-3 first:border-t-0 first:pt-0">
       <div className="flex items-baseline justify-between gap-4 text-[13.5px]">
         <span className="min-w-0 truncate">{label}</span>
-        <span className="shrink-0 font-medium tabular">
+        <span className="shrink-0 font-semibold tabular">
           {used.toLocaleString()} <span className="font-normal text-muted">/ {unlimited ? "Unlimited" : limit.toLocaleString()}</span>
         </span>
       </div>
       {!unlimited ? (
-        <div className="mt-2 h-1 overflow-hidden rounded-full bg-surface-tertiary" role="progressbar" aria-label={label} aria-valuenow={Math.round(ratio * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-tertiary" role="progressbar" aria-label={label} aria-valuenow={Math.round(ratio * 100)} aria-valuemin={0} aria-valuemax={100}>
           <div className={`h-full rounded-full ${tone}`} style={{ width: `${Math.round(ratio * 100)}%` }} />
         </div>
       ) : null}
       {hint ? <p className="mt-1.5 text-[12px] text-muted">{hint}</p> : null}
-    </div>
-  );
-}
-
-export interface SettingsColumn<T> {
-  key: string;
-  label: string;
-  align?: "left" | "right";
-  /** Hidden on phones to keep the table readable. */
-  hideOnMobile?: boolean;
-  render: (row: T) => ReactNode;
-}
-
-/**
- * A compact table inside a settings card: people, roles, devices, invites.
- * Scrolls sideways on narrow screens instead of stacking into cards.
- */
-export function SettingsTable<T>({
-  label,
-  rows,
-  rowKey,
-  columns,
-  isLoading,
-  empty,
-  onRowClick,
-}: {
-  label: string;
-  rows: readonly T[];
-  rowKey: (row: T) => string | number;
-  columns: SettingsColumn<T>[];
-  isLoading?: boolean;
-  empty?: ReactNode;
-  onRowClick?: (row: T) => void;
-}) {
-  const hide = (column: SettingsColumn<T>) => (column.hideOnMobile ? "hidden sm:table-cell" : "");
-  return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-      <div className="overflow-x-auto">
-        <table aria-label={label} className="w-full border-collapse text-left text-[13.5px]">
-          <thead>
-            <tr className="border-b border-border bg-surface-secondary/60">
-              {columns.map((column) => (
-                <th key={column.key} scope="col" className={`px-5 py-2.5 text-[12px] font-medium whitespace-nowrap text-muted ${column.align === "right" ? "text-right" : ""} ${hide(column)}`}>
-                  {column.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {isLoading ? (
-              [0, 1, 2].map((index) => (
-                <tr key={index}>
-                  {columns.map((column) => (
-                    <td key={column.key} className={`px-5 py-3.5 ${hide(column)}`}><span className="block h-4 w-24 animate-pulse rounded bg-surface-secondary" /></td>
-                  ))}
-                </tr>
-              ))
-            ) : rows.length === 0 ? (
-              <tr>
-                <td colSpan={columns.length} className="px-5 py-8 text-center text-[13px] text-muted">{empty ?? "Nothing here yet."}</td>
-              </tr>
-            ) : (
-              rows.map((row) => (
-                <tr
-                  key={rowKey(row)}
-                  onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={onRowClick ? "cursor-pointer transition-colors hover:bg-surface-secondary/70" : ""}
-                >
-                  {columns.map((column) => (
-                    <td key={column.key} className={`px-5 py-3 align-middle ${column.align === "right" ? "text-right" : ""} ${hide(column)}`}>
-                      {column.render(row)}
-                    </td>
-                  ))}
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }
