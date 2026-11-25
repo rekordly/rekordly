@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,11 +35,23 @@ type InitializeCheckoutResponse struct {
 }
 
 type VerifyTransactionResponse struct {
-	Reference   string `json:"reference"`
-	Status      string `json:"status"` // success, failed, abandoned
-	AmountMinor int64  `json:"amount"`
-	Currency    string `json:"currency"`
-	Channel     string `json:"channel"`
+	Reference   string    `json:"reference"`
+	Status      string    `json:"status"` // success, failed, abandoned
+	AmountMinor int64     `json:"amount"`
+	Currency    string    `json:"currency"`
+	Channel     string    `json:"channel"`
+	PaidAt      time.Time `json:"paid_at"`
+	Customer    struct {
+		ID   int64  `json:"id"`
+		Code string `json:"customer_code"`
+	} `json:"customer"`
+	Authorization struct {
+		Code string `json:"authorization_code"`
+	} `json:"authorization"`
+	Plan struct {
+		ID   int64  `json:"id"`
+		Code string `json:"plan_code"`
+	} `json:"plan_object"`
 }
 
 type RefundRequest struct {
@@ -226,4 +239,64 @@ func (p *PaystackProvider) CheckRecurringPlan(ctx context.Context, code string, 
 		return errors.New("paystack plan does not match the Rekordly catalog")
 	}
 	return nil
+}
+
+// FindCheckoutSubscription looks up the subscription created by a verified
+// recurring payment. Paystack does not put its subscription code on the charge.
+func (p *PaystackProvider) FindCheckoutSubscription(ctx context.Context, charge VerifyTransactionResponse, planCode string) (string, error) {
+	if !p.IsConfigured() {
+		return "", ErrProviderUnavailable
+	}
+	if charge.Plan.Code != planCode || charge.Plan.ID <= 0 || charge.Customer.ID <= 0 ||
+		charge.Customer.Code == "" || charge.Authorization.Code == "" || charge.PaidAt.IsZero() {
+		return "", nil
+	}
+	query := url.Values{
+		"customer": {strconv.FormatInt(charge.Customer.ID, 10)},
+		"plan":     {strconv.FormatInt(charge.Plan.ID, 10)},
+		"perPage":  {"100"},
+	}
+	var response struct {
+		Status bool `json:"status"`
+		Data   []struct {
+			Code        string    `json:"subscription_code"`
+			CreatedAt   time.Time `json:"createdAt"`
+			AmountMinor int64     `json:"amount"`
+			Customer    struct {
+				Code string `json:"customer_code"`
+			} `json:"customer"`
+			Authorization struct {
+				Code string `json:"authorization_code"`
+			} `json:"authorization"`
+			Plan struct {
+				Code     string `json:"plan_code"`
+				Currency string `json:"currency"`
+			} `json:"plan"`
+		} `json:"data"`
+		Meta struct {
+			PageCount int `json:"pageCount"`
+		} `json:"meta"`
+	}
+	_, err := p.client.DoJSON(ctx, http.MethodGet, "/subscription?"+query.Encode(), nil, &response)
+	if err != nil {
+		return "", err
+	}
+	if !response.Status || response.Meta.PageCount > 1 {
+		return "", nil
+	}
+	var matched string
+	for _, candidate := range response.Data {
+		delta := candidate.CreatedAt.Sub(charge.PaidAt)
+		if delta < -10*time.Second || delta > 10*time.Second ||
+			candidate.Customer.Code != charge.Customer.Code || candidate.Authorization.Code != charge.Authorization.Code ||
+			candidate.Plan.Code != planCode || candidate.AmountMinor != charge.AmountMinor ||
+			!strings.EqualFold(candidate.Plan.Currency, charge.Currency) || !strings.HasPrefix(candidate.Code, "SUB_") {
+			continue
+		}
+		if matched != "" {
+			return "", nil
+		}
+		matched = candidate.Code
+	}
+	return matched, nil
 }

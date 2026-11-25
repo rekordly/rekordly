@@ -324,7 +324,16 @@ func (s *Service) VerifyCheckoutIntent(ctx context.Context, intentID int64) (db.
 	if err != nil {
 		return db.CheckoutIntent{}, err
 	}
-	if intent.Status == "verified" {
+	var planCode string
+	err = s.pool.QueryRow(ctx, `SELECT recurring.provider_plan_code
+		FROM paystack_recurring_checkouts recurring
+		WHERE recurring.checkout_intent_id = $1 AND NOT EXISTS (
+			SELECT 1 FROM paystack_billing_subscriptions link WHERE link.checkout_intent_id = $1
+		)`, intent.ID).Scan(&planCode)
+	if err != nil && !isNoRows(err) {
+		return intent, err
+	}
+	if intent.Status == "verified" && planCode == "" {
 		return intent, nil
 	}
 	if s.paymentProvider == nil || !s.paymentProvider.IsConfigured() {
@@ -334,6 +343,9 @@ func (s *Service) VerifyCheckoutIntent(ctx context.Context, intentID int64) (db.
 	ver, err := s.paymentProvider.VerifyTransaction(ctx, intent.Reference)
 	if err != nil {
 		return intent, err
+	}
+	if intent.Status == "verified" && (ver.Status != "success" || ver.Reference != intent.Reference || ver.AmountMinor != intent.AmountMinor || !strings.EqualFold(ver.Currency, intent.Currency)) {
+		return intent, nil
 	}
 	if ver.Status != "success" {
 		if ver.Status == "failed" || ver.Status == "abandoned" {
@@ -348,7 +360,33 @@ func (s *Service) VerifyCheckoutIntent(ctx context.Context, intentID int64) (db.
 			ID: intent.ID, Status: "mismatch_review",
 		})
 	}
-	return s.activateCheckoutIntent(ctx, intent, ver.Reference, time.Now().UTC())
+	if intent.Status != "verified" {
+		paidAt := ver.PaidAt
+		if paidAt.IsZero() {
+			paidAt = time.Now().UTC()
+		}
+		intent, err = s.activateCheckoutIntent(ctx, intent, ver.Reference, paidAt)
+		if err != nil {
+			return intent, err
+		}
+	}
+	if planCode != "" {
+		provider, ok := s.paymentProvider.(interface {
+			FindCheckoutSubscription(context.Context, billing.VerifyTransactionResponse, string) (string, error)
+		})
+		if ok {
+			code, err := provider.FindCheckoutSubscription(ctx, ver, planCode)
+			if err != nil {
+				return intent, err
+			}
+			if code != "" {
+				if _, err := s.linkPaystackRecurringCheckout(ctx, code, ver.Customer.Code, ver.Reference, ver.Currency, ver.AmountMinor, ver.PaidAt); err != nil {
+					return intent, err
+				}
+			}
+		}
+	}
+	return intent, nil
 }
 
 // HandlePaystackWebhook verifies the Paystack signature once against PAYSTACK_SECRET_KEY
