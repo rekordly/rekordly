@@ -6,14 +6,17 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rekordly/rekordly-api/internal/paystack"
 )
 
 var (
-	ErrProviderUnavailable = errors.New("PROVIDER_TEMPORARILY_UNAVAILABLE")
-	ErrInvalidWebhookSig   = errors.New("invalid paystack webhook signature")
+	ErrProviderUnavailable      = errors.New("PROVIDER_TEMPORARILY_UNAVAILABLE")
+	ErrSubscriptionCannotResume = errors.New("SUBSCRIPTION_CANNOT_RESUME")
+	ErrInvalidWebhookSig        = errors.New("invalid paystack webhook signature")
 )
 
 type InitializeCheckoutRequest struct {
@@ -22,6 +25,7 @@ type InitializeCheckoutRequest struct {
 	Currency    string         `json:"currency"`
 	Reference   string         `json:"reference"`
 	CallbackURL string         `json:"callback_url,omitempty"`
+	PlanCode    string         `json:"plan,omitempty"`
 	Metadata    map[string]any `json:"metadata,omitempty"`
 }
 
@@ -32,11 +36,23 @@ type InitializeCheckoutResponse struct {
 }
 
 type VerifyTransactionResponse struct {
-	Reference   string `json:"reference"`
-	Status      string `json:"status"` // success, failed, abandoned
-	AmountMinor int64  `json:"amount"`
-	Currency    string `json:"currency"`
-	Channel     string `json:"channel"`
+	Reference   string    `json:"reference"`
+	Status      string    `json:"status"` // success, failed, abandoned
+	AmountMinor int64     `json:"amount"`
+	Currency    string    `json:"currency"`
+	Channel     string    `json:"channel"`
+	PaidAt      time.Time `json:"paid_at"`
+	Customer    struct {
+		ID   int64  `json:"id"`
+		Code string `json:"customer_code"`
+	} `json:"customer"`
+	Authorization struct {
+		Code string `json:"authorization_code"`
+	} `json:"authorization"`
+	Plan struct {
+		ID   int64  `json:"id"`
+		Code string `json:"plan_code"`
+	} `json:"plan_object"`
 }
 
 type RefundRequest struct {
@@ -140,4 +156,152 @@ func (p *PaystackProvider) RefundTransaction(ctx context.Context, req RefundRequ
 		return RefundResponse{}, ErrProviderUnavailable
 	}
 	return RefundResponse{RefundRef: fmt.Sprintf("%v", env.Data.ID), Status: env.Data.Status}, nil
+}
+
+// SetSubscriptionRenewal updates a Paystack subscription using its subscription
+// code and email token. A transaction reference cannot be used for this call.
+func (p *PaystackProvider) SetSubscriptionRenewal(ctx context.Context, code, token string, enabled bool) error {
+	if !p.IsConfigured() {
+		return ErrProviderUnavailable
+	}
+	if !strings.HasPrefix(code, "SUB_") || strings.TrimSpace(token) == "" {
+		return errors.New("paystack subscription code and token required")
+	}
+	path := "/subscription/disable"
+	if enabled {
+		path = "/subscription/enable"
+	}
+	var response struct {
+		Status bool `json:"status"`
+	}
+	_, err := p.client.DoJSON(ctx, http.MethodPost, path, map[string]string{"code": code, "token": token}, &response)
+	if err != nil {
+		var providerErr *paystack.APIError
+		if enabled && errors.As(err, &providerErr) && strings.Contains(strings.ToLower(providerErr.Message), "cannot be reactivated") {
+			return ErrSubscriptionCannotResume
+		}
+		return err
+	}
+	if !response.Status {
+		return errors.New("paystack did not confirm subscription renewal change")
+	}
+	return nil
+}
+
+// ChangeSubscriptionRenewal retrieves the current email token server-side
+// so Rekordly does not have to keep it in subscription records.
+func (p *PaystackProvider) ChangeSubscriptionRenewal(ctx context.Context, code string, enabled bool) error {
+	if !p.IsConfigured() {
+		return ErrProviderUnavailable
+	}
+	if !strings.HasPrefix(code, "SUB_") {
+		return errors.New("paystack subscription code required")
+	}
+	var response struct {
+		Status bool `json:"status"`
+		Data   struct {
+			Code  string `json:"subscription_code"`
+			Token string `json:"email_token"`
+		} `json:"data"`
+	}
+	_, err := p.client.DoJSON(ctx, http.MethodGet, "/subscription/"+url.PathEscape(code), nil, &response)
+	if err != nil {
+		return err
+	}
+	if !response.Status || response.Data.Code != code {
+		return errors.New("paystack did not return the expected subscription")
+	}
+	return p.SetSubscriptionRenewal(ctx, code, response.Data.Token, enabled)
+}
+
+// CheckRecurringPlan verifies the terms Paystack would charge when a
+// subscription is initialized with the provider plan code.
+func (p *PaystackProvider) CheckRecurringPlan(ctx context.Context, code string, amount int64, currency, interval string) error {
+	if !p.IsConfigured() {
+		return ErrProviderUnavailable
+	}
+	if interval == "yearly" {
+		interval = "annually"
+	}
+	if !strings.HasPrefix(code, "PLN_") || (interval != "monthly" && interval != "annually") {
+		return errors.New("invalid recurring plan code or interval")
+	}
+	var response struct {
+		Status bool `json:"status"`
+		Data   struct {
+			Code     string `json:"plan_code"`
+			Amount   int64  `json:"amount"`
+			Currency string `json:"currency"`
+			Interval string `json:"interval"`
+		} `json:"data"`
+	}
+	_, err := p.client.DoJSON(ctx, http.MethodGet, "/plan/"+url.PathEscape(code), nil, &response)
+	if err != nil {
+		return err
+	}
+	if !response.Status || response.Data.Code != code || response.Data.Amount != amount ||
+		!strings.EqualFold(response.Data.Currency, currency) || response.Data.Interval != interval {
+		return errors.New("paystack plan does not match the Rekordly catalog")
+	}
+	return nil
+}
+
+// FindCheckoutSubscription looks up the subscription created by a verified
+// recurring payment. Paystack does not put its subscription code on the charge.
+func (p *PaystackProvider) FindCheckoutSubscription(ctx context.Context, charge VerifyTransactionResponse, planCode string) (string, error) {
+	if !p.IsConfigured() {
+		return "", ErrProviderUnavailable
+	}
+	if charge.Plan.Code != planCode || charge.Plan.ID <= 0 || charge.Customer.ID <= 0 ||
+		charge.Customer.Code == "" || charge.Authorization.Code == "" || charge.PaidAt.IsZero() {
+		return "", nil
+	}
+	query := url.Values{
+		"customer": {strconv.FormatInt(charge.Customer.ID, 10)},
+		"plan":     {strconv.FormatInt(charge.Plan.ID, 10)},
+		"perPage":  {"100"},
+	}
+	var response struct {
+		Status bool `json:"status"`
+		Data   []struct {
+			Code        string    `json:"subscription_code"`
+			CreatedAt   time.Time `json:"createdAt"`
+			AmountMinor int64     `json:"amount"`
+			Customer    struct {
+				Code string `json:"customer_code"`
+			} `json:"customer"`
+			Authorization struct {
+				Code string `json:"authorization_code"`
+			} `json:"authorization"`
+			Plan struct {
+				Code     string `json:"plan_code"`
+				Currency string `json:"currency"`
+			} `json:"plan"`
+		} `json:"data"`
+		Meta struct {
+			PageCount int `json:"pageCount"`
+		} `json:"meta"`
+	}
+	_, err := p.client.DoJSON(ctx, http.MethodGet, "/subscription?"+query.Encode(), nil, &response)
+	if err != nil {
+		return "", err
+	}
+	if !response.Status || response.Meta.PageCount > 1 {
+		return "", nil
+	}
+	var matched string
+	for _, candidate := range response.Data {
+		delta := candidate.CreatedAt.Sub(charge.PaidAt)
+		if delta < -10*time.Second || delta > 10*time.Second ||
+			candidate.Customer.Code != charge.Customer.Code || candidate.Authorization.Code != charge.Authorization.Code ||
+			candidate.Plan.Code != planCode || candidate.AmountMinor != charge.AmountMinor ||
+			!strings.EqualFold(candidate.Plan.Currency, charge.Currency) || !strings.HasPrefix(candidate.Code, "SUB_") {
+			continue
+		}
+		if matched != "" {
+			return "", nil
+		}
+		matched = candidate.Code
+	}
+	return matched, nil
 }

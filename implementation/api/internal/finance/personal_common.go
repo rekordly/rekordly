@@ -162,6 +162,10 @@ func accountBalanceClass(accountType string) string {
 }
 
 func personalFinanceError(c *gin.Context, err error) {
+	if errors.Is(err, ErrPlanLimitReached) {
+		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": ErrPlanLimitReached.Error(), "message": "This workspace has reached its plan limit."}})
+		return
+	}
 	switch {
 	case errors.Is(err, ErrNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": err.Error()}})

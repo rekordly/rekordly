@@ -468,6 +468,8 @@ func moneyCaptureWorkspace(c *gin.Context) (WorkspaceContext, bool) {
 func moneyCaptureServiceError(c *gin.Context, err error) {
 	status, code := http.StatusBadRequest, "MONEY_CAPTURE_FAILED"
 	switch {
+	case errors.Is(err, ErrPlanLimitReached):
+		status, code = http.StatusForbidden, ErrPlanLimitReached.Error()
 	case errors.Is(err, ErrNotFound):
 		status, code = http.StatusNotFound, "NOT_FOUND"
 	case errors.Is(err, ErrDraftNotOwned), errors.Is(err, ErrForbiddenAccount), errors.Is(err, ErrForbiddenCategory), errors.Is(err, ErrCrossWorkspaceScope):

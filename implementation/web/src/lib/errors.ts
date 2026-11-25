@@ -21,6 +21,7 @@ export const DEFAULT_SAFE_MESSAGES: Readonly<Record<ApiErrorCode, string>> = {
   WORKSPACE_REQUIRED: "Choose a workspace before continuing.",
   INVALID_WORKSPACE_ID: "That workspace is not available. Choose another one.",
   IDEMPOTENCY_CONFLICT: "This request was already submitted with different details.",
+  SUBSCRIPTION_CANNOT_RESUME: "This subscription cannot restart. You can choose a new plan after your paid period ends.",
   PLAN_LIMIT_EXCEEDED: "Your plan limit has been reached for this action.",
   SESSION_ALREADY_ROTATED: "Your session was just refreshed. Please try again.",
   SESSION_REPLAYED: "Your session is no longer valid. Please sign in again.",

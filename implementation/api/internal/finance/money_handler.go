@@ -149,6 +149,10 @@ func (h *Handler) createAccount(c *gin.Context) {
 	}
 
 	acc, err := h.service.CreateAccount(c.Request.Context(), wsCtx.WorkspaceID, in)
+	if errors.Is(err, ErrPlanLimitReached) {
+		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": ErrPlanLimitReached.Error(), "message": "This workspace has reached its plan limit."}})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "CREATE_ACCOUNT_FAILED", "message": err.Error()}})
 		return
@@ -204,6 +208,10 @@ func (h *Handler) createCategory(c *gin.Context) {
 	}
 
 	cat, err := h.service.CreateCategory(c.Request.Context(), wsCtx.WorkspaceID, in)
+	if errors.Is(err, ErrPlanLimitReached) {
+		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": ErrPlanLimitReached.Error(), "message": "This workspace has reached its custom category limit."}})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "CREATE_CATEGORY_FAILED", "message": err.Error()}})
 		return
@@ -276,6 +284,10 @@ func (h *Handler) createTransaction(c *gin.Context) {
 	}
 
 	detail, err := h.service.CreateTransaction(c.Request.Context(), wsCtx.WorkspaceID, wsCtx.UserID, in)
+	if errors.Is(err, ErrPlanLimitReached) {
+		writeBlueprint13Error(c, err)
+		return
+	}
 	if err != nil {
 		code := "TRANSACTION_FAILED"
 		status := http.StatusBadRequest

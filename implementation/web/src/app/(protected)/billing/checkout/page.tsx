@@ -14,12 +14,16 @@ import { formatMinorAmount } from "@/lib/money";
 
 function CheckoutVerifyInner() {
   const searchParams = useSearchParams();
+  const reference = searchParams.get("reference") ?? searchParams.get("trxref");
   const intentId = Number(searchParams.get("intentId") ?? "0");
+  const hasCheckout = Boolean(reference) || intentId > 0;
 
   const intentQ = useQuery({
-    queryKey: ["bp13", "checkout-intent", intentId],
-    queryFn: () => billingApi.verifyCheckoutIntent(intentId),
-    enabled: intentId > 0,
+    queryKey: ["bp13", "checkout-intent", reference, intentId],
+    queryFn: () => reference
+      ? billingApi.verifyCheckoutByReference(reference)
+      : billingApi.verifyCheckoutIntent(intentId),
+    enabled: hasCheckout,
   });
 
   const modeQ = useQuery({
@@ -47,7 +51,7 @@ function CheckoutVerifyInner() {
         />
       ) : null}
 
-      {intentId <= 0 ? (
+      {!hasCheckout ? (
         <Alert status="info" title="No checkout intent selected" description="Select a plan from /plans when paid mode is enabled." />
       ) : intentQ.isPending ? (
         <Alert status="info" title="Verifying payment..." description="Checking authoritative transaction status with server." />
@@ -62,6 +66,9 @@ function CheckoutVerifyInner() {
             </span>
             <StatusPill tone={intentQ.data.status === "verified" ? "success" : "warning"}>{intentQ.data.status}</StatusPill>
           </div>
+          {intentQ.data.status === "pending" ? (
+            <AppButton variant="secondary" label="Check payment again" onPress={() => void intentQ.refetch()} />
+          ) : null}
           <p>Amount: {formatMinorAmount(intentQ.data.amount_minor, intentQ.data.currency, 2)}</p>
         </div>
       ) : null}

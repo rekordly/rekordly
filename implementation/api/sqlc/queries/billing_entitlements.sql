@@ -62,6 +62,7 @@ SELECT * FROM subscriptions WHERE billing_subject_id = $1 FOR UPDATE;
 INSERT INTO subscriptions (
     billing_subject_id, plan_version_id, state, billing_interval, paid_through_at, state_reason
 ) VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (billing_subject_id) DO NOTHING
 RETURNING *;
 
 -- name: UpdateSubscriptionState :one

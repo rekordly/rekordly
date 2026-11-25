@@ -51,15 +51,18 @@ export const billingApi = {
       `/api/v1/billing-subjects/${subjectId}/downgrade-impact${buildQueryString({ target_plan_version: targetPlanVersionId })}`,
     ),
 
-  createCheckoutIntent: (subjectId: number, planVersionId: number, idempotencyKey: string) =>
-    apiClient.post<{ plan_version_id: number }, CheckoutIntent>(
+  createCheckoutIntent: (subjectId: number, planVersionId: number, idempotencyKey: string, autoRenew = false) =>
+    apiClient.post<{ plan_version_id: number; callback_url: string; auto_renew: boolean }, CheckoutIntent>(
       `/api/v1/billing-subjects/${subjectId}/checkout-intents`,
-      { plan_version_id: planVersionId },
+      { plan_version_id: planVersionId, auto_renew: autoRenew, callback_url: new URL("/billing/checkout", window.location.origin).href },
       { headers: { "Idempotency-Key": idempotencyKey } },
     ),
 
   verifyCheckoutIntent: (intentId: number) =>
     apiClient.get<CheckoutIntent>(`/api/v1/checkout-intents/${intentId}`),
+
+  verifyCheckoutByReference: (reference: string) =>
+    apiClient.get<CheckoutIntent>(`/api/v1/checkout-intents${buildQueryString({ reference })}`),
 
   changePlan: (subjectId: number, payload: { target_plan_version_id: number; accept_downgrade: boolean }, idempotencyKey: string) =>
     apiClient.post<typeof payload, Subscription>(

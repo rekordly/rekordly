@@ -111,6 +111,10 @@ func (s *Service) ConfirmMixedMoneyRecord(ctx context.Context, actorUserID, acti
 		return MixedMoneyConfirmation{}, ErrFutureDatedConfirmation
 	}
 
+	limits, err := s.mixedWorkspaceRecordLimits(ctx, actorUserID, in.PersonalWorkspaceID, in.BusinessWorkspaceID)
+	if err != nil {
+		return MixedMoneyConfirmation{}, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return MixedMoneyConfirmation{}, err
@@ -148,6 +152,9 @@ func (s *Service) ConfirmMixedMoneyRecord(ctx context.Context, actorUserID, acti
 	}
 	if in.PayingWorkspaceID != in.PersonalWorkspaceID && in.PayingWorkspaceID != in.BusinessWorkspaceID {
 		return MixedMoneyConfirmation{}, ErrMixedWorkspaceAccess
+	}
+	if err := checkMixedRecordCapacity(ctx, tx, qtx, in.PersonalWorkspaceID, in.BusinessWorkspaceID, limits); err != nil {
+		return MixedMoneyConfirmation{}, err
 	}
 	payerAccount, err := qtx.GetMoneyAccountByID(ctx, db.GetMoneyAccountByIDParams{ID: in.PayingMoneyAccountID, WorkspaceID: in.PayingWorkspaceID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -342,6 +349,17 @@ func (s *Service) ReimburseMixedMoney(ctx context.Context, actorUserID, activeWo
 	if in.ExpectedVersion <= 0 {
 		return MixedMoneyReimbursementResult{}, ErrMixedSettlementVersion
 	}
+	preview, err := s.queries.GetMixedMoneyGroup(ctx, db.GetMixedMoneyGroupParams{ID: groupID, PersonalWorkspaceID: activeWorkspaceID})
+	if isNoRows(err) {
+		return MixedMoneyReimbursementResult{}, ErrNotFound
+	}
+	if err != nil {
+		return MixedMoneyReimbursementResult{}, err
+	}
+	limits, err := s.mixedWorkspaceRecordLimits(ctx, actorUserID, preview.PersonalWorkspaceID, preview.BusinessWorkspaceID)
+	if err != nil {
+		return MixedMoneyReimbursementResult{}, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return MixedMoneyReimbursementResult{}, err
@@ -387,6 +405,9 @@ func (s *Service) ReimburseMixedMoney(ctx context.Context, actorUserID, activeWo
 	}
 	if in.FromMoneyAccountID <= 0 || in.ToMoneyAccountID <= 0 {
 		return MixedMoneyReimbursementResult{}, ErrMixedSettlementRoute
+	}
+	if err := checkMixedRecordCapacity(ctx, tx, q, group.PersonalWorkspaceID, group.BusinessWorkspaceID, limits); err != nil {
+		return MixedMoneyReimbursementResult{}, err
 	}
 	amount, err := parseDraftAmount(in.Amount, in.AmountMinor, int(group.CurrencyExponent))
 	if err != nil {
@@ -511,9 +532,11 @@ func validMixedCategory(ctx context.Context, q *db.Queries, workspaceID, categor
 	}
 	return category, nil
 }
-func validateMixedWorkspaceOwnership(ctx context.Context, tx pgx.Tx, userID, workspaceID int64, requiredKind string) error {
+func validateMixedWorkspaceOwnership(ctx context.Context, conn interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, userID, workspaceID int64, requiredKind string) error {
 	var kind string
-	err := tx.QueryRow(ctx, `SELECT kind FROM workspaces WHERE id = $1 AND owner_user_id = $2 AND status = 'active'`, workspaceID, userID).Scan(&kind)
+	err := conn.QueryRow(ctx, `SELECT kind FROM workspaces WHERE id = $1 AND owner_user_id = $2 AND status = 'active'`, workspaceID, userID).Scan(&kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrMixedWorkspaceAccess
 	}
@@ -613,4 +636,35 @@ func (s *Service) loadDuplicateMixedReimbursement(ctx context.Context, q *db.Que
 		return MixedMoneyReimbursementResult{}, err
 	}
 	return MixedMoneyReimbursementResult{Group: group, Reimbursement: reimbursement, FromRecord: fromRecord, ToRecord: toRecord, WasDuplicate: true}, nil
+}
+
+func (s *Service) mixedWorkspaceRecordLimits(ctx context.Context, userID, personalID, businessID int64) ([2]int64, error) {
+	var limits [2]int64
+	for i, workspace := range []struct {
+		id   int64
+		kind string
+	}{{personalID, "personal"}, {businessID, "business"}} {
+		if err := validateMixedWorkspaceOwnership(ctx, s.pool, userID, workspace.id, workspace.kind); err != nil {
+			return limits, err
+		}
+		limit, err := s.activeResourceLimit(ctx, workspace.id, FeatRecordsConfirmedMonthly)
+		if err != nil {
+			return limits, err
+		}
+		limits[i] = limit
+	}
+	return limits, nil
+}
+
+func checkMixedRecordCapacity(ctx context.Context, tx pgx.Tx, q *db.Queries, personalID, businessID int64, limits [2]int64) error {
+	// Acquire both workspace locks in ID order for cross-workspace posts.
+	first, second := personalID, businessID
+	if first > second {
+		first, second = second, first
+		limits[0], limits[1] = limits[1], limits[0]
+	}
+	if err := checkRecordCapacity(ctx, tx, q, first, limits[0]); err != nil {
+		return err
+	}
+	return checkRecordCapacity(ctx, tx, q, second, limits[1])
 }

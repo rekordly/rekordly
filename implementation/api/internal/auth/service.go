@@ -42,11 +42,17 @@ type SessionProof struct {
 }
 
 type Service struct {
-	pool       *pgxpool.Pool
-	hasher     PasswordHasher
-	digestKey  []byte
-	sessionTTL time.Duration
-	dummyHash  string
+	pool                *pgxpool.Pool
+	hasher              PasswordHasher
+	digestKey           []byte
+	sessionTTL          time.Duration
+	dummyHash           string
+	invitationSeatLimit func(context.Context, int64, string) (int64, error)
+}
+
+// SetInvitationSeatLimit connects the billing policy during API startup.
+func (service *Service) SetInvitationSeatLimit(limit func(context.Context, int64, string) (int64, error)) {
+	service.invitationSeatLimit = limit
 }
 
 func NewService(pool *pgxpool.Pool, digestKey string, sessionTTL time.Duration) (*Service, error) {

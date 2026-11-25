@@ -141,12 +141,37 @@ func (s *Service) CreateOutlet(ctx context.Context, workspaceID, userID int64, i
 		phoneParam = pgtype.Text{String: phone, Valid: true}
 	}
 
+	var outletLimit int64
+	{
+		subject, _, err := s.ResolveSubjectForWorkspace(ctx, workspaceID)
+		if err != nil {
+			return OutletView{}, err
+		}
+		snapshot, err := s.ResolveEntitlements(ctx, subject.ID)
+		if err != nil {
+			return OutletView{}, err
+		}
+		outletLimit = snapshot.Features[FeatBusinessOutletsMax].IntValue
+	}
+
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return OutletView{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	qtx := s.queries.WithTx(tx)
+	{
+		if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
+			return OutletView{}, err
+		}
+		var active int64
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM inventory_locations WHERE workspace_id = $1 AND is_active`, workspaceID).Scan(&active); err != nil {
+			return OutletView{}, err
+		}
+		if active >= outletLimit {
+			return OutletView{}, ErrPlanLimitReached
+		}
+	}
 
 	isDefault := in.IsDefault
 	// If this is the very first location in the workspace, it must be default
@@ -330,12 +355,38 @@ func (s *Service) UpdateOutlet(ctx context.Context, workspaceID, outletID int64,
 		}
 	}
 
+	addingCapacity := isActive && !orig.IsActive
+	var outletLimit int64
+	if addingCapacity {
+		subject, _, err := s.ResolveSubjectForWorkspace(ctx, workspaceID)
+		if err != nil {
+			return OutletView{}, err
+		}
+		snapshot, err := s.ResolveEntitlements(ctx, subject.ID)
+		if err != nil {
+			return OutletView{}, err
+		}
+		outletLimit = snapshot.Features[FeatBusinessOutletsMax].IntValue
+	}
+
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return OutletView{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	qtx := s.queries.WithTx(tx)
+	if addingCapacity {
+		if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
+			return OutletView{}, err
+		}
+		var active int64
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM inventory_locations WHERE workspace_id = $1 AND is_active`, workspaceID).Scan(&active); err != nil {
+			return OutletView{}, err
+		}
+		if active >= outletLimit {
+			return OutletView{}, ErrPlanLimitReached
+		}
+	}
 
 	if in.IsDefault != nil && *in.IsDefault && !orig.IsDefault {
 		if !isActive {

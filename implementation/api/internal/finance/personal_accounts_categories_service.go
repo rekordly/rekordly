@@ -93,10 +93,34 @@ func (s *Service) ArchivePersonalAccount(ctx context.Context, workspaceID, accou
 		return PersonalAccountArchiveResult{}, err
 	}
 
-	updated, err := s.queries.SetMoneyAccountArchived(ctx, db.SetMoneyAccountArchivedParams{
-		ID:          accountID,
-		WorkspaceID: workspaceID,
-		IsActive:    !archive,
+	q := s.queries
+	if !archive {
+		if acc.IsActive {
+			return PersonalAccountArchiveResult{Account: acc}, nil
+		}
+		limit, err := s.activeResourceLimit(ctx, workspaceID, FeatAccountsActiveMax)
+		if err != nil {
+			return PersonalAccountArchiveResult{}, err
+		}
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			return PersonalAccountArchiveResult{}, err
+		}
+		defer tx.Rollback(ctx)
+		if err := checkMoneyAccountCapacity(ctx, tx, workspaceID, limit); err != nil {
+			return PersonalAccountArchiveResult{}, err
+		}
+		account, err := q.WithTx(tx).SetMoneyAccountArchived(ctx, db.SetMoneyAccountArchivedParams{
+			ID: accountID, WorkspaceID: workspaceID, IsActive: true,
+		})
+		if err != nil {
+			return PersonalAccountArchiveResult{}, err
+		}
+		return PersonalAccountArchiveResult{Account: account}, tx.Commit(ctx)
+	}
+
+	updated, err := q.SetMoneyAccountArchived(ctx, db.SetMoneyAccountArchivedParams{
+		ID: accountID, WorkspaceID: workspaceID, IsActive: false,
 	})
 	if err != nil {
 		return PersonalAccountArchiveResult{}, err
@@ -292,20 +316,37 @@ func (s *Service) UpdatePersonalCategory(ctx context.Context, workspaceID, categ
 }
 
 func (s *Service) ArchivePersonalCategory(ctx context.Context, workspaceID, categoryID int64, archive bool) (db.Category, error) {
-	if _, err := s.queries.GetCategoryByID(ctx, db.GetCategoryByIDParams{
-		ID:          categoryID,
-		WorkspaceID: workspaceID,
-	}); isNoRows(err) {
+	params := db.SetCategoryArchivedParams{ID: categoryID, WorkspaceID: workspaceID, IsActive: !archive}
+	category, err := s.queries.GetCategoryByID(ctx, db.GetCategoryByIDParams{ID: categoryID, WorkspaceID: workspaceID})
+	if isNoRows(err) {
 		return db.Category{}, ErrNotFound
-	} else if err != nil {
+	}
+	if err != nil {
 		return db.Category{}, err
 	}
-
-	return s.queries.SetCategoryArchived(ctx, db.SetCategoryArchivedParams{
-		ID:          categoryID,
-		WorkspaceID: workspaceID,
-		IsActive:    !archive,
-	})
+	if archive || category.IsSystem || category.IsActive {
+		return s.queries.SetCategoryArchived(ctx, params)
+	}
+	limit, err := s.activeResourceLimit(ctx, workspaceID, FeatCategoriesCustomMax)
+	if err != nil {
+		return db.Category{}, err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return db.Category{}, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
+		return db.Category{}, err
+	}
+	if err := checkCustomCategoryCapacity(ctx, tx, workspaceID, limit); err != nil {
+		return db.Category{}, err
+	}
+	category, err = s.queries.WithTx(tx).SetCategoryArchived(ctx, params)
+	if err != nil {
+		return db.Category{}, err
+	}
+	return category, tx.Commit(ctx)
 }
 
 // SeedDefaultPersonalCategories ensures standard Personal categories exist without duplicating existing ones.

@@ -26,6 +26,10 @@ func (h *Handler) createOutlet(c *gin.Context) {
 		return
 	}
 	outlet, err := h.service.CreateOutlet(c.Request.Context(), ws.WorkspaceID, ws.UserID, in)
+	if errors.Is(err, ErrPlanLimitReached) {
+		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": ErrPlanLimitReached.Error(), "message": "This workspace has reached its active outlet limit."}})
+		return
+	}
 	if err != nil {
 		status := http.StatusBadRequest
 		code := "OUTLET_CREATE_FAILED"
@@ -92,6 +96,10 @@ func (h *Handler) updateOutlet(c *gin.Context) {
 		return
 	}
 	outlet, err := h.service.UpdateOutlet(c.Request.Context(), ws.WorkspaceID, id, in)
+	if errors.Is(err, ErrPlanLimitReached) {
+		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": ErrPlanLimitReached.Error(), "message": "This workspace has reached its active outlet limit."}})
+		return
+	}
 	if err != nil {
 		status := http.StatusBadRequest
 		code := "OUTLET_UPDATE_FAILED"

@@ -109,6 +109,34 @@ func (service *Service) VerifyInvitationOTP(ctx context.Context, rawToken, code,
 }
 
 func (service *Service) AcceptInvitation(ctx context.Context, rawSession, csrfToken, rawInvitation string) error {
+	var seatLimit int64
+	var billedWorkspaceID, billedRoleID int64
+	if service.invitationSeatLimit != nil {
+		// Resolve billing before taking locks or borrowing a second pool
+		// connection from inside the membership transaction.
+		queries := db.New(service.pool)
+		session, err := queries.GetActiveFullSessionByDigest(ctx, digest(rawSession))
+		if err != nil || subtle.ConstantTimeCompare(session.CsrfDigest, digest(csrfToken)) != 1 {
+			return ErrInvalidProof
+		}
+		var roleCode string
+		err = service.pool.QueryRow(ctx, `SELECT invitation.workspace_id, invitation.role_id, role.code
+			FROM invitations invitation
+			JOIN roles role ON role.id = invitation.role_id
+			JOIN auth_identities identity ON identity.user_id = $2 AND identity.provider = 'email'
+				AND identity.status = 'active' AND identity.normalized_identifier = invitation.destination_normalized
+			WHERE invitation.token_digest = $1 AND invitation.status = 'pending' AND invitation.expires_at > now()`,
+			digest(rawInvitation), session.UserID).Scan(&billedWorkspaceID, &billedRoleID, &roleCode)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil {
+			seatLimit, err = service.invitationSeatLimit(ctx, billedWorkspaceID, roleCode)
+			if err != nil {
+				return err
+			}
+		}
+	}
 	tx, err := service.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return err
@@ -141,9 +169,28 @@ func (service *Service) AcceptInvitation(ctx context.Context, rawSession, csrfTo
 	if err != nil || !roleAllowed {
 		return ErrInvalidProof
 	}
-	hasCapacity, err := queries.InvitationHasSeatCapacity(ctx, db.InvitationHasSeatCapacityParams{RoleID: invitation.RoleID, WorkspaceID: invitation.WorkspaceID})
+	// Serialize seat allocation across different invites for this workspace.
+	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, invitation.WorkspaceID); err != nil {
+		return err
+	}
+	var hasCapacity bool
+	if service.invitationSeatLimit == nil {
+		hasCapacity, err = queries.InvitationHasSeatCapacity(ctx, db.InvitationHasSeatCapacityParams{
+			RoleID: invitation.RoleID, WorkspaceID: invitation.WorkspaceID,
+		})
+	} else {
+		if billedWorkspaceID != invitation.WorkspaceID || billedRoleID != invitation.RoleID {
+			return ErrInvalidProof
+		}
+		err = tx.QueryRow(ctx, `SELECT count(*) < $3 FROM memberships member
+			JOIN roles member_role ON member_role.id = member.role_id
+			JOIN roles invited_role ON invited_role.id = $2
+			WHERE member.workspace_id = $1 AND member.status = 'active' AND NOT member.is_owner
+			  AND (member_role.code = 'accountant') = (invited_role.code = 'accountant')`,
+			invitation.WorkspaceID, invitation.RoleID, seatLimit).Scan(&hasCapacity)
+	}
 	if err != nil {
-		return ErrInvalidProof
+		return err
 	}
 	if !hasCapacity {
 		return ErrSeatLimitReached

@@ -190,8 +190,10 @@ func (s *Service) CreateBudgetPlan(ctx context.Context, workspaceID, userID int6
 	if err != nil {
 		return budgetPlanView{}, err
 	}
-	if profile.Kind == "business" && in.Status != "draft" {
-		if err := s.getPlanLimitChecker().CheckBudgetLimit(ctx, workspaceID); err != nil {
+	var limit int64
+	if in.Status != "draft" {
+		limit, err = s.budgetLimit(ctx, workspaceID)
+		if err != nil {
 			return budgetPlanView{}, err
 		}
 	}
@@ -204,6 +206,11 @@ func (s *Service) CreateBudgetPlan(ctx context.Context, workspaceID, userID int6
 	fields, err := prepareBudgetPlan(ctx, q, workspaceID, profile.Kind, profile.BaseCurrency, in)
 	if err != nil {
 		return budgetPlanView{}, err
+	}
+	if fields.status == "active" {
+		if err := checkBudgetCapacity(ctx, tx, q, workspaceID, limit); err != nil {
+			return budgetPlanView{}, err
+		}
 	}
 	actor := pgtype.Int8{Int64: userID, Valid: true}
 	plan, err := q.CreateBudgetPlan(ctx, db.CreateBudgetPlanParams{
@@ -240,6 +247,10 @@ func (s *Service) UpdateBudgetPlan(ctx context.Context, workspaceID, userID, pla
 	if err != nil {
 		return budgetPlanView{}, err
 	}
+	limit, err := s.activeResourceLimit(ctx, workspaceID, FeatBudgetsActiveMax)
+	if err != nil {
+		return budgetPlanView{}, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return budgetPlanView{}, err
@@ -266,8 +277,8 @@ func (s *Service) UpdateBudgetPlan(ctx context.Context, workspaceID, userID, pla
 	if err != nil {
 		return budgetPlanView{}, err
 	}
-	if fields.status == "active" && !current.IsActive && profile.Kind == "business" {
-		if err := s.getPlanLimitChecker().CheckBudgetLimit(ctx, workspaceID); err != nil {
+	if fields.status == "active" && !current.IsActive {
+		if err := checkBudgetCapacity(ctx, tx, q, workspaceID, limit); err != nil {
 			return budgetPlanView{}, err
 		}
 	}

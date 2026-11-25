@@ -111,6 +111,7 @@ func main() {
 	}
 
 	financeService := finance.NewService(pool, serviceOpts...)
+	authService.SetInvitationSeatLimit(financeService.InvitationSeatLimit)
 	financeAuthMiddleware := finance.AuthAndWorkspaceMiddleware(pool, authService)
 	financeHandler := finance.NewHandler(financeService, financeAuthMiddleware)
 

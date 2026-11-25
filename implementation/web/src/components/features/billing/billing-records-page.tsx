@@ -165,7 +165,12 @@ function DowngradeImpactContent({ workspaceId }: WorkspaceInfo) {
   });
 
   const subjectId = subjectQ.data?.subject.id;
-  const resolvedTarget = Number(targetPlanId) || plansQ.data?.[0]?.id || 0;
+  const currentPlanId = subjectQ.data?.subscription.plan_version_id;
+  const candidates = (plansQ.data ?? []).filter((plan) =>
+    plan.id !== currentPlanId && String(plan.price_minor) === "0" &&
+    (plan.plan_code === "free" || plan.subject_type === subjectQ.data?.subject.subject_type),
+  );
+  const resolvedTarget = candidates.find((plan) => String(plan.id) === targetPlanId)?.id ?? candidates[0]?.id ?? 0;
 
   const impactQ = useQuery({
     queryKey: ["bp13", "downgrade-impact", subjectId, resolvedTarget],
@@ -175,8 +180,12 @@ function DowngradeImpactContent({ workspaceId }: WorkspaceInfo) {
 
   const changeMut = useMutation({
     mutationFn: () => billingApi.changePlan(subjectId!, { target_plan_version_id: resolvedTarget, accept_downgrade: true }, `dg-${subjectId}-${Date.now()}`),
-    onSuccess: () => {
-      toast.success("Plan updated. All historical records remain preserved.");
+    onSuccess: (subscription) => {
+      const effectiveDate = subscription.paid_through_at;
+      toast.success(subscription.plan_version_id !== resolvedTarget && effectiveDate
+        ? `Downgrade scheduled for ${new Date(effectiveDate).toLocaleDateString()}.`
+        : "Plan updated.");
+      void queryClient.invalidateQueries({ queryKey: billingKeys.workspaceSubject(workspaceId) });
       void queryClient.invalidateQueries({ queryKey: billingKeys.subscription(subjectId!) });
     },
     onError: (err) => toast.danger(err instanceof Error ? err.message : "Plan change failed"),
@@ -207,10 +216,16 @@ function DowngradeImpactContent({ workspaceId }: WorkspaceInfo) {
         <label className="block text-sm space-y-1">
           <span>Target plan version</span>
           <AppSelect aria-label="Plan" selectedKey={String(resolvedTarget)} onSelectionChange={setTargetPlanId}
-            options={(plansQ.data ?? []).map((plan) => ({ key: String(plan.id), label: `${plan.display_name} (v${plan.version}) — ${formatMinorAmount(plan.price_minor, plan.currency, 2)}` }))} className="w-full max-w-sm" />
+            options={candidates.map((plan) => ({ key: String(plan.id), label: `${plan.display_name} (v${plan.version}) — ${formatMinorAmount(plan.price_minor, plan.currency, 2)}` }))} className="w-full max-w-sm" />
         </label>
 
-        {impactQ.isPending ? (
+        {subjectQ.isError || plansQ.isError ? (
+          <Alert status="error" description="Unable to load downgrade options." />
+        ) : subjectQ.isPending || plansQ.isPending ? (
+          <p className="text-sm text-default-500">Loading downgrade options…</p>
+        ) : !resolvedTarget ? (
+          <p className="text-sm text-default-500">No downgrade options are available for your current plan.</p>
+        ) : impactQ.isPending ? (
           <p className="text-sm text-default-500">Calculating excess resources and preserved history...</p>
         ) : impactQ.isError ? (
           <Alert status="error" description="Unable to load downgrade impact." />
