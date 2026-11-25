@@ -4,7 +4,7 @@ import { PaymentFields } from "@/components/ui/payment-fields";
 
 import { toast } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, ArrowsLeftRight, Money, Plus, Trash } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ArrowsLeftRight, Minus, Money, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { Fragment, useId, useRef, useState } from "react";
@@ -18,10 +18,12 @@ import { AppTextarea } from "@/components/ui/app-textarea";
 import { DashboardCard } from "@/components/ui/dashboard-card";
 import { CategoryFields, resolveCategoryEntry } from "@/components/features/finance/category-fields";
 import { chargesForSubmit, PaymentChargesField, type FormCharge } from "@/components/features/payment-charges-field";
+import { lineTotal, toMinor } from "@/components/pickers/line-items-field";
 import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Segmented } from "@/components/ui/page";
-import { formatDraftAmount, moneyApi, moneyKeys } from "@/lib/money";
+import { SideSheet } from "@/components/ui/side-sheet";
+import { formatDraftAmount, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
 import { moneyCaptureSchema, type MoneyCaptureValues } from "@/lib/schemas/money.schemas";
 import { createIdempotencyKey } from "@/lib/utils";
 import { useActiveWorkspace } from "@/stores/workspace-store";
@@ -35,38 +37,186 @@ const DIRECTION_OPTIONS = [
   { key: "transfer", label: "Transfer" },
 ] as const;
 
-interface LineItemDraft {
+interface NonStockItem {
   id: string;
   item_name: string;
   quantity: string;
   unit_rate: string;
 }
 
-function emptyLineItem(): LineItemDraft {
-  return { id: createIdempotencyKey(), item_name: "", quantity: "1", unit_rate: "" };
+function itemTotalMinor(item: Pick<NonStockItem, "item_name" | "quantity" | "unit_rate">, exponent: number): bigint {
+  return lineTotal(
+    {
+      description: item.item_name,
+      quantity: item.quantity,
+      unit_price: item.unit_rate,
+    },
+    exponent,
+  );
 }
 
-function parsePositiveDecimal(raw: string): number {
-  const n = Number(raw.replace(/,/g, "").trim());
-  return Number.isFinite(n) && n > 0 ? n : 0;
+function minorToMajorString(minor: bigint, exponent: number): string {
+  if (minor <= BigInt(0)) return "";
+  const base = BigInt(10 ** exponent);
+  const whole = minor / base;
+  const fraction = (minor % base).toString().padStart(exponent, "0");
+  return exponent > 0 ? `${whole}.${fraction}` : `${whole}`;
 }
 
-function computeItemsTotalMajor(rows: LineItemDraft[], exponent: number): string {
-  const factor = 10 ** exponent;
-  let totalMinor = 0;
-  for (const row of rows) {
-    const qty = parsePositiveDecimal(row.quantity);
-    const rate = parsePositiveDecimal(row.unit_rate);
-    if (qty > 0 && rate > 0) {
-      totalMinor += Math.round(qty * Math.round(rate * factor));
-    }
-  }
-  if (totalMinor <= 0) return "";
-  return (totalMinor / factor).toFixed(exponent);
+function computeItemsTotalMajor(rows: NonStockItem[], exponent: number): string {
+  const totalMinor = rows.reduce((sum, row) => sum + itemTotalMinor(row, exponent), BigInt(0));
+  return minorToMajorString(totalMinor, exponent);
 }
 
 function today() {
   return new Date().toISOString().slice(0, 10);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Non-stock item drawer form (matches LineItemsField ItemForm standard)       */
+/* -------------------------------------------------------------------------- */
+
+function NonStockItemFormFields({
+  direction,
+  currency,
+  exponent,
+  initial,
+  isEditing,
+  onSave,
+  onCancel,
+}: {
+  direction: CaptureDirection;
+  currency: string;
+  exponent: number;
+  initial: NonStockItem;
+  isEditing: boolean;
+  onSave: (item: NonStockItem) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<NonStockItem>(initial);
+  const [errors, setErrors] = useState<{ item_name?: string; quantity?: string; unit_rate?: string }>({});
+
+  const show = (minor: bigint) => formatMinorAmount(minor.toString(), currency, exponent);
+  const qtyNum = Number(/^\d+(\.\d+)?$/.test(draft.quantity.trim()) ? draft.quantity.trim() : "0");
+  const unitMinor = toMinor(draft.unit_rate, exponent);
+  const totalMinor = itemTotalMinor(draft, exponent);
+
+  const stepQty = (delta: number) => {
+    const next = Math.max(1, Math.floor(qtyNum) + delta);
+    setDraft((prev) => ({ ...prev, quantity: String(next) }));
+    setErrors((prev) => ({ ...prev, quantity: undefined }));
+  };
+
+  const handleSave = () => {
+    const next: typeof errors = {};
+    const name = draft.item_name.trim();
+    const qty = draft.quantity.trim();
+    if (!name) next.item_name = "Name this item";
+    if (!/^\d{1,6}(\.\d{1,3})?$/.test(qty) || Number(qty) <= 0) next.quantity = "Enter a quantity above zero";
+    if (!draft.unit_rate.trim() || toMinor(draft.unit_rate, exponent) <= BigInt(0)) next.unit_rate = "Enter a rate";
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    onSave({
+      ...draft,
+      item_name: name,
+      quantity: qty,
+      unit_rate: draft.unit_rate.trim(),
+    });
+  };
+
+  return (
+    <div
+      className="flex min-h-full flex-col"
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          handleSave();
+        }
+      }}
+    >
+      <div className="flex-1 space-y-5 pb-4">
+        <AppInput
+          label="Item"
+          isRequired
+          autoFocus
+          placeholder={direction === "money_out" ? "e.g. Yam, Printer paper, Paracetamol" : "e.g. Logo design, Consulting hour"}
+          value={draft.item_name}
+          onChange={(event) => {
+            setDraft((prev) => ({ ...prev, item_name: event.target.value }));
+            setErrors((prev) => ({ ...prev, item_name: undefined }));
+          }}
+          errorMessage={errors.item_name}
+        />
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <p className="text-[13px] font-medium">Quantity</p>
+            <div data-invalid={errors.quantity ? true : undefined} className="field-shell flex h-11 items-center justify-between">
+              <button
+                type="button"
+                aria-label="Decrease quantity"
+                onClick={() => stepQty(-1)}
+                className="grid h-full w-10 cursor-pointer place-items-center text-muted transition-colors hover:text-foreground"
+              >
+                <Minus size={14} weight="bold" aria-hidden="true" />
+              </button>
+              <input
+                aria-label="Quantity"
+                inputMode="decimal"
+                value={draft.quantity}
+                onChange={(event) => {
+                  setDraft((prev) => ({ ...prev, quantity: event.target.value.replace(/[^\d.]/g, "").slice(0, 10) }));
+                  setErrors((prev) => ({ ...prev, quantity: undefined }));
+                }}
+                className="w-full min-w-0 bg-transparent text-center text-[15px] font-semibold tabular outline-none"
+              />
+              <button
+                type="button"
+                aria-label="Increase quantity"
+                onClick={() => stepQty(1)}
+                className="grid h-full w-10 cursor-pointer place-items-center text-muted transition-colors hover:text-foreground"
+              >
+                <Plus size={14} weight="bold" aria-hidden="true" />
+              </button>
+            </div>
+            {errors.quantity ? <p className="animate-fade-up text-[12px] font-medium text-danger">{errors.quantity}</p> : null}
+          </div>
+
+          <MoneyInput
+            label="Rate"
+            isRequired
+            currency={currency}
+            exponent={exponent}
+            placeholder="0.00"
+            value={draft.unit_rate}
+            onValueChange={(val) => {
+              setDraft((prev) => ({ ...prev, unit_rate: val }));
+              setErrors((prev) => ({ ...prev, unit_rate: undefined }));
+            }}
+            errorMessage={errors.unit_rate}
+          />
+        </div>
+      </div>
+
+      <div className="mt-auto border-t border-separator pt-4">
+        <div className="flex justify-between gap-3 text-[13px] text-muted">
+          <span className="tabular">{draft.quantity || 0} × {show(unitMinor)}</span>
+          <span className="tabular">{show(totalMinor)}</span>
+        </div>
+        <div className="mt-2.5 flex items-baseline justify-between gap-3 border-t border-separator pt-2.5">
+          <span className="text-[14px] font-semibold">Line total</span>
+          <span key={totalMinor.toString()} className="animate-fade-up text-[22px] font-bold tracking-[-0.02em] tabular">
+            {show(totalMinor)}
+          </span>
+        </div>
+        <div className="mt-4 flex items-center justify-end gap-2">
+          <AppButton variant="ghost" label="Cancel" className="max-sm:flex-1" onPress={onCancel} />
+          <AppButton label={isEditing ? "Update item" : "Add item"} className="max-sm:flex-[2]" onPress={handleSave} />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export type CaptureDirection = MoneyCaptureValues["direction"];
@@ -151,11 +301,15 @@ function CaptureForm({
   const formId = useId();
   const queryClient = useQueryClient();
   const [categoryEntry, setCategoryEntry] = useState<string | null>(null);
+  const [selectedCategoryName, setSelectedCategoryName] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   // Optional non-stock itemized breakdown (available on any Expense or Income category).
   const [addAsItems, setAddAsItems] = useState(false);
   const [userToggledItems, setUserToggledItems] = useState(false);
-  const [lineItems, setLineItems] = useState<LineItemDraft[]>([emptyLineItem()]);
+  const [lineItems, setLineItems] = useState<NonStockItem[]>([]);
+  const [itemsError, setItemsError] = useState<string | null>(null);
+  const [itemDrawer, setItemDrawer] = useState<{ key: number; editIndex?: number } | null>(null);
+  const [drawerCounter, setDrawerCounter] = useState(0);
   // One key per intended record, so a retry can never post it twice.
   const idempotencyKey = useRef(createIdempotencyKey());
 
@@ -193,39 +347,80 @@ function CaptureForm({
     label: `${account.name} · ${account.currency}`,
   }));
 
-  const syncItemsToAmount = (nextRows: LineItemDraft[]) => {
+  const showMinor = (minor: bigint) => formatMinorAmount(minor.toString(), currency, exponent);
+
+  const openItemDrawer = (editIndex?: number) => {
+    const nextKey = drawerCounter + 1;
+    setDrawerCounter(nextKey);
+    setItemDrawer({ key: nextKey, editIndex });
+  };
+
+  const syncItemsToAmount = (nextRows: NonStockItem[]) => {
     setLineItems(nextRows);
+    setItemsError(null);
     const total = computeItemsTotalMajor(nextRows, exponent);
-    form.setValue("amount", total, { shouldValidate: true });
+    form.setValue("amount", total, { shouldValidate: nextRows.length > 0 });
+  };
+
+  const handleSaveItem = (saved: NonStockItem) => {
+    if (itemDrawer?.editIndex !== undefined) {
+      const idx = itemDrawer.editIndex;
+      syncItemsToAmount(lineItems.map((row, i) => (i === idx ? saved : row)));
+    } else {
+      syncItemsToAmount([...lineItems, saved]);
+    }
+    setItemDrawer(null);
+  };
+
+  const handleRemoveItem = (index: number) => {
+    syncItemsToAmount(lineItems.filter((_, i) => i !== index));
   };
 
   const handleCategoryChange = (cat: MoneyCategory | undefined) => {
+    setSelectedCategoryName(cat?.name ?? "");
+    if (cat) form.clearErrors("category_id");
     if (!userToggledItems && cat?.supports_items) {
       setAddAsItems(true);
     }
   };
 
+  const validateStepOne = async (): Promise<boolean> => {
+    let ok = true;
+    if (direction !== "transfer" && !form.getValues("category_id")) {
+      form.setError("category_id", { type: "manual", message: "Choose a category" });
+      ok = false;
+    }
+    if (addAsItems && direction !== "transfer") {
+      if (lineItems.length === 0) {
+        setItemsError("Add at least one item");
+        ok = false;
+      } else {
+        setItemsError(null);
+        const total = computeItemsTotalMajor(lineItems, exponent);
+        form.setValue("amount", total, { shouldValidate: true });
+      }
+    }
+    const amountOk = await form.trigger(["amount"]);
+    return ok && amountOk;
+  };
+
   const mutation = useMutation({
     mutationFn: async (values: MoneyCaptureValues) => {
       jobCost.check();
+      if (values.direction !== "transfer" && !values.category_id) {
+        form.setError("category_id", { type: "manual", message: "Choose a category" });
+        throw new Error("Choose a category before saving.");
+      }
       const cleanedItems = addAsItems && values.direction !== "transfer"
-        ? lineItems
-            .map((row) => ({
-              item_name: row.item_name.trim(),
-              quantity: row.quantity.trim() || "1",
-              unit_rate: row.unit_rate.trim(),
-            }))
-            .filter((row) => row.item_name !== "" || row.unit_rate !== "")
+        ? lineItems.map((row) => ({
+            item_name: row.item_name.trim(),
+            quantity: row.quantity.trim() || "1",
+            unit_rate: row.unit_rate.trim(),
+          }))
         : [];
-      if (addAsItems && values.direction !== "transfer") {
-        if (cleanedItems.length === 0) {
-          throw new Error("Add at least one item or uncheck 'Add as items'.");
-        }
-        for (const item of cleanedItems) {
-          if (!item.item_name) throw new Error("Every item row needs an item name.");
-          if (parsePositiveDecimal(item.quantity) <= 0) throw new Error(`Quantity for "${item.item_name}" must be greater than 0.`);
-          if (parsePositiveDecimal(item.unit_rate) <= 0) throw new Error(`Rate for "${item.item_name}" must be greater than 0.`);
-        }
+      if (addAsItems && values.direction !== "transfer" && cleanedItems.length === 0) {
+        setItemsError("Add at least one item");
+        throw new Error("Add at least one item or uncheck 'Add as items'.");
       }
 
       const categoryId = await resolveCategoryEntry(queryClient, workspaceId, values.direction, values.category_id, categoryEntry);
@@ -313,8 +508,12 @@ function CaptureForm({
             workspaceId={workspaceId}
             direction={direction}
             isBusiness={isBusiness}
+            isRequired
             value={field.value}
-            onChange={field.onChange}
+            onChange={(nextId) => {
+              field.onChange(nextId);
+              if (nextId) form.clearErrors("category_id");
+            }}
             onCategoryChange={handleCategoryChange}
             error={fieldState.error?.message}
             entryText={categoryEntry}
@@ -324,6 +523,8 @@ function CaptureForm({
       />
     </div>
   ) : null;
+
+  const itemsSubtotalMinor = lineItems.reduce((sum, row) => sum + itemTotalMinor(row, exponent), BigInt(0));
 
   const itemizedToggleAndList = direction !== "transfer" ? (
     <div className="space-y-3">
@@ -336,6 +537,7 @@ function CaptureForm({
             const next = e.target.checked;
             setUserToggledItems(true);
             setAddAsItems(next);
+            setItemsError(null);
             if (next) {
               const total = computeItemsTotalMajor(lineItems, exponent);
               if (total) form.setValue("amount", total, { shouldValidate: true });
@@ -346,81 +548,79 @@ function CaptureForm({
       </label>
 
       {addAsItems ? (
-        <div className="space-y-3 rounded-2xl border border-border bg-surface-secondary/40 p-3.5">
-          <div className="space-y-2.5">
-            {lineItems.map((row, idx) => {
-              const qty = parsePositiveDecimal(row.quantity);
-              const rate = parsePositiveDecimal(row.unit_rate);
-              const lineTotal = qty > 0 && rate > 0 ? (qty * rate).toFixed(exponent) : "";
-              return (
-                <div key={row.id} className="grid gap-2.5 sm:grid-cols-[minmax(0,2fr)_88px_130px_110px_auto] sm:items-end">
-                  <AppInput
-                    label={idx === 0 ? "Item name" : undefined}
-                    aria-label="Item name"
-                    placeholder={direction === "money_out" ? "e.g. Yam, Printer paper, Paracetamol" : "e.g. Logo design, Consulting hour"}
-                    value={row.item_name}
-                    onChange={(e) => {
-                      const next = lineItems.map((it) => (it.id === row.id ? { ...it, item_name: e.target.value } : it));
-                      syncItemsToAmount(next);
-                    }}
-                  />
-                  <AppInput
-                    label={idx === 0 ? "Qty" : undefined}
-                    aria-label="Quantity"
-                    type="number"
-                    placeholder="1"
-                    value={row.quantity}
-                    onChange={(e) => {
-                      const next = lineItems.map((it) => (it.id === row.id ? { ...it, quantity: e.target.value } : it));
-                      syncItemsToAmount(next);
-                    }}
-                  />
-                  <MoneyInput
-                    label={idx === 0 ? "Rate" : undefined}
-                    aria-label="Unit rate"
-                    currency={currency}
-                    exponent={exponent}
-                    placeholder="0.00"
-                    value={row.unit_rate}
-                    onValueChange={(val) => {
-                      const next = lineItems.map((it) => (it.id === row.id ? { ...it, unit_rate: val } : it));
-                      syncItemsToAmount(next);
-                    }}
-                  />
-                  <div className="flex h-11 items-center justify-end rounded-xl border border-border bg-surface px-3 font-mono text-[13px] font-semibold text-foreground">
-                    {lineTotal ? formatDraftAmount(lineTotal, currency, exponent) : "—"}
-                  </div>
-                  <div className="flex h-11 items-center justify-end">
-                    <AppButton
-                      size="sm"
-                      variant="ghost"
-                      isIconOnly
-                      aria-label="Remove item"
-                      isDisabled={lineItems.length === 1}
-                      startContent={<Trash size={15} />}
-                      onPress={() => {
-                        const next = lineItems.filter((it) => it.id !== row.id);
-                        syncItemsToAmount(next.length > 0 ? next : [emptyLineItem()]);
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+        <div className="space-y-3">
+          {lineItems.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => openItemDrawer()}
+              data-invalid={itemsError ? true : undefined}
+              style={{ borderStyle: "dashed" }}
+              className="field-shell flex w-full cursor-pointer flex-col items-center gap-2 px-4 py-8 text-center"
+            >
+              <span className="grid size-10 place-items-center rounded-xl bg-primary text-white">
+                <Plus size={18} weight="bold" aria-hidden="true" />
+              </span>
+              <span className="text-[14px] font-semibold">Add item</span>
+              <span className="text-[12px] text-muted">Enter item name, quantity and rate — does not affect stock.</span>
+            </button>
+          ) : (
+            <>
+              <ul className="divide-y divide-separator overflow-hidden rounded-xl border border-border">
+                {lineItems.map((item, index) => (
+                  <li key={item.id} className="animate-fade-up flex items-center gap-3 bg-surface px-3.5 py-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-secondary text-[12px] font-bold tabular">
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-semibold">{item.item_name}</span>
+                      <span className="block text-[12px] text-muted tabular">
+                        {item.quantity} × {showMinor(toMinor(item.unit_rate, exponent))}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[14px] font-bold tabular">
+                      {showMinor(itemTotalMinor(item, exponent))}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Edit ${item.item_name}`}
+                      onClick={() => openItemDrawer(index)}
+                      className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+                    >
+                      <PencilSimple size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${item.item_name}`}
+                      onClick={() => handleRemoveItem(index)}
+                      className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                    >
+                      <Trash size={15} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <AppButton
-              size="sm"
-              variant="secondary"
-              startContent={<Plus size={14} />}
-              label="Add item"
-              onPress={() => setLineItems((prev) => [...prev, emptyLineItem()])}
-            />
-            <span className="text-[13px] font-semibold text-foreground">
-              Items total: <span className="font-mono">{formatDraftAmount(amount, currency, exponent)}</span>
-            </span>
-          </div>
+              <div className="flex items-center justify-between gap-3">
+                <AppButton
+                  variant="tertiary"
+                  size="sm"
+                  startContent={<Plus weight="bold" />}
+                  label="Add item"
+                  onPress={() => openItemDrawer()}
+                />
+                <p className="text-[13px] text-muted">
+                  Subtotal{" "}
+                  <span
+                    key={itemsSubtotalMinor.toString()}
+                    className="animate-fade-up ml-1 text-[15px] font-bold text-foreground tabular"
+                  >
+                    {showMinor(itemsSubtotalMinor)}
+                  </span>
+                </p>
+              </div>
+            </>
+          )}
+          {itemsError ? <p className="animate-fade-up text-[12px] font-medium text-danger">{itemsError}</p> : null}
         </div>
       ) : null}
     </div>
@@ -433,7 +633,22 @@ function CaptureForm({
       render={({ field }) => (
         <div>
           <p className="mb-2 text-[13px] font-medium text-foreground">What happened?</p>
-          <Segmented aria-label="Record type" options={DIRECTION_OPTIONS} value={field.value} onChange={(value) => { field.onChange(value); form.setValue("category_id", ""); setCategoryEntry(null); setUserToggledItems(false); setAddAsItems(false); }} />
+          <Segmented
+            aria-label="Record type"
+            options={DIRECTION_OPTIONS}
+            value={field.value}
+            onChange={(value) => {
+              field.onChange(value);
+              form.setValue("category_id", "");
+              form.clearErrors("category_id");
+              setSelectedCategoryName("");
+              setCategoryEntry(null);
+              setUserToggledItems(false);
+              setAddAsItems(false);
+              setLineItems([]);
+              setItemsError(null);
+            }}
+          />
         </div>
       )}
     />}
@@ -443,25 +658,23 @@ function CaptureForm({
     <div className="space-y-4">
       {itemizedToggleAndList}
       {!addAsItems ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Controller
-            control={form.control}
-            name="amount"
-            render={({ field, fieldState }) => (
-              <MoneyInput
-                label={isExpensePage ? "Amount paid" : "Amount"}
-                placeholder="0.00"
-                isRequired
-                currency={currency}
-                exponent={exponent}
-                value={field.value}
-                onValueChange={field.onChange}
-                onBlur={field.onBlur}
-                errorMessage={fieldState.error?.message}
-              />
-            )}
-          />
-        </div>
+        <Controller
+          control={form.control}
+          name="amount"
+          render={({ field, fieldState }) => (
+            <MoneyInput
+              label={isExpensePage ? "Amount paid" : "Amount"}
+              placeholder="0.00"
+              isRequired
+              currency={currency}
+              exponent={exponent}
+              value={field.value}
+              onValueChange={field.onChange}
+              onBlur={field.onBlur}
+              errorMessage={fieldState.error?.message}
+            />
+          )}
+        />
       ) : null}
     </div>
   );
@@ -555,46 +768,121 @@ function CaptureForm({
     />
   </>;
 
-  if (recordPage) {
-    const activeItemCount = addAsItems ? lineItems.filter((it) => it.item_name.trim() !== "").length : 0;
+  const editingItem = itemDrawer?.editIndex !== undefined ? lineItems[itemDrawer.editIndex] : undefined;
+  const drawerInitial: NonStockItem = editingItem ?? {
+    id: createIdempotencyKey(),
+    item_name: "",
+    quantity: "1",
+    unit_rate: "",
+  };
+
+  // In bare mode (already inside QuickRecordDrawer), swap the view inline instead of
+  // opening a drawer inside a drawer.
+  if (bare && itemDrawer) {
     return (
-      <RecordFormFlow title={recordTitle} back={overview} pending={mutation.isPending}
-        aside={<SummaryPanel rows={[
-          ...(isExpensePage ? [{ label: "Supplier", value: supplierName || "—" }] : []),
-          ...(activeItemCount > 0 ? [{ label: "Items", value: `${activeItemCount} line${activeItemCount === 1 ? "" : "s"}` }] : []),
-          { label: "Account", value: selectedAccount?.name ?? "—" },
-        ]}
-          total={{ label: isExpensePage ? "Amount paid" : "Amount", value: formatDraftAmount(amount, currency, exponent) }} />}
-        submitLabel="Confirm and save"
-        onSubmit={form.handleSubmit((values) => mutation.mutate(values), () => {
-          setError("Review the amount, date and account before saving.");
-        })}
-        steps={[
-          {
-            label: "Category & amount",
-            validate: () => form.trigger(["amount"]),
-            sections: [
-              ...(direction !== "transfer" ? [{ title: isExpensePage ? "Expense category" : "Income category", fields: categoryFields }] : []),
-              { title: addAsItems ? "Items & total" : "Amount", fields: amountFields },
-            ],
-          },
-          { label: "Contact & details", validate: () => form.trigger(["effective_date"]), fields: recordDetails },
-          { label: "Payment", fields: <>{errorAlert}{paymentFields}</> },
-        ]}
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={() => setItemDrawer(null)}
+          className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-medium text-muted hover:text-foreground"
+        >
+          <ArrowLeft size={14} aria-hidden="true" />
+          {editingItem ? "Edit item" : "Add item"}
+        </button>
+        <NonStockItemFormFields
+          key={itemDrawer.key}
+          direction={direction}
+          currency={currency}
+          exponent={exponent}
+          initial={drawerInitial}
+          isEditing={Boolean(editingItem)}
+          onSave={handleSaveItem}
+          onCancel={() => setItemDrawer(null)}
+        />
+      </div>
+    );
+  }
+
+  const itemSideSheet = !bare && itemDrawer ? (
+    <SideSheet
+      isOpen
+      onClose={() => setItemDrawer(null)}
+      title={editingItem ? "Edit item" : "Add item"}
+      width="max-w-[440px]"
+    >
+      <NonStockItemFormFields
+        key={itemDrawer.key}
+        direction={direction}
+        currency={currency}
+        exponent={exponent}
+        initial={drawerInitial}
+        isEditing={Boolean(editingItem)}
+        onSave={handleSaveItem}
+        onCancel={() => setItemDrawer(null)}
       />
+    </SideSheet>
+  ) : null;
+
+  if (recordPage) {
+    const activeItemCount = addAsItems ? lineItems.length : 0;
+    return (
+      <>
+        <RecordFormFlow
+          title={recordTitle}
+          back={overview}
+          pending={mutation.isPending}
+          aside={
+            <SummaryPanel
+              rows={[
+                ...(direction !== "transfer" ? [{ label: "Category", value: selectedCategoryName || "—" }] : []),
+                ...(isExpensePage ? [{ label: "Supplier", value: supplierName || "—" }] : []),
+                ...(activeItemCount > 0 ? [{ label: "Items", value: `${activeItemCount} line${activeItemCount === 1 ? "" : "s"}` }] : []),
+                { label: "Account", value: selectedAccount?.name ?? "—" },
+              ]}
+              total={{ label: isExpensePage ? "Amount paid" : "Amount", value: formatDraftAmount(amount, currency, exponent) }}
+            />
+          }
+          submitLabel="Confirm and save"
+          onSubmit={form.handleSubmit((values) => mutation.mutate(values), () => {
+            setError("Review the category, amount, date and account before saving.");
+          })}
+          steps={[
+            {
+              label: "Category & amount",
+              validate: validateStepOne,
+              sections: [
+                ...(direction !== "transfer" ? [{ title: isExpensePage ? "Expense category" : "Income category", fields: categoryFields }] : []),
+                { title: addAsItems ? "Items & total" : "Amount", fields: amountFields },
+              ],
+            },
+            { label: "Contact & details", validate: () => form.trigger(["effective_date"]), fields: recordDetails },
+            { label: "Payment", fields: <>{errorAlert}{paymentFields}</> },
+          ]}
+        />
+        {itemSideSheet}
+      </>
     );
   }
 
   return (
-    <Wrapper>
-      {heading}
-      {errorAlert}
-      <form id={formId} noValidate className={bare ? "grid gap-5" : "mt-6 grid gap-5"}
-        onSubmit={form.handleSubmit((values) => mutation.mutate(values))}>
-        {recordTypeField}{amountFields}{paymentFields}
-        {recordDetails}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">{actions}</div>
-      </form>
-    </Wrapper>
+    <>
+      <Wrapper>
+        {heading}
+        {errorAlert}
+        <form
+          id={formId}
+          noValidate
+          className={bare ? "grid gap-5" : "mt-6 grid gap-5"}
+          onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
+        >
+          {recordTypeField}
+          {amountFields}
+          {paymentFields}
+          {recordDetails}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">{actions}</div>
+        </form>
+      </Wrapper>
+      {itemSideSheet}
+    </>
   );
 }

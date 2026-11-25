@@ -9,7 +9,6 @@
 
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 
 import { AppAutocomplete } from "@/components/ui/app-autocomplete";
 import { AppComboBox } from "@/components/ui/app-combo-box";
@@ -93,36 +92,27 @@ export function CategoryFields({
 
   // Exclude categories handled by dedicated workflow modules so each workflow keeps its custom structure.
   const excludedMains = new Set<string>();
-  const dedicatedLinks: Array<{ label: string; href: string }> = [];
 
   if (direction === "money_out") {
     for (const k of alwaysExcludedExpenseMains) excludedMains.add(k);
     if (isBusiness && isOn("payroll")) {
       excludedMains.add("staff & payroll");
       excludedMains.add("salaries & wages");
-      dedicatedLinks.push({ label: "Payroll", href: "/people/payroll" });
-    }
-    if (isBusiness && (isOn("purchases") || isOn("stock"))) {
-      dedicatedLinks.push({ label: "Stock & supplier bills", href: "/purchases/new" });
     }
     if (isOn("subscriptions")) {
       excludedMains.add("software & subscriptions");
       excludedMains.add("bills & subscriptions");
-      dedicatedLinks.push({ label: "Subscriptions", href: "/subscriptions/new" });
     }
   } else {
     if (!isBusiness && isOn("salary")) {
       excludedMains.add("employment");
       excludedMains.add("employment income");
-      dedicatedLinks.push({ label: "Salary", href: "/salary" });
     }
     if (!isBusiness && isOn("gigs")) {
       excludedMains.add("freelance & side gigs");
-      dedicatedLinks.push({ label: "Gigs", href: "/gigs" });
     }
     if (isBusiness) {
       excludedMains.add("sales & product revenue");
-      dedicatedLinks.push({ label: "Sales", href: "/sales/new" });
     }
   }
 
@@ -180,19 +170,6 @@ export function CategoryFields({
           if (name && mainId) addSub.mutate(name);
         }}
       />
-      {dedicatedLinks.length > 0 ? (
-        <p className="sm:col-span-2 text-[12px] text-muted">
-          Dedicated workflows:{" "}
-          {dedicatedLinks.map((link, idx) => (
-            <span key={link.href}>
-              {idx > 0 ? " · " : ""}
-              <Link href={link.href} className="font-medium text-primary hover:underline">
-                {link.label}
-              </Link>
-            </span>
-          ))}
-        </p>
-      ) : null}
     </>
   );
 }

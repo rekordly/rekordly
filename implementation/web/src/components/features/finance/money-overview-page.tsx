@@ -175,7 +175,10 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
         rowKey={(row) => row.row_key}
         isLoading={activity.isPending}
         isError={activity.isError}
-        searchPlaceholder={income ? "Search income, sales, salary or gigs" : "Search expenses, suppliers, payroll or bills"}
+        searchPlaceholder={income ? "Search income, sales, salary or gigs" : "Search expenses, suppliers or categories"}
+        getSearchText={(row) =>
+          [row.title, row.counterparty_name, row.category_name, row.source_label].filter(Boolean).join(" ")
+        }
         onRowClick={(row) => router.push(row.href)}
         filters={
           <div className="flex flex-wrap items-center gap-2">
@@ -203,13 +206,12 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
           </div>
         }
         toolbarActions={
-          <div className="flex flex-wrap gap-3 text-sm font-medium text-primary">
-            {income && !isBusiness && isOn("salary") && <Link href="/salary">Salary</Link>}
-            {income && !isBusiness && isOn("gigs") && <Link href="/gigs">Gigs</Link>}
-            {!income && isBusiness && isOn("payroll") && <Link href="/people/payroll">Payroll</Link>}
-            {!income && isBusiness && (isOn("purchases") || isOn("stock")) && <Link href="/purchases/new">Stock purchase</Link>}
-            {!income && isOn("subscriptions") && <Link href="/subscriptions">Subscriptions</Link>}
-          </div>
+          income && !isBusiness && (isOn("salary") || isOn("gigs")) ? (
+            <div className="flex flex-wrap gap-3 text-sm font-medium text-primary">
+              {isOn("salary") && <Link href="/salary">Salary</Link>}
+              {isOn("gigs") && <Link href="/gigs">Gigs</Link>}
+            </div>
+          ) : undefined
         }
         empty={<EmptyState icon={Receipt} title={income ? "No income records found" : "No expense records found"} />}
         columns={[
