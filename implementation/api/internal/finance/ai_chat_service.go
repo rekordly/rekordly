@@ -101,22 +101,39 @@ type AIConversationDTO struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
+type AITaskStepDTO struct {
+	Title  string `json:"title"`
+	Status string `json:"status"` // "done" | "running" | "error"
+	Href   string `json:"href,omitempty"`
+}
+
+type AITaskDTO struct {
+	ID    string          `json:"id"`
+	Title string          `json:"title"`
+	Steps []AITaskStepDTO `json:"steps"`
+}
+
 type AIMessageMetadata struct {
-	Provider             string   `json:"provider,omitempty"`
-	Model                string   `json:"model,omitempty"`
-	InputTokens          int32    `json:"input_tokens,omitempty"`
-	OutputTokens         int32    `json:"output_tokens,omitempty"`
-	TotalTokens          int32    `json:"total_tokens,omitempty"`
-	LatencyMs            int32    `json:"latency_ms,omitempty"`
-	Scope                string   `json:"scope,omitempty"`
-	Direction            string   `json:"direction,omitempty"`
-	CategoryPath         string   `json:"category_path,omitempty"`
-	MatchedModule        string   `json:"matched_module,omitempty"`
-	SupplierName         string   `json:"supplier_name,omitempty"`
-	Warnings             []string `json:"warnings,omitempty"`
-	Action               string   `json:"action,omitempty"` // draft_created, draft_updated, draft_confirmed, clarification_needed, error
-	ConfirmedRecordID    *int64   `json:"confirmed_record_id,omitempty"`
-	ConfirmedRecordRoute string   `json:"confirmed_record_route,omitempty"`
+	Provider             string      `json:"provider,omitempty"`
+	Model                string      `json:"model,omitempty"`
+	ModelTier            string      `json:"model_tier,omitempty"`
+	Effort               string      `json:"effort,omitempty"`
+	CreditsCharged       int64       `json:"credits_charged,omitempty"`
+	InputTokens          int32       `json:"input_tokens,omitempty"`
+	OutputTokens         int32       `json:"output_tokens,omitempty"`
+	TotalTokens          int32       `json:"total_tokens,omitempty"`
+	LatencyMs            int32       `json:"latency_ms,omitempty"`
+	Scope                string      `json:"scope,omitempty"`
+	Direction            string      `json:"direction,omitempty"`
+	CategoryPath         string      `json:"category_path,omitempty"`
+	MatchedModule        string      `json:"matched_module,omitempty"`
+	SupplierName         string      `json:"supplier_name,omitempty"`
+	Warnings             []string    `json:"warnings,omitempty"`
+	Suggestions          []string    `json:"suggestions,omitempty"`
+	Tasks                []AITaskDTO `json:"tasks,omitempty"`
+	Action               string      `json:"action,omitempty"` // draft_created, draft_updated, draft_confirmed, clarification_needed, greeting, error
+	ConfirmedRecordID    *int64      `json:"confirmed_record_id,omitempty"`
+	ConfirmedRecordRoute string      `json:"confirmed_record_route,omitempty"`
 }
 
 type AIMessageDTO struct {
@@ -147,6 +164,8 @@ type SendAIChatMessageInput struct {
 	Message          string `json:"message" binding:"required"`
 	ScopeHint        string `json:"scope_hint"`
 	DirectionHint    string `json:"direction_hint"`
+	Model            string `json:"model"`  // "fast" | "smart"
+	Effort           string `json:"effort"` // "low" | "medium" | "high"
 	ExpectedDraftID  *int64 `json:"expected_draft_id"`
 	ExpectedRevision *int32 `json:"expected_revision"`
 	CanConfirm       bool   `json:"-"` // Populated strictly by server handler from workspace permissions.
@@ -488,8 +507,10 @@ func (s *Service) buildDomainAIContext(
 		catEntriesByID[c.ID] = entry
 	}
 
-	// Select up to 65 categories: prioritize matches to narration + all top-level categories.
-	selectedCats := selectRelevantCategories(allActiveCats, narration, 65)
+	// Select up to 35 categories: prioritize matches to narration + all top-level categories.
+	// Keeping the list compact and stably ordered by ID saves ~60% input tokens and improves prefix cache hits.
+	selectedCats := selectRelevantCategories(allActiveCats, narration, 35)
+	sort.SliceStable(selectedCats, func(i, j int) bool { return selectedCats[i].ID < selectedCats[j].ID })
 	catAliases := make([]ai.AliasOption, 0, len(selectedCats))
 	catMap := make(map[string]int64, len(selectedCats))
 	for i, c := range selectedCats {
@@ -1083,7 +1104,29 @@ func (s *Service) SendAIChatMessage(
 		return s.handleChatConfirmationTurn(ctx, workspaceID, userID, conv, userMsgRow, idempKey, in)
 	}
 
+	// Layer 0: Handle greetings, thanks, and help deterministically (0 tokens, 0 credits, instant reply + quick suggestions).
+	if isChatGreetingOrHelp(cleanedMsg) {
+		return s.handleZeroTokenGreetingTurn(ctx, workspaceID, conv, userMsgRow, cleanedMsg, in.ScopeHint)
+	}
+
+	// Layer 1: If there is an open draft missing an account or category and the user replied with an exact
+	// account/category name (e.g. clicking a suggestion chip or typing "Cash" / "GTBank"), update the draft
+	// directly in Go without spending an LLM call or AI credit.
+	if activeDraftRow != nil {
+		if fastRes, handled, fastErr := s.tryZeroTokenClarificationTurn(ctx, workspaceID, conv, userMsgRow, *activeDraftRow, cleanedMsg); handled {
+			return fastRes, fastErr
+		}
+	}
+
 	// Parse message through domain-aware AI pipeline.
+	selectedModel := strings.ToLower(strings.TrimSpace(in.Model))
+	if selectedModel == "" {
+		selectedModel = "fast"
+	}
+	selectedEffort := strings.ToLower(strings.TrimSpace(in.Effort))
+	if selectedEffort == "" {
+		selectedEffort = "medium"
+	}
 	parseRes, parseErr := s.parseAIMoneyDraftWithContext(
 		ctx,
 		workspaceID,
@@ -1093,6 +1136,8 @@ func (s *Service) SendAIChatMessage(
 			Narration:     cleanedMsg,
 			ScopeHint:     in.ScopeHint,
 			DirectionHint: in.DirectionHint,
+			Model:         selectedModel,
+			Effort:        selectedEffort,
 		},
 		&conv.ID,
 		history,
@@ -1132,13 +1177,16 @@ func (s *Service) SendAIChatMessage(
 	// Build assistant transcript response & trace metadata.
 	reqDTO := toAIRequestDTO(parseRes.Request)
 	meta := AIMessageMetadata{
-		Provider:     parseRes.Request.Provider.String,
-		Model:        parseRes.Request.Model.String,
-		InputTokens:  parseRes.Request.InputTokens,
-		OutputTokens: parseRes.Request.OutputTokens,
-		TotalTokens:  parseRes.Request.InputTokens + parseRes.Request.OutputTokens,
-		LatencyMs:    parseRes.Request.LatencyMs,
-		Action:       "draft_created",
+		Provider:       parseRes.Request.Provider.String,
+		Model:          parseRes.Request.Model.String,
+		ModelTier:      selectedModel,
+		Effort:         selectedEffort,
+		CreditsCharged: aiCreditCostForSelection(selectedModel, selectedEffort),
+		InputTokens:    parseRes.Request.InputTokens,
+		OutputTokens:   parseRes.Request.OutputTokens,
+		TotalTokens:    parseRes.Request.InputTokens + parseRes.Request.OutputTokens,
+		LatencyMs:      parseRes.Request.LatencyMs,
+		Action:         "draft_created",
 	}
 	var assistantContent string
 	var linkedDraftID pgtype.Int8
@@ -1152,6 +1200,7 @@ func (s *Service) SendAIChatMessage(
 		meta.MatchedModule = primaryDTO.MatchedModule
 		meta.SupplierName = primaryDTO.SupplierName
 		meta.Warnings = primaryDTO.Warnings
+		meta.Tasks = buildDraftTasks(*primaryDTO, activeDraftRow != nil)
 		if primaryDTO.Status == "needs_review" {
 			meta.Action = "clarification_needed"
 		} else if activeDraftRow != nil {

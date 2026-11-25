@@ -7,6 +7,8 @@ export interface MessageProps {
   role: "user" | "assistant" | "system";
   content: string;
   timestamp?: string;
+  /** Rendered above the reply text (e.g. a TaskList). */
+  before?: React.ReactNode;
   children?: React.ReactNode;
 }
 
@@ -44,7 +46,7 @@ export function AIAvatar({ size = 28, pulse = false }: { size?: number; pulse?: 
  * replies are plain text on the page, with any draft card right under them
  * and a small copy action.
  */
-export function Message({ role, content, timestamp, children }: MessageProps) {
+export function Message({ role, content, timestamp, before, children }: MessageProps) {
   if (role === "user") {
     return (
       <div className="flex justify-end">
@@ -58,6 +60,7 @@ export function Message({ role, content, timestamp, children }: MessageProps) {
     <div className="group/message flex gap-3">
       <AIAvatar />
       <div className="min-w-0 max-w-[600px] flex-1 space-y-2.5 pt-0.5">
+        {before}
         {content ? <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{content}</p> : null}
         {children}
         {content || timestamp ? (

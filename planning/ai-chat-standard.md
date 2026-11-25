@@ -152,17 +152,17 @@ When a reply only confirms a record was saved, show **one line, with no box**:
 
 ## Checklist
 
-- [ ] One white panel, thread scrolls inside it, composer pinned below
-- [ ] New chat shows avatar → greeting → line → composer → suggestions → note
-- [ ] Opening the page starts a new chat; history only from the drawer
-- [ ] Every AI reply has the avatar; reply text is at most 600px wide; no box around replies
-- [ ] User bubble is grey `bg-surface-tertiary`, right-aligned, up to 80%
-- [ ] Draft card fits its content, 2×2 details, one primary "Confirm & record"
-- [ ] Recorded = green check + "Recorded"; "View record" in normal text colour; receipt alone has no box
-- [ ] Composer border and send button in the brand colour; box clears on send
-- [ ] Quick replies use `Suggestions`/`Suggestion`; the label is sent as is
-- [ ] Model and effort menus sit in `modelSelector`, only when the backend uses them
-- [ ] Tasks: one line each, open while running, past-tense title when done
-- [ ] Credits popover is 256px, compact rows, short numbers
-- [ ] "Switch to manual entry" opens the searchable drawer
-- [ ] Theme tokens only; works in light and dark
+- [x] One white panel, thread scrolls inside it, composer pinned below
+- [x] New chat shows avatar → greeting → line → composer → suggestions → note
+- [x] Opening the page starts a new chat; history only from the drawer
+- [x] Every AI reply has the avatar; reply text is at most 600px wide; no box around replies
+- [x] User bubble is grey `bg-surface-tertiary`, right-aligned, up to 80%
+- [x] Draft card fits its content, 2×2 details, one primary "Confirm & record"
+- [x] Recorded = green check + "Recorded"; "View record" in normal text colour; receipt alone has no box
+- [x] Composer border and send button in the brand colour; box clears on send
+- [x] Quick replies use `Suggestions`/`Suggestion`; the label is sent as is
+- [x] Model and effort menus sit in `modelSelector`, only when the backend uses them
+- [x] Tasks: one line each, open while running, past-tense title when done
+- [x] Credits popover is 256px, compact rows, short numbers
+- [x] "Switch to manual entry" opens the searchable drawer
+- [x] Theme tokens only; works in light and dark

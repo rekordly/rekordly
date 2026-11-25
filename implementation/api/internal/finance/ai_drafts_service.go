@@ -27,6 +27,8 @@ type CreateAIMoneyDraftInput struct {
 	Narration     string `json:"narration" binding:"required"`
 	ScopeHint     string `json:"scope_hint"`
 	DirectionHint string `json:"direction_hint"`
+	Model         string `json:"model"`  // "fast" | "smart"
+	Effort        string `json:"effort"` // "low" | "medium" | "high"
 	Async         bool   `json:"async"`
 }
 
@@ -203,7 +205,8 @@ func (s *Service) parseAIMoneyDraftWithContext(
 	}
 
 	// Single authoritative Billing + module + daily rate-limit gate with atomic reservation.
-	billRes, err := s.reserveAICreditThroughBilling(ctx, workspaceID, userID, idempKey)
+	creditCost := aiCreditCostForSelection(in.Model, in.Effort)
+	billRes, err := s.reserveAICreditThroughBilling(ctx, workspaceID, userID, idempKey, creditCost)
 	if err != nil {
 		return AIMoneyDraftResult{}, err
 	}
@@ -240,7 +243,7 @@ func (s *Service) parseAIMoneyDraftWithContext(
 		UserID:          userID,
 		AiRequestID:     pgtype.Int8{Int64: reqRow.ID, Valid: true},
 		IdempotencyKey:  "res:" + idempKey,
-		CreditsReserved: 1,
+		CreditsReserved: int32(creditCost),
 	})
 	if err != nil {
 		s.releaseAIBillingReservation(ctx, workspaceID, 0, billRes, "reservation_log_failed")
@@ -283,7 +286,7 @@ func (s *Service) parseAIMoneyDraftWithContext(
 		return AIMoneyDraftResult{Request: updatedReq, Drafts: []db.AiDraft{}, Job: &jobRow}, nil
 	}
 
-	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, resRow.ID, billRes, cleanedNarration, in.ScopeHint, in.DirectionHint, conversationID, history, activeDraft)
+	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, resRow.ID, billRes, cleanedNarration, in.ScopeHint, in.DirectionHint, in.Model, in.Effort, conversationID, history, activeDraft)
 }
 
 func (s *Service) executeAIParse(
@@ -294,7 +297,7 @@ func (s *Service) executeAIParse(
 	billRes aiBillingReservation,
 	narration, scopeHint, directionHint string,
 ) (AIMoneyDraftResult, error) {
-	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, reservationID, billRes, narration, scopeHint, directionHint, nil, nil, nil)
+	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, reservationID, billRes, narration, scopeHint, directionHint, "", "", nil, nil, nil)
 }
 
 func (s *Service) executeAIParseWithContext(
@@ -303,7 +306,7 @@ func (s *Service) executeAIParseWithContext(
 	reqRow db.AiRequest,
 	reservationID int64,
 	billRes aiBillingReservation,
-	narration, scopeHint, directionHint string,
+	narration, scopeHint, directionHint, modelPref, effort string,
 	conversationID *int64,
 	history []ai.ConversationTurn,
 	activeDraft *ai.ActiveDraftContext,
@@ -326,6 +329,8 @@ func (s *Service) executeAIParseWithContext(
 		s.releaseAIBillingReservation(ctx, workspaceID, reservationID, billRes, "context_error")
 		return AIMoneyDraftResult{}, err
 	}
+	domCtx.Req.ModelPreference = strings.ToLower(strings.TrimSpace(modelPref))
+	domCtx.Req.Effort = strings.ToLower(strings.TrimSpace(effort))
 
 	orchRes, callErr := s.aiOrchestrator.Parse(ctx, domCtx.Req)
 	for _, att := range orchRes.Attempts {

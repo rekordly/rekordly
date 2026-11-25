@@ -100,9 +100,24 @@ export interface AIConversation {
   updated_at: string;
 }
 
+export interface AITaskStep {
+  title: string;
+  status: "done" | "running" | "error";
+  href?: string;
+}
+
+export interface AITask {
+  id: string;
+  title: string;
+  steps: AITaskStep[];
+}
+
 export interface AIMessageMetadata {
   provider?: string;
   model?: string;
+  model_tier?: string;
+  effort?: string;
+  credits_charged?: number;
   input_tokens?: number;
   output_tokens?: number;
   total_tokens?: number;
@@ -113,7 +128,9 @@ export interface AIMessageMetadata {
   matched_module?: string;
   supplier_name?: string;
   warnings?: string[];
-  action?: "draft_created" | "draft_updated" | "draft_confirmed" | "clarification_needed" | "error";
+  suggestions?: string[];
+  tasks?: AITask[];
+  action?: "draft_created" | "draft_updated" | "draft_confirmed" | "clarification_needed" | "greeting" | "error";
   confirmed_record_id?: number;
   confirmed_record_route?: string;
 }

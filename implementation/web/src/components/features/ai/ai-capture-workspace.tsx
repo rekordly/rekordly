@@ -30,11 +30,16 @@ import {
   ConversationEmptyState,
   CreditsContext,
   DraftConfirmationCard,
+  EffortSelector,
   Message,
-  MessageThinking,
+  ModelSelector,
   PromptInput,
   PromptNotice,
   StarterPrompts,
+  Task,
+  TaskList,
+  type Effort,
+  type ModelGroup,
   type StarterPrompt,
 } from "@/components/ai-elements";
 import { ActionsMenu } from "@/components/ui/actions-menu";
@@ -53,6 +58,32 @@ import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-s
 import type { AIDraft, AIUsageSummary } from "@/types/ai-imports";
 
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
+
+function readAIPrefs(key: string): { model: string; effort: Effort } {
+  if (typeof window === "undefined") return { model: "fast", effort: "medium" };
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return { model: "fast", effort: "medium" };
+    const parsed = JSON.parse(raw) as { model?: string; effort?: Effort };
+    return {
+      model: parsed.model === "smart" ? "smart" : "fast",
+      effort: parsed.effort === "low" || parsed.effort === "high" ? parsed.effort : "medium",
+    };
+  } catch {
+    return { model: "fast", effort: "medium" };
+  }
+}
+
+const MODEL_GROUPS: ModelGroup[] = [
+  {
+    name: "Standard",
+    models: [{ id: "fast", name: "Fast", description: "Quick, uses 1 credit" }],
+  },
+  {
+    name: "Advanced",
+    models: [{ id: "smart", name: "Smart", description: "Better with messy receipts, uses 2 credits" }],
+  },
+];
 
 const BUSINESS_SUGGESTIONS: StarterPrompt[] = [
   { text: "Bought printer paper for ₦12,000 from OfficeMart", icon: <ShoppingBag /> },
@@ -101,7 +132,9 @@ function blockingNotice(usage: AIUsageSummary | undefined, openManual: () => voi
 function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
   const scope = useActiveWorkspace();
   const queryClient = useQueryClient();
-  const firstName = useAuthStore((state) => state.user?.display_name?.trim().split(/\s+/)[0]);
+  const user = useAuthStore((state) => state.user);
+  const firstName = user?.display_name?.trim().split(/\s+/)[0];
+  const prefsKey = `rekordly-ai-prefs:${user?.id ?? "default"}`;
   const workspaceKind = isBusiness ? "business" : "personal";
   const openManual = useUIStore((state) => state.openRecordPicker);
 
@@ -117,6 +150,32 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   const [previewDraftId, setPreviewDraftId] = useState<number | null>(null);
   const [optimisticUserText, setOptimisticUserText] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [prefs, setPrefs] = useState<{ model: string; effort: Effort }>(() => readAIPrefs(prefsKey));
+  const { model, effort } = prefs;
+
+  const updateModel = (next: string) => {
+    setPrefs((prev) => {
+      const updated = { ...prev, model: next };
+      try {
+        window.localStorage.setItem(prefsKey, JSON.stringify(updated));
+      } catch {
+        // Ignore storage quota errors.
+      }
+      return updated;
+    });
+  };
+
+  const updateEffort = (next: Effort) => {
+    setPrefs((prev) => {
+      const updated = { ...prev, effort: next };
+      try {
+        window.localStorage.setItem(prefsKey, JSON.stringify(updated));
+      } catch {
+        // Ignore storage quota errors.
+      }
+      return updated;
+    });
+  };
 
   const usage = useQuery({
     queryKey: aiImportsKeys.aiUsage(workspaceId),
@@ -177,12 +236,20 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   }, [conversationDetail.data]);
 
   const quickReplyChips = useMemo(() => {
-    if (!activeDraft || activeDraft.status === "confirmed" || activeDraft.status === "discarded") return [];
-    const chips: string[] = [];
-    if (activeDraft.status === "draft" && canConfirm && !activeDraft.route_to_manual_flow) chips.push("Confirm and record");
-    if (activeDraft.clarification_options.length > 0) chips.push(...activeDraft.clarification_options.slice(0, 3));
-    return chips;
-  }, [activeDraft, canConfirm]);
+    if (activeDraft && activeDraft.status !== "confirmed" && activeDraft.status !== "discarded") {
+      const chips: string[] = [];
+      if (activeDraft.status === "draft" && canConfirm && !activeDraft.route_to_manual_flow) chips.push("Confirm and record");
+      if (activeDraft.clarification_options.length > 0) chips.push(...activeDraft.clarification_options.slice(0, 3));
+      return chips.slice(0, 6);
+    }
+    const msgs = conversationDetail.data?.messages ?? [];
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].role === "assistant") {
+        return (msgs[i].metadata?.suggestions ?? []).slice(0, 6);
+      }
+    }
+    return [];
+  }, [activeDraft, canConfirm, conversationDetail.data?.messages]);
 
   const sendMessageMutation = useMutation({
     mutationFn: async (text: string) => {
@@ -200,6 +267,8 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         {
           message: cleaned,
           scope_hint: workspaceKind,
+          model,
+          effort,
           expected_draft_id: activeDraft && (activeDraft.status === "draft" || activeDraft.status === "needs_review") ? activeDraft.id : undefined,
           expected_revision: activeDraft && (activeDraft.status === "draft" || activeDraft.status === "needs_review") ? activeDraft.revision : undefined,
         },
@@ -292,6 +361,12 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         quickActions={empty ? [] : quickReplyChips}
         onQuickAction={send}
         leading={<span className="ml-1 rounded-full border border-border px-2.5 py-0.5 text-[12px] font-medium text-muted">{isBusiness ? "Business" : "Personal"} · {currency}</span>}
+        modelSelector={
+          <>
+            <ModelSelector groups={MODEL_GROUPS} value={model} onChange={updateModel} isDisabled={blocked || sendMessageMutation.isPending} />
+            <EffortSelector value={effort} onChange={updateEffort} isDisabled={blocked || sendMessageMutation.isPending} />
+          </>
+        }
         trailing={<CreditsContext usage={usage.data} />}
       />
       <p className="text-center text-[11px] text-muted">AI-assisted · Nothing is recorded until you confirm.</p>
@@ -345,8 +420,22 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
               {messages.map((msg) => {
                 const linkedDraft = msg.ai_draft_id ? (draftsById.get(msg.ai_draft_id) ?? msg.draft) : msg.draft;
                 const receipt = msg.role === "assistant" && msg.metadata?.action === "draft_confirmed" && Boolean(msg.metadata?.confirmed_record_id);
+                const msgTasks = msg.role === "assistant" ? msg.metadata?.tasks : undefined;
                 return (
-                  <Message key={msg.id} role={msg.role} content={msg.content}>
+                  <Message
+                    key={msg.id}
+                    role={msg.role}
+                    content={msg.content}
+                    before={
+                      msgTasks && msgTasks.length > 0 ? (
+                        <TaskList>
+                          {msgTasks.map((task) => (
+                            <Task key={task.id} title={task.title} steps={task.steps} />
+                          ))}
+                        </TaskList>
+                      ) : undefined
+                    }
+                  >
                     {msg.role === "assistant" ? (
                       receipt ? (
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
@@ -384,7 +473,21 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
                 );
               })}
               {optimisticUserText ? <Message role="user" content={optimisticUserText} /> : null}
-              {sendMessageMutation.isPending ? <MessageThinking /> : null}
+              {sendMessageMutation.isPending ? (
+                <Message
+                  role="assistant"
+                  content=""
+                  before={
+                    <TaskList>
+                      <Task
+                        title="Reading your message"
+                        streaming
+                        steps={[{ title: "Checking accounts and categories", status: "running" }]}
+                      />
+                    </TaskList>
+                  }
+                />
+              ) : null}
           </Conversation>
           <div className="shrink-0 px-4 pb-3 sm:px-6">
             <div className="mx-auto w-full max-w-3xl">{composer}</div>

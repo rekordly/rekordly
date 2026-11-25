@@ -69,6 +69,7 @@ type ProviderMetadata struct {
 	LatencyMs       int64        `json:"latency_ms"`
 	InputTokens     int          `json:"input_tokens"`
 	OutputTokens    int          `json:"output_tokens"`
+	CachedTokens    int          `json:"cached_tokens,omitempty"`
 	StructuredValid bool         `json:"structured_valid"`
 	FailureClass    FailureClass `json:"failure_class,omitempty"`
 	IsFallback      bool         `json:"is_fallback"`
@@ -119,6 +120,8 @@ type ParseMoneyDraftRequest struct {
 	CounterpartyAliases []AliasOption       `json:"counterparty_aliases,omitempty"`
 	CatalogueHints      []AliasOption       `json:"catalogue_hints,omitempty"`
 	RepairHint          string              `json:"repair_hint,omitempty"`
+	ModelPreference     string              `json:"-"` // "fast" | "smart"
+	Effort              string              `json:"-"` // "low" | "medium" | "high"
 	MaxOutputTokens     int                 `json:"-"`
 }
 
@@ -262,7 +265,87 @@ func ParseStrictDraftJSON(rawJSON string) (StructuredDraftResponse, error) {
 }
 
 func buildUserPayloadJSON(req ParseMoneyDraftRequest) string {
-	b, _ := json.Marshal(req)
+	var b strings.Builder
+	if ws := buildWorkspaceContextBlock(req); ws != "" {
+		b.WriteString("WORKSPACE CONTEXT:\n")
+		b.WriteString(ws)
+		b.WriteString("\n\nTURN:\n")
+	}
+	b.WriteString(buildDynamicTurnJSON(req))
+	return b.String()
+}
+
+// buildWorkspaceContextBlock formats stable workspace metadata compactly (saving ~60-70% input tokens
+// vs verbose JSON arrays) and deterministically so provider prefix caches hit across turns.
+func buildWorkspaceContextBlock(req ParseMoneyDraftRequest) string {
+	var lines []string
+	header := fmt.Sprintf("space=%s currency=%s tz=%s", req.WorkspaceKind, req.BaseCurrency, req.Timezone)
+	if req.BusinessType != "" {
+		header += " business_type=" + req.BusinessType
+	}
+	if len(req.EnabledModules) > 0 {
+		header += " modules=" + strings.Join(req.EnabledModules, ",")
+	}
+	lines = append(lines, header)
+
+	if len(req.AccountAliases) > 0 {
+		parts := make([]string, 0, len(req.AccountAliases))
+		for _, a := range req.AccountAliases {
+			if a.Kind != "" {
+				parts = append(parts, fmt.Sprintf("%s=%s(%s)", a.Alias, a.Label, a.Kind))
+			} else {
+				parts = append(parts, fmt.Sprintf("%s=%s", a.Alias, a.Label))
+			}
+		}
+		lines = append(lines, "accounts: "+strings.Join(parts, "; "))
+	}
+	if len(req.CategoryAliases) > 0 {
+		parts := make([]string, 0, len(req.CategoryAliases))
+		for _, c := range req.CategoryAliases {
+			label := c.Label
+			if c.Parent != "" {
+				label = c.Parent + ">" + c.Label
+			}
+			dir := ""
+			if c.Kind == "money_in" || c.Kind == "income" {
+				dir = "[in]"
+			} else if c.Kind == "money_out" || c.Kind == "expense" {
+				dir = "[out]"
+			}
+			parts = append(parts, fmt.Sprintf("%s=%s%s", c.Alias, label, dir))
+		}
+		lines = append(lines, "categories: "+strings.Join(parts, "; "))
+	}
+	if len(req.CounterpartyAliases) > 0 {
+		parts := make([]string, 0, len(req.CounterpartyAliases))
+		for _, cp := range req.CounterpartyAliases {
+			parts = append(parts, fmt.Sprintf("%s=%s(%s)", cp.Alias, cp.Label, cp.Kind))
+		}
+		lines = append(lines, "contacts: "+strings.Join(parts, "; "))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// buildDynamicTurnJSON serializes only the per-turn dynamic fields (date, narration, history, active draft).
+func buildDynamicTurnJSON(req ParseMoneyDraftRequest) string {
+	type dynamicTurn struct {
+		CurrentDate         string              `json:"current_date"`
+		Narration           string              `json:"narration"`
+		ScopeHint           string              `json:"scope_hint,omitempty"`
+		DirectionHint       string              `json:"direction_hint,omitempty"`
+		ConversationHistory []ConversationTurn  `json:"conversation_history,omitempty"`
+		ActiveDraft         *ActiveDraftContext `json:"active_draft,omitempty"`
+		RepairHint          string              `json:"repair_hint,omitempty"`
+	}
+	b, _ := json.Marshal(dynamicTurn{
+		CurrentDate:         req.CurrentDate,
+		Narration:           req.Narration,
+		ScopeHint:           req.ScopeHint,
+		DirectionHint:       req.DirectionHint,
+		ConversationHistory: req.ConversationHistory,
+		ActiveDraft:         req.ActiveDraft,
+		RepairHint:          req.RepairHint,
+	})
 	return string(b)
 }
 

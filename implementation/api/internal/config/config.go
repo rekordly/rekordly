@@ -41,6 +41,10 @@ type Config struct {
 	GeminiModel               string
 	DeepSeekAPIKey            string
 	DeepSeekModel             string
+	ZAIAPIKey                 string
+	ZAIModel                  string
+	OpenAIAPIKey              string
+	OpenAIModel               string
 	AITimeoutSeconds          int
 	AIMaxRetries              int
 	AIMaxInputChars           int
@@ -134,6 +138,10 @@ func Load() (Config, error) {
 		GeminiModel:               v.GetString("GEMINI_MODEL"),
 		DeepSeekAPIKey:            v.GetString("DEEPSEEK_API_KEY"),
 		DeepSeekModel:             v.GetString("DEEPSEEK_MODEL"),
+		ZAIAPIKey:                 v.GetString("ZAI_API_KEY"),
+		ZAIModel:                  v.GetString("ZAI_MODEL"),
+		OpenAIAPIKey:              v.GetString("OPENAI_API_KEY"),
+		OpenAIModel:               v.GetString("OPENAI_MODEL"),
 		AITimeoutSeconds:          v.GetInt("AI_TIMEOUT_SECONDS"),
 		AIMaxRetries:              v.GetInt("AI_MAX_RETRIES"),
 		AIMaxInputChars:           v.GetInt("AI_MAX_INPUT_CHARS"),

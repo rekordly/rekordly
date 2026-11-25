@@ -216,7 +216,24 @@ func (s *Service) resolveEffectiveAIAllowance(ctx context.Context, workspaceID i
 // reserveAICreditThroughBilling is the single authoritative server-side gate before any chargeable AI call.
 // It checks module toggle, plan entitlement, per-user daily limit, then atomically locks and reserves 1 unit
 // from monthly recurring credits first, falling back to purchased credit packs if recurring is exhausted.
-func (s *Service) reserveAICreditThroughBilling(ctx context.Context, workspaceID, userID int64, idempKey string) (aiBillingReservation, error) {
+// aiCreditCostForSelection returns the credit weight for the chosen model tier + effort.
+// Zero-token greetings and deterministic follow-ups bypass billing completely (0 credits).
+func aiCreditCostForSelection(model, effort string) int64 {
+	var cost int64 = 1
+	switch strings.ToLower(strings.TrimSpace(model)) {
+	case "smart":
+		cost = 2
+	}
+	if strings.ToLower(strings.TrimSpace(effort)) == "high" {
+		cost++
+	}
+	return cost
+}
+
+func (s *Service) reserveAICreditThroughBilling(ctx context.Context, workspaceID, userID int64, idempKey string, units int64) (aiBillingReservation, error) {
+	if units <= 0 {
+		units = 1
+	}
 	al, err := s.resolveEffectiveAIAllowance(ctx, workspaceID)
 	if err != nil {
 		return aiBillingReservation{}, err
@@ -270,12 +287,12 @@ func (s *Service) reserveAICreditThroughBilling(ctx context.Context, workspaceID
 			return aiBillingReservation{}, false, err
 		}
 		used := counter.Consumed + counter.Reserved + counter.ManualAdjustment
-		if used+1 > limit {
+		if used+units > limit {
 			return aiBillingReservation{}, false, nil
 		}
 		if _, err := qtx.AddUsageReservationUnits(ctx, db.AddUsageReservationUnitsParams{
 			ID:       counter.ID,
-			Reserved: 1,
+			Reserved: units,
 		}); err != nil {
 			return aiBillingReservation{}, false, err
 		}
@@ -285,7 +302,7 @@ func (s *Service) reserveAICreditThroughBilling(ctx context.Context, workspaceID
 			FeatureKey:       string(feature),
 			CommandType:      "ai_chat_parse",
 			IdempotencyKey:   "ai-bill:" + idempKey,
-			Units:            1,
+			Units:            units,
 			ExpiresAt:        pgtype.Timestamptz{Time: now.Add(15 * time.Minute), Valid: true},
 		})
 		if err != nil {

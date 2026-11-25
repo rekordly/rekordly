@@ -60,6 +60,8 @@ export const aiImportsApi = {
       message: string;
       scope_hint?: string;
       direction_hint?: string;
+      model?: string;
+      effort?: string;
       expected_draft_id?: number;
       expected_revision?: number;
     },

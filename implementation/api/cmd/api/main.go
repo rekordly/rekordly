@@ -63,11 +63,25 @@ func main() {
 	}
 	geminiProvider := ai.NewGeminiProvider(cfg.GeminiAPIKey, cfg.GeminiModel, aiTimeout)
 	deepseekProvider := ai.NewDeepSeekProvider(cfg.DeepSeekAPIKey, cfg.DeepSeekModel, aiTimeout)
+	zaiProvider := ai.NewZAIProvider(cfg.ZAIAPIKey, cfg.ZAIModel, aiTimeout)
+	openaiProvider := ai.NewOpenAIProvider(cfg.OpenAIAPIKey, cfg.OpenAIModel, aiTimeout)
 	var primaryAI, fallbackAI ai.MoneyDraftProvider = geminiProvider, deepseekProvider
 	if cfg.AIDefaultProvider == "deepseek" {
 		primaryAI, fallbackAI = deepseekProvider, geminiProvider
+	} else if cfg.AIDefaultProvider == "zai" {
+		primaryAI, fallbackAI = zaiProvider, geminiProvider
+	} else if cfg.AIDefaultProvider == "openai" {
+		primaryAI, fallbackAI = openaiProvider, geminiProvider
 	}
-	aiOrch := ai.NewOrchestrator(primaryAI, fallbackAI, aiTimeout, cfg.AIMaxInputChars, cfg.AIMaxOutputTokens)
+	aiOrch := ai.NewOrchestrator(primaryAI, fallbackAI, aiTimeout, cfg.AIMaxInputChars, cfg.AIMaxOutputTokens).
+		WithRoutes(map[string][]ai.MoneyDraftProvider{
+			"fast":     {zaiProvider, deepseekProvider, openaiProvider, geminiProvider},
+			"smart":    {geminiProvider, openaiProvider, deepseekProvider, zaiProvider},
+			"zai":      {zaiProvider, geminiProvider},
+			"deepseek": {deepseekProvider, geminiProvider},
+			"openai":   {openaiProvider, geminiProvider},
+			"gemini":   {geminiProvider, zaiProvider},
+		})
 
 	paystack := billing.NewPaystackProvider(cfg.PaystackSecretKey, cfg.PaystackWebhookSecret, cfg.PaystackBaseURL, 15*time.Second)
 	resend := notify.NewResendEmailProvider(cfg.ResendAPIKey, cfg.ResendBaseURL, cfg.EmailFrom, cfg.EmailWebhookSecret, 15*time.Second)
