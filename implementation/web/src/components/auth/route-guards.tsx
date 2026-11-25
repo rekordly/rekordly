@@ -110,22 +110,24 @@ export function ProtectedRoute({
 
 export function GuestRoute({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const isPasswordRecovery = pathname === AUTH_ROUTES.FORGOT_PASSWORD || pathname === AUTH_ROUTES.RESET_PASSWORD;
   const searchParams = useSearchParams();
   const status = useAuthStore((state) => state.status);
   const user = useAuthStore((state) => state.user);
   useSessionQuery();
 
   useEffect(() => {
-    if (status !== "authenticated" || !user) return;
+    if (isPasswordRecovery || status !== "authenticated" || !user) return;
     const destination = resolvePostAuthDestination(
       user.onboarding_status,
       searchParams.get("return_to"),
       user.onboarding?.current_step,
     );
     router.replace(destination);
-  }, [router, searchParams, status, user]);
+  }, [isPasswordRecovery, router, searchParams, status, user]);
 
-  if (status === "unknown" || status === "restoring" || status === "authenticated") {
+  if (!isPasswordRecovery && (status === "unknown" || status === "restoring" || status === "authenticated")) {
     return <RouteLoading />;
   }
   return <>{children}</>;

@@ -14,6 +14,7 @@ import {
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { sessionQueryKey } from "@/components/providers/session-provider";
 
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
@@ -55,6 +56,7 @@ export function AccountSecurityPrivacyPanel() {
     onSuccess: () => {
       toast.success("Profile saved");
       void queryClient.invalidateQueries({ queryKey: bp16Keys.profile() });
+      void queryClient.invalidateQueries({ queryKey: sessionQueryKey });
     },
     onError: (err) => toast.danger(err instanceof Error ? err.message : "Settings version conflict — reload and retry"),
   });
@@ -115,9 +117,9 @@ export function AccountSecurityPrivacyPanel() {
     <div className="space-y-6">
       <DashboardCard>
         <SectionHeader
-          title="Account Profile & Preferences"
-          description={`Scope: Account · Version ${profileQuery.data?.version ?? 1}. Display-name updates never rewrite immutable historical snapshots.`}
+          title="Personal information"
         />
+        {profileQuery.isError ? <Alert status="error" description="Unable to load your profile." /> : null}
         {profileQuery.isPending ? <div className="mt-4 h-20 animate-pulse rounded-xl bg-default" /> : null}
         {profileQuery.data ? (
           <div className="mt-4 flex flex-wrap items-end gap-3">

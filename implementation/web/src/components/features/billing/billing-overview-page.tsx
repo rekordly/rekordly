@@ -1,7 +1,7 @@
 "use client";
 
 import { toast } from "@heroui/react";
-import { ArrowCounterClockwise, CreditCard, Export, Gauge, ListChecks, Receipt, ShieldCheck, SquaresFour, WarningCircle } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CreditCard, Export, Gauge, ListChecks, Receipt, ShieldCheck, SquaresFour, WarningCircle, XCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 
@@ -21,6 +21,17 @@ import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-s
 import type { UsageMeter } from "@/types/billing";
 
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
+
+const USAGE_LABELS: Record<string, string> = {
+  "ai.draft.monthly": "AI credits",
+  "records.confirmed.monthly": "Posted records",
+  "business.staff.active.max": "Active staff seats",
+  "business.outlets.active.max": "Active outlets",
+};
+
+function usageLabel(meter: UsageMeter) {
+  return USAGE_LABELS[meter.feature_key] ?? capitalise(meter.feature_key.replace(/[._]/g, " "));
+}
 
 function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
   const scope = useActiveWorkspace();
@@ -69,7 +80,7 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
   if (!canViewBilling) {
     return (
       <Page>
-        <PageHeader title="Plan & Billing" description="Workspace subscription and usage meters." />
+        <PageHeader title="Plan & billing" description="Manage this workspace’s subscription." />
         <Alert status="error" title="Permission required" description="You lack billing.view permission for this workspace." />
       </Page>
     );
@@ -79,33 +90,35 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
   const sub = snap?.subscription;
   const resumeUnavailable = resumeMut.error instanceof ApiClientError && resumeMut.error.code === "SUBSCRIPTION_CANNOT_RESUME";
   const plan = snap?.plan;
+  const isLoadingPlan = subjectQ.isPending || (Boolean(subjectId) && snapQ.isPending);
+  const isPaidPlan = Boolean(plan && BigInt(plan.price_minor) > BigInt(0));
+  const canCancel = canCancelResume && sub?.state === "active" && Boolean(sub.paid_through_at) && isPaidPlan;
+  const priceInterval = plan?.billing_interval === "yearly" ? "Per year" : plan?.billing_interval === "monthly" ? "Per month" : undefined;
+  const canResume = canCancelResume && sub?.state === "cancel_at_period_end" && !resumeUnavailable;
 
   return (
     <Page>
       <PageHeader
-        title="Plan & Billing"
-        description="Your plan and usage. A downgrade never deletes owned financial records."
+        title="Plan & billing"
+        description={scope.active?.name ? `Subscription and usage for ${scope.active.name}.` : "Manage this workspace’s subscription."}
         actions={
           <HeaderActions
             items={[
-              { key: "entitlements", label: "Entitlements", icon: <ListChecks />, href: "/settings/entitlements" },
+              { key: "entitlements", label: "Plan features", icon: <ListChecks />, href: "/settings/entitlements" },
+              scope.mode === "business" && hasWorkspacePermission(scope, PERMISSIONS.REPORTS_VIEW_ACCOUNTING) && { key: "export", label: "Export records", icon: <Export />, href: "/reports/accounting" },
+              canViewDocs && { key: "transactions", label: "Billing transactions", icon: <CreditCard />, href: "/billing/transactions" },
+              isPaidPlan && { key: "downgrade", label: "Preview downgrade", icon: <ListChecks />, href: "/billing/downgrade" },
+              canCancel && { key: "cancel", label: "Cancel at period end", icon: <XCircle />, danger: true, disabled: cancelMut.isPending, onClick: () => cancelMut.mutate() },
+              canResume && { key: "resume", label: "Resume subscription", icon: <ArrowCounterClockwise />, disabled: resumeMut.isPending, onClick: () => resumeMut.mutate() },
               canViewDocs && { key: "receipts", label: "Receipts", icon: <Receipt />, href: "/billing/documents" },
             ]}
-            primary={<Link href="/plans"><AppButton startContent={<SquaresFour />} label="Compare plans" /></Link>}
+            primary={<Link href="/plans"><AppButton startContent={<SquaresFour />} label="View pricing" /></Link>}
           />
         }
       />
 
       {snapQ.isError || subjectQ.isError ? (
-        <Alert status="warning" title="Offline or stale entitlement snapshot" description="Unable to refresh subscription state from server. Read access and local drafts remain preserved." />
-      ) : null}
-
-      {snap?.commercial_mode === "controlled_beta" ? (
-        <Alert
-          status="info"
-          title="Controlled Beta (Free)"
-          description="December beta is free with bounded entitlements. Paid checkout and charges are disabled until paid launch."
-        />
+        <Alert status="warning" title="Could not load your plan" description="Refresh the page to try again." />
       ) : null}
 
       {snap?.scheduled_change ? (
@@ -138,7 +151,7 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
         <Alert
           status="warning"
           title="Paid access expired"
-          description="Your existing records and exports are available. Open Compare plans to restore paid access."
+          description="Your existing records and exports are available. Open Pricing to restore paid access."
         />
       ) : null}
 
@@ -147,47 +160,28 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
       ) : null}
 
       <KpiRow>
-        <KpiCard tone="accent" icon={CreditCard} label="Current plan" loading={snapQ.isPending}
-          value={plan ? plan.display_name : "—"} hint={snap ? capitalise(snap.commercial_mode.replaceAll("_", " ")) : undefined} />
-        <KpiCard icon={ShieldCheck} label="Price" loading={snapQ.isPending}
-          value={plan ? formatMinorAmount(plan.price_minor, plan.currency, 2) : "—"} hint={plan ? `Per ${plan.billing_interval.replace(/ly$/, "").replace("annual", "year")}` : undefined} />
-        <KpiCard icon={WarningCircle} label="Status" loading={snapQ.isPending}
-          value={sub ? capitalise(sub.state.replaceAll("_", " ")) : "—"} hint={sub?.paid_through_at ? `Paid through ${formatDate(sub.paid_through_at)}` : "Beta access"} />
-        <KpiCard icon={Gauge} label="Billed to" loading={snapQ.isPending}
-          value={snap?.subject.subject_type === "business" ? "Business" : "Personal"} hint={snap?.subject.billing_email || snap?.subject.billing_name || "Workspace owner"} />
+        <KpiCard tone="accent" icon={CreditCard} label="Current plan" loading={isLoadingPlan}
+          value={plan ? plan.display_name : "—"} hint={snap?.commercial_mode === "controlled_beta" ? "Free beta access" : undefined} />
+        <KpiCard icon={ShieldCheck} label="Price" loading={isLoadingPlan}
+          value={plan ? formatMinorAmount(plan.price_minor, plan.currency, 2) : "—"} hint={isPaidPlan ? priceInterval : undefined} />
+        <KpiCard icon={WarningCircle} label="Status" loading={isLoadingPlan}
+          value={sub ? capitalise(sub.state.replaceAll("_", " ")) : "—"} hint={sub?.paid_through_at ? `Paid through ${formatDate(sub.paid_through_at)}` : undefined} />
+        <KpiCard icon={Gauge} label="Billed to" loading={isLoadingPlan}
+          value={snap?.subject.billing_name || (snap ? scope.active?.name : undefined) || "—"} hint={snap?.subject.billing_email} />
       </KpiRow>
 
-      <div className="flex flex-wrap gap-2">
-        <Link href="/billing/downgrade">
-          <AppButton variant="ghost" label="Preview downgrade impact" />
-        </Link>
-        <Link href="/reports/accounting">
-          <AppButton variant="tertiary" startContent={<Export size={16} />} label="Export owned records" />
-        </Link>
-        {canViewDocs ? (
-          <Link href="/billing/transactions">
-            <AppButton variant="ghost" label="Billing transactions" />
-          </Link>
-        ) : null}
-        {canCancelResume && sub?.state === "active" && sub.paid_through_at && plan && Number(plan.price_minor) > 0 ? (
-          <AppButton variant="ghost" label="Cancel at period end" isLoading={cancelMut.isPending} onPress={() => cancelMut.mutate()} />
-        ) : canCancelResume && sub?.state === "cancel_at_period_end" && !resumeUnavailable ? (
-          <AppButton startContent={<ArrowCounterClockwise size={16} />} label="Resume subscription" isLoading={resumeMut.isPending} onPress={() => resumeMut.mutate()} />
-        ) : null}
-      </div>
-
       <DataView<UsageMeter>
-        title="Usage meters"
+        title="Plan usage"
         rows={usageQ.data ?? []}
         selectable={false}
         searchPlaceholder="Search usage"
-        getSearchText={(meter) => meter.feature_key === "ai.draft.monthly" ? "AI monthly credits" : meter.feature_key}
+        getSearchText={usageLabel}
         rowKey={(m) => m.feature_key}
-        isLoading={usageQ.isPending}
-        isError={usageQ.isError}
+        isLoading={isLoadingPlan || (Boolean(subjectId) && usageQ.isPending)}
+        isError={subjectQ.isError || usageQ.isError}
         columns={[
-          { key: "feat", label: "Metric", render: (m) => <span>{m.feature_key === "ai.draft.monthly" ? "AI monthly credits" : m.feature_key}</span> },
-          { key: "used", label: "Used / Reserved", render: (m) => `${m.consumed} / ${m.reserved} reserved` },
+          { key: "feat", label: "Feature", render: usageLabel },
+          { key: "used", label: "Used", render: (m) => m.reserved ? `${m.consumed} (+${m.reserved} reserved)` : String(m.consumed) },
           { key: "limit", label: "Limit", align: "right", render: (m) => String(m.limit) },
           {
             key: "warn",
@@ -211,12 +205,12 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
           <RecordCard
             icon={<Gauge size={18} weight="duotone" />}
             reference={m.purchased_credits_remaining === undefined ? `Resets ${formatDate(m.period_end)}` : `${m.purchased_credits_remaining} purchased credits left`}
-            title={m.feature_key === "ai.draft.monthly" ? "AI monthly credits" : m.feature_key}
+            title={usageLabel(m)}
             amount={`${m.consumed} / ${m.limit}`}
             status={<StatusPill tone={m.warning_level === "reached_100" ? "danger" : "neutral"}>{m.percent_used}%</StatusPill>}
           />
         )}
-        empty={<EmptyState icon={Gauge} title="No usage meters yet" description="Usage counters appear as records and AI drafts are created." />}
+        empty={<EmptyState icon={Gauge} title="No usage to show" description="Usage counters appear as records and AI drafts are created." />}
       />
     </Page>
   );

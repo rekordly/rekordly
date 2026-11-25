@@ -11,7 +11,7 @@ const WORKSPACE_ROUTE_PARENTS: Record<string, string> = {
   "/suppliers": "/bills",
   "/split-payments": "/payments",
 };
-const SHARED_ROUTES = new Set(["/support", "/privacy", "/sync"]);
+const SHARED_ROUTES = new Set(["/support", "/privacy", "/sync", "/settings/entitlements"]);
 
 export function WorkspaceRouteGuard() {
   const scope = useActiveWorkspace();

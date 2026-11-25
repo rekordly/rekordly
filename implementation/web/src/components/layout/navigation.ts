@@ -10,11 +10,14 @@ import {
   CashRegister,
   ChartLineUp,
   CreditCard,
+  Desktop,
   FileText,
   FolderSimple,
   GearSix,
+  UserCircle,
   HandCoins,
   House,
+  Lifebuoy,
   Package,
   Receipt,
   ShoppingCart,
@@ -246,12 +249,32 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
   ],
 };
 
-/** Account pages live in the profile card at the bottom of the sidebar, not in the menu. */
+function workspaceSettingsGroup(mode: Exclude<ShellMode, "all">): NavGroup {
+  return {
+    title: "Manage",
+    items: [{
+      label: "Workspace settings",
+      href: "/settings",
+      icon: GearSix,
+      children: [
+        { label: "Workspace profile", href: "/settings" },
+        { label: "Features", href: "/settings/features" },
+        { label: "Charges", href: "/settings/charges" },
+        ...(mode === "business" ? [{ label: "Taxes", href: "/settings/taxes" }] : []),
+        { label: "Team & permissions", href: "/settings/team", permission: PERMISSIONS.SETTINGS_MANAGE },
+      ],
+    }],
+  };
+}
+
+/** Account pages live in the profile menu at the bottom of the sidebar. */
 const ACCOUNT_LINKS: (NavLink & { icon: PhosphorIcon })[] = [
+  { label: "Account profile", href: "/settings/account", icon: UserCircle },
   { label: "Notifications", href: "/notifications", icon: Bell },
   { label: "Plan & billing", href: "/billing", icon: CreditCard, permission: PERMISSIONS.BILLING_VIEW },
-  { label: "Compare plans", href: "/plans", icon: SquaresFour, permission: PERMISSIONS.BILLING_VIEW },
-  { label: "Settings", href: "/settings", icon: GearSix },
+  { label: "Pricing", href: "/plans", icon: SquaresFour, permission: PERMISSIONS.BILLING_VIEW },
+  { label: "Signed-in devices", href: "/settings/sessions", icon: Desktop },
+  { label: "Support", href: "/support", icon: Lifebuoy },
 ];
 
 export function accountLinksFor(can: (permission: Permission) => boolean) {
@@ -294,7 +317,8 @@ export function navigationFor(
 ): NavGroup[] {
   const allowed = (link: { permission?: Permission; module?: ModuleKey }) =>
     (!link.permission || can(link.permission)) && (!link.module || isOn(link.module));
-  return NAVIGATION[mode]
+  const groups = mode === "all" ? NAVIGATION[mode] : [...NAVIGATION[mode], workspaceSettingsGroup(mode)];
+  return groups
     .map((group) => ({
       ...group,
       items: group.items.flatMap<NavItem>((item) => {
@@ -323,7 +347,7 @@ export function modeLabel(mode: ShellMode): string {
 }
 
 function matches(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`);
+  return pathname === href || (href !== "/settings" && pathname.startsWith(`${href}/`));
 }
 
 /** The single most specific href in the menu that contains the path, so only one row lights up. */

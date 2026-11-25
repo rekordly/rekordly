@@ -38,8 +38,8 @@ export function WorkspaceFeaturesPanel({ workspaceId, canManage }: { workspaceId
         <h2 className="font-heading text-sm font-bold text-foreground">Features</h2>
         <p className="mt-1 text-[13px] text-muted">
           {data.kind === "business"
-            ? `Turn on only what your business uses. ${businessTypeLabel(data.business_type)} starts with the ones marked default. Sales, invoices, customers, records and reports are always on.`
-            : "Turn on only what you use. Records, accounts and reports are always on."}
+            ? `Choose which optional features appear in this workspace’s menu. ${businessTypeLabel(data.business_type)} starts with the ones marked default. Sales, invoices, customers, records and reports are always on.`
+            : "Choose which optional features appear in this workspace’s menu. Records, accounts and reports are always on."}
         </p>
       </div>
       {save.isError ? <Alert status="error" description={save.error.message} /> : null}

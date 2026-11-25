@@ -43,7 +43,7 @@ describe("Blueprint 13 Plans, Billing, Entitlements & Downgrades Frontend", () =
     assert.equal(new Set(required).size, 9);
   });
 
-  it("3. Navigation exposes Plan & Billing and Compare Plans", () => {
+  it("3. Navigation exposes Plan & Billing and Pricing", () => {
     const navSrc = readFileSync(join(webRoot, "src/components/layout/navigation.ts"), "utf8");
     for (const href of ["/billing", "/plans"]) {
       assert.ok(navSrc.includes(href), `navigation.ts should include ${href}`);
@@ -60,14 +60,20 @@ describe("Blueprint 13 Plans, Billing, Entitlements & Downgrades Frontend", () =
       const src = readFileSync(join(webRoot, rel), "utf8");
       assert.ok(src.includes("isError"), `${rel} must handle error state`);
       assert.ok(src.includes("EmptyState"), `${rel} must handle empty state`);
-      assert.ok(src.includes("DataView"), `${rel} must use DataView`);
-      assert.ok(src.includes("renderCard"), `${rel} must provide DataView renderCard`);
+      if (rel.endsWith("/plans-compare-page.tsx")) {
+        assert.ok(src.includes('aria-label="Billing cycle"'), "Pricing must expose the billing cycle");
+        assert.ok(src.includes('scope="col"') && src.includes('scope="row"'), "Pricing must compare plans by feature");
+      } else {
+        assert.ok(src.includes("DataView"), `${rel} must use DataView`);
+        assert.ok(src.includes("renderCard"), `${rel} must provide DataView renderCard`);
+      }
       assert.ok(src.includes("isLoading"), `${rel} must handle loading state`);
       assert.ok(src.includes("hasWorkspacePermission"), `${rel} must check workspace permissions`);
     }
     const overviewSrc = readFileSync(join(webRoot, files[0]), "utf8");
-    assert.ok(overviewSrc.includes("Controlled Beta"), "Billing overview must disclose controlled_beta mode");
-    assert.ok(overviewSrc.includes("never deletes owned financial records"), "Must explain preservation guarantee");
+    assert.ok(overviewSrc.includes("Free beta access"), "Billing overview must disclose controlled_beta mode");
+    const downgradeSrc = readFileSync(join(webRoot, files[2]), "utf8");
+    assert.ok(downgradeSrc.includes("impactQ.data.preserved_guarantee"), "Downgrade preview must explain what it preserves");
   });
 
   it("5. Billing query keys are subject-scoped", () => {
