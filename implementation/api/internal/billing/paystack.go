@@ -305,3 +305,24 @@ func (p *PaystackProvider) FindCheckoutSubscription(ctx context.Context, charge 
 	}
 	return matched, nil
 }
+
+// SubscriptionNextPayment returns Paystack's current date for a subscription.
+func (p *PaystackProvider) SubscriptionNextPayment(ctx context.Context, code string) (time.Time, error) {
+	if !p.IsConfigured() || !strings.HasPrefix(code, "SUB_") {
+		return time.Time{}, ErrProviderUnavailable
+	}
+	var response struct {
+		Status bool `json:"status"`
+		Data   struct {
+			Code            string    `json:"subscription_code"`
+			NextPaymentDate time.Time `json:"next_payment_date"`
+		} `json:"data"`
+	}
+	if _, err := p.client.DoJSON(ctx, http.MethodGet, "/subscription/"+url.PathEscape(code), nil, &response); err != nil {
+		return time.Time{}, err
+	}
+	if !response.Status || response.Data.Code != code {
+		return time.Time{}, ErrProviderUnavailable
+	}
+	return response.Data.NextPaymentDate, nil
+}

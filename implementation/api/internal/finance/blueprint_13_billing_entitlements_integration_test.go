@@ -289,7 +289,7 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 				return
 			}
 			code := r.URL.Path[len("/subscription/"):]
-			_, _ = fmt.Fprintf(w, `{"status":true,"data":{"subscription_code":%q,"email_token":"fixture-token"}}`, code)
+			_, _ = fmt.Fprintf(w, `{"status":true,"data":{"subscription_code":%q,"email_token":"fixture-token","next_payment_date":%q}}`, code, paidAt.AddDate(0, 2, 0).Format(time.RFC3339))
 		}
 	}))
 	defer paystackMock.Close()
@@ -345,7 +345,7 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 	renewedThrough := paidAt.AddDate(0, 2, 0)
 	require.Equal(t, "recurring_checkout_linked", deliver("invoice.create", initialReference, initialReference, paidAt, paidAt.AddDate(0, 1, 0)))
 	require.Equal(t, "duplicate_ignored", deliver("invoice.create", initialReference, initialReference, paidAt, paidAt.AddDate(0, 1, 0)))
-	require.Equal(t, "renewal_processed", deliver("invoice.update", renewalReference, renewalReference, paidAt.AddDate(0, 1, 0), renewedThrough))
+	require.Equal(t, "renewal_processed", deliver("invoice.update", renewalReference, renewalReference, paidAt.AddDate(0, 1, 0), time.Time{}))
 	require.Equal(t, "duplicate_renewal", deliver("invoice.create", renewalReference, renewalReference, paidAt.AddDate(0, 1, 0), renewedThrough))
 
 	snapshot, err := svc.ResolveEntitlements(ctx, subject.ID)

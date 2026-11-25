@@ -1420,6 +1420,32 @@ func (s *Service) applyPaystackRenewal(ctx context.Context, code, reference, cur
 	if reference == "" || amount <= 0 || currency == "" {
 		return "invalid_renewal", nil
 	}
+	paidThrough, err := time.Parse(time.RFC3339, nextPayment)
+	if err != nil || !paidThrough.After(paidAt) {
+		var linked bool
+		err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM paystack_billing_subscriptions
+			WHERE provider_subscription_code = $1 AND replaced_at IS NULL)`, code).Scan(&linked)
+		if err != nil {
+			return "", err
+		}
+		if !linked {
+			return "renewal_unlinked", nil
+		}
+		provider, ok := s.paymentProvider.(interface {
+			SubscriptionNextPayment(context.Context, string) (time.Time, error)
+		})
+		if !ok {
+			return "", ErrPaymentConfirmPending
+		}
+		paidThrough, err = provider.SubscriptionNextPayment(ctx, code)
+		if err != nil {
+			return "", err
+		}
+		if !paidThrough.After(paidAt) {
+			return "", ErrPaymentConfirmPending
+		}
+	}
+
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return "", err
@@ -1464,10 +1490,6 @@ func (s *Service) applyPaystackRenewal(ctx context.Context, code, reference, cur
 	}
 	if sub.PlanVersionID != planID || sub.CancelAtPeriodEnd || (sub.LastEventAt.Valid && paidAt.Before(sub.LastEventAt.Time)) {
 		return "renewal_requires_review", nil
-	}
-	paidThrough, err := time.Parse(time.RFC3339, nextPayment)
-	if err != nil || !paidThrough.After(paidAt) {
-		return "renewal_missing_next_payment_date", nil
 	}
 	if sub.PaidThroughAt.Valid && sub.PaidThroughAt.Time.After(paidThrough) {
 		paidThrough = sub.PaidThroughAt.Time
