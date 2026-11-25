@@ -550,3 +550,24 @@ func TestBlueprint13_BillingPermissionsHTTP(t *testing.T) {
 	allowed := request(http.MethodPost, "/subscription-change-quotes", payload)
 	require.Equal(t, http.StatusOK, allowed.Code, allowed.Body.String())
 }
+
+func TestBlueprint13_AIPackRequiresDraftAccess(t *testing.T) {
+	pool, _, workspaceID, ownerID, _ := createBlueprint13Env(t, "bp13-pack-eligibility")
+	ctx := context.Background()
+	svc := finance.NewService(pool)
+	_, err := svc.SetCommercialMode(ctx, "paid_pilot", ownerID)
+	require.NoError(t, err)
+	subject, _, err := svc.ResolveSubjectForWorkspace(ctx, workspaceID)
+	require.NoError(t, err)
+	var planID int64
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'addon_ai_pack' AND version = 1`).Scan(&planID))
+	_, err = pool.Exec(ctx, `INSERT INTO entitlement_overrides (billing_subject_id, feature_key, grant_source, int_value, reason)
+		VALUES ($1, $2, 'incident', 0, 'Disable AI drafts for this test')`, subject.ID, finance.FeatAIDraftMonthly)
+	require.NoError(t, err)
+
+	_, err = svc.CreateCheckoutIntent(ctx, subject.ID, ownerID, "ineligible-ai-pack", finance.CreateCheckoutInput{PlanVersionID: planID})
+	require.ErrorIs(t, err, finance.ErrFeatureNotIncluded)
+	var count int64
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM checkout_intents WHERE billing_subject_id = $1`, subject.ID).Scan(&count))
+	require.Zero(t, count)
+}
