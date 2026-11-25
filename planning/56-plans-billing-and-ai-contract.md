@@ -28,3 +28,10 @@
 - Call the existing money draft service for chat turns that use it. It already reserves and settles credits. An AI action that invokes a provider through a separate path needs to share this reservation lifecycle before release. Charging the Blueprint 13 generic counter in addition to this path would double charge and would produce a different balance.
 - `GetAIUsage` returns `credits_remaining` for the monthly allowance, `purchased_credits_remaining` for packs, and `plan_entitled` for effective AI access. Billing reads the same meter. Use both balances for availability while honoring the entitlement flag.
 - The fixture now covers a successful purchased draft, replay, credit release on provider failure, and agreement between the draft and billing usage endpoints at the service layer.
+
+## Billing verification
+
+- Rekordly's paid pilot opened Paystack's hosted sandbox checkout for Personal Plus Monthly. Paystack accepted a test payment of NGN 1,500. The return screen verified that payment, and Rekordly linked its provider subscription using the verified transaction and Paystack subscription list.
+- Cancelling called Paystack's disable endpoint. Paystack reported the subscription as non-renewing, and Rekordly retained paid access through the paid period. Paystack rejected reactivation for that subscription, which Rekordly now presents as a permanent refusal.
+- An isolated Postgres integration test covers checkout initialization, a signed charge event, delayed subscription discovery on webhook redelivery, renewal, duplicate delivery, receipts, cancellation, and plan expiry. Renewal delivery used simulated provider events.
+- An actual provider-generated renewal remains unverified. To close that gap, use a test subscription with renewal still enabled and a reachable webhook endpoint, then confirm the real payment extends paid access and creates exactly one transaction and receipt. The sandbox subscription used for the cancellation check is non-renewing.
