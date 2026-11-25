@@ -36,85 +36,33 @@ export function ClassificationTrace({ draft, metadata }: ClassificationTraceProp
   const scopeLabel = scope === "business" ? "Business" : scope === "personal" ? "Personal" : "Unclear scope";
   const hasScopeWarning = (draft?.warnings ?? metadata?.warnings ?? []).includes("scope_mismatch_with_workspace");
 
+  const chip = "inline-flex items-center gap-1 rounded-full bg-surface-secondary px-2.5 py-0.5 text-[12px] text-foreground";
+
   return (
-    <div className="rounded-xl border border-border bg-surface text-[12px]">
+    <div className="text-[13px]">
       <button
         type="button"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-surface-secondary/60"
+        className="inline-flex cursor-pointer items-center gap-1.5 text-muted transition-colors hover:text-foreground"
       >
-        <div className="flex flex-wrap items-center gap-1.5">
-          {open ? <CaretDown size={13} className="text-muted" /> : <CaretRight size={13} className="text-muted" />}
-          <span className="font-medium text-foreground">Classification trace</span>
-          <span
-            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
-              hasScopeWarning
-                ? "bg-secondary-soft text-secondary"
-                : "bg-primary-soft text-primary-soft-foreground"
-            }`}
-          >
-            {scopeLabel}
-          </span>
-          <span className="inline-flex items-center rounded-full border border-border bg-surface-secondary px-2 py-0.5 text-[11px] font-medium text-foreground">
-            {directionLabel}
-          </span>
-          {categoryPath ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-secondary px-2 py-0.5 text-[11px] text-muted">
-              <Tag size={11} />
-              {categoryPath}
-            </span>
-          ) : null}
-        </div>
-
-        {totalTokens > 0 ? (
-          <span className="shrink-0 font-mono text-[11px] text-muted">
-            {totalTokens.toLocaleString()} tok
-          </span>
-        ) : null}
+        {open ? <CaretDown size={13} /> : <CaretRight size={13} />}
+        How Rekordly read this
       </button>
-
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <span className={`${chip} ${hasScopeWarning ? "bg-secondary-soft text-secondary" : ""}`}><Scales size={12} />{scopeLabel}</span>
+        <span className={chip}>{directionLabel}</span>
+        {categoryPath ? <span className={chip}><Tag size={12} />{categoryPath}</span> : null}
+      </div>
       {open ? (
-        <div className="grid gap-2 border-t border-border px-3 py-2.5 text-[12px] sm:grid-cols-2">
-          <div className="flex items-start gap-2">
-            <Scales size={14} className="mt-0.5 shrink-0 text-primary" />
-            <div>
-              <p className="text-[11px] text-muted">Scope & Direction</p>
-              <p className="font-medium text-foreground">
-                {scopeLabel} · {directionLabel}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2">
-            <Tag size={14} className="mt-0.5 shrink-0 text-primary" />
-            <div>
-              <p className="text-[11px] text-muted">Matched Category</p>
-              <p className="font-medium text-foreground">{categoryPath || "Needs selection"}</p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2">
-            <FolderOpen size={14} className="mt-0.5 shrink-0 text-secondary" />
-            <div>
-              <p className="text-[11px] text-muted">Module & Counterparty</p>
-              <p className="font-medium text-foreground">
-                {matchedModule || "money"}
-                {supplierName ? ` · ${supplierName}` : ""}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2">
-            <Cpu size={14} className="mt-0.5 shrink-0 text-muted" />
-            <div>
-              <p className="text-[11px] text-muted">Model & Token Usage</p>
-              <p className="font-mono text-[11.5px] text-foreground">
-                {metadata?.provider ? `${metadata.provider}/${metadata.model ?? ""}` : "server-verified"}
-                {totalTokens > 0 ? ` · ${inputTokens} in / ${outputTokens} out` : ""}
-              </p>
-            </div>
-          </div>
-        </div>
+        <dl className="animate-fade-up mt-3 grid gap-x-6 gap-y-2 rounded-2xl bg-surface-secondary/60 p-3.5 sm:grid-cols-2">
+          <div><dt className="text-[12px] text-muted">Scope and direction</dt><dd className="font-medium">{scopeLabel} · {directionLabel}</dd></div>
+          <div><dt className="text-[12px] text-muted">Category</dt><dd className="font-medium">{categoryPath || "Needs choosing"}</dd></div>
+          <div><dt className="flex items-center gap-1 text-[12px] text-muted"><FolderOpen size={12} />Recorded in</dt><dd className="font-medium capitalize">{matchedModule || "money"}{supplierName ? ` · ${supplierName}` : ""}</dd></div>
+          {totalTokens > 0 ? (
+            <div><dt className="flex items-center gap-1 text-[12px] text-muted"><Cpu size={12} />Tokens</dt><dd className="font-medium tabular">{totalTokens.toLocaleString()} <span className="font-normal text-muted">({inputTokens} in · {outputTokens} out)</span></dd></div>
+          ) : null}
+        </dl>
       ) : null}
     </div>
   );
