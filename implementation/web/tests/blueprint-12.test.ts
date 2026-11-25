@@ -47,12 +47,11 @@ describe("Blueprint 12 AI Assistant, Imports & Automation Frontend", () => {
   });
 
   it("4. Blueprint 12 components handle loading, error, empty, permission, and text uncertainty states", () => {
-    const files = [
-      "src/components/features/ai/ai-capture-workspace.tsx",
+    const tableFiles = [
       "src/components/features/imports/csv-import-workspace.tsx",
       "src/components/features/automation/automation-jobs-page.tsx",
     ];
-    for (const rel of files) {
+    for (const rel of tableFiles) {
       const src = readFileSync(join(webRoot, rel), "utf8");
       assert.ok(src.includes("isError"), `${rel} must handle error state`);
       assert.ok(src.includes("EmptyState"), `${rel} must handle empty state`);
@@ -61,13 +60,23 @@ describe("Blueprint 12 AI Assistant, Imports & Automation Frontend", () => {
       assert.ok(src.includes("isLoading"), `${rel} must handle loading state`);
       assert.ok(src.includes("hasWorkspacePermission"), `${rel} must check workspace permissions`);
     }
-    const aiSrc = readFileSync(join(webRoot, files[0]), "utf8");
+    const aiSrc = readFileSync(join(webRoot, "src/components/features/ai/ai-capture-workspace.tsx"), "utf8");
+    assert.ok(aiSrc.includes("isError"), "ai-capture-workspace.tsx must handle error state");
+    assert.ok(aiSrc.includes("ConversationEmptyState"), "ai-capture-workspace.tsx must handle empty conversation state");
+    assert.ok(aiSrc.includes("Conversation"), "ai-capture-workspace.tsx must render Conversation AI element");
+    assert.ok(aiSrc.includes("DraftConfirmationCard"), "ai-capture-workspace.tsx must render inline DraftConfirmationCard");
+    assert.ok(aiSrc.includes("ClassificationTrace"), "ai-capture-workspace.tsx must render ClassificationTrace");
+    assert.ok(aiSrc.includes("PromptInput"), "ai-capture-workspace.tsx must render PromptInput");
+    assert.ok(aiSrc.includes("isLoading"), "ai-capture-workspace.tsx must handle loading state");
+    assert.ok(aiSrc.includes("hasWorkspacePermission"), "ai-capture-workspace.tsx must check workspace permissions");
     assert.ok(aiSrc.includes("Switch to manual entry"), "AI capture must offer manual entry fallback");
-    assert.ok(aiSrc.includes("AI-assisted"), "AI drafts must display AI-assisted label");
+    assert.ok(aiSrc.includes("AI-assisted"), "AI capture must display AI-assisted label");
   });
 
   it("5. AI & Import query keys are workspace-scoped", () => {
     assert.deepEqual(aiImportsKeys.aiUsage(9), ["bp12", 9, "ai-usage"]);
+    assert.deepEqual(aiImportsKeys.aiConversations(9), ["bp12", 9, "ai-conversations"]);
+    assert.deepEqual(aiImportsKeys.aiConversation(9, 42), ["bp12", 9, "ai-conversation", 42]);
     assert.deepEqual(aiImportsKeys.imports(9), ["bp12", 9, "imports"]);
     assert.deepEqual(aiImportsKeys.failedJobs(9), ["bp12", 9, "failed-jobs"]);
     assert.deepEqual(aiImportsKeys.automations(9), ["bp12", 9, "automations"]);

@@ -1,6 +1,9 @@
 import { apiClient, workspaceHeaders } from "./api.ts";
 import { buildQueryString } from "./utils.ts";
 import type {
+  AIChatTurnResult,
+  AIConversation,
+  AIConversationDetail,
   AIDraft,
   AIMoneyDraftResult,
   AIUsageSummary,
@@ -18,6 +21,8 @@ import type {
 
 export const aiImportsKeys = {
   aiUsage: (workspaceId: number) => ["bp12", workspaceId, "ai-usage"] as const,
+  aiConversations: (workspaceId: number) => ["bp12", workspaceId, "ai-conversations"] as const,
+  aiConversation: (workspaceId: number, conversationId: number) => ["bp12", workspaceId, "ai-conversation", conversationId] as const,
   aiDrafts: (workspaceId: number, status = "") => ["bp12", workspaceId, "ai-drafts", status] as const,
   imports: (workspaceId: number) => ["bp12", workspaceId, "imports"] as const,
   importBatch: (workspaceId: number, batchId: number) => ["bp12", workspaceId, "import-batch", batchId] as const,
@@ -32,6 +37,40 @@ function idempHeaders(workspaceId: number, idempotencyKey?: string): Readonly<Re
 }
 
 export const aiImportsApi = {
+  // AI Conversations & Chat
+  listAIConversations: (workspaceId: number) =>
+    apiClient.get<AIConversation[]>(`/api/v1/workspaces/${workspaceId}/ai/conversations`, {
+      headers: workspaceHeaders(workspaceId),
+    }),
+
+  createAIConversation: (workspaceId: number, payload: { title?: string } = {}) =>
+    apiClient.post<typeof payload, AIConversation>(`/api/v1/workspaces/${workspaceId}/ai/conversations`, payload, {
+      headers: workspaceHeaders(workspaceId),
+    }),
+
+  getAIConversation: (workspaceId: number, conversationId: number) =>
+    apiClient.get<AIConversationDetail>(`/api/v1/workspaces/${workspaceId}/ai/conversations/${conversationId}`, {
+      headers: workspaceHeaders(workspaceId),
+    }),
+
+  sendAIChatMessage: (
+    workspaceId: number,
+    conversationId: number,
+    payload: {
+      message: string;
+      scope_hint?: string;
+      direction_hint?: string;
+      expected_draft_id?: number;
+      expected_revision?: number;
+    },
+    idempotencyKey: string,
+  ) =>
+    apiClient.post<typeof payload, AIChatTurnResult>(
+      `/api/v1/workspaces/${workspaceId}/ai/conversations/${conversationId}/messages`,
+      payload,
+      { headers: idempHeaders(workspaceId, idempotencyKey) },
+    ),
+
   // AI Capture & Drafts
   getAIUsage: (workspaceId: number) =>
     apiClient.get<AIUsageSummary>(`/api/v1/workspaces/${workspaceId}/ai/usage`, {
@@ -69,6 +108,7 @@ export const aiImportsApi = {
       effective_date?: string;
       account_id?: number;
       category_id?: number;
+      supplier_name?: string;
       description?: string;
     },
   ) =>
@@ -86,10 +126,17 @@ export const aiImportsApi = {
       headers: workspaceHeaders(workspaceId),
     }),
 
-  confirmAIDraft: (workspaceId: number, draftId: number, idempotencyKey: string) =>
-    apiClient.post<object, unknown>(`/api/v1/workspaces/${workspaceId}/ai/drafts/${draftId}/commands/confirm`, {}, {
-      headers: idempHeaders(workspaceId, idempotencyKey),
-    }),
+  confirmAIDraft: (
+    workspaceId: number,
+    draftId: number,
+    idempotencyKey: string,
+    payload: { expected_revision?: number } = {},
+  ) =>
+    apiClient.post<typeof payload, { transaction: { id: number; amount_minor: string; currency: string; effective_date: string; counterparty_name?: string; notes?: string } }>(
+      `/api/v1/workspaces/${workspaceId}/ai/drafts/${draftId}/commands/confirm`,
+      payload,
+      { headers: idempHeaders(workspaceId, idempotencyKey) },
+    ),
 
   discardAIDraft: (workspaceId: number, draftId: number) =>
     apiClient.post<object, AIDraft>(`/api/v1/workspaces/${workspaceId}/ai/drafts/${draftId}/commands/discard`, {}, {

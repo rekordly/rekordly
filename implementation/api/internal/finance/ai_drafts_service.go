@@ -31,15 +31,34 @@ type CreateAIMoneyDraftInput struct {
 }
 
 type AIUsageSummary struct {
-	PlanEntitled       bool   `json:"plan_entitled"`
-	MonthlyCreditLimit int32  `json:"monthly_credit_limit"`
-	CreditsUsed        int32  `json:"credits_used"`
-	CreditsReserved    int32  `json:"credits_reserved"`
-	CreditsRemaining   int32  `json:"credits_remaining"`
-	PerUserDailyLimit  int32  `json:"per_user_daily_limit"`
-	UserDailyUsed      int64  `json:"user_daily_used"`
-	DefaultProvider    string `json:"default_provider"`
-	ProviderConfigured bool   `json:"provider_configured"`
+	PlanEntitled          bool       `json:"plan_entitled"`
+	PlanCode              string     `json:"plan_code"`
+	SubscriptionState     string     `json:"subscription_state"`
+	ModuleEnabled         bool       `json:"module_enabled"`
+	MonthlyCreditLimit    int32      `json:"monthly_credit_limit"`
+	CreditsUsed           int32      `json:"credits_used"`
+	CreditsReserved       int32      `json:"credits_reserved"`
+	CreditsRemaining      int32      `json:"credits_remaining"`
+	RecurringLimit        int64      `json:"recurring_limit"`
+	RecurringUsed         int64      `json:"recurring_used"`
+	RecurringReserved     int64      `json:"recurring_reserved"`
+	RecurringRemaining    int64      `json:"recurring_remaining"`
+	PackLimit             int64      `json:"pack_limit"`
+	PackUsed              int64      `json:"pack_used"`
+	PackReserved          int64      `json:"pack_reserved"`
+	PackRemaining         int64      `json:"pack_remaining"`
+	TotalCreditsRemaining int64      `json:"total_credits_remaining"`
+	ResetAt               *time.Time `json:"reset_at,omitempty"`
+	CanBuyPack            bool       `json:"can_buy_pack"`
+	UpgradeOptions        []string   `json:"upgrade_options"`
+	PeriodInputTokens     int64      `json:"period_input_tokens"`
+	PeriodOutputTokens    int64      `json:"period_output_tokens"`
+	PeriodTotalTokens     int64      `json:"period_total_tokens"`
+	PeriodRequestCount    int64      `json:"period_request_count"`
+	PerUserDailyLimit     int32      `json:"per_user_daily_limit"`
+	UserDailyUsed         int64      `json:"user_daily_used"`
+	DefaultProvider       string     `json:"default_provider"`
+	ProviderConfigured    bool       `json:"provider_configured"`
 }
 
 type AIMoneyDraftResult struct {
@@ -58,6 +77,7 @@ type UpdateAIDraftInput struct {
 	AccountID      *int64  `json:"account_id"`
 	CategoryID     *int64  `json:"category_id"`
 	CounterpartyID *int64  `json:"counterparty_id"`
+	SupplierName   *string `json:"supplier_name"`
 	Description    *string `json:"description"`
 }
 
@@ -76,7 +96,7 @@ var complexManualFlowPurposes = map[string]string{
 }
 
 func (s *Service) GetAIUsage(ctx context.Context, workspaceID, userID int64) (AIUsageSummary, error) {
-	quota, err := s.queries.EnsureWorkspaceAIQuota(ctx, workspaceID)
+	al, err := s.resolveEffectiveAIAllowance(ctx, workspaceID)
 	if err != nil {
 		return AIUsageSummary{}, err
 	}
@@ -87,20 +107,55 @@ func (s *Service) GetAIUsage(ctx context.Context, workspaceID, userID int64) (AI
 	if err != nil {
 		return AIUsageSummary{}, err
 	}
-	rem := quota.MonthlyCreditLimit - quota.CreditsUsed - quota.CreditsReserved
-	if rem < 0 {
-		rem = 0
+
+	tokUsage, _ := s.queries.GetWorkspaceAITokenUsageSince(ctx, db.GetWorkspaceAITokenUsageSinceParams{
+		WorkspaceID: workspaceID,
+		CreatedAt:   pgtype.Timestamptz{Time: al.PeriodStart, Valid: true},
+	})
+
+	recRem := al.RecurringLimit - al.RecurringUsed - al.RecurringReserved
+	if recRem < 0 {
+		recRem = 0
 	}
+	packRem := al.PackLimit - al.PackUsed - al.PackReserved
+	if packRem < 0 {
+		packRem = 0
+	}
+	totalRem := recRem + packRem
+	totalLimit := al.RecurringLimit + al.PackLimit
+	totalUsed := al.RecurringUsed + al.PackUsed
+	totalReserved := al.RecurringReserved + al.PackReserved
+	resetAt := al.ResetAt
+
 	return AIUsageSummary{
-		PlanEntitled:       quota.PlanEntitled,
-		MonthlyCreditLimit: quota.MonthlyCreditLimit,
-		CreditsUsed:        quota.CreditsUsed,
-		CreditsReserved:    quota.CreditsReserved,
-		CreditsRemaining:   rem,
-		PerUserDailyLimit:  quota.PerUserDailyLimit,
-		UserDailyUsed:      dailyUsed,
-		DefaultProvider:    "server-configured",
-		ProviderConfigured: s.aiOrchestrator != nil,
+		PlanEntitled:          al.PlanEntitled,
+		PlanCode:              al.PlanCode,
+		SubscriptionState:     al.SubscriptionState,
+		ModuleEnabled:         al.ModuleEnabled,
+		MonthlyCreditLimit:    int32(totalLimit),
+		CreditsUsed:           int32(totalUsed),
+		CreditsReserved:       int32(totalReserved),
+		CreditsRemaining:      int32(totalRem),
+		RecurringLimit:        al.RecurringLimit,
+		RecurringUsed:         al.RecurringUsed,
+		RecurringReserved:     al.RecurringReserved,
+		RecurringRemaining:    recRem,
+		PackLimit:             al.PackLimit,
+		PackUsed:              al.PackUsed,
+		PackReserved:          al.PackReserved,
+		PackRemaining:         packRem,
+		TotalCreditsRemaining: totalRem,
+		ResetAt:               &resetAt,
+		CanBuyPack:            al.CanBuyPack,
+		UpgradeOptions:        al.UpgradeOptions,
+		PeriodInputTokens:     tokUsage.InputTokens,
+		PeriodOutputTokens:    tokUsage.OutputTokens,
+		PeriodTotalTokens:     tokUsage.InputTokens + tokUsage.OutputTokens,
+		PeriodRequestCount:    tokUsage.RequestCount,
+		PerUserDailyLimit:     al.PerUserDailyLimit,
+		UserDailyUsed:         dailyUsed,
+		DefaultProvider:       "server-configured",
+		ProviderConfigured:    s.aiOrchestrator != nil,
 	}, nil
 }
 
@@ -108,6 +163,18 @@ func (s *Service) GetAIUsage(ctx context.Context, workspaceID, userID int64) (AI
 // invokes the configured provider (or queues a job if Async=true), validates strict JSON,
 // resolves aliases strictly inside workspaceID, and persists untrusted drafts only.
 func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int64, idempKey string, in CreateAIMoneyDraftInput) (AIMoneyDraftResult, error) {
+	return s.parseAIMoneyDraftWithContext(ctx, workspaceID, userID, idempKey, in, nil, nil, nil)
+}
+
+func (s *Service) parseAIMoneyDraftWithContext(
+	ctx context.Context,
+	workspaceID, userID int64,
+	idempKey string,
+	in CreateAIMoneyDraftInput,
+	conversationID *int64,
+	history []ai.ConversationTurn,
+	activeDraft *ai.ActiveDraftContext,
+) (AIMoneyDraftResult, error) {
 	idempKey = strings.TrimSpace(idempKey)
 	if idempKey == "" {
 		idempKey = fmt.Sprintf("ai-%d-%d-%d", workspaceID, userID, time.Now().UnixNano())
@@ -135,32 +202,9 @@ func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int
 		return AIMoneyDraftResult{}, err
 	}
 
-	quota, err := s.queries.EnsureWorkspaceAIQuota(ctx, workspaceID)
+	// Single authoritative Billing + module + daily rate-limit gate with atomic reservation.
+	billRes, err := s.reserveAICreditThroughBilling(ctx, workspaceID, userID, idempKey)
 	if err != nil {
-		return AIMoneyDraftResult{}, err
-	}
-	if !quota.PlanEntitled {
-		return AIMoneyDraftResult{}, ErrAINotEntitled
-	}
-	dailyUsed, err := s.queries.CountUserDailyAIRequests(ctx, db.CountUserDailyAIRequestsParams{
-		WorkspaceID: workspaceID,
-		UserID:      userID,
-	})
-	if err != nil {
-		return AIMoneyDraftResult{}, err
-	}
-	if dailyUsed >= int64(quota.PerUserDailyLimit) {
-		return AIMoneyDraftResult{}, ErrAIRateLimited
-	}
-
-	// Atomic credit reservation prevents concurrent requests from exceeding the limit.
-	if _, err := s.queries.ReserveWorkspaceAICredit(ctx, db.ReserveWorkspaceAICreditParams{
-		WorkspaceID:     workspaceID,
-		CreditsReserved: 1,
-	}); err != nil {
-		if isNoRows(err) {
-			return AIMoneyDraftResult{}, ErrAICreditLimitReached
-		}
 		return AIMoneyDraftResult{}, err
 	}
 
@@ -187,7 +231,7 @@ func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int
 		RedactedSummary: redacted,
 	})
 	if err != nil {
-		_, _ = s.queries.ReleaseWorkspaceAICredit(ctx, db.ReleaseWorkspaceAICreditParams{WorkspaceID: workspaceID, CreditsReserved: 1})
+		s.releaseAIBillingReservation(ctx, workspaceID, 0, billRes, "request_create_failed")
 		return AIMoneyDraftResult{}, err
 	}
 
@@ -199,17 +243,20 @@ func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int
 		CreditsReserved: 1,
 	})
 	if err != nil {
-		_, _ = s.queries.ReleaseWorkspaceAICredit(ctx, db.ReleaseWorkspaceAICreditParams{WorkspaceID: workspaceID, CreditsReserved: 1})
+		s.releaseAIBillingReservation(ctx, workspaceID, 0, billRes, "reservation_log_failed")
 		return AIMoneyDraftResult{}, err
 	}
 
 	if in.Async {
 		payloadBytes, _ := json.Marshal(map[string]any{
-			"ai_request_id":  reqRow.ID,
-			"reservation_id": resRow.ID,
-			"narration":      cleanedNarration,
-			"scope_hint":     in.ScopeHint,
-			"direction_hint": in.DirectionHint,
+			"ai_request_id":          reqRow.ID,
+			"reservation_id":         resRow.ID,
+			"billing_subject_id":     billRes.SubjectID,
+			"billing_reservation_id": billRes.BillingReservationID,
+			"billing_bucket":         billRes.Bucket,
+			"narration":              cleanedNarration,
+			"scope_hint":             in.ScopeHint,
+			"direction_hint":         in.DirectionHint,
 		})
 		jobRow, jErr := s.queries.CreateJob(ctx, db.CreateJobParams{
 			WorkspaceID:    workspaceID,
@@ -224,7 +271,7 @@ func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int
 			IdempotencyKey: pgtype.Text{String: "ai-job:" + idempKey, Valid: true},
 		})
 		if jErr != nil {
-			s.releaseReservation(ctx, workspaceID, resRow.ID)
+			s.releaseAIBillingReservation(ctx, workspaceID, resRow.ID, billRes, "job_enqueue_failed")
 			return AIMoneyDraftResult{}, jErr
 		}
 		updatedReq, _ := s.queries.UpdateAIRequestResult(ctx, db.UpdateAIRequestResultParams{
@@ -236,7 +283,7 @@ func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int
 		return AIMoneyDraftResult{Request: updatedReq, Drafts: []db.AiDraft{}, Job: &jobRow}, nil
 	}
 
-	return s.executeAIParse(ctx, workspaceID, userID, reqRow, resRow.ID, cleanedNarration, in.ScopeHint, in.DirectionHint)
+	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, resRow.ID, billRes, cleanedNarration, in.ScopeHint, in.DirectionHint, conversationID, history, activeDraft)
 }
 
 func (s *Service) executeAIParse(
@@ -244,10 +291,25 @@ func (s *Service) executeAIParse(
 	workspaceID, userID int64,
 	reqRow db.AiRequest,
 	reservationID int64,
+	billRes aiBillingReservation,
 	narration, scopeHint, directionHint string,
 ) (AIMoneyDraftResult, error) {
+	return s.executeAIParseWithContext(ctx, workspaceID, userID, reqRow, reservationID, billRes, narration, scopeHint, directionHint, nil, nil, nil)
+}
+
+func (s *Service) executeAIParseWithContext(
+	ctx context.Context,
+	workspaceID, userID int64,
+	reqRow db.AiRequest,
+	reservationID int64,
+	billRes aiBillingReservation,
+	narration, scopeHint, directionHint string,
+	conversationID *int64,
+	history []ai.ConversationTurn,
+	activeDraft *ai.ActiveDraftContext,
+) (AIMoneyDraftResult, error) {
 	if s.aiOrchestrator == nil {
-		s.releaseReservation(ctx, workspaceID, reservationID)
+		s.releaseAIBillingReservation(ctx, workspaceID, reservationID, billRes, "provider_unavailable")
 		updated, _ := s.queries.UpdateAIRequestResult(ctx, db.UpdateAIRequestResultParams{
 			ID:           reqRow.ID,
 			WorkspaceID:  workspaceID,
@@ -259,13 +321,13 @@ func (s *Service) executeAIParse(
 		}
 	}
 
-	minCtx, accMap, catMap, cpMap, wsMeta, err := s.buildMinimalAIContext(ctx, workspaceID, narration, scopeHint, directionHint)
+	domCtx, err := s.buildDomainAIContext(ctx, workspaceID, narration, scopeHint, directionHint, history, activeDraft)
 	if err != nil {
-		s.releaseReservation(ctx, workspaceID, reservationID)
+		s.releaseAIBillingReservation(ctx, workspaceID, reservationID, billRes, "context_error")
 		return AIMoneyDraftResult{}, err
 	}
 
-	orchRes, callErr := s.aiOrchestrator.Parse(ctx, minCtx)
+	orchRes, callErr := s.aiOrchestrator.Parse(ctx, domCtx.Req)
 	for _, att := range orchRes.Attempts {
 		_, _ = s.queries.CreateAIProviderUsageLog(ctx, db.CreateAIProviderUsageLogParams{
 			WorkspaceID:     workspaceID,
@@ -287,8 +349,8 @@ func (s *Service) executeAIParse(
 	}
 
 	if callErr != nil {
-		s.releaseReservation(ctx, workspaceID, reservationID)
 		cls := ai.ClassifyError(callErr)
+		s.releaseAIBillingReservation(ctx, workspaceID, reservationID, billRes, string(cls))
 		updated, _ := s.queries.UpdateAIRequestResult(ctx, db.UpdateAIRequestResultParams{
 			ID:              reqRow.ID,
 			WorkspaceID:     workspaceID,
@@ -313,8 +375,8 @@ func (s *Service) executeAIParse(
 		}
 	}
 
-	// Provider succeeded -> consume reservation exactly once.
-	s.consumeReservation(ctx, workspaceID, reservationID)
+	// Provider succeeded -> consume Billing reservation exactly once.
+	s.consumeAIBillingReservation(ctx, workspaceID, reservationID, billRes)
 
 	updatedReq, _ := s.queries.UpdateAIRequestResult(ctx, db.UpdateAIRequestResultParams{
 		ID:              reqRow.ID,
@@ -330,7 +392,7 @@ func (s *Service) executeAIParse(
 
 	drafts := make([]db.AiDraft, 0, len(orchRes.Response.Records))
 	for _, rec := range orchRes.Response.Records {
-		d, dErr := s.persistValidatedAIDraft(ctx, workspaceID, userID, reqRow.ID, rec, accMap, catMap, cpMap, wsMeta)
+		d, dErr := s.persistValidatedAIDraft(ctx, workspaceID, userID, reqRow.ID, conversationID, narration, rec, domCtx)
 		if dErr == nil {
 			drafts = append(drafts, d)
 		}
@@ -341,79 +403,20 @@ func (s *Service) executeAIParse(
 
 type wsContextMeta struct {
 	Kind         string
+	BusinessType string
 	BaseCurrency string
 	Today        string
-}
-
-func (s *Service) buildMinimalAIContext(
-	ctx context.Context,
-	workspaceID int64,
-	narration, scopeHint, directionHint string,
-) (ai.ParseMoneyDraftRequest, map[string]int64, map[string]int64, map[string]int64, wsContextMeta, error) {
-	var wsKind, wsCurrency, wsTimezone string
-	if err := s.pool.QueryRow(ctx, `SELECT kind, base_currency, timezone FROM workspaces WHERE id = $1`, workspaceID).Scan(&wsKind, &wsCurrency, &wsTimezone); err != nil {
-		return ai.ParseMoneyDraftRequest{}, nil, nil, nil, wsContextMeta{}, err
-	}
-	today := time.Now().UTC().Format("2006-01-02")
-
-	accounts, _ := s.queries.ListMoneyAccounts(ctx, db.ListMoneyAccountsParams{WorkspaceID: workspaceID})
-	accAliases := make([]ai.AliasOption, 0, 12)
-	accMap := make(map[string]int64)
-	for i, a := range accounts {
-		if !a.IsActive || i >= 12 {
-			continue
-		}
-		alias := fmt.Sprintf("acc_%d", i+1)
-		accMap[alias] = a.ID
-		accAliases = append(accAliases, ai.AliasOption{Alias: alias, Label: a.Name, Kind: a.AccountType})
-	}
-
-	cats, _ := s.queries.ListCategories(ctx, db.ListCategoriesParams{WorkspaceID: workspaceID})
-	catAliases := make([]ai.AliasOption, 0, 20)
-	catMap := make(map[string]int64)
-	for i, c := range cats {
-		if !c.IsActive || i >= 20 {
-			continue
-		}
-		alias := fmt.Sprintf("cat_%d", i+1)
-		catMap[alias] = c.ID
-		catAliases = append(catAliases, ai.AliasOption{Alias: alias, Label: c.Name, Kind: c.Direction})
-	}
-
-	cps, _ := s.queries.ListCounterparties(ctx, db.ListCounterpartiesParams{WorkspaceID: workspaceID})
-	cpAliases := make([]ai.AliasOption, 0, 15)
-	cpMap := make(map[string]int64)
-	for i, cp := range cps {
-		if !cp.IsActive || i >= 15 {
-			continue
-		}
-		alias := fmt.Sprintf("cp_%d", i+1)
-		cpMap[alias] = cp.ID
-		cpAliases = append(cpAliases, ai.AliasOption{Alias: alias, Label: cp.Name, Kind: cp.PartyType})
-	}
-
-	meta := wsContextMeta{Kind: wsKind, BaseCurrency: wsCurrency, Today: today}
-	return ai.ParseMoneyDraftRequest{
-		WorkspaceKind:       wsKind,
-		BaseCurrency:        wsCurrency,
-		Timezone:            wsTimezone,
-		CurrentDate:         today,
-		Narration:           narration,
-		ScopeHint:           scopeHint,
-		DirectionHint:       directionHint,
-		AccountAliases:      accAliases,
-		CategoryAliases:     catAliases,
-		CounterpartyAliases: cpAliases,
-	}, accMap, catMap, cpMap, meta, nil
 }
 
 func (s *Service) persistValidatedAIDraft(
 	ctx context.Context,
 	workspaceID, userID, aiRequestID int64,
+	conversationID *int64,
+	narration string,
 	rec ai.DraftRecord,
-	accMap, catMap, cpMap map[string]int64,
-	wsMeta wsContextMeta,
+	domCtx domainContextResult,
 ) (db.AiDraft, error) {
+	wsMeta := domCtx.WorkspaceMeta
 	scope := strings.ToLower(strings.TrimSpace(rec.Scope))
 	if scope != "personal" && scope != "business" {
 		scope = "unknown"
@@ -433,8 +436,14 @@ func (s *Service) persistValidatedAIDraft(
 	}
 	exp := int16(CurrencyExponent(currency))
 
+	fields := make(map[string]ai.FieldSignal, len(rec.Fields)+4)
+	for k, v := range rec.Fields {
+		fields[k] = v
+	}
 	missing := append([]string{}, rec.MissingFields...)
 	warnings := append([]string{}, rec.Warnings...)
+	clarOptions := append([]string{}, rec.ClarificationHints...)
+	clarQuestion := strings.TrimSpace(rec.ClarificationQuestion)
 
 	var amountMinor int64
 	amountMajor := strings.TrimSpace(rec.AmountMajor)
@@ -459,6 +468,15 @@ func (s *Service) persistValidatedAIDraft(
 			warnings = append(warnings, "invalid_date_cleared")
 			missing = append(missing, "effective_date")
 		}
+	} else if conversationID != nil && wsMeta.Today != "" {
+		// In conversational capture, default an unstated everyday purchase date to workspace-local today
+		// while explicitly marking it as inferred for user review.
+		if dt, err := parseDateStrict(wsMeta.Today); err == nil {
+			effDate = pgtype.Date{Time: dt, Valid: true}
+			fields["effective_date"] = ai.FieldSignal{Confidence: "medium", Source: "inferred"}
+		} else {
+			missing = append(missing, "effective_date")
+		}
 	} else {
 		missing = append(missing, "effective_date")
 	}
@@ -468,39 +486,100 @@ func (s *Service) persistValidatedAIDraft(
 	var accountAlias pgtype.Text
 	if rec.AccountAlias != nil && strings.TrimSpace(*rec.AccountAlias) != "" {
 		al := strings.TrimSpace(*rec.AccountAlias)
-		if id, ok := accMap[al]; ok {
+		if id, ok := domCtx.AccMap[al]; ok {
 			accountID = pgtype.Int8{Int64: id, Valid: true}
 			accountAlias = pgtype.Text{String: al, Valid: true}
 		} else {
 			warnings = append(warnings, "unknown_or_cross_workspace_account_alias_rejected")
 			missing = append(missing, "account")
 		}
+	} else if conversationID != nil && domCtx.SingleActiveAcc != nil {
+		accountID = pgtype.Int8{Int64: domCtx.SingleActiveAcc.ID, Valid: true}
+		fields["account"] = ai.FieldSignal{Confidence: "medium", Source: "inferred"}
 	} else {
 		missing = append(missing, "account")
 	}
 
+	// Category resolution + direction compatibility + deterministic fallback.
 	var categoryID pgtype.Int8
 	var categoryAlias pgtype.Text
+	var categoryPath string
+	wantCatDir := normalizeCategoryDirection(direction)
 	if rec.CategoryAlias != nil && strings.TrimSpace(*rec.CategoryAlias) != "" {
 		al := strings.TrimSpace(*rec.CategoryAlias)
-		if id, ok := catMap[al]; ok {
-			categoryID = pgtype.Int8{Int64: id, Valid: true}
-			categoryAlias = pgtype.Text{String: al, Valid: true}
+		if id, ok := domCtx.CatMap[al]; ok {
+			entry := domCtx.CatEntries[id]
+			entryDir := normalizeCategoryDirection(entry.Direction)
+			if wantCatDir != "" && entryDir != "" && entryDir != wantCatDir {
+				warnings = append(warnings, "category_direction_mismatch_cleared")
+				missing = append(missing, "category")
+			} else {
+				categoryID = pgtype.Int8{Int64: id, Valid: true}
+				categoryAlias = pgtype.Text{String: al, Valid: true}
+				categoryPath = entry.Path
+			}
 		} else {
 			warnings = append(warnings, "unknown_or_cross_workspace_category_alias_rejected")
 		}
 	}
+	if !categoryID.Valid && wantCatDir != "" {
+		if matched, ambigOpts := matchDeterministicCategory(domCtx.AllActiveCats, direction, narration, rec.ItemSummary); matched != nil {
+			categoryID = pgtype.Int8{Int64: matched.ID, Valid: true}
+			categoryPath = matched.Path
+			if _, exists := fields["category"]; !exists {
+				fields["category"] = ai.FieldSignal{Confidence: "medium", Source: "inferred"}
+			}
+		} else if len(ambigOpts) > 0 {
+			missing = append(missing, "category")
+			clarOptions = append(clarOptions, ambigOpts...)
+			if clarQuestion == "" {
+				clarQuestion = fmt.Sprintf("Which category fits best: %s?", strings.Join(ambigOpts, " or "))
+			}
+		}
+	}
 
+	// Counterparty & supplier extraction (preserve explicit vendor name even if new).
 	var cpID pgtype.Int8
 	var cpAlias pgtype.Text
+	supplierName := strings.TrimSpace(rec.SupplierName)
 	if rec.CounterpartyAlias != nil && strings.TrimSpace(*rec.CounterpartyAlias) != "" {
 		al := strings.TrimSpace(*rec.CounterpartyAlias)
-		if id, ok := cpMap[al]; ok {
+		if id, ok := domCtx.CPMap[al]; ok {
 			cpID = pgtype.Int8{Int64: id, Valid: true}
 			cpAlias = pgtype.Text{String: al, Valid: true}
+			if supplierName == "" {
+				supplierName = domCtx.CPNames[id]
+			}
 		} else {
 			warnings = append(warnings, "unknown_or_cross_workspace_counterparty_alias_rejected")
 		}
+	}
+	if supplierName == "" {
+		supplierName = extractSupplierFallback(narration)
+	}
+	if !cpID.Valid && supplierName != "" {
+		if id, ok := domCtx.CPByLowerName[strings.ToLower(supplierName)]; ok {
+			cpID = pgtype.Int8{Int64: id, Valid: true}
+			supplierName = domCtx.CPNames[id]
+		}
+	}
+
+	// Scope mismatch check (Personal vs Business).
+	if mismatched, mismatchQuestion := detectScopeMismatch(wsMeta.Kind, scope, narration); mismatched {
+		warnings = append(warnings, "scope_mismatch_with_workspace")
+		missing = append(missing, "scope")
+		if clarQuestion == "" {
+			clarQuestion = mismatchQuestion
+		}
+		if len(clarOptions) == 0 {
+			clarOptions = append(clarOptions, "Keep in this workspace", "Record in my other workspace instead")
+		}
+	}
+
+	// Module alignment.
+	matchedModule := strings.ToLower(strings.TrimSpace(rec.MatchedModule))
+	if matchedModule == "" {
+		matchedModule = inferMatchedModule(wsMeta.Kind, direction, purpose, domCtx.EnabledModules)
 	}
 
 	routeFlow := strings.TrimSpace(rec.RouteToManualFlow)
@@ -515,51 +594,82 @@ func (s *Service) persistValidatedAIDraft(
 	if direction == "unknown" {
 		missing = append(missing, "direction")
 	}
-	for k, sig := range rec.Fields {
+	for k, sig := range fields {
 		if sig.Confidence == "low" || sig.Confidence == "missing" {
 			missing = append(missing, k)
 		}
 	}
 	missing = uniqueStrings(missing)
 	warnings = uniqueStrings(warnings)
+	clarOptions = uniqueStrings(clarOptions)
+
+	if clarQuestion == "" && len(missing) > 0 {
+		if containsString(missing, "account") {
+			clarQuestion = "Which account did you pay from or receive into?"
+		} else if containsString(missing, "category") {
+			clarQuestion = "Which income or expense category should I use for this record?"
+		} else if containsString(missing, "amount") {
+			clarQuestion = "What was the exact amount?"
+		}
+	}
 
 	status := "draft"
-	if len(missing) > 0 || len(rec.ClarificationHints) > 0 || routeFlow != "" {
+	if len(missing) > 0 || len(clarOptions) > 0 || routeFlow != "" {
 		status = "needs_review"
 	}
 
-	confJSON, _ := json.Marshal(rec.Fields)
+	confJSON, _ := json.Marshal(fields)
 	missJSON, _ := json.Marshal(missing)
 	warnJSON, _ := json.Marshal(warnings)
-	clarJSON, _ := json.Marshal(rec.ClarificationHints)
+	clarJSON, _ := json.Marshal(clarOptions)
+
+	var convPG pgtype.Int8
+	if conversationID != nil && *conversationID > 0 {
+		convPG = pgtype.Int8{Int64: *conversationID, Valid: true}
+	}
 
 	return s.queries.CreateAIDraft(ctx, db.CreateAIDraftParams{
-		WorkspaceID:          workspaceID,
-		UserID:               userID,
-		AiRequestID:          aiRequestID,
-		SchemaVersion:        ai.SchemaVersionV1,
-		Scope:                scope,
-		Direction:            direction,
-		Purpose:              purpose,
-		AmountMajor:          amountMajor,
-		AmountMinor:          amountMinor,
-		Currency:             currency,
-		CurrencyExponent:     exp,
-		EffectiveDate:        effDate,
-		AccountID:            accountID,
-		AccountAlias:         accountAlias,
-		CategoryID:           categoryID,
-		CategoryAlias:        categoryAlias,
-		CounterpartyID:       cpID,
-		CounterpartyAlias:    cpAlias,
-		Description:          strings.TrimSpace(rec.Description),
-		FieldConfidence:      confJSON,
-		MissingFields:        missJSON,
-		Warnings:             warnJSON,
-		ClarificationOptions: clarJSON,
-		RouteToManualFlow:    pgtype.Text{String: routeFlow, Valid: routeFlow != ""},
-		Status:               status,
+		WorkspaceID:           workspaceID,
+		UserID:                userID,
+		AiRequestID:           aiRequestID,
+		ConversationID:        convPG,
+		SchemaVersion:         ai.SchemaVersionV1,
+		Scope:                 scope,
+		Direction:             direction,
+		Purpose:               purpose,
+		AmountMajor:           amountMajor,
+		AmountMinor:           amountMinor,
+		Currency:              currency,
+		CurrencyExponent:      exp,
+		EffectiveDate:         effDate,
+		AccountID:             accountID,
+		AccountAlias:          accountAlias,
+		CategoryID:            categoryID,
+		CategoryAlias:         categoryAlias,
+		CounterpartyID:        cpID,
+		CounterpartyAlias:     cpAlias,
+		SupplierName:          supplierName,
+		CategoryPath:          categoryPath,
+		MatchedModule:         matchedModule,
+		AssistantSummary:      strings.TrimSpace(rec.AssistantSummary),
+		ClarificationQuestion: clarQuestion,
+		Description:           strings.TrimSpace(rec.Description),
+		FieldConfidence:       confJSON,
+		MissingFields:         missJSON,
+		Warnings:              warnJSON,
+		ClarificationOptions:  clarJSON,
+		RouteToManualFlow:     pgtype.Text{String: routeFlow, Valid: routeFlow != ""},
+		Status:                status,
 	})
+}
+
+func containsString(items []string, target string) bool {
+	for _, it := range items {
+		if it == target {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) GetAIRequest(ctx context.Context, workspaceID, requestID int64) (AIMoneyDraftResult, error) {
@@ -652,6 +762,7 @@ func (s *Service) UpdateAIDraft(ctx context.Context, workspaceID, draftID int64,
 	}
 
 	catID := cur.CategoryID
+	catPath := cur.CategoryPath
 	if in.CategoryID != nil {
 		cat, err := s.queries.GetCategoryByID(ctx, db.GetCategoryByIDParams{ID: *in.CategoryID, WorkspaceID: workspaceID})
 		if isNoRows(err) || !cat.IsActive {
@@ -661,11 +772,21 @@ func (s *Service) UpdateAIDraft(ctx context.Context, workspaceID, draftID int64,
 			return db.AiDraft{}, err
 		}
 		catID = pgtype.Int8{Int64: cat.ID, Valid: true}
+		catPath = cat.Name
+		if cat.ParentID.Valid {
+			if pCat, pErr := s.queries.GetCategoryByID(ctx, db.GetCategoryByIDParams{ID: cat.ParentID.Int64, WorkspaceID: workspaceID}); pErr == nil {
+				catPath = pCat.Name + " > " + cat.Name
+			}
+		}
 	}
 
 	cpID := cur.CounterpartyID
+	supplierName := cur.SupplierName
 	if in.CounterpartyID != nil {
 		cpID = pgtype.Int8{Int64: *in.CounterpartyID, Valid: true}
+	}
+	if in.SupplierName != nil {
+		supplierName = strings.TrimSpace(*in.SupplierName)
 	}
 
 	desc := cur.Description
@@ -695,31 +816,59 @@ func (s *Service) UpdateAIDraft(ctx context.Context, workspaceID, draftID int64,
 		routeFlow = target
 	}
 
+	// Re-evaluate warnings & clarification state after user edits.
+	var prevWarnings []string
+	_ = json.Unmarshal(cur.Warnings, &prevWarnings)
+	nextWarnings := make([]string, 0, len(prevWarnings))
+	for _, w := range prevWarnings {
+		if w == "scope_mismatch_with_workspace" && in.Scope != nil {
+			continue
+		}
+		if w == "category_direction_mismatch_cleared" && in.CategoryID != nil {
+			continue
+		}
+		if w == "unknown_or_cross_workspace_account_alias_rejected" && in.AccountID != nil {
+			continue
+		}
+		nextWarnings = append(nextWarnings, w)
+	}
+
 	status := "draft"
 	if len(missing) > 0 || routeFlow != "" {
 		status = "needs_review"
 	}
 
 	missJSON, _ := json.Marshal(missing)
+	warnJSON, _ := json.Marshal(nextWarnings)
+	clarOpts := cur.ClarificationOptions
+	clarQ := cur.ClarificationQuestion
+	if status == "draft" {
+		clarOpts = []byte(`[]`)
+		clarQ = ""
+	}
 	return s.queries.UpdateAIDraftFields(ctx, db.UpdateAIDraftFieldsParams{
-		ID:                draftID,
-		WorkspaceID:       workspaceID,
-		Scope:             scope,
-		Direction:         dir,
-		Purpose:           purpose,
-		AmountMajor:       amtMajor,
-		AmountMinor:       amtMinor,
-		Currency:          currency,
-		CurrencyExponent:  exp,
-		EffectiveDate:     effDate,
-		AccountID:         accID,
-		CategoryID:        catID,
-		CounterpartyID:    cpID,
-		Description:       desc,
-		MissingFields:     missJSON,
-		Warnings:          cur.Warnings,
-		RouteToManualFlow: pgtype.Text{String: routeFlow, Valid: routeFlow != ""},
-		Status:            status,
+		ID:                    draftID,
+		WorkspaceID:           workspaceID,
+		Scope:                 scope,
+		Direction:             dir,
+		Purpose:               purpose,
+		AmountMajor:           amtMajor,
+		AmountMinor:           amtMinor,
+		Currency:              currency,
+		CurrencyExponent:      exp,
+		EffectiveDate:         effDate,
+		AccountID:             accID,
+		CategoryID:            catID,
+		CounterpartyID:        cpID,
+		SupplierName:          supplierName,
+		CategoryPath:          catPath,
+		Description:           desc,
+		MissingFields:         missJSON,
+		Warnings:              warnJSON,
+		ClarificationOptions:  clarOpts,
+		ClarificationQuestion: clarQ,
+		RouteToManualFlow:     pgtype.Text{String: routeFlow, Valid: routeFlow != ""},
+		Status:                status,
 	})
 }
 
@@ -751,8 +900,24 @@ func (s *Service) PreviewAIDraftEffect(ctx context.Context, workspaceID, draftID
 	})
 }
 
+type ConfirmAIDraftInput struct {
+	ExpectedRevision *int32 `json:"expected_revision"`
+}
+
 // ConfirmAIDraft validates readiness and delegates exclusively to deterministic CreateTransaction.
 func (s *Service) ConfirmAIDraft(ctx context.Context, workspaceID, userID, draftID int64, idempKey string) (TransactionDetail, error) {
+	return s.ConfirmAIDraftWithOptions(ctx, workspaceID, userID, draftID, idempKey, ConfirmAIDraftInput{})
+}
+
+// ConfirmAIDraftWithOptions enforces optimistic revision locking, preserves supplier/counterparty
+// details, prevents duplicate posting via deterministic idempotency, and appends a conversation
+// receipt message only after the database write succeeds.
+func (s *Service) ConfirmAIDraftWithOptions(
+	ctx context.Context,
+	workspaceID, userID, draftID int64,
+	idempKey string,
+	opts ConfirmAIDraftInput,
+) (TransactionDetail, error) {
 	d, err := s.queries.GetAIDraftByID(ctx, db.GetAIDraftByIDParams{ID: draftID, WorkspaceID: workspaceID})
 	if isNoRows(err) {
 		return TransactionDetail{}, ErrNotFound
@@ -763,21 +928,45 @@ func (s *Service) ConfirmAIDraft(ctx context.Context, workspaceID, userID, draft
 	if d.Status == "confirmed" && d.ConfirmedRecordID.Valid {
 		return s.GetTransaction(ctx, workspaceID, d.ConfirmedRecordID.Int64)
 	}
+	if opts.ExpectedRevision != nil && *opts.ExpectedRevision != d.Revision {
+		return TransactionDetail{}, ErrAIDraftRevisionMismatch
+	}
 	if d.Status != "draft" || d.AmountMinor <= 0 || !d.EffectiveDate.Valid || !d.AccountID.Valid || (d.RouteToManualFlow.Valid && d.RouteToManualFlow.String != "") {
 		return TransactionDetail{}, ErrAIDraftRequiresReview
 	}
 	if d.Direction != "money_in" && d.Direction != "money_out" {
 		return TransactionDetail{}, ErrAIDraftRequiresReview
 	}
+	var warnings []string
+	_ = json.Unmarshal(d.Warnings, &warnings)
+	if containsString(warnings, "scope_mismatch_with_workspace") {
+		return TransactionDetail{}, ErrAIDraftRequiresReview
+	}
 
-	if idempKey == "" {
-		idempKey = fmt.Sprintf("confirm-ai-draft-%d-%d", workspaceID, d.ID)
+	// Deterministic fallback key bound to workspace + draft prevents double-posting even across retries.
+	canonicalIdemp := fmt.Sprintf("confirm-ai-draft-%d-%d", workspaceID, d.ID)
+	if strings.TrimSpace(idempKey) != "" {
+		// Still guard duplicate confirm via canonical key when draft already moved; use caller key on first attempt.
+		canonicalIdemp = strings.TrimSpace(idempKey)
 	}
 
 	var catID *int64
 	if d.CategoryID.Valid {
 		catID = &d.CategoryID.Int64
 	}
+
+	counterpartyName := strings.TrimSpace(d.SupplierName)
+	if counterpartyName == "" && d.CounterpartyID.Valid {
+		if cps, cpErr := s.queries.ListCounterparties(ctx, db.ListCounterpartiesParams{WorkspaceID: workspaceID}); cpErr == nil {
+			for _, cp := range cps {
+				if cp.ID == d.CounterpartyID.Int64 {
+					counterpartyName = cp.Name
+					break
+				}
+			}
+		}
+	}
+
 	purpose := d.Purpose
 	if purpose == "unknown" || purpose == "" {
 		if d.Scope == "personal" {
@@ -796,28 +985,77 @@ func (s *Service) ConfirmAIDraft(ctx context.Context, workspaceID, userID, draft
 	}
 
 	txDetail, err := s.CreateTransaction(ctx, workspaceID, userID, CreateTransactionInput{
-		Direction:      d.Direction,
-		Status:         "posted",
-		AmountMinor:    d.AmountMinor,
-		Currency:       d.Currency,
-		EffectiveDate:  d.EffectiveDate.Time.Format("2006-01-02"),
-		MoneyAccountID: d.AccountID.Int64,
-		CategoryID:     catID,
-		Purpose:        purpose,
-		Notes:          d.Description,
-		Reference:      fmt.Sprintf("ai-draft-%d", d.ID),
-		IdempotencyKey: idempKey,
+		Direction:        d.Direction,
+		Status:           "posted",
+		AmountMinor:      d.AmountMinor,
+		Currency:         strings.TrimSpace(d.Currency),
+		EffectiveDate:    d.EffectiveDate.Time.Format("2006-01-02"),
+		MoneyAccountID:   d.AccountID.Int64,
+		CategoryID:       catID,
+		CounterpartyName: counterpartyName,
+		Purpose:          purpose,
+		Notes:            d.Description,
+		Reference:        fmt.Sprintf("ai-draft-%d", d.ID),
+		IdempotencyKey:   canonicalIdemp,
 	})
 	if err != nil {
 		return TransactionDetail{}, err
 	}
 
-	_, _ = s.queries.MarkAIDraftConfirmed(ctx, db.MarkAIDraftConfirmedParams{
+	confirmedDraft, markErr := s.queries.MarkAIDraftConfirmedAtRevision(ctx, db.MarkAIDraftConfirmedAtRevisionParams{
 		ID:                  d.ID,
 		WorkspaceID:         workspaceID,
+		Revision:            d.Revision,
 		ConfirmedRecordType: pgtype.Text{String: "money_transaction", Valid: true},
 		ConfirmedRecordID:   pgtype.Int8{Int64: txDetail.Transaction.ID, Valid: true},
 	})
+	if markErr != nil {
+		// Fallback to non-revision mark only if the transaction already succeeded on our idempotency key.
+		confirmedDraft, _ = s.queries.MarkAIDraftConfirmed(ctx, db.MarkAIDraftConfirmedParams{
+			ID:                  d.ID,
+			WorkspaceID:         workspaceID,
+			ConfirmedRecordType: pgtype.Text{String: "money_transaction", Valid: true},
+			ConfirmedRecordID:   pgtype.Int8{Int64: txDetail.Transaction.ID, Valid: true},
+		})
+	}
+
+	if d.ConversationID.Valid {
+		route := confirmedTransactionRoute(txDetail.Transaction.Direction, txDetail.Transaction.ID)
+		recID := txDetail.Transaction.ID
+		metaBytes, _ := json.Marshal(AIMessageMetadata{
+			Action:               "draft_confirmed",
+			Scope:                d.Scope,
+			Direction:            d.Direction,
+			CategoryPath:         d.CategoryPath,
+			MatchedModule:        d.MatchedModule,
+			SupplierName:         counterpartyName,
+			ConfirmedRecordID:    &recID,
+			ConfirmedRecordRoute: route,
+		})
+		summary := fmt.Sprintf("Recorded %s %s", strings.TrimSpace(d.Currency), d.AmountMajor)
+		if counterpartyName != "" {
+			summary += fmt.Sprintf(" (%s)", counterpartyName)
+		}
+		if d.Description != "" {
+			summary += fmt.Sprintf(" — %s", d.Description)
+		}
+		summary += fmt.Sprintf(" as record #%d.", txDetail.Transaction.ID)
+
+		_, _ = s.queries.CreateAIMessage(ctx, db.CreateAIMessageParams{
+			ConversationID: d.ConversationID.Int64,
+			WorkspaceID:    workspaceID,
+			Role:           "assistant",
+			Content:        summary,
+			AiDraftID:      pgtype.Int8{Int64: d.ID, Valid: true},
+			DraftRevision:  pgtype.Int4{Int32: confirmedDraft.Revision, Valid: true},
+			Metadata:       metaBytes,
+		})
+		_ = s.queries.TouchAIConversation(ctx, db.TouchAIConversationParams{
+			ID:          d.ConversationID.Int64,
+			WorkspaceID: workspaceID,
+		})
+	}
+
 	return txDetail, nil
 }
 
