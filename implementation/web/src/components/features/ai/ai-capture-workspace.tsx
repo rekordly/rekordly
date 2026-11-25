@@ -46,10 +46,11 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   const workspaceKind = isBusiness ? "business" : "personal";
 
   const canUseAI = hasWorkspacePermission(scope, PERMISSIONS.AI_USE);
-  const canConfirm =
-    hasWorkspacePermission(scope, PERMISSIONS.MONEY_CREATE) ||
-    hasWorkspacePermission(scope, PERMISSIONS.PURCHASES_CREATE) ||
-    hasWorkspacePermission(scope, PERMISSIONS.IMPORTS_CONFIRM);
+  const canConfirm = hasWorkspacePermission(scope, [
+    PERMISSIONS.MONEY_CREATE ?? "money.create",
+    PERMISSIONS.PURCHASES_CREATE ?? "purchases.create",
+    PERMISSIONS.IMPORTS_CONFIRM,
+  ]);
 
   const [selectedConvId, setSelectedConvId] = useState<number | null>(null);
   const [composerText, setComposerText] = useState("");

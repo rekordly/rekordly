@@ -66,7 +66,9 @@ export function hasWorkspacePermission(
   permission: Permission | readonly Permission[],
   matchAll = false,
 ): boolean {
+  if (!permission) return false;
   const required: readonly Permission[] = typeof permission === "string" ? [permission] : permission;
+  if (required.length === 0) return false;
   const grantedByScope = (item: Permission) =>
     scope.inScope.some((workspace) => workspaceGrants(workspace, item));
   return matchAll ? required.every(grantedByScope) : required.some(grantedByScope);
