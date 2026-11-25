@@ -11,9 +11,9 @@ import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
 import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
-import { StatCard } from "@/components/ui/stat-card";
+import { KpiCard, KpiRow } from "@/components/ui/cards";
 import { billingApi, billingKeys } from "@/lib/billing";
-import { formatDate } from "@/lib/format";
+import { capitalise, formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
 import { PERMISSIONS } from "@/lib/permissions-catalog";
 import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-store";
@@ -118,44 +118,16 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
         <Alert status="info" title="Payment confirmation pending" description="We are verifying your checkout with Paystack. Do not retry payment blindly." />
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          tag="Current plan"
-          tone="primary"
-          compact
-          isLoading={snapQ.isPending}
-          title={plan ? `${plan.display_name} (v${plan.version})` : "—"}
-          description={snap ? `Mode: ${snap.commercial_mode.replaceAll("_", " ")}` : ""}
-          icon={<CreditCard size={22} />}
-        />
-        <StatCard
-          tag="Price"
-          tone="secondary"
-          compact
-          isLoading={snapQ.isPending}
-          title={plan ? formatMinorAmount(plan.price_minor, plan.currency, 2) : "—"}
-          description={plan ? `${plan.billing_interval} · rev #${snap?.entitlement_revision ?? 1}` : ""}
-          icon={<ShieldCheck size={22} />}
-        />
-        <StatCard
-          tag="Lifecycle state"
-          tone={sub?.state === "active" ? "success" : "warning"}
-          compact
-          isLoading={snapQ.isPending}
-          title={sub ? sub.state.replaceAll("_", " ") : "—"}
-          description={sub?.paid_through_at ? `Paid through ${formatDate(sub.paid_through_at)}` : "Beta grant"}
-          icon={<WarningCircle size={22} />}
-        />
-        <StatCard
-          tag="Billing subject"
-          tone="secondary"
-          compact
-          isLoading={snapQ.isPending}
-          title={snap?.subject.subject_type === "business" ? "Business Owner" : "Personal Owner"}
-          description={snap?.subject.billing_email || snap?.subject.billing_name || "Workspace owner"}
-          icon={<Gauge size={22} />}
-        />
-      </div>
+      <KpiRow>
+        <KpiCard tone="accent" icon={CreditCard} label="Current plan" loading={snapQ.isPending}
+          value={plan ? plan.display_name : "—"} hint={snap ? capitalise(snap.commercial_mode.replaceAll("_", " ")) : undefined} />
+        <KpiCard icon={ShieldCheck} label="Price" loading={snapQ.isPending}
+          value={plan ? formatMinorAmount(plan.price_minor, plan.currency, 2) : "—"} hint={plan ? `Per ${plan.billing_interval.replace(/ly$/, "").replace("annual", "year")}` : undefined} />
+        <KpiCard icon={WarningCircle} label="Status" loading={snapQ.isPending}
+          value={sub ? capitalise(sub.state.replaceAll("_", " ")) : "—"} hint={sub?.paid_through_at ? `Paid through ${formatDate(sub.paid_through_at)}` : "Beta access"} />
+        <KpiCard icon={Gauge} label="Billed to" loading={snapQ.isPending}
+          value={snap?.subject.subject_type === "business" ? "Business" : "Personal"} hint={snap?.subject.billing_email || snap?.subject.billing_name || "Workspace owner"} />
+      </KpiRow>
 
       <div className="flex flex-wrap gap-2">
         <Link href="/billing/downgrade">

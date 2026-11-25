@@ -72,7 +72,7 @@ function greeting() {
 /** The one reason AI can't be used right now, with what to do about it. */
 function blockingNotice(usage: AIUsageSummary | undefined): { title: string; description: ReactNode; actions: ReactNode } | null {
   if (!usage) return null;
-  const manual = <Link href="/transactions/new"><AppButton size="sm" variant="ghost" label="Enter it yourself" /></Link>;
+  const manual = <Link href="/transactions/new"><AppButton size="sm" variant="ghost" label="Switch to manual entry" /></Link>;
   if (usage.module_enabled === false) {
     return { title: "AI is turned off for this space", description: "Turn it on in Settings → Features.", actions: <><Link href="/settings"><AppButton size="sm" variant="secondary" label="Open settings" /></Link>{manual}</> };
   }
@@ -259,7 +259,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
       <Page>
         <PageHeader title="Rekordly AI" />
         <Alert status="warning" title="You can't use AI in this space" description="Ask the owner for access, or enter records yourself." />
-        <Link href="/transactions/new"><AppButton label="Enter it yourself" /></Link>
+        <Link href="/transactions/new"><AppButton label="Switch to manual entry" /></Link>
       </Page>
     );
   }
@@ -288,6 +288,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         leading={<span className="rounded-full bg-surface-secondary px-2.5 py-1 text-[12px] font-medium text-muted">{isBusiness ? "Business" : "Personal"} · {currency}</span>}
         trailing={<CreditsContext usage={usage.data} />}
       />
+      <p className="text-center text-[12px] text-muted">AI-assisted · Nothing is recorded until you confirm.</p>
     </div>
   );
 
@@ -304,7 +305,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         <div className="flex shrink-0 items-center gap-2">
           {!empty ? <AppButton size="sm" variant="ghost" startContent={<NotePencil size={16} />} label="New chat" onPress={startNewChat} /> : null}
           <ActionsMenu items={[
-            { key: "manual", label: "Enter it yourself", icon: <Receipt />, href: "/transactions/new" },
+            { key: "manual", label: "Switch to manual entry", icon: <Receipt />, href: "/transactions/new" },
             { key: "billing", label: "Billing & credits", icon: <CreditCard />, href: "/billing" },
           ]} />
         </div>
@@ -321,7 +322,6 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
             disabled={blocked}
             onSelect={(text) => (blocked ? setComposerText(text) : sendMessageMutation.mutate(text))}
           />
-          <p className="mt-6 text-center text-[12px] text-muted">Nothing is recorded until you confirm.</p>
         </ConversationEmptyState>
       ) : (
         <>

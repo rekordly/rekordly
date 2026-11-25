@@ -11,11 +11,15 @@ export default function OnboardingLayout({ children }: { children: ReactNode }) 
       <ProtectedRoute>
         <OnboardingRoute>
           <main className="min-h-dvh bg-background text-foreground">
-            <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-6">
-              <span className="font-heading text-xl font-bold tracking-tight text-primary">Rekordly</span>
+            <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5 sm:px-6">
+              <span className="inline-flex items-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
+                <img src="/logo.png" alt="" className="size-7 object-contain" />
+                <span className="font-heading text-xl font-bold tracking-tight">Rekordly</span>
+              </span>
               <ThemeToggle />
             </header>
-            <div className="mx-auto max-w-5xl px-6 pb-12">{children}</div>
+            <div className="mx-auto max-w-5xl px-4 pb-12 sm:px-6">{children}</div>
           </main>
         </OnboardingRoute>
       </ProtectedRoute>
