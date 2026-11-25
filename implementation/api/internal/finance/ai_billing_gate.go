@@ -2,7 +2,6 @@ package finance
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -84,42 +83,6 @@ func (s *Service) resolveEffectiveAIAllowance(ctx context.Context, workspaceID i
 
 	effectivePlan := snap.Plan
 	effectiveFeatures := snap.Features
-
-	// Honor any due scheduled downgrade/plan change whose effective_at has passed
-	// even if Billing's background applier has not flipped subscriptions.plan_version_id yet.
-	var dueTargetPlanID int64
-	dueErr := s.pool.QueryRow(ctx, `
-		SELECT target_plan_version_id
-		FROM subscription_changes
-		WHERE subscription_id = $1 AND status = 'scheduled' AND effective_at <= $2
-		ORDER BY effective_at DESC, id DESC
-		LIMIT 1`, snap.Subscription.ID, now).Scan(&dueTargetPlanID)
-	if dueErr == nil && dueTargetPlanID > 0 && dueTargetPlanID != snap.Plan.ID {
-		if targetPlan, pErr := s.queries.GetPlanVersionByID(ctx, dueTargetPlanID); pErr == nil {
-			if targetDefs, dErr := s.queries.ListPlanEntitlementDefinitions(ctx, targetPlan.ID); dErr == nil {
-				effectivePlan = targetPlan
-				updatedFeatures := make(map[FeatureKey]ResolvedEntitlement, len(effectiveFeatures))
-				for k, v := range effectiveFeatures {
-					updatedFeatures[k] = v
-				}
-				for _, td := range targetDefs {
-					fk := FeatureKey(td.FeatureKey)
-					if fk == FeatAIDraftMonthly {
-						updatedFeatures[fk] = ResolvedEntitlement{
-							FeatureKey:  fk,
-							GrantType:   td.GrantType,
-							BoolValue:   td.BoolValue.Bool,
-							IntValue:    td.IntValue.Int64,
-							TextValue:   td.TextValue.String,
-							PeriodModel: td.PeriodModel,
-							Source:      fmt.Sprintf("scheduled_plan:%s:v%d", targetPlan.PlanCode, targetPlan.Version),
-						}
-					}
-				}
-				effectiveFeatures = updatedFeatures
-			}
-		}
-	}
 
 	subState := strings.ToLower(strings.TrimSpace(snap.Subscription.State))
 	recurringLimit := effectiveFeatures[FeatAIDraftMonthly].IntValue

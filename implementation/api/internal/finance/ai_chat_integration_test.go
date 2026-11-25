@@ -428,6 +428,20 @@ func TestAIChat_ExhaustedAllowancePackUpgradeAndDowngrade(t *testing.T) {
 	require.Equal(t, int64(0), usageAfterPack.RecurringRemaining)
 	require.Equal(t, int64(1), usageAfterPack.PackUsed)
 	require.Equal(t, int64(99), usageAfterPack.PackRemaining)
+	meters, err := svc.GetUsageSummary(ctx, subj.ID)
+	require.NoError(t, err)
+	var matchingMeters int
+	for _, meter := range meters {
+		if meter.FeatureKey != finance.FeatAIDraftMonthly {
+			continue
+		}
+		matchingMeters++
+		require.Equal(t, usageAfterPack.RecurringUsed, meter.Consumed)
+		require.Equal(t, usageAfterPack.RecurringLimit, meter.Limit)
+		require.NotNil(t, meter.PurchasedCreditsRemaining)
+		require.Equal(t, usageAfterPack.PackRemaining, *meter.PurchasedCreditsRemaining)
+	}
+	require.Equal(t, 1, matchingMeters)
 
 	// Upgrade to business_monthly (300 monthly credits) -> immediately raises recurring allowance.
 	_, err = pool.Exec(ctx, `UPDATE subscriptions SET plan_version_id = $1, state = 'active', entitlement_revision = entitlement_revision + 1 WHERE id = $2`, bizPlanID, sub.ID)
@@ -455,6 +469,9 @@ func TestAIChat_ExhaustedAllowancePackUpgradeAndDowngrade(t *testing.T) {
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO subscription_changes (billing_subject_id, subscription_id, source_plan_version_id, target_plan_version_id, status, effective_at, idempotency_key) VALUES ($1, $2, $3, $4, 'scheduled', $5, $6)`,
 		subj.ID, sub.ID, bizPlanID, freePlanID, time.Now().UTC().Add(-2*time.Minute), fmt.Sprintf("dg-test-%d", wsID))
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, `UPDATE subscriptions SET paid_through_at = now() - interval '2 minutes' WHERE id = $1`, sub.ID)
 	require.NoError(t, err)
 
 	// Mid-conversation downgrade takes effect immediately: 11 recurring used > 10 free limit -> blocked!
