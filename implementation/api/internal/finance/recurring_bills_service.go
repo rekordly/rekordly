@@ -215,13 +215,11 @@ func (s *Service) CreateRecurringBill(ctx context.Context, workspaceID, userID i
 		if err := s.ensureDefaultCategories(ctx, workspaceID, workspace.Kind); err != nil {
 			return db.RecurringBill{}, err
 		}
-		category, err := s.queries.GetCategoryByNameAndDirection(ctx, db.GetCategoryByNameAndDirectionParams{
-			WorkspaceID: workspaceID, Lower: "Bills & subscriptions", Direction: "money_out",
-		})
+		categoryID, err := s.defaultBillCategoryID(ctx, workspaceID)
 		if err != nil {
 			return db.RecurringBill{}, err
 		}
-		in.CategoryID = category.ID
+		in.CategoryID = categoryID
 	}
 	f, err := validateRecurringBill(ctx, s.queries, workspaceID, currency, in)
 	if err != nil {
@@ -454,4 +452,25 @@ func (s *Service) postRecurringBillPayment(ctx context.Context, q *db.Queries, w
 	post.MoneyTransactionID = pgtype.Int8{Int64: record.Transaction.ID, Valid: true}
 	post.LedgerEntryID = pgtype.Int8{Int64: record.LedgerEntry.ID, Valid: true}
 	return nil
+}
+
+// defaultBillCategoryNames is where a recurring bill goes when no category is
+// chosen: the older "Bills & subscriptions" category when a workspace still has
+// it, otherwise "Software & subscriptions" from the current default tree, which
+// every Personal and Business workspace is seeded with.
+var defaultBillCategoryNames = []string{"Bills & subscriptions", "Software & subscriptions"}
+
+func (s *Service) defaultBillCategoryID(ctx context.Context, workspaceID int64) (int64, error) {
+	for _, name := range defaultBillCategoryNames {
+		category, err := s.queries.GetCategoryByNameAndDirection(ctx, db.GetCategoryByNameAndDirectionParams{
+			WorkspaceID: workspaceID, Lower: name, Direction: "money_out",
+		})
+		if err == nil {
+			return category.ID, nil
+		}
+		if !isNoRows(err) {
+			return 0, err
+		}
+	}
+	return 0, errors.New("choose a category for this bill")
 }

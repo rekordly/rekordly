@@ -120,13 +120,13 @@ func TestDefaultCategoriesAreIdempotentAndWorkspaceScoped(t *testing.T) {
 		require.NotEqual(t, "personal", category.Scope)
 	}
 	require.Len(t, income, len(byName), "seeding twice must not duplicate categories")
-	main, ok := byName["Business & trade income"]
+	main, ok := byName["Service revenue"]
 	require.True(t, ok)
 	require.False(t, main.ParentID.Valid)
-	sub, ok := byName["Commission"]
+	sub, ok := byName["Service fees"]
 	require.True(t, ok)
 	require.Equal(t, main.ID, sub.ParentID.Int64)
-	_, personalOnly := byName["Employment income"]
+	_, personalOnly := byName["Employment"]
 	require.False(t, personalOnly, "personal-only categories stay out of business workspaces")
 
 	expenses, err := svc.ListCategories(ctx, wsID, "money_out", "business")

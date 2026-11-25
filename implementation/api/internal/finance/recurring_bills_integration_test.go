@@ -40,7 +40,7 @@ func TestRecurringBillPaymentsPostOnceAndKeepMonthEnd(t *testing.T) {
 	require.Equal(t, "Internet provider", automaticallyCategorized.PayeeName.String)
 	var categoryName string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT name FROM categories WHERE workspace_id = $1 AND id = $2`, workspace, automaticallyCategorized.CategoryID).Scan(&categoryName))
-	require.Equal(t, "Bills & subscriptions", categoryName)
+	require.Equal(t, "Software & subscriptions", categoryName)
 
 	_, err = service.GetRecurringBillDetail(ctx, otherWorkspace, bill.ID, 0)
 	require.ErrorIs(t, err, finance.ErrNotFound)
