@@ -3,6 +3,8 @@
 import { ArrowUp } from "@phosphor-icons/react";
 import React, { useRef } from "react";
 
+import { Suggestion, Suggestions } from "./suggestion";
+
 export interface PromptInputProps {
   value: string;
   onChange: (value: string) => void;
@@ -15,6 +17,9 @@ export interface PromptInputProps {
   leading?: React.ReactNode;
   /** Right of the footer, before the send button, e.g. the credits ring. */
   trailing?: React.ReactNode;
+  /** Right of the footer, before `trailing`: a ModelSelector and/or EffortSelector. */
+  modelSelector?: React.ReactNode;
+  /** One-click replies shown as a Suggestions row above the box. */
   quickActions?: string[];
   onQuickAction?: (text: string) => void;
   autoFocus?: boolean;
@@ -35,6 +40,7 @@ export function PromptInput({
   maxLength = 2000,
   leading,
   trailing,
+  modelSelector,
   quickActions = [],
   onQuickAction,
   autoFocus,
@@ -55,19 +61,11 @@ export function PromptInput({
   return (
     <div className="space-y-2">
       {quickActions.length > 0 && onQuickAction ? (
-        <div className="flex flex-wrap gap-2">
+        <Suggestions>
           {quickActions.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              disabled={disabled || isLoading}
-              onClick={() => onQuickAction(chip)}
-              className="h-7 cursor-pointer rounded-full border border-border bg-surface px-3 text-[12px] font-medium transition-colors hover:bg-surface-secondary disabled:opacity-50"
-            >
-              {chip}
-            </button>
+            <Suggestion key={chip} suggestion={chip} onClick={onQuickAction} disabled={disabled || isLoading} />
           ))}
-        </div>
+        </Suggestions>
       ) : null}
       <form
         onSubmit={(event) => {
@@ -98,6 +96,7 @@ export function PromptInput({
           <div className="flex min-w-0 items-center gap-1">{leading}</div>
           <div className="flex shrink-0 items-center gap-1">
             {nearLimit ? <span className="px-2 text-[12px] text-muted tabular">{value.length}/{maxLength}</span> : null}
+            {modelSelector}
             {trailing}
             <button
               type="submit"

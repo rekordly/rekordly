@@ -34,8 +34,8 @@ import {
   MessageThinking,
   PromptInput,
   PromptNotice,
-  Suggestions,
-  type SuggestionItem,
+  StarterPrompts,
+  type StarterPrompt,
 } from "@/components/ai-elements";
 import { ActionsMenu } from "@/components/ui/actions-menu";
 import { Alert } from "@/components/ui/alert";
@@ -54,13 +54,13 @@ import type { AIDraft, AIUsageSummary } from "@/types/ai-imports";
 
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 
-const BUSINESS_SUGGESTIONS: SuggestionItem[] = [
+const BUSINESS_SUGGESTIONS: StarterPrompt[] = [
   { text: "Bought printer paper for ₦12,000 from OfficeMart", icon: <ShoppingBag /> },
   { text: "Paid ₦45,000 for diesel at Total today", icon: <GasPump /> },
   { text: "Received ₦150,000 from Ada for branding", icon: <HandCoins /> },
 ];
 
-const PERSONAL_SUGGESTIONS: SuggestionItem[] = [
+const PERSONAL_SUGGESTIONS: StarterPrompt[] = [
   { text: "Spent ₦12,000 on groceries at Shoprite", icon: <ShoppingBag /> },
   { text: "Paid ₦8,000 for my internet data", icon: <WifiHigh /> },
   { text: "Received my ₦350,000 salary", icon: <HandCoins /> },
@@ -324,7 +324,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
           subtitle="What would you like to record?"
         >
           {composer}
-          <Suggestions
+          <StarterPrompts
             items={isBusiness ? BUSINESS_SUGGESTIONS : PERSONAL_SUGGESTIONS}
             disabled={blocked}
             onSelect={(text) => (blocked ? setComposerText(text) : send(text))}

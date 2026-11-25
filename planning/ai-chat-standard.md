@@ -90,10 +90,38 @@ When a reply only confirms a record was saved, show **one line, with no box**:
   - **Right:** the credits ring, then the send button.
 - **Send button:** a round 32px button in the brand colour (`bg-primary`, white arrow, `hover:bg-primary-hover`). It is faded while empty and shows a spinner while sending.
 - **The box clears the moment a message is sent.** If sending fails, the text comes back into the box.
-- Quick replies (for example "Confirm and record" or the clarification options) sit above the composer as small outlined pills (h-7, 12px).
+- Quick replies (for example "Confirm and record" or the clarification options) sit above the composer as a `Suggestions` row (see §7).
+- **Model and effort** (only where the backend accepts them) go in the `modelSelector` slot, right side, before the credits ring (see §8).
 - When AI can't be used, show **one** `PromptNotice` above the composer: a title, one line, and its fixes on the right. Always include "Switch to manual entry".
 
-## 7. Credits (`CreditsContext`)
+## 7. Suggestions (`Suggestions`, `Suggestion`)
+
+- A suggestion is a prompt sent in one click. **The label is the message**: send it as is.
+- `Suggestions` is one row right above the composer. It scrolls sideways with no scrollbar when the pills don't fit, and fades the edge that has more.
+- `Suggestion` is an outlined pill (h-8, 13px, `shrink-0`, never wraps). It may have a 15px icon.
+- Keep labels short (2–5 words). Show at most about six.
+- The vertical starter list on the new-chat screen is `StarterPrompts`, not `Suggestions`.
+
+## 8. Model selector (`ModelSelector`, `EffortSelector`)
+
+- Two small menus in the composer footer: the model, then the effort. They sit in `PromptInput`'s `modelSelector` slot.
+- Triggers are quiet text buttons (h-8, 12px, muted, caret). The model trigger shows the model name. The effort trigger reads "Effort Medium".
+- The menus open upward (`top end`). Models are grouped under small headings, with a separator between groups. Each item shows its name, an optional one-line muted description, and a brand-colour check when selected. Picking an item closes the menu.
+- Send the chosen `model` and `effort` with the message. Never show the selector if the backend ignores them.
+- Use Rekordly words in names and descriptions ("Fast", "Thinks longer, uses more credits"), not vendor jargon.
+
+## 9. Tasks (`TaskList`, `Task`)
+
+- Shows the work Rekordly is doing, step by step, as it happens: reading a receipt, matching a supplier, checking a budget.
+- Put one `TaskList` at the top of an AI reply, above the text. A reply can have several tasks.
+- Each `Task` is one line: a status mark, then the title. Click it to open the steps, which sit under a left rule.
+- **Status comes from the steps:** any error → red warning mark; any running → spinner and medium weight; all done → muted check.
+- A task is **open while it runs and closes when done**, unless the person has toggled it.
+- **Title tense:** present while running ("Reading the receipt"), past when done ("Read the receipt"), "Couldn't …" on error.
+- A step can link to a record (`href`) or have its own icon.
+- Use Task when steps appear as the work goes. If every step is known up front, show a plan instead.
+
+## 10. Credits (`CreditsContext`)
 
 - **Trigger:** a 16px ring plus "12%", muted, h-8, inside the composer footer. The ring turns orange at 75% and red at 90%.
 - **Popover:** 256px wide, `p-3`, 13px text, `gap-3`. It contains:
@@ -103,12 +131,12 @@ When a reply only confirms a record was saved, show **one line, with no box**:
   - a small centred "Add credits" or "Billing & plans" link
 - Format numbers short: 8420 → 8.4k.
 
-## 8. "How Rekordly read this" (`ClassificationTrace`)
+## 11. "How Rekordly read this" (`ClassificationTrace`)
 
 - One muted line, collapsed by default: `› Read as Business · Expense · Office supplies`.
 - Clicking it opens a small list (Scope, Category, Recorded in, Tokens) with a left rule. No boxed panel and no chips.
 
-## 9. Header and navigation
+## 12. Header and navigation
 
 - **Left:** a history icon button (opens the **Chats** `PickerDrawer`, with search and a "New chat" footer button), then the chat title.
 - **Right:**
@@ -116,7 +144,7 @@ When a reply only confirms a record was saved, show **one line, with no box**:
   - `ActionsMenu` with **Switch to manual entry** and **Billing & credits**
 - **Switch to manual entry opens the "What happened?" drawer.** It never opens a new page. The drawer has a search box at the top that filters the record types. On `/capture` it hides "Describe it to AI".
 
-## 10. Words
+## 13. Words
 
 - Sentence case. Short. No "As an AI…".
 - The assistant is **Rekordly**. Use "AI" only in "AI-assisted" and "AI credits".
@@ -132,6 +160,9 @@ When a reply only confirms a record was saved, show **one line, with no box**:
 - [ ] Draft card fits its content, 2×2 details, one primary "Confirm & record"
 - [ ] Recorded = green check + "Recorded"; "View record" in normal text colour; receipt alone has no box
 - [ ] Composer border and send button in the brand colour; box clears on send
+- [ ] Quick replies use `Suggestions`/`Suggestion`; the label is sent as is
+- [ ] Model and effort menus sit in `modelSelector`, only when the backend uses them
+- [ ] Tasks: one line each, open while running, past-tense title when done
 - [ ] Credits popover is 256px, compact rows, short numbers
 - [ ] "Switch to manual entry" opens the searchable drawer
 - [ ] Theme tokens only; works in light and dark

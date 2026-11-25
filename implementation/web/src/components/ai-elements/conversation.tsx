@@ -86,13 +86,16 @@ export function ConversationEmptyState({ icon, title, subtitle, children }: Conv
   );
 }
 
-export interface SuggestionItem {
+export interface StarterPrompt {
   text: string;
   icon: React.ReactNode;
 }
 
-/** Starter prompts under the composer: one tidy row each. */
-export function Suggestions({ items, onSelect, disabled }: { items: SuggestionItem[]; onSelect: (text: string) => void; disabled?: boolean }) {
+/**
+ * Starter prompts on the new-chat screen, under the composer: one tidy row
+ * each. For one-click replies above the composer, use `Suggestions`.
+ */
+export function StarterPrompts({ items, onSelect, disabled }: { items: StarterPrompt[]; onSelect: (text: string) => void; disabled?: boolean }) {
   return (
     <ul className="mt-4 divide-y divide-separator px-1">
       {items.map((item) => (
