@@ -1342,6 +1342,9 @@ func (s *Service) activeResourceLimit(ctx context.Context, workspaceID int64, fe
 }
 
 func checkMoneyAccountCapacity(ctx context.Context, tx pgx.Tx, workspaceID, limit int64) error {
+	if limit < 0 {
+		return nil
+	}
 	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
 		return err
 	}
@@ -1356,6 +1359,9 @@ func checkMoneyAccountCapacity(ctx context.Context, tx pgx.Tx, workspaceID, limi
 }
 
 func checkCustomCategoryCapacity(ctx context.Context, tx pgx.Tx, workspaceID, limit int64) error {
+	if limit < 0 {
+		return nil
+	}
 	var count int64
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM categories WHERE workspace_id = $1 AND is_active AND NOT is_system`, workspaceID).Scan(&count); err != nil {
 		return err

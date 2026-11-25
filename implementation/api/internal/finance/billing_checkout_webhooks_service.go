@@ -700,11 +700,7 @@ func (s *Service) activateCheckoutIntent(ctx context.Context, intent db.Checkout
 	if !plan.IsAddon && sub.PlanVersionID == plan.ID && sub.PaidThroughAt.Valid && sub.PaidThroughAt.Time.After(now) {
 		base = sub.PaidThroughAt.Time
 	}
-	if plan.BillingInterval == "yearly" {
-		nextPaidThrough = base.AddDate(1, 0, 0)
-	} else {
-		nextPaidThrough = base.AddDate(0, 1, 0)
-	}
+	nextPaidThrough = addBillingInterval(base, plan.BillingInterval)
 
 	if !plan.IsAddon {
 		if _, err := tx.Exec(ctx, `UPDATE subscription_changes SET status = 'cancelled'
@@ -1144,7 +1140,7 @@ func (s *Service) PurchaseAddon(ctx context.Context, subjectID int64, idempKey s
 	}
 	var exp pgtype.Timestamptz
 	if addon.BillingInterval != "once" {
-		exp = pgtype.Timestamptz{Time: time.Now().UTC().AddDate(0, 1, 0), Valid: true}
+		exp = pgtype.Timestamptz{Time: addBillingInterval(time.Now().UTC(), addon.BillingInterval), Valid: true}
 	}
 	return s.queries.CreateAddonInstance(ctx, db.CreateAddonInstanceParams{
 		BillingSubjectID:   subjectID,
@@ -1581,4 +1577,77 @@ func (s *Service) linkPaystackRecurringCheckout(ctx context.Context, subscriptio
 		return alreadyLinked, err
 	}
 	return true, tx.Commit(ctx)
+}
+
+// addBillingInterval advances base by 1, 3, 6, or 12 months for recurring billing intervals.
+func addBillingInterval(base time.Time, interval string) time.Time {
+	switch strings.ToLower(strings.TrimSpace(interval)) {
+	case "quarterly":
+		return base.AddDate(0, 3, 0)
+	case "half_yearly":
+		return base.AddDate(0, 6, 0)
+	case "yearly", "annually":
+		return base.AddDate(1, 0, 0)
+	default:
+		return base.AddDate(0, 1, 0)
+	}
+}
+
+// SyncPaystackRecurringPlans ensures every available paid recurring plan version has a
+// mapped Paystack recurring plan code in paystack_billing_plans.
+func (s *Service) SyncPaystackRecurringPlans(ctx context.Context) (int, error) {
+	creator, ok := s.paymentProvider.(interface {
+		CreateRecurringPlan(context.Context, string, string, int64, string) (string, error)
+	})
+	if !ok {
+		return 0, billing.ErrProviderUnavailable
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT pv.id, pv.display_name, pv.billing_interval, pv.price_minor, pv.currency
+		FROM plan_versions pv
+		LEFT JOIN paystack_billing_plans pbp ON pbp.plan_version_id = pv.id
+		WHERE pv.is_available = true
+		  AND pv.is_addon = false
+		  AND pv.price_minor > 0
+		  AND pv.billing_interval <> 'once'
+		  AND pbp.plan_version_id IS NULL
+		ORDER BY pv.tier_rank ASC, pv.price_minor ASC, pv.id ASC`)
+	if err != nil {
+		return 0, err
+	}
+	type unmappedPlan struct {
+		id       int64
+		name     string
+		interval string
+		price    int64
+		currency string
+	}
+	var pending []unmappedPlan
+	for rows.Next() {
+		var p unmappedPlan
+		if err := rows.Scan(&p.id, &p.name, &p.interval, &p.price, &p.currency); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		pending = append(pending, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	synced := 0
+	for _, p := range pending {
+		code, err := creator.CreateRecurringPlan(ctx, p.name, p.interval, p.price, p.currency)
+		if err != nil {
+			return synced, err
+		}
+		if _, err := s.pool.Exec(ctx, `
+			INSERT INTO paystack_billing_plans (plan_version_id, provider_plan_code)
+			VALUES ($1, $2)
+			ON CONFLICT (plan_version_id) DO NOTHING`, p.id, code); err != nil {
+			return synced, err
+		}
+		synced++
+	}
+	return synced, nil
 }

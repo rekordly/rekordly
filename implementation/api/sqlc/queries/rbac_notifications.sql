@@ -67,7 +67,21 @@ RETURNING id, kind, name, slug, base_currency, timezone, business_type, country,
 
 -- name: ListWorkspaceMembers :many
 SELECT m.id, m.workspace_id, m.user_id, m.role_id, m.is_owner, m.outlet_scope, m.status, m.joined_at,
-       u.display_name, r.code AS role_code, r.name AS role_name
+       u.display_name, r.code AS role_code, r.name AS role_name,
+       COALESCE((
+           SELECT ai.normalized_identifier
+           FROM auth_identities ai
+           WHERE ai.user_id = m.user_id AND ai.provider = 'email' AND ai.status = 'active'
+           ORDER BY ai.id ASC
+           LIMIT 1
+       ), '')::text AS email,
+       COALESCE((
+           SELECT sm.id
+           FROM staff_members sm
+           WHERE sm.workspace_id = m.workspace_id AND sm.membership_id = m.id
+           ORDER BY sm.id ASC
+           LIMIT 1
+       ), 0)::bigint AS staff_member_id
 FROM memberships m
 JOIN users u ON u.id = m.user_id
 JOIN roles r ON r.id = m.role_id
@@ -75,10 +89,15 @@ WHERE m.workspace_id = $1 AND m.status <> 'removed'
 ORDER BY m.is_owner DESC, m.joined_at ASC;
 
 -- name: ListWorkspaceRoles :many
-SELECT id, workspace_id, code, name, is_system
-FROM roles
-WHERE workspace_id = $1 OR is_system = true
-ORDER BY id ASC;
+SELECT r.id, r.workspace_id, r.code, r.name, r.description, r.is_system,
+       (
+           SELECT COUNT(*)::bigint
+           FROM memberships m
+           WHERE m.workspace_id = $1 AND m.role_id = r.id AND m.status = 'active'
+       ) AS member_count
+FROM roles r
+WHERE r.workspace_id = $1 OR r.is_system = true
+ORDER BY r.is_system DESC, r.id ASC;
 
 -- name: ListWorkspaceInvitations :many
 SELECT i.id, i.workspace_id, i.role_id, r.code AS role_code, r.name AS role_name,

@@ -17,7 +17,7 @@ FROM plan_versions
 WHERE is_available = true
   AND (sqlc.narg('subject_type')::text IS NULL OR subject_type = sqlc.narg('subject_type')::text)
   AND (sqlc.narg('is_addon')::boolean IS NULL OR is_addon = sqlc.narg('is_addon')::boolean)
-ORDER BY is_addon ASC, price_minor ASC, id ASC;
+ORDER BY is_addon ASC, tier_rank ASC, price_minor ASC, id ASC;
 
 -- name: GetPlanVersionByID :one
 SELECT * FROM plan_versions WHERE id = $1;

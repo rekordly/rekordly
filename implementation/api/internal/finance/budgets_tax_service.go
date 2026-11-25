@@ -690,6 +690,9 @@ func (s *Service) budgetLimit(ctx context.Context, workspaceID int64) (int64, er
 }
 
 func checkBudgetCapacity(ctx context.Context, tx pgx.Tx, q *db.Queries, workspaceID, limit int64) error {
+	if limit < 0 {
+		return nil
+	}
 	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
 		return err
 	}

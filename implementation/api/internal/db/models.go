@@ -1699,6 +1699,7 @@ type Invitation struct {
 	RevokedAt             pgtype.Timestamptz `json:"revoked_at"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	StaffMemberID         pgtype.Int8        `json:"staff_member_id"`
 }
 
 type Invoice struct {
@@ -2670,6 +2671,10 @@ type PlanVersion struct {
 	EffectiveFrom     pgtype.Timestamptz `json:"effective_from"`
 	EffectiveTo       pgtype.Timestamptz `json:"effective_to"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	TierCode          string             `json:"tier_code"`
+	TierRank          int32              `json:"tier_rank"`
+	Description       string             `json:"description"`
+	IsPopular         bool               `json:"is_popular"`
 }
 
 type PolicyAcceptance struct {
@@ -3328,6 +3333,7 @@ type Role struct {
 	IsSystem    bool               `json:"is_system"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	Description string             `json:"description"`
 }
 
 type RolePermission struct {
@@ -3637,6 +3643,7 @@ type StaffMember struct {
 	IdempotencyKey    pgtype.Text        `json:"idempotency_key"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	MembershipID      pgtype.Int8        `json:"membership_id"`
 }
 
 type StaffPaySetup struct {

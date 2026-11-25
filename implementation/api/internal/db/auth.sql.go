@@ -15,7 +15,7 @@ const acceptInvitation = `-- name: AcceptInvitation :one
 UPDATE invitations
 SET status = 'accepted', accepted_by_user_id = $2, accepted_at = now(), updated_at = now()
 WHERE id = $1 AND status = 'pending' AND expires_at > now()
-RETURNING id, workspace_id, invited_by_user_id, accepted_by_user_id, role_id, destination_normalized, destination_digest, token_digest, outlet_scope, status, expires_at, accepted_at, revoked_at, created_at, updated_at
+RETURNING id, workspace_id, invited_by_user_id, accepted_by_user_id, role_id, destination_normalized, destination_digest, token_digest, outlet_scope, status, expires_at, accepted_at, revoked_at, created_at, updated_at, staff_member_id
 `
 
 type AcceptInvitationParams struct {
@@ -42,6 +42,7 @@ func (q *Queries) AcceptInvitation(ctx context.Context, arg AcceptInvitationPara
 		&i.RevokedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StaffMemberID,
 	)
 	return i, err
 }
@@ -1124,7 +1125,7 @@ func (q *Queries) GetActiveUserIDByEmail(ctx context.Context, normalizedIdentifi
 }
 
 const getInvitationByTokenDigestForUpdate = `-- name: GetInvitationByTokenDigestForUpdate :one
-SELECT id, workspace_id, invited_by_user_id, accepted_by_user_id, role_id, destination_normalized, destination_digest, token_digest, outlet_scope, status, expires_at, accepted_at, revoked_at, created_at, updated_at FROM invitations WHERE token_digest = $1 FOR UPDATE
+SELECT id, workspace_id, invited_by_user_id, accepted_by_user_id, role_id, destination_normalized, destination_digest, token_digest, outlet_scope, status, expires_at, accepted_at, revoked_at, created_at, updated_at, staff_member_id FROM invitations WHERE token_digest = $1 FOR UPDATE
 `
 
 func (q *Queries) GetInvitationByTokenDigestForUpdate(ctx context.Context, tokenDigest []byte) (Invitation, error) {
@@ -1146,6 +1147,7 @@ func (q *Queries) GetInvitationByTokenDigestForUpdate(ctx context.Context, token
 		&i.RevokedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StaffMemberID,
 	)
 	return i, err
 }

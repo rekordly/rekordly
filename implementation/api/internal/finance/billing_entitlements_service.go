@@ -178,7 +178,7 @@ func (s *Service) ResolveSubjectForWorkspace(ctx context.Context, workspaceID in
 		}
 		var paidThrough pgtype.Timestamptz
 		if pv.PriceMinor > 0 {
-			paidThrough = pgtype.Timestamptz{Time: time.Now().UTC().AddDate(0, 1, 0), Valid: true}
+			paidThrough = pgtype.Timestamptz{Time: addBillingInterval(time.Now().UTC(), pv.BillingInterval), Valid: true}
 		}
 		sub, err = s.queries.CreateSubscription(ctx, db.CreateSubscriptionParams{
 			BillingSubjectID: subj.ID,
@@ -302,28 +302,38 @@ func (s *Service) ResolveEntitlements(ctx context.Context, subjectID int64) (Sub
 		switch ad.AddonType {
 		case "extra_staff":
 			f := features[FeatBusinessStaffMax]
-			f.IntValue += qty
-			features[FeatBusinessStaffMax] = f
+			if f.IntValue >= 0 {
+				f.IntValue += qty
+				features[FeatBusinessStaffMax] = f
+			}
 		case "extra_outlet":
 			f := features[FeatBusinessOutletsMax]
-			f.IntValue += qty
-			features[FeatBusinessOutletsMax] = f
+			if f.IntValue >= 0 {
+				f.IntValue += qty
+				features[FeatBusinessOutletsMax] = f
+			}
 		case "additional_business":
 			f := features[FeatBusinessOwnedMax]
-			f.IntValue += qty
-			features[FeatBusinessOwnedMax] = f
+			if f.IntValue >= 0 {
+				f.IntValue += qty
+				features[FeatBusinessOwnedMax] = f
+			}
 		case "custom_domain":
 			f := features[FeatBusinessCustomDomainMax]
-			f.IntValue += qty
-			features[FeatBusinessCustomDomainMax] = f
+			if f.IntValue >= 0 {
+				f.IntValue += qty
+				features[FeatBusinessCustomDomainMax] = f
+			}
 		case "ai_credit_pack":
 			f := features[FeatAIDraftPackBalance]
 			f.IntValue += 100 * qty
 			features[FeatAIDraftPackBalance] = f
 		case "storage_pack":
 			f := features[FeatAttachmentsStorageBytes]
-			f.IntValue += 10 * 1024 * 1024 * 1024 * qty
-			features[FeatAttachmentsStorageBytes] = f
+			if f.IntValue >= 0 {
+				f.IntValue += 10 * 1024 * 1024 * 1024 * qty
+				features[FeatAttachmentsStorageBytes] = f
+			}
 		}
 	}
 
@@ -432,7 +442,7 @@ func (s *Service) CheckFeature(ctx context.Context, workspaceID int64, feature F
 	}
 
 	limit := def.IntValue
-	if currentCount >= limit {
+	if limit >= 0 && currentCount >= limit {
 		return EntitlementDecision{
 			Allowed: false, Feature: feature, ReasonCode: "LIMIT_REACHED",
 			PlanCode: snap.Plan.PlanCode, Current: strconv.FormatInt(currentCount, 10), Limit: strconv.FormatInt(limit, 10),
@@ -505,7 +515,7 @@ func (s *Service) ReserveUsage(ctx context.Context, workspaceID int64, feature F
 	}
 
 	used := counter.Consumed + counter.Reserved + counter.ManualAdjustment
-	if used+units > def.IntValue {
+	if def.IntValue >= 0 && used+units > def.IntValue {
 		return db.UsageReservation{}, EntitlementDecision{
 			Allowed: false, Feature: feature, ReasonCode: "LIMIT_REACHED", PlanCode: snap.Plan.PlanCode,
 			Current: strconv.FormatInt(used, 10), Limit: strconv.FormatInt(def.IntValue, 10),
@@ -684,7 +694,16 @@ func (s *Service) GetUsageSummary(ctx context.Context, subjectID int64) ([]Usage
 		case FeatBudgetsActiveMax:
 			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM budgets WHERE workspace_id = $1 AND is_active = true`, snap.Subject.WorkspaceID).Scan(&used)
 		case FeatBusinessStaffMax:
-			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM memberships wm JOIN roles r ON r.id = wm.role_id WHERE wm.workspace_id = $1 AND wm.status = 'active' AND NOT wm.is_owner AND r.code <> 'accountant'`, snap.Subject.WorkspaceID).Scan(&used)
+			// Login seats count active non-owner memberships plus pending invitations.
+			// Payroll staff_members never count as login seats.
+			_ = s.pool.QueryRow(ctx, `
+				SELECT (
+					SELECT COUNT(*) FROM memberships wm
+					WHERE wm.workspace_id = $1 AND wm.status = 'active' AND NOT wm.is_owner
+				) + (
+					SELECT COUNT(*) FROM invitations inv
+					WHERE inv.workspace_id = $1 AND inv.status = 'pending' AND inv.expires_at > now()
+				)`, snap.Subject.WorkspaceID).Scan(&used)
 		case FeatBusinessOutletsMax:
 			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM inventory_locations WHERE workspace_id = $1 AND is_active = true`, snap.Subject.WorkspaceID).Scan(&used)
 		}
@@ -752,7 +771,7 @@ func (s *Service) GetDowngradeImpact(ctx context.Context, subjectID, targetPlanV
 		} else if !ok {
 			continue
 		}
-		if (tDef.GrantType == "integer" || !ok) && m.Consumed > limit {
+		if (tDef.GrantType == "integer" || !ok) && limit >= 0 && m.Consumed > limit {
 			requiresSelect = true
 			excess = append(excess, DowngradeExcessItem{
 				ResourceType: string(m.FeatureKey),
@@ -863,7 +882,10 @@ func (s *Service) effectiveAIDraftLimit(ctx context.Context, quota db.WorkspaceA
 		return 0, err
 	}
 	limit := snapshot.Features[FeatAIDraftMonthly].IntValue
-	if limit <= 0 {
+	if limit < 0 {
+		return quota.MonthlyCreditLimit, nil
+	}
+	if limit == 0 {
 		return 0, nil
 	}
 	if limit >= int64(quota.MonthlyCreditLimit) {
@@ -872,13 +894,10 @@ func (s *Service) effectiveAIDraftLimit(ctx context.Context, quota db.WorkspaceA
 	return int32(limit), nil
 }
 
-// InvitationSeatLimit returns the effective staff or accountant capacity.
-func (s *Service) InvitationSeatLimit(ctx context.Context, workspaceID int64, roleCode string) (int64, error) {
-	feature := FeatBusinessStaffMax
-	if roleCode == "accountant" {
-		feature = FeatBusinessAccountantMax
-	}
-	return s.activeResourceLimit(ctx, workspaceID, feature)
+// InvitationSeatLimit returns the effective login seat capacity (business.staff.active.max).
+// -1 means unlimited.
+func (s *Service) InvitationSeatLimit(ctx context.Context, workspaceID int64, _ string) (int64, error) {
+	return s.activeResourceLimit(ctx, workspaceID, FeatBusinessStaffMax)
 }
 
 func recordUsageMonth(now time.Time, timezone string) (time.Time, time.Time) {
@@ -910,6 +929,9 @@ func countConfirmedRecords(ctx context.Context, conn interface {
 }
 
 func checkRecordCapacity(ctx context.Context, tx pgx.Tx, q *db.Queries, workspaceID, limit int64) error {
+	if limit < 0 {
+		return nil
+	}
 	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
 		return err
 	}

@@ -463,7 +463,7 @@ INSERT INTO staff_members (
     start_date, status, idempotency_key
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'active', $14
-) RETURNING id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at
+) RETURNING id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at, membership_id
 `
 
 type CreateStaffMemberParams struct {
@@ -522,6 +522,7 @@ func (q *Queries) CreateStaffMember(ctx context.Context, arg CreateStaffMemberPa
 		&i.IdempotencyKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MembershipID,
 	)
 	return i, err
 }
@@ -1014,7 +1015,7 @@ func (q *Queries) GetSalarySlipByIdempotency(ctx context.Context, arg GetSalaryS
 }
 
 const getStaffMemberByID = `-- name: GetStaffMemberByID :one
-SELECT id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at FROM staff_members
+SELECT id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at, membership_id FROM staff_members
 WHERE id = $1 AND workspace_id = $2
 `
 
@@ -1046,12 +1047,13 @@ func (q *Queries) GetStaffMemberByID(ctx context.Context, arg GetStaffMemberByID
 		&i.IdempotencyKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MembershipID,
 	)
 	return i, err
 }
 
 const getStaffMemberByIdempotency = `-- name: GetStaffMemberByIdempotency :one
-SELECT id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at FROM staff_members
+SELECT id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at, membership_id FROM staff_members
 WHERE workspace_id = $1 AND idempotency_key = $2
 `
 
@@ -1083,6 +1085,7 @@ func (q *Queries) GetStaffMemberByIdempotency(ctx context.Context, arg GetStaffM
 		&i.IdempotencyKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MembershipID,
 	)
 	return i, err
 }
@@ -1473,7 +1476,7 @@ func (q *Queries) ListSalarySlips(ctx context.Context, arg ListSalarySlipsParams
 }
 
 const listStaffMembers = `-- name: ListStaffMembers :many
-SELECT id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at FROM staff_members
+SELECT id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at, membership_id FROM staff_members
 WHERE workspace_id = $1
   AND ($3::text IS NULL OR status = $3)
 ORDER BY status ASC, full_name ASC, id DESC
@@ -1515,6 +1518,7 @@ func (q *Queries) ListStaffMembers(ctx context.Context, arg ListStaffMembersPara
 			&i.IdempotencyKey,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MembershipID,
 		); err != nil {
 			return nil, err
 		}
@@ -1729,7 +1733,7 @@ SET status = 'left',
     end_date = $3,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at
+RETURNING id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at, membership_id
 `
 
 type MarkStaffMemberLeftParams struct {
@@ -1761,6 +1765,7 @@ func (q *Queries) MarkStaffMemberLeft(ctx context.Context, arg MarkStaffMemberLe
 		&i.IdempotencyKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MembershipID,
 	)
 	return i, err
 }
@@ -1894,7 +1899,7 @@ SET full_name = $3,
     start_date = $12,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at
+RETURNING id, workspace_id, full_name, role, phone, email, pay_type, base_pay_minor, currency, currency_exponent, bank_name, bank_account_number, bank_account_name, start_date, end_date, status, idempotency_key, created_at, updated_at, membership_id
 `
 
 type UpdateStaffMemberParams struct {
@@ -1948,6 +1953,7 @@ func (q *Queries) UpdateStaffMember(ctx context.Context, arg UpdateStaffMemberPa
 		&i.IdempotencyKey,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MembershipID,
 	)
 	return i, err
 }

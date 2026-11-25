@@ -13,6 +13,7 @@ func TestStockTransferLifecycleAndVariance(t *testing.T) {
 	ws, user := createTestWorkspace(t, pool, "transfer-ws")
 	svc := finance.NewService(pool)
 	ctx := context.Background()
+	setWorkspacePlan(t, pool, svc, ws, "business_growth_monthly")
 
 	// 1. Create two outlets: Central Warehouse & Victoria Island Outlet
 	wh, err := svc.CreateOutlet(ctx, ws, user, finance.CreateOutletInput{

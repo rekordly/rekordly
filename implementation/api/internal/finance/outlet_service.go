@@ -168,7 +168,7 @@ func (s *Service) CreateOutlet(ctx context.Context, workspaceID, userID int64, i
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM inventory_locations WHERE workspace_id = $1 AND is_active`, workspaceID).Scan(&active); err != nil {
 			return OutletView{}, err
 		}
-		if active >= outletLimit {
+		if outletLimit >= 0 && active >= outletLimit {
 			return OutletView{}, ErrPlanLimitReached
 		}
 	}
@@ -383,7 +383,7 @@ func (s *Service) UpdateOutlet(ctx context.Context, workspaceID, outletID int64,
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM inventory_locations WHERE workspace_id = $1 AND is_active`, workspaceID).Scan(&active); err != nil {
 			return OutletView{}, err
 		}
-		if active >= outletLimit {
+		if outletLimit >= 0 && active >= outletLimit {
 			return OutletView{}, ErrPlanLimitReached
 		}
 	}

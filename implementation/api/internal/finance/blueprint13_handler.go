@@ -109,11 +109,11 @@ func (h *Handler) listPlans(c *gin.Context) {
 		planIDs = append(planIDs, plan.ID)
 	}
 	rows, err := h.service.pool.Query(c.Request.Context(), `
-		SELECT plan.id, mapping.plan_version_id IS NOT NULL, definition.feature_key, definition.int_value
+		SELECT plan.id, mapping.plan_version_id IS NOT NULL,
+		       definition.feature_key, definition.grant_type, definition.bool_value, definition.int_value
 		FROM plan_versions plan
 		LEFT JOIN paystack_billing_plans mapping ON mapping.plan_version_id = plan.id
 		LEFT JOIN plan_entitlement_definitions definition ON definition.plan_version_id = plan.id
-			AND definition.feature_key IN ('records.confirmed.monthly', 'ai.draft.monthly', 'business.staff.active.max', 'business.outlets.active.max')
 		WHERE plan.id = ANY($1::bigint[])`, planIDs)
 	if err != nil {
 		writeBlueprint13Error(c, err)
@@ -122,21 +122,36 @@ func (h *Handler) listPlans(c *gin.Context) {
 	defer rows.Close()
 	mapped := make(map[int64]bool)
 	limits := make(map[int64]map[string]int64)
+	features := make(map[int64]map[string]bool)
 	for rows.Next() {
 		var id int64
 		var recurring bool
-		var feature *string
-		var limit *int64
-		if err := rows.Scan(&id, &recurring, &feature, &limit); err != nil {
+		var feature, grantType *string
+		var boolVal *bool
+		var intVal *int64
+		if err := rows.Scan(&id, &recurring, &feature, &grantType, &boolVal, &intVal); err != nil {
 			writeBlueprint13Error(c, err)
 			return
 		}
 		mapped[id] = recurring
-		if feature != nil && limit != nil {
-			if limits[id] == nil {
-				limits[id] = make(map[string]int64)
+		if feature == nil || grantType == nil {
+			continue
+		}
+		switch *grantType {
+		case "boolean":
+			if boolVal != nil {
+				if features[id] == nil {
+					features[id] = make(map[string]bool)
+				}
+				features[id][*feature] = *boolVal
 			}
-			limits[id][*feature] = *limit
+		case "integer", "metered", "config":
+			if intVal != nil {
+				if limits[id] == nil {
+					limits[id] = make(map[string]int64)
+				}
+				limits[id][*feature] = *intVal
+			}
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -148,11 +163,17 @@ func (h *Handler) listPlans(c *gin.Context) {
 		PriceMinor         string           `json:"price_minor"`
 		AutoRenewAvailable bool             `json:"auto_renew_available"`
 		Limits             map[string]int64 `json:"limits,omitempty"`
+		Features           map[string]bool  `json:"features,omitempty"`
 	}
 	plans := make([]planView, 0, len(res))
 	for _, plan := range res {
-		plans = append(plans, planView{PlanVersion: plan, PriceMinor: strconv.FormatInt(plan.PriceMinor, 10),
-			AutoRenewAvailable: !plan.IsAddon && plan.PriceMinor > 0 && mapped[plan.ID], Limits: limits[plan.ID]})
+		plans = append(plans, planView{
+			PlanVersion:        plan,
+			PriceMinor:         strconv.FormatInt(plan.PriceMinor, 10),
+			AutoRenewAvailable: !plan.IsAddon && plan.PriceMinor > 0 && mapped[plan.ID],
+			Limits:             limits[plan.ID],
+			Features:           features[plan.ID],
+		})
 	}
 	c.JSON(http.StatusOK, gin.H{"data": plans})
 }

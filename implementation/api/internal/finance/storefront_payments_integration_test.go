@@ -923,6 +923,7 @@ func TestStorefrontPickupHoldCodeAndManualMarkPaid(t *testing.T) {
 	wsOther, _ := createTestWorkspace(t, pool, "sf-pickup-other")
 
 	svc := finance.NewService(pool)
+	setWorkspacePlan(t, pool, svc, ws, "business_growth_monthly")
 
 	defaultOutlet, err := svc.CreateOutlet(ctx, ws, user, finance.CreateOutletInput{
 		Name: "Head Office", LocationType: "warehouse", IsDefault: true,
@@ -1768,6 +1769,7 @@ func TestUnifiedPaystackWebhookAndOrderCommandRoutes(t *testing.T) {
 	require.True(t, sawSubscriptionMeta, "billing checkout must tag metadata.kind = subscription")
 
 	// Setup storefront order + payout account + card & VA attempts
+	setWorkspacePlan(t, pool, svc, ws, "business_growth_monthly")
 	outlet, err := svc.CreateOutlet(ctx, ws, user, finance.CreateOutletInput{
 		Name: "Main", LocationType: "outlet", Address: "10 Road, Lagos", IsDefault: true, IsPickupPoint: true,
 	})
@@ -2218,6 +2220,7 @@ func TestPayOnDeliveryConfirmSurvivesExpiryPickupWindowAndVariantsConfirm(t *tes
 	ws, user := createTestWorkspace(t, pool, "c13-c14-pod-variants")
 
 	svc := finance.NewService(pool)
+	setWorkspacePlan(t, pool, svc, ws, "business_growth_monthly")
 
 	outlet1, err := svc.CreateOutlet(ctx, ws, user, finance.CreateOutletInput{
 		Name: "Ikeja Outlet", LocationType: "outlet", Address: "10 Ikeja Way", IsDefault: true, IsPickupPoint: true,

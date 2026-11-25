@@ -214,16 +214,61 @@ func (p *PaystackProvider) ChangeSubscriptionRenewal(ctx context.Context, code s
 	return p.SetSubscriptionRenewal(ctx, code, response.Data.Token, enabled)
 }
 
+// PaystackInterval maps Rekordly's recurring billing intervals to Paystack plan intervals.
+func PaystackInterval(interval string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(interval)) {
+	case "monthly":
+		return "monthly", true
+	case "quarterly":
+		return "quarterly", true
+	case "half_yearly":
+		return "biannually", true
+	case "yearly", "annually":
+		return "annually", true
+	default:
+		return "", false
+	}
+}
+
+// CreateRecurringPlan creates a Paystack recurring plan and returns its PLN_ code.
+func (p *PaystackProvider) CreateRecurringPlan(ctx context.Context, name, interval string, amount int64, currency string) (string, error) {
+	if !p.IsConfigured() {
+		return "", ErrProviderUnavailable
+	}
+	psInterval, ok := PaystackInterval(interval)
+	if !ok || amount <= 0 {
+		return "", errors.New("invalid recurring plan interval or amount")
+	}
+	payload := map[string]any{
+		"name":     strings.TrimSpace(name),
+		"interval": psInterval,
+		"amount":   amount,
+		"currency": strings.ToUpper(strings.TrimSpace(currency)),
+	}
+	var response struct {
+		Status bool `json:"status"`
+		Data   struct {
+			Code string `json:"plan_code"`
+		} `json:"data"`
+	}
+	_, err := p.client.DoJSON(ctx, http.MethodPost, "/plan", payload, &response)
+	if err != nil {
+		return "", err
+	}
+	if !response.Status || !strings.HasPrefix(response.Data.Code, "PLN_") {
+		return "", errors.New("paystack did not return a valid plan_code")
+	}
+	return response.Data.Code, nil
+}
+
 // CheckRecurringPlan verifies the terms Paystack would charge when a
 // subscription is initialized with the provider plan code.
 func (p *PaystackProvider) CheckRecurringPlan(ctx context.Context, code string, amount int64, currency, interval string) error {
 	if !p.IsConfigured() {
 		return ErrProviderUnavailable
 	}
-	if interval == "yearly" {
-		interval = "annually"
-	}
-	if !strings.HasPrefix(code, "PLN_") || (interval != "monthly" && interval != "annually") {
+	psInterval, ok := PaystackInterval(interval)
+	if !strings.HasPrefix(code, "PLN_") || !ok {
 		return errors.New("invalid recurring plan code or interval")
 	}
 	var response struct {
@@ -240,7 +285,7 @@ func (p *PaystackProvider) CheckRecurringPlan(ctx context.Context, code string, 
 		return err
 	}
 	if !response.Status || response.Data.Code != code || response.Data.Amount != amount ||
-		!strings.EqualFold(response.Data.Currency, currency) || response.Data.Interval != interval {
+		!strings.EqualFold(response.Data.Currency, currency) || response.Data.Interval != psInterval {
 		return errors.New("paystack plan does not match the Rekordly catalog")
 	}
 	return nil

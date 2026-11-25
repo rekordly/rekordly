@@ -18,6 +18,7 @@ func TestProductsC4C5B3B4B5Integration(t *testing.T) {
 	suffix := time.Now().UnixNano() % 1000000000
 	wsA, userA := createTestWorkspace(t, pool, fmt.Sprintf("prod-c45-a-%d", suffix))
 	wsB, _ := createTestWorkspace(t, pool, fmt.Sprintf("prod-c45-b-%d", suffix))
+	setWorkspacePlan(t, pool, svc, wsA, "business_growth_monthly")
 
 	// Create two outlets in wsA
 	outletA1Res, err := svc.CreateOutlet(ctx, wsA, userA, finance.CreateOutletInput{

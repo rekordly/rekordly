@@ -294,7 +294,21 @@ func (q *Queries) ListWorkspaceInvitations(ctx context.Context, workspaceID int6
 
 const listWorkspaceMembers = `-- name: ListWorkspaceMembers :many
 SELECT m.id, m.workspace_id, m.user_id, m.role_id, m.is_owner, m.outlet_scope, m.status, m.joined_at,
-       u.display_name, r.code AS role_code, r.name AS role_name
+       u.display_name, r.code AS role_code, r.name AS role_name,
+       COALESCE((
+           SELECT ai.normalized_identifier
+           FROM auth_identities ai
+           WHERE ai.user_id = m.user_id AND ai.provider = 'email' AND ai.status = 'active'
+           ORDER BY ai.id ASC
+           LIMIT 1
+       ), '')::text AS email,
+       COALESCE((
+           SELECT sm.id
+           FROM staff_members sm
+           WHERE sm.workspace_id = m.workspace_id AND sm.membership_id = m.id
+           ORDER BY sm.id ASC
+           LIMIT 1
+       ), 0)::bigint AS staff_member_id
 FROM memberships m
 JOIN users u ON u.id = m.user_id
 JOIN roles r ON r.id = m.role_id
@@ -303,17 +317,19 @@ ORDER BY m.is_owner DESC, m.joined_at ASC
 `
 
 type ListWorkspaceMembersRow struct {
-	ID          int64              `json:"id"`
-	WorkspaceID int64              `json:"workspace_id"`
-	UserID      int64              `json:"user_id"`
-	RoleID      int64              `json:"role_id"`
-	IsOwner     bool               `json:"is_owner"`
-	OutletScope []byte             `json:"outlet_scope"`
-	Status      string             `json:"status"`
-	JoinedAt    pgtype.Timestamptz `json:"joined_at"`
-	DisplayName pgtype.Text        `json:"display_name"`
-	RoleCode    string             `json:"role_code"`
-	RoleName    string             `json:"role_name"`
+	ID            int64              `json:"id"`
+	WorkspaceID   int64              `json:"workspace_id"`
+	UserID        int64              `json:"user_id"`
+	RoleID        int64              `json:"role_id"`
+	IsOwner       bool               `json:"is_owner"`
+	OutletScope   []byte             `json:"outlet_scope"`
+	Status        string             `json:"status"`
+	JoinedAt      pgtype.Timestamptz `json:"joined_at"`
+	DisplayName   pgtype.Text        `json:"display_name"`
+	RoleCode      string             `json:"role_code"`
+	RoleName      string             `json:"role_name"`
+	Email         string             `json:"email"`
+	StaffMemberID int64              `json:"staff_member_id"`
 }
 
 func (q *Queries) ListWorkspaceMembers(ctx context.Context, workspaceID int64) ([]ListWorkspaceMembersRow, error) {
@@ -337,6 +353,8 @@ func (q *Queries) ListWorkspaceMembers(ctx context.Context, workspaceID int64) (
 			&i.DisplayName,
 			&i.RoleCode,
 			&i.RoleName,
+			&i.Email,
+			&i.StaffMemberID,
 		); err != nil {
 			return nil, err
 		}
@@ -349,10 +367,15 @@ func (q *Queries) ListWorkspaceMembers(ctx context.Context, workspaceID int64) (
 }
 
 const listWorkspaceRoles = `-- name: ListWorkspaceRoles :many
-SELECT id, workspace_id, code, name, is_system
-FROM roles
-WHERE workspace_id = $1 OR is_system = true
-ORDER BY id ASC
+SELECT r.id, r.workspace_id, r.code, r.name, r.description, r.is_system,
+       (
+           SELECT COUNT(*)::bigint
+           FROM memberships m
+           WHERE m.workspace_id = $1 AND m.role_id = r.id AND m.status = 'active'
+       ) AS member_count
+FROM roles r
+WHERE r.workspace_id = $1 OR r.is_system = true
+ORDER BY r.is_system DESC, r.id ASC
 `
 
 type ListWorkspaceRolesRow struct {
@@ -360,10 +383,12 @@ type ListWorkspaceRolesRow struct {
 	WorkspaceID pgtype.Int8 `json:"workspace_id"`
 	Code        string      `json:"code"`
 	Name        string      `json:"name"`
+	Description string      `json:"description"`
 	IsSystem    bool        `json:"is_system"`
+	MemberCount int64       `json:"member_count"`
 }
 
-func (q *Queries) ListWorkspaceRoles(ctx context.Context, workspaceID pgtype.Int8) ([]ListWorkspaceRolesRow, error) {
+func (q *Queries) ListWorkspaceRoles(ctx context.Context, workspaceID int64) ([]ListWorkspaceRolesRow, error) {
 	rows, err := q.db.Query(ctx, listWorkspaceRoles, workspaceID)
 	if err != nil {
 		return nil, err
@@ -377,7 +402,9 @@ func (q *Queries) ListWorkspaceRoles(ctx context.Context, workspaceID pgtype.Int
 			&i.WorkspaceID,
 			&i.Code,
 			&i.Name,
+			&i.Description,
 			&i.IsSystem,
+			&i.MemberCount,
 		); err != nil {
 			return nil, err
 		}

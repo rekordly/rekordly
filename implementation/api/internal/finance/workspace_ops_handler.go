@@ -15,7 +15,12 @@ func (h *Handler) RegisterWorkspaceOpsRoutes(protected *gin.RouterGroup) {
 	protected.GET("/settings/modules", h.getWorkspaceModules)
 	protected.PUT("/settings/modules/:key", h.setWorkspaceModule)
 	protected.GET("/settings/team", h.getWorkspaceTeam)
+	protected.POST("/settings/team/roles", h.createWorkspaceRole)
+	protected.PATCH("/settings/team/roles/:roleId", h.updateWorkspaceRole)
+	protected.DELETE("/settings/team/roles/:roleId", h.deleteWorkspaceRole)
 	protected.PATCH("/settings/team/roles/:roleId/permissions", h.updateRolePermissions)
+	protected.PATCH("/settings/team/members/:memberId/role", h.updateMemberRole)
+	protected.DELETE("/settings/team/members/:memberId", h.removeWorkspaceMember)
 
 	protected.GET("/notifications", h.listNotifications)
 	protected.POST("/notifications/:id/read", h.markNotificationRead)
@@ -96,7 +101,7 @@ func (h *Handler) getWorkspaceTeam(c *gin.Context) {
 		return
 	}
 
-	roles, err := h.service.queries.ListWorkspaceRoles(c.Request.Context(), pgtype.Int8{Int64: wsCtx.WorkspaceID, Valid: true})
+	roles, err := h.service.queries.ListWorkspaceRoles(c.Request.Context(), wsCtx.WorkspaceID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": err.Error()}})
 		return
@@ -119,10 +124,14 @@ func (h *Handler) getWorkspaceTeam(c *gin.Context) {
 	}
 
 	invitations, _ := h.service.queries.ListWorkspaceInvitations(c.Request.Context(), wsCtx.WorkspaceID)
+	memberViews := make([]workspaceMemberView, 0, len(members))
+	for _, m := range members {
+		memberViews = append(memberViews, formatWorkspaceMember(m))
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"data": gin.H{
-			"members":     members,
+			"members":     memberViews,
 			"roles":       roleList,
 			"invitations": invitations,
 		},
@@ -135,8 +144,8 @@ func (h *Handler) updateRolePermissions(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_WORKSPACE", "message": err.Error()}})
 		return
 	}
-	if !wsCtx.IsOwner {
-		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "Only workspace owners can edit role permissions"}})
+	if !canManageTeam(wsCtx) {
+		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "Permission required to edit role permissions"}})
 		return
 	}
 
@@ -154,33 +163,54 @@ func (h *Handler) updateRolePermissions(c *gin.Context) {
 		return
 	}
 
-	// Verify role belongs to this workspace (and cannot edit system/owner wildcard safety)
-	var ownerCode string
+	cleanedPerms, pErr := validatePermissionList(in.Permissions)
+	if pErr != nil {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "INVALID_PERMISSION", "message": pErr.Error()}})
+		return
+	}
+
+	// Verify role belongs to this workspace and reject editing the owner role.
+	var roleCode string
 	var wsID pgtype.Int8
-	if err := h.service.pool.QueryRow(c.Request.Context(), `SELECT code, workspace_id FROM roles WHERE id = $1`, roleID).Scan(&ownerCode, &wsID); err != nil {
+	if err := h.service.pool.QueryRow(c.Request.Context(), `SELECT code, workspace_id FROM roles WHERE id = $1`, roleID).Scan(&roleCode, &wsID); err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": "Role not found"}})
 		return
 	}
-	if !wsID.Valid || wsID.Int64 != wsCtx.WorkspaceID || ownerCode == "owner" {
+	if roleCode == "owner" || !wsID.Valid || wsID.Int64 != wsCtx.WorkspaceID {
 		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "Cannot modify system or owner role permissions"}})
 		return
 	}
 
-	if _, err := h.service.pool.Exec(c.Request.Context(), `DELETE FROM role_permissions WHERE role_id = $1`, roleID); err != nil {
+	tx, err := h.service.pool.Begin(c.Request.Context())
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "UPDATE_FAILED", "message": err.Error()}})
 		return
 	}
-	for _, code := range in.Permissions {
-		if code == "" || code == "*" {
-			continue
+	defer tx.Rollback(c.Request.Context())
+
+	if _, err := tx.Exec(c.Request.Context(), `DELETE FROM role_permissions WHERE role_id = $1`, roleID); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "UPDATE_FAILED", "message": err.Error()}})
+		return
+	}
+	for _, code := range cleanedPerms {
+		if _, err := tx.Exec(c.Request.Context(), `INSERT INTO role_permissions (role_id, permission_code) VALUES ($1, $2) ON CONFLICT DO NOTHING`, roleID, code); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "UPDATE_FAILED", "message": err.Error()}})
+			return
 		}
-		_ = h.service.queries.AddRolePermission(c.Request.Context(), db.AddRolePermissionParams{
-			RoleID:         roleID,
-			PermissionCode: code,
-		})
+	}
+	if err := tx.Commit(c.Request.Context()); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "UPDATE_FAILED", "message": err.Error()}})
+		return
 	}
 
+	h.writeTeamAudit(c.Request.Context(), wsCtx.WorkspaceID, wsCtx.UserID, "role_permissions_updated", "role", strconv.FormatInt(roleID, 10), map[string]any{
+		"permissions": cleanedPerms,
+	})
+
 	perms, _ := h.service.queries.ListRolePermissions(c.Request.Context(), roleID)
+	if perms == nil {
+		perms = []string{}
+	}
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"permissions": perms}})
 }
 

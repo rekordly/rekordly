@@ -814,7 +814,7 @@ func (q *Queries) GetCommercialModeConfig(ctx context.Context) (CommercialModeCo
 }
 
 const getPlanVersionByCodeAndVersion = `-- name: GetPlanVersionByCodeAndVersion :one
-SELECT id, plan_code, version, display_name, subject_type, billing_interval, currency, price_minor, tax_behavior, is_available, is_addon, addon_type, fair_use_metadata, downgrade_behavior, effective_from, effective_to, created_at FROM plan_versions WHERE plan_code = $1 AND version = $2
+SELECT id, plan_code, version, display_name, subject_type, billing_interval, currency, price_minor, tax_behavior, is_available, is_addon, addon_type, fair_use_metadata, downgrade_behavior, effective_from, effective_to, created_at, tier_code, tier_rank, description, is_popular FROM plan_versions WHERE plan_code = $1 AND version = $2
 `
 
 type GetPlanVersionByCodeAndVersionParams struct {
@@ -843,12 +843,16 @@ func (q *Queries) GetPlanVersionByCodeAndVersion(ctx context.Context, arg GetPla
 		&i.EffectiveFrom,
 		&i.EffectiveTo,
 		&i.CreatedAt,
+		&i.TierCode,
+		&i.TierRank,
+		&i.Description,
+		&i.IsPopular,
 	)
 	return i, err
 }
 
 const getPlanVersionByID = `-- name: GetPlanVersionByID :one
-SELECT id, plan_code, version, display_name, subject_type, billing_interval, currency, price_minor, tax_behavior, is_available, is_addon, addon_type, fair_use_metadata, downgrade_behavior, effective_from, effective_to, created_at FROM plan_versions WHERE id = $1
+SELECT id, plan_code, version, display_name, subject_type, billing_interval, currency, price_minor, tax_behavior, is_available, is_addon, addon_type, fair_use_metadata, downgrade_behavior, effective_from, effective_to, created_at, tier_code, tier_rank, description, is_popular FROM plan_versions WHERE id = $1
 `
 
 func (q *Queries) GetPlanVersionByID(ctx context.Context, id int64) (PlanVersion, error) {
@@ -872,6 +876,10 @@ func (q *Queries) GetPlanVersionByID(ctx context.Context, id int64) (PlanVersion
 		&i.EffectiveFrom,
 		&i.EffectiveTo,
 		&i.CreatedAt,
+		&i.TierCode,
+		&i.TierRank,
+		&i.Description,
+		&i.IsPopular,
 	)
 	return i, err
 }
@@ -1266,12 +1274,12 @@ func (q *Queries) ListPlanEntitlementDefinitions(ctx context.Context, planVersio
 }
 
 const listPlanVersions = `-- name: ListPlanVersions :many
-SELECT id, plan_code, version, display_name, subject_type, billing_interval, currency, price_minor, tax_behavior, is_available, is_addon, addon_type, fair_use_metadata, downgrade_behavior, effective_from, effective_to, created_at
+SELECT id, plan_code, version, display_name, subject_type, billing_interval, currency, price_minor, tax_behavior, is_available, is_addon, addon_type, fair_use_metadata, downgrade_behavior, effective_from, effective_to, created_at, tier_code, tier_rank, description, is_popular
 FROM plan_versions
 WHERE is_available = true
   AND ($1::text IS NULL OR subject_type = $1::text)
   AND ($2::boolean IS NULL OR is_addon = $2::boolean)
-ORDER BY is_addon ASC, price_minor ASC, id ASC
+ORDER BY is_addon ASC, tier_rank ASC, price_minor ASC, id ASC
 `
 
 type ListPlanVersionsParams struct {
@@ -1306,6 +1314,10 @@ func (q *Queries) ListPlanVersions(ctx context.Context, arg ListPlanVersionsPara
 			&i.EffectiveFrom,
 			&i.EffectiveTo,
 			&i.CreatedAt,
+			&i.TierCode,
+			&i.TierRank,
+			&i.Description,
+			&i.IsPopular,
 		); err != nil {
 			return nil, err
 		}

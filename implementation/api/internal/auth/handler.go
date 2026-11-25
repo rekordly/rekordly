@@ -525,14 +525,15 @@ func (handler *Handler) createWorkspaceInvitation(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Email       string         `json:"email" binding:"required"`
-		RoleCode    string         `json:"role_code"`
-		OutletScope map[string]any `json:"outlet_scope"`
+		Email         string         `json:"email" binding:"required"`
+		RoleCode      string         `json:"role_code"`
+		OutletScope   map[string]any `json:"outlet_scope"`
+		StaffMemberID *int64         `json:"staff_member_id"`
 	}
 	if !bindJSON(c, &req) {
 		return
 	}
-	res, err := handler.service.CreateWorkspaceInvitation(c.Request.Context(), sessionToken, csrfCookie, wsID, req.Email, req.RoleCode, req.OutletScope)
+	res, err := handler.service.CreateWorkspaceInvitationWithStaff(c.Request.Context(), sessionToken, csrfCookie, wsID, req.Email, req.RoleCode, req.OutletScope, req.StaffMemberID)
 	if err != nil {
 		handler.writeError(c, err)
 		return
@@ -600,7 +601,11 @@ func (handler *Handler) writeError(c *gin.Context, err error) {
 	case errors.Is(err, ErrGoogleUnavailable):
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{"code": "GOOGLE_UNAVAILABLE", "message": "Google sign-in is not available right now."}})
 	case errors.Is(err, ErrSeatLimitReached):
-		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "SEAT_LIMIT_REACHED", "message": "This workspace has no available seat for the invitation."}})
+		msg := strings.TrimSpace(strings.TrimPrefix(err.Error(), ErrSeatLimitReached.Error()+":"))
+		if msg == "" || msg == ErrSeatLimitReached.Error() {
+			msg = "This workspace has no available seat for the invitation."
+		}
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "SEAT_LIMIT_REACHED", "message": msg}})
 	case errors.Is(err, ErrFinalLoginMethod):
 		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "FINAL_LOGIN_METHOD", "message": "Add another login or recovery method before disconnecting Google."}})
 	case errors.Is(err, ErrRefreshInProgress):
@@ -615,8 +620,13 @@ func (handler *Handler) writeError(c *gin.Context, err error) {
 	case errors.Is(err, ErrInvalidOnboardingInput):
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_ONBOARDING_INPUT", "message": err.Error()}})
 	default:
-		if strings.Contains(err.Error(), "password must contain") || strings.Contains(err.Error(), "invalid email") {
-			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": err.Error()}})
+		msg := err.Error()
+		if strings.Contains(msg, "password must contain") ||
+			strings.Contains(msg, "invalid email") ||
+			strings.Contains(msg, "valid email address") ||
+			strings.Contains(msg, "cannot invite directly as owner") ||
+			strings.Contains(msg, "staff member not found") {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": msg}})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": "Unable to complete the request."}})

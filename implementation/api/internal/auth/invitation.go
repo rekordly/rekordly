@@ -182,31 +182,51 @@ func (service *Service) AcceptInvitation(ctx context.Context, rawSession, csrfTo
 		if billedWorkspaceID != invitation.WorkspaceID || billedRoleID != invitation.RoleID {
 			return ErrInvalidProof
 		}
-		err = tx.QueryRow(ctx, `SELECT count(*) < $3 FROM memberships member
-			JOIN roles member_role ON member_role.id = member.role_id
-			JOIN roles invited_role ON invited_role.id = $2
-			WHERE member.workspace_id = $1 AND member.status = 'active' AND NOT member.is_owner
-			  AND (member_role.code = 'accountant') = (invited_role.code = 'accountant')`,
-			invitation.WorkspaceID, invitation.RoleID, seatLimit).Scan(&hasCapacity)
+		if seatLimit < 0 {
+			hasCapacity = true
+		} else {
+			// Active non-owner memberships must be strictly less than seatLimit
+			// (this pending invitation is being converted into an active membership).
+			err = tx.QueryRow(ctx, `
+				SELECT count(*) < $2
+				FROM memberships member
+				WHERE member.workspace_id = $1 AND member.status = 'active' AND NOT member.is_owner`,
+				invitation.WorkspaceID, seatLimit).Scan(&hasCapacity)
+		}
 	}
 	if err != nil {
 		return err
 	}
 	if !hasCapacity {
-		return ErrSeatLimitReached
+		return fmt.Errorf("%w: All %d login seats are in use. Add seats or remove a member.", ErrSeatLimitReached, seatLimit)
 	}
-	_, err = queries.CreateMembership(ctx, db.CreateMembershipParams{WorkspaceID: invitation.WorkspaceID, UserID: session.UserID, RoleID: invitation.RoleID, IsOwner: false, OutletScope: invitation.OutletScope})
+	createdMem, err := queries.CreateMembership(ctx, db.CreateMembershipParams{WorkspaceID: invitation.WorkspaceID, UserID: session.UserID, RoleID: invitation.RoleID, IsOwner: false, OutletScope: invitation.OutletScope})
+	var membershipID int64
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
 			return err
 		}
-		if _, existingErr := queries.GetActiveMembership(ctx, db.GetActiveMembershipParams{WorkspaceID: invitation.WorkspaceID, UserID: session.UserID}); existingErr != nil {
+		existing, existingErr := queries.GetActiveMembership(ctx, db.GetActiveMembershipParams{WorkspaceID: invitation.WorkspaceID, UserID: session.UserID})
+		if existingErr != nil {
 			return err
 		}
+		membershipID = existing.ID
+	} else {
+		membershipID = createdMem.ID
 	}
 	if _, err := queries.AcceptInvitation(ctx, db.AcceptInvitationParams{ID: invitation.ID, AcceptedByUserID: pgtype.Int8{Int64: session.UserID, Valid: true}}); err != nil {
 		return err
+	}
+	// Link payroll staff_members record if this invitation was created from a staff member.
+	if invitation.StaffMemberID.Valid && membershipID > 0 {
+		if _, err := tx.Exec(ctx, `
+			UPDATE staff_members
+			SET membership_id = $1, updated_at = now()
+			WHERE id = $2 AND workspace_id = $3`,
+			membershipID, invitation.StaffMemberID.Int64, invitation.WorkspaceID); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }
@@ -235,6 +255,17 @@ func (service *Service) CreateWorkspaceInvitation(
 	email, roleCode string,
 	outletScope map[string]any,
 ) (CreatedInvitationResult, error) {
+	return service.CreateWorkspaceInvitationWithStaff(ctx, sessionToken, csrfToken, workspaceID, email, roleCode, outletScope, nil)
+}
+
+func (service *Service) CreateWorkspaceInvitationWithStaff(
+	ctx context.Context,
+	sessionToken, csrfToken string,
+	workspaceID int64,
+	email, roleCode string,
+	outletScope map[string]any,
+	staffMemberID *int64,
+) (CreatedInvitationResult, error) {
 	session, err := db.New(service.pool).GetActiveFullSessionByDigest(ctx, digest(sessionToken))
 	if err != nil || subtle.ConstantTimeCompare(session.CsrfDigest, digest(csrfToken)) != 1 {
 		return CreatedInvitationResult{}, ErrInvalidProof
@@ -245,31 +276,79 @@ func (service *Service) CreateWorkspaceInvitation(
 		return CreatedInvitationResult{}, errors.New("valid email address is required")
 	}
 
-	tx, err := service.pool.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		return CreatedInvitationResult{}, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	// Verify caller is an owner or admin in this workspace
-	var isOwner bool
-	var callerRoleCode string
-	err = tx.QueryRow(ctx, `
-		SELECT m.is_owner, r.code
-		FROM memberships m
-		JOIN roles r ON r.id = m.role_id
-		WHERE m.workspace_id = $1 AND m.user_id = $2 AND m.status = 'active'
-	`, workspaceID, session.UserID).Scan(&isOwner, &callerRoleCode)
-	if err != nil || (!isOwner && callerRoleCode != "admin") {
-		return CreatedInvitationResult{}, ErrInvalidProof
-	}
-
 	rCode := strings.ToLower(strings.TrimSpace(roleCode))
 	if rCode == "" {
 		rCode = "staff"
 	}
 	if rCode == "owner" {
 		return CreatedInvitationResult{}, errors.New("cannot invite directly as owner")
+	}
+
+	// Resolve effective billing seat limit before opening the serializing transaction.
+	var seatLimit int64 = -1
+	enforceBillingSeats := service.invitationSeatLimit != nil
+	if enforceBillingSeats {
+		seatLimit, err = service.invitationSeatLimit(ctx, workspaceID, rCode)
+		if err != nil {
+			return CreatedInvitationResult{}, err
+		}
+	}
+
+	tx, err := service.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return CreatedInvitationResult{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Verify caller is owner, admin, or holds settings.manage / members.manage in this workspace.
+	var allowed bool
+	err = tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM memberships m
+			JOIN roles r ON r.id = m.role_id
+			LEFT JOIN role_permissions rp ON rp.role_id = r.id
+			WHERE m.workspace_id = $1 AND m.user_id = $2 AND m.status = 'active'
+			  AND (m.is_owner OR r.code = 'admin' OR rp.permission_code IN ('*', 'settings.manage', 'members.manage'))
+		)`, workspaceID, session.UserID).Scan(&allowed)
+	if err != nil || !allowed {
+		return CreatedInvitationResult{}, ErrInvalidProof
+	}
+
+	// Serialize seat allocation across concurrent invites for this workspace.
+	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
+		return CreatedInvitationResult{}, err
+	}
+
+	// Enforce login seat capacity: active non-owner memberships + pending non-expired invitations.
+	if enforceBillingSeats && seatLimit >= 0 {
+		var inUse int64
+		err = tx.QueryRow(ctx, `
+			SELECT (
+				SELECT COUNT(*) FROM memberships
+				WHERE workspace_id = $1 AND status = 'active' AND NOT is_owner
+			) + (
+				SELECT COUNT(*) FROM invitations
+				WHERE workspace_id = $1 AND status = 'pending' AND expires_at > now()
+			)`, workspaceID).Scan(&inUse)
+		if err != nil {
+			return CreatedInvitationResult{}, err
+		}
+		if inUse >= seatLimit {
+			return CreatedInvitationResult{}, fmt.Errorf("%w: All %d login seats are in use. Add seats or remove a member.", ErrSeatLimitReached, seatLimit)
+		}
+	}
+
+	// Validate optional staff_member_id belongs to this workspace and is active.
+	var staffParam pgtype.Int8
+	if staffMemberID != nil && *staffMemberID > 0 {
+		var staffActive bool
+		if err := tx.QueryRow(ctx, `
+			SELECT status = 'active' FROM staff_members
+			WHERE id = $1 AND workspace_id = $2`, *staffMemberID, workspaceID).Scan(&staffActive); err != nil || !staffActive {
+			return CreatedInvitationResult{}, errors.New("staff member not found or inactive in this workspace")
+		}
+		staffParam = pgtype.Int8{Int64: *staffMemberID, Valid: true}
 	}
 
 	rName := strings.ToUpper(rCode[:1]) + rCode[1:]
@@ -280,7 +359,7 @@ func (service *Service) CreateWorkspaceInvitation(
 	}
 
 	var roleID int64
-	err = tx.QueryRow(ctx, `SELECT id FROM roles WHERE workspace_id = $1 AND code = $2`, workspaceID, rCode).Scan(&roleID)
+	err = tx.QueryRow(ctx, `SELECT id, name FROM roles WHERE (workspace_id = $1 OR is_system = true) AND code = $2 ORDER BY is_system ASC LIMIT 1`, workspaceID, rCode).Scan(&roleID, &rName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		if err := tx.QueryRow(ctx, `INSERT INTO roles (workspace_id, code, name) VALUES ($1, $2, $3) RETURNING id`, workspaceID, rCode, rName).Scan(&roleID); err != nil {
 			return CreatedInvitationResult{}, err
@@ -311,10 +390,10 @@ func (service *Service) CreateWorkspaceInvitation(
 		INSERT INTO invitations (
 			workspace_id, invited_by_user_id, role_id,
 			destination_normalized, destination_digest, token_digest,
-			outlet_scope, status, expires_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8)
+			outlet_scope, status, expires_at, staff_member_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', $8, $9)
 		RETURNING id
-	`, workspaceID, session.UserID, roleID, normalizedEmail, service.recipientDigest(normalizedEmail), digest(rawToken), scopeBytes, expiresAt).Scan(&invID)
+	`, workspaceID, session.UserID, roleID, normalizedEmail, service.recipientDigest(normalizedEmail), digest(rawToken), scopeBytes, expiresAt, staffParam).Scan(&invID)
 	if err != nil {
 		return CreatedInvitationResult{}, err
 	}
