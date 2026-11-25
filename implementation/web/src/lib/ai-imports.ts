@@ -68,7 +68,7 @@ export const aiImportsApi = {
     apiClient.post<typeof payload, AIChatTurnResult>(
       `/api/v1/workspaces/${workspaceId}/ai/conversations/${conversationId}/messages`,
       payload,
-      { headers: idempHeaders(workspaceId, idempotencyKey) },
+      { headers: idempHeaders(workspaceId, idempotencyKey), timeoutMs: 45_000 },
     ),
 
   // AI Capture & Drafts
@@ -84,6 +84,7 @@ export const aiImportsApi = {
   ) =>
     apiClient.post<typeof payload, AIMoneyDraftResult>(`/api/v1/workspaces/${workspaceId}/ai/money-drafts`, payload, {
       headers: idempHeaders(workspaceId, idempotencyKey),
+      timeoutMs: 45_000,
     }),
 
   getAIRequest: (workspaceId: number, requestId: number) =>

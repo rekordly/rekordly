@@ -63,9 +63,10 @@ func (g *GeminiProvider) ParseMoneyDraft(ctx context.Context, req ParseMoneyDraf
 			},
 		},
 		"generationConfig": map[string]any{
-			"temperature":      0.1,
+			"temperature":      0.2,
 			"maxOutputTokens":  maxTokens,
 			"responseMimeType": "application/json",
+			"responseSchema":   geminiMoneyDraftResponseSchema(),
 		},
 	}
 	bodyBytes, err := json.Marshal(bodyObj)
@@ -181,5 +182,69 @@ func classifyHTTPStatus(code int) (FailureClass, bool) {
 		return FailureAuthFailed, false
 	default:
 		return FailureUnavailable, false
+	}
+}
+
+func geminiFieldSignalSchema() map[string]any {
+	return map[string]any{
+		"type": "OBJECT",
+		"properties": map[string]any{
+			"confidence": map[string]any{"type": "STRING", "enum": []string{"explicit", "high", "medium", "low", "missing"}},
+			"source":     map[string]any{"type": "STRING", "enum": []string{"explicit", "inferred", "missing"}},
+		},
+		"required": []string{"confidence", "source"},
+	}
+}
+
+func geminiMoneyDraftResponseSchema() map[string]any {
+	return map[string]any{
+		"type": "OBJECT",
+		"properties": map[string]any{
+			"schema_version": map[string]any{
+				"type": "STRING",
+				"enum": []string{SchemaVersionV1},
+			},
+			"records": map[string]any{
+				"type": "ARRAY",
+				"items": map[string]any{
+					"type": "OBJECT",
+					"properties": map[string]any{
+						"scope":                  map[string]any{"type": "STRING", "enum": []string{"personal", "business", "unknown"}},
+						"direction":              map[string]any{"type": "STRING", "enum": []string{"money_in", "money_out", "transfer", "unknown"}},
+						"purpose":                map[string]any{"type": "STRING", "enum": []string{"personal_income", "personal_expense", "business_income", "business_direct_expense", "transfer", "invoice_allocation", "bill_allocation", "deposit_advance", "loan_split", "mixed_allocation", "inventory", "refund_return", "tax_wht", "opening_balance", "foreign_currency", "reversal", "unknown"}},
+						"amount_major":           map[string]any{"type": "STRING"},
+						"currency":               map[string]any{"type": "STRING"},
+						"effective_date":         map[string]any{"type": "STRING"},
+						"account_alias":          map[string]any{"type": "STRING", "nullable": true},
+						"category_alias":         map[string]any{"type": "STRING", "nullable": true},
+						"counterparty_alias":     map[string]any{"type": "STRING", "nullable": true},
+						"supplier_name":          map[string]any{"type": "STRING"},
+						"item_summary":           map[string]any{"type": "STRING"},
+						"matched_module":         map[string]any{"type": "STRING"},
+						"description":            map[string]any{"type": "STRING"},
+						"assistant_summary":      map[string]any{"type": "STRING"},
+						"clarification_question": map[string]any{"type": "STRING"},
+						"fields": map[string]any{
+							"type": "OBJECT",
+							"properties": map[string]any{
+								"amount":         geminiFieldSignalSchema(),
+								"effective_date": geminiFieldSignalSchema(),
+								"account":        geminiFieldSignalSchema(),
+								"category":       geminiFieldSignalSchema(),
+								"counterparty":   geminiFieldSignalSchema(),
+								"scope":          geminiFieldSignalSchema(),
+								"direction":      geminiFieldSignalSchema(),
+							},
+						},
+						"missing_fields":       map[string]any{"type": "ARRAY", "maxItems": 6, "items": map[string]any{"type": "STRING"}},
+						"warnings":             map[string]any{"type": "ARRAY", "maxItems": 4, "items": map[string]any{"type": "STRING"}},
+						"clarification_hints":  map[string]any{"type": "ARRAY", "maxItems": 4, "items": map[string]any{"type": "STRING"}},
+						"route_to_manual_flow": map[string]any{"type": "STRING"},
+					},
+					"required": []string{"scope", "direction", "purpose", "amount_major", "currency", "effective_date", "description"},
+				},
+			},
+		},
+		"required": []string{"schema_version", "records"},
 	}
 }

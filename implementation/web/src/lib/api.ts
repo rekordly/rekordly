@@ -51,6 +51,7 @@ export interface ApiRequestOptions {
   headers?: Readonly<Record<string, string>>;
   sensitiveValues?: readonly string[];
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export function buildAuthRequestConfig(options?: ApiRequestOptions): AxiosRequestConfig {
@@ -69,7 +70,7 @@ export function buildAuthRequestConfig(options?: ApiRequestOptions): AxiosReques
     fetchOptions: {
       credentials: "include",
     },
-    timeout: DEFAULT_API_TIMEOUT_MS,
+    timeout: options?.timeoutMs ?? DEFAULT_API_TIMEOUT_MS,
     headers,
     signal: options?.signal,
   };

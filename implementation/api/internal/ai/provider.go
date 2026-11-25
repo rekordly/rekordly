@@ -178,7 +178,9 @@ RULES:
 10. For complex workflows (invoice_allocation, bill_allocation, deposit_advance, loan_split, mixed_allocation, inventory, refund_return, tax_wht, opening_balance, foreign_currency, reversal), set "route_to_manual_flow" instead of fabricating details.
 11. Write a concise, friendly 1-sentence "assistant_summary" explaining the draft prepared for review (never claim it is already saved/posted). If anything is missing or ambiguous, write one clear "clarification_question".
 12. Allowed scopes: personal, business, unknown. Allowed directions: money_in, money_out, transfer, unknown.
-13. Allowed purposes: personal_income, personal_expense, business_income, business_direct_expense, transfer, invoice_allocation, bill_allocation, deposit_advance, loan_split, mixed_allocation, inventory, refund_return, tax_wht, opening_balance, foreign_currency, reversal, unknown.`
+13. Allowed purposes: personal_income, personal_expense, business_income, business_direct_expense, transfer, invoice_allocation, bill_allocation, deposit_advance, loan_split, mixed_allocation, inventory, refund_return, tax_wht, opening_balance, foreign_currency, reversal, unknown.
+14. Exact output JSON shape (no extra keys allowed):
+{"schema_version":"money-draft.v1","records":[{"scope":"business","direction":"money_out","purpose":"business_direct_expense","amount_major":"12000","currency":"NGN","effective_date":"YYYY-MM-DD","account_alias":null,"category_alias":"cat_1","counterparty_alias":null,"supplier_name":"OfficeMart","item_summary":"Printer paper","matched_module":"purchases","description":"Printer paper from OfficeMart","assistant_summary":"I prepared a business expense draft for NGN 12,000.","clarification_question":"","fields":{"amount":{"confidence":"explicit","source":"explicit"}},"missing_fields":[],"warnings":[],"clarification_hints":[],"route_to_manual_flow":""}]}`
 
 var controlCharsRe = regexp.MustCompile(`[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]`)
 
