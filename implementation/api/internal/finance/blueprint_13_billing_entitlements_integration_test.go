@@ -238,15 +238,17 @@ func TestBlueprint13_CheckoutWebhooksDowngradeAndRefunds(t *testing.T) {
 	require.NotEqual(t, pSubj.ID, bSubj.ID)
 }
 
-// A signed invoice can be delivered before charge.success. Both that payment
-// and a later renewal must remain single charges on replay.
+// Paystack can publish a charge before the subscription appears. Webhook
+// redelivery and later invoice events must not create duplicate charges.
 func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 	pool, workspaceID, _, ownerID, _ := createBlueprint13Env(t, "bp13-recurring")
 	ctx := context.Background()
 	const secret = "sk_test_bp13_recurring"
 	suffix := time.Now().UnixNano()
 	planCode := fmt.Sprintf("PLN_fixture_%d", suffix)
-	var disableCalls, enableCalls, initializeCalls atomic.Int32
+	subscriptionCode := fmt.Sprintf("SUB_fixture_%d", suffix)
+	paidAt := time.Now().UTC().Truncate(time.Second)
+	var disableCalls, enableCalls, initializeCalls, discoveryCalls atomic.Int32
 	paystackMock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -260,6 +262,13 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 			}
 			initializeCalls.Add(1)
 			_, _ = fmt.Fprintf(w, `{"status":true,"data":{"authorization_url":"https://checkout.paystack.test/recurring","access_code":"fixture","reference":%q}}`, request.Reference)
+		case "/subscription":
+			if discoveryCalls.Add(1) == 1 {
+				_, _ = w.Write([]byte(`{"status":true,"data":[],"meta":{"pageCount":0}}`))
+				return
+			}
+			_, _ = fmt.Fprintf(w, `{"status":true,"data":[{"subscription_code":%q,"createdAt":%q,"amount":150000,"customer":{"customer_code":"CUS_fixture"},"authorization":{"authorization_code":"AUTH_fixture"},"plan":{"plan_code":%q,"currency":"NGN"}}],"meta":{"pageCount":1}}`,
+				subscriptionCode, paidAt.Format(time.RFC3339), planCode)
 		case "/subscription/disable":
 			disableCalls.Add(1)
 			_, _ = w.Write([]byte(`{"status":true}`))
@@ -270,6 +279,11 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(`{"status":true}`))
 		default:
+			if reference, ok := strings.CutPrefix(r.URL.Path, "/transaction/verify/"); ok {
+				_, _ = fmt.Fprintf(w, `{"status":true,"data":{"status":"success","reference":%q,"amount":150000,"currency":"NGN","paid_at":%q,"customer":{"id":11,"customer_code":"CUS_fixture"},"authorization":{"authorization_code":"AUTH_fixture"},"plan_object":{"id":22,"plan_code":%q}}}`,
+					reference, paidAt.Format(time.RFC3339), planCode)
+				return
+			}
 			if r.Method != http.MethodGet {
 				http.NotFound(w, r)
 				return
@@ -290,7 +304,6 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 	require.NoError(t, err)
 	var planID int64
 	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'personal_plus_monthly' AND version = 1`).Scan(&planID))
-	subscriptionCode := fmt.Sprintf("SUB_fixture_%d", suffix)
 	renewalReference := fmt.Sprintf("rk_fixture_renewal_%d", suffix)
 	_, err = pool.Exec(ctx, `INSERT INTO paystack_billing_plans (plan_version_id, provider_plan_code) VALUES ($1, $2)`, planID, planCode)
 	require.NoError(t, err)
@@ -320,7 +333,15 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 		return result
 	}
 
-	paidAt := time.Now().UTC().Truncate(time.Second)
+	charge := []byte(fmt.Sprintf(`{"event":"charge.success","data":{"id":101,"reference":%q,"amount":150000,"currency":"NGN","paid_at":%q}}`,
+		initialReference, paidAt.Format(time.RFC3339)))
+	_, err = svc.ProcessPaystackWebhook(ctx, charge, signPaystack(secret, charge))
+	require.ErrorIs(t, err, finance.ErrRecurringLinkPending)
+	outcome, err := svc.ProcessPaystackWebhook(ctx, charge, signPaystack(secret, charge))
+	require.NoError(t, err)
+	require.Equal(t, "processed", outcome)
+	require.EqualValues(t, 2, discoveryCalls.Load())
+
 	renewedThrough := paidAt.AddDate(0, 2, 0)
 	require.Equal(t, "recurring_checkout_linked", deliver("invoice.create", initialReference, initialReference, paidAt, paidAt.AddDate(0, 1, 0)))
 	require.Equal(t, "duplicate_ignored", deliver("invoice.create", initialReference, initialReference, paidAt, paidAt.AddDate(0, 1, 0)))

@@ -324,13 +324,8 @@ func (s *Service) VerifyCheckoutIntent(ctx context.Context, intentID int64) (db.
 	if err != nil {
 		return db.CheckoutIntent{}, err
 	}
-	var planCode string
-	err = s.pool.QueryRow(ctx, `SELECT recurring.provider_plan_code
-		FROM paystack_recurring_checkouts recurring
-		WHERE recurring.checkout_intent_id = $1 AND NOT EXISTS (
-			SELECT 1 FROM paystack_billing_subscriptions link WHERE link.checkout_intent_id = $1
-		)`, intent.ID).Scan(&planCode)
-	if err != nil && !isNoRows(err) {
+	planCode, err := s.unlinkedPaystackCheckoutPlan(ctx, intent.ID)
+	if err != nil {
 		return intent, err
 	}
 	if intent.Status == "verified" && planCode == "" {
@@ -387,6 +382,19 @@ func (s *Service) VerifyCheckoutIntent(ctx context.Context, intentID int64) (db.
 		}
 	}
 	return intent, nil
+}
+
+func (s *Service) unlinkedPaystackCheckoutPlan(ctx context.Context, intentID int64) (string, error) {
+	var planCode string
+	err := s.pool.QueryRow(ctx, `SELECT recurring.provider_plan_code
+		FROM paystack_recurring_checkouts recurring
+		WHERE recurring.checkout_intent_id = $1 AND NOT EXISTS (
+			SELECT 1 FROM paystack_billing_subscriptions link WHERE link.checkout_intent_id = $1
+		)`, intentID).Scan(&planCode)
+	if isNoRows(err) {
+		return "", nil
+	}
+	return planCode, err
 }
 
 // HandlePaystackWebhook verifies the Paystack signature once against PAYSTACK_SECRET_KEY
@@ -615,6 +623,9 @@ func (s *Service) processVerifiedPaystackBillingWebhook(ctx context.Context, raw
 			return "mismatch_review", finish("mismatch_review", "amount or currency mismatch")
 		}
 		_, processErr = s.activateCheckoutIntent(ctx, intent, evt.Data.Reference, occurredAt)
+		if processErr == nil {
+			processErr = s.reconcileWebhookCheckout(ctx, intent.ID)
+		}
 	case "invoice.payment_failed":
 		processErr = s.transitionSubscriptionState(ctx, intent.BillingSubjectID, "past_due", "webhook_payment_failed", occurredAt, "")
 	case "subscription.disable":
@@ -633,6 +644,26 @@ func (s *Service) processVerifiedPaystackBillingWebhook(ctx context.Context, raw
 }
 
 var ErrOutOfOrderEvent = errors.New("out_of_order_provider_event")
+
+// A recurring subscription may appear at Paystack after charge.success.
+// Keep the event retryable until the provider link is present.
+func (s *Service) reconcileWebhookCheckout(ctx context.Context, intentID int64) error {
+	planCode, err := s.unlinkedPaystackCheckoutPlan(ctx, intentID)
+	if err != nil || planCode == "" {
+		return err
+	}
+	if _, err := s.VerifyCheckoutIntent(ctx, intentID); err != nil {
+		return err
+	}
+	planCode, err = s.unlinkedPaystackCheckoutPlan(ctx, intentID)
+	if err != nil {
+		return err
+	}
+	if planCode != "" {
+		return ErrRecurringLinkPending
+	}
+	return nil
+}
 
 func (s *Service) activateCheckoutIntent(ctx context.Context, intent db.CheckoutIntent, providerRef string, occurredAt time.Time) (db.CheckoutIntent, error) {
 	tx, err := s.pool.Begin(ctx)
