@@ -32,7 +32,7 @@ export const ONBOARDING_ROUTES = {
   ROOT: "/onboarding",
   IDENTITY_VERIFIED: "/onboarding/use-case",
   PREFERENCES_SAVED: "/onboarding/spaces",
-  CORE_CREATING: "/onboarding/setup",
+  CORE_CREATING: "/onboarding/spaces",
 } as const;
 
 export const PROTECTED_APP_ENTRY_ROUTE = "/dashboard" as const;
