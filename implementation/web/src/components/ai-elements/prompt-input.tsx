@@ -1,9 +1,7 @@
 "use client";
 
-import { ArrowUp, MagicWand } from "@phosphor-icons/react";
+import { ArrowUp } from "@phosphor-icons/react";
 import React, { useRef } from "react";
-
-import { AppButton } from "@/components/ui/app-button";
 
 export interface PromptInputProps {
   value: string;
@@ -13,102 +11,118 @@ export interface PromptInputProps {
   disabled?: boolean;
   isLoading?: boolean;
   maxLength?: number;
-  helperText?: string;
+  /** Left of the footer, e.g. a "+" menu or the workspace pill. */
+  leading?: React.ReactNode;
+  /** Right of the footer, before the send button, e.g. the credits ring. */
+  trailing?: React.ReactNode;
   quickActions?: string[];
   onQuickAction?: (text: string) => void;
+  autoFocus?: boolean;
 }
 
 /**
- * Shadcn AI Elements `PromptInput` composer built on Rekordly semantic tokens.
- * Supports Enter to submit, Shift+Enter for newline, auto-resize, and character limits.
+ * AI Elements `PromptInput`: a large rounded composer. Enter sends,
+ * Shift+Enter adds a line, it grows with the text, and the round send button
+ * sits bottom-right.
  */
 export function PromptInput({
   value,
   onChange,
   onSubmit,
-  placeholder = 'Describe what happened, e.g. "I bought printer paper for ₦12,000 from OfficeMart"',
+  placeholder = "Tell Rekordly what happened",
   disabled = false,
   isLoading = false,
   maxLength = 2000,
-  helperText = "Nothing posts until you review and confirm.",
+  leading,
+  trailing,
   quickActions = [],
   onQuickAction,
+  autoFocus,
 }: PromptInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const canSubmit = !disabled && !isLoading && value.trim().length > 0;
+  const nearLimit = value.length > maxLength * 0.85;
 
-  const handleInput = (next: string) => {
+  const grow = (next: string) => {
     onChange(next);
     const el = textareaRef.current;
     if (el) {
       el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+      el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
     }
   };
 
-  const canSubmit = !disabled && !isLoading && value.trim().length > 0;
-
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       {quickActions.length > 0 && onQuickAction ? (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {quickActions.map((chip) => (
             <button
               key={chip}
               type="button"
               disabled={disabled || isLoading}
               onClick={() => onQuickAction(chip)}
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1 text-[12px] font-medium text-foreground transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground disabled:opacity-50"
+              className="h-8 cursor-pointer rounded-full border border-border bg-surface px-3.5 text-[13px] font-medium transition-colors hover:bg-surface-secondary disabled:opacity-50"
             >
-              <MagicWand size={12} weight="duotone" className="text-primary" />
               {chip}
             </button>
           ))}
         </div>
       ) : null}
-
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
+        onSubmit={(event) => {
+          event.preventDefault();
           if (canSubmit) onSubmit();
         }}
-        className="rounded-2xl border border-border bg-surface p-3 shadow-xs transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20"
+        className="rounded-[28px] border border-border bg-surface px-4 pt-4 pb-3 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.12)] transition-shadow focus-within:shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_32px_-12px_rgba(0,0,0,0.18)]"
       >
         <textarea
           ref={textareaRef}
           rows={2}
-          aria-label="Describe a transaction or reply to Rekordly AI"
-          className="w-full resize-none bg-transparent px-1 py-1 text-[14px] leading-relaxed text-foreground placeholder:text-muted focus:outline-none disabled:opacity-60"
+          autoFocus={autoFocus}
+          aria-label="Message Rekordly AI"
+          className="block max-h-[200px] w-full resize-none bg-transparent px-1 text-[15px] leading-relaxed text-foreground placeholder:text-field-placeholder focus:outline-none disabled:opacity-60"
           placeholder={placeholder}
           value={value}
           maxLength={maxLength}
-          disabled={disabled || isLoading}
-          onChange={(e) => handleInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
+          disabled={disabled}
+          onChange={(event) => grow(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
               if (canSubmit) onSubmit();
             }
           }}
         />
-
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5">
-          <div className="flex items-center gap-3 text-[11.5px] text-muted">
-            <span>{helperText}</span>
-            <span className="font-mono text-[11px]">
-              {value.length}/{maxLength}
-            </span>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1">{leading}</div>
+          <div className="flex shrink-0 items-center gap-1">
+            {nearLimit ? <span className="px-2 text-[12px] text-muted tabular">{value.length}/{maxLength}</span> : null}
+            {trailing}
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              aria-label={isLoading ? "Sending" : "Send"}
+              className="grid size-9 cursor-pointer place-items-center rounded-full bg-foreground text-background transition-opacity disabled:cursor-not-allowed disabled:opacity-25"
+            >
+              {isLoading ? <span className="size-3 animate-spin rounded-full border-2 border-background border-t-transparent" /> : <ArrowUp size={17} weight="bold" />}
+            </button>
           </div>
-
-          <AppButton
-            type="submit"
-            size="sm"
-            label={isLoading ? "Thinking…" : "Send"}
-            endContent={<ArrowUp size={15} weight="bold" />}
-            isLoading={isLoading}
-            isDisabled={!canSubmit}
-          />
         </div>
       </form>
+    </div>
+  );
+}
+
+/** One card above the composer when AI can't be used right now, with its fixes on the right. */
+export function PromptNotice({ title, description, actions }: { title: string; description: React.ReactNode; actions?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-3xl border border-border bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <p className="text-[14px] font-semibold">{title}</p>
+        <p className="mt-0.5 text-[13px] text-muted">{description}</p>
+      </div>
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }

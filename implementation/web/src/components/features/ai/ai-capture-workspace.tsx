@@ -1,48 +1,105 @@
 "use client";
 
+// Rekordly AI (/capture): describe what happened, review the draft, confirm.
+// Built like a modern chat: a greeting and one big composer to start, then a
+// centred thread with the composer pinned at the bottom. Chat history opens in
+// a drawer; credits live in a small ring by the send button. Nothing is
+// recorded until you confirm a draft.
+
 import { toast } from "@heroui/react";
-import { ArrowSquareOut, ChatCircleText, CheckCircle, Coins, Cpu, Plus, Sparkle } from "@phosphor-icons/react";
+import {
+  ArrowSquareOut,
+  CheckCircle,
+  ClockCounterClockwise,
+  CreditCard,
+  GasPump,
+  HandCoins,
+  NotePencil,
+  Receipt,
+  ShoppingBag,
+  WifiHigh,
+} from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import {
   ClassificationTrace,
   Conversation,
   ConversationEmptyState,
+  CreditsContext,
   DraftConfirmationCard,
   Message,
   MessageThinking,
   PromptInput,
+  PromptNotice,
+  Suggestions,
+  type SuggestionItem,
 } from "@/components/ai-elements";
+import { ActionsMenu } from "@/components/ui/actions-menu";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
-import { FormDrawer } from "@/components/ui/form-drawer";
-import { Page, PageHeader, StatusPill } from "@/components/ui/page";
+import { PickerDrawer } from "@/components/ui/form-kit";
+import { Page, PageHeader } from "@/components/ui/page";
+import { SideSheet } from "@/components/ui/side-sheet";
 import { aiImportsApi, aiImportsKeys } from "@/lib/ai-imports";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
 import { PERMISSIONS } from "@/lib/permissions-catalog";
+import { useAuthStore } from "@/stores/auth-store";
 import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-store";
-import type { AIDraft } from "@/types/ai-imports";
+import type { AIDraft, AIUsageSummary } from "@/types/ai-imports";
 
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 
-const BUSINESS_SUGGESTIONS = [
-  "I bought printer paper for ₦12,000 from OfficeMart",
-  "Paid ₦45,000 for diesel from Total Energies today",
-  "Received ₦150,000 from Ada for branding design",
+const BUSINESS_SUGGESTIONS: SuggestionItem[] = [
+  { text: "Bought printer paper for ₦12,000 from OfficeMart", icon: <ShoppingBag /> },
+  { text: "Paid ₦45,000 for diesel at Total today", icon: <GasPump /> },
+  { text: "Received ₦150,000 from Ada for branding", icon: <HandCoins /> },
 ];
 
-const PERSONAL_SUGGESTIONS = [
-  "Spent ₦12,000 on groceries at Shoprite today",
-  "Paid ₦8,000 for internet data bundle",
-  "Received ₦350,000 monthly salary",
+const PERSONAL_SUGGESTIONS: SuggestionItem[] = [
+  { text: "Spent ₦12,000 on groceries at Shoprite", icon: <ShoppingBag /> },
+  { text: "Paid ₦8,000 for my internet data", icon: <WifiHigh /> },
+  { text: "Received my ₦350,000 salary", icon: <HandCoins /> },
 ];
+
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+}
+
+/** The one reason AI can't be used right now, with what to do about it. */
+function blockingNotice(usage: AIUsageSummary | undefined): { title: string; description: ReactNode; actions: ReactNode } | null {
+  if (!usage) return null;
+  const manual = <Link href="/transactions/new"><AppButton size="sm" variant="ghost" label="Switch to manual entry" /></Link>;
+  if (usage.module_enabled === false) {
+    return { title: "AI is turned off for this space", description: "Turn it on in Settings → Features.", actions: <><Link href="/settings"><AppButton size="sm" variant="secondary" label="Open settings" /></Link>{manual}</> };
+  }
+  if (!usage.plan_entitled) {
+    return { title: "AI isn't on your plan", description: "Upgrade to describe records in plain words.", actions: <>{manual}<Link href="/plans"><AppButton size="sm" label="Upgrade" /></Link></> };
+  }
+  const remaining = usage.total_credits_remaining ?? usage.credits_remaining;
+  if (remaining <= 0) {
+    return {
+      title: "You've used all your AI credits",
+      description: usage.reset_at ? `They reset on ${formatDate(usage.reset_at)}.` : "Add credits to keep going.",
+      actions: <>{manual}<Link href={usage.can_buy_pack ? "/billing" : "/plans"}><AppButton size="sm" label={usage.can_buy_pack ? "Add credits" : "Upgrade"} /></Link></>,
+    };
+  }
+  if (usage.per_user_daily_limit > 0 && usage.user_daily_used >= usage.per_user_daily_limit) {
+    return { title: "You've reached today's AI limit", description: "Try again tomorrow, or enter it yourself.", actions: manual };
+  }
+  if (!usage.provider_configured) {
+    return { title: "AI is unavailable right now", description: "You can still enter it yourself.", actions: manual };
+  }
+  return null;
+}
 
 function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
   const scope = useActiveWorkspace();
   const queryClient = useQueryClient();
+  const firstName = useAuthStore((state) => state.user?.display_name?.trim().split(/\s+/)[0]);
   const workspaceKind = isBusiness ? "business" : "personal";
 
   const canUseAI = hasWorkspacePermission(scope, PERMISSIONS.AI_USE);
@@ -53,9 +110,11 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   ]);
 
   const [selectedConvId, setSelectedConvId] = useState<number | null>(null);
+  const [startedFresh, setStartedFresh] = useState(false);
   const [composerText, setComposerText] = useState("");
   const [previewDraftId, setPreviewDraftId] = useState<number | null>(null);
   const [optimisticUserText, setOptimisticUserText] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const usage = useQuery({
     queryKey: aiImportsKeys.aiUsage(workspaceId),
@@ -63,33 +122,31 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
     enabled: canUseAI,
     refetchOnWindowFocus: true,
   });
-
   const conversations = useQuery({
     queryKey: aiImportsKeys.aiConversations(workspaceId),
     queryFn: () => aiImportsApi.listAIConversations(workspaceId),
     enabled: canUseAI,
   });
 
-  const activeConvId = selectedConvId ?? conversations.data?.[0]?.id ?? null;
+  // Open the start screen, unless a recent chat still has a draft waiting for review.
+  const pendingConvId = conversations.data?.find((conv) => conv.active_draft_id !== null)?.id ?? null;
+  const activeConvId = selectedConvId ?? (startedFresh ? null : pendingConvId);
 
   const conversationDetail = useQuery({
     queryKey: aiImportsKeys.aiConversation(workspaceId, activeConvId ?? 0),
     queryFn: () => aiImportsApi.getAIConversation(workspaceId, activeConvId!),
     enabled: canUseAI && activeConvId !== null,
   });
-
   const accounts = useQuery({
     queryKey: moneyKeys.accounts(workspaceId),
     queryFn: () => moneyApi.listAccounts({ workspaceId }),
     enabled: canUseAI,
   });
-
   const categories = useQuery({
     queryKey: moneyKeys.categories(workspaceId, "all"),
     queryFn: () => moneyApi.listCategories({ workspaceId }),
     enabled: canUseAI,
   });
-
   const preview = useQuery({
     queryKey: ["bp12", workspaceId, "ai-preview", previewDraftId],
     queryFn: () => aiImportsApi.previewAIDraft(workspaceId, previewDraftId!),
@@ -99,19 +156,15 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   const refreshAIState = (convId?: number | null) => {
     void queryClient.invalidateQueries({ queryKey: aiImportsKeys.aiUsage(workspaceId) });
     void queryClient.invalidateQueries({ queryKey: aiImportsKeys.aiConversations(workspaceId) });
-    if (convId) {
-      void queryClient.invalidateQueries({ queryKey: aiImportsKeys.aiConversation(workspaceId, convId) });
-    }
+    if (convId) void queryClient.invalidateQueries({ queryKey: aiImportsKeys.aiConversation(workspaceId, convId) });
   };
 
-  const createConversationMutation = useMutation({
-    mutationFn: () => aiImportsApi.createAIConversation(workspaceId, {}),
-    onSuccess: (conv) => {
-      setSelectedConvId(conv.id);
-      refreshAIState(conv.id);
-    },
-    onError: (err) => toast.danger(err instanceof Error ? err.message : "Could not start a new conversation"),
-  });
+  const startNewChat = () => {
+    setSelectedConvId(null);
+    setStartedFresh(true);
+    setComposerText("");
+    setHistoryOpen(false);
+  };
 
   const activeDraft = useMemo<AIDraft | null>(() => {
     const detail = conversationDetail.data;
@@ -126,12 +179,8 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   const quickReplyChips = useMemo(() => {
     if (!activeDraft || activeDraft.status === "confirmed" || activeDraft.status === "discarded") return [];
     const chips: string[] = [];
-    if (activeDraft.status === "draft" && canConfirm && !activeDraft.route_to_manual_flow) {
-      chips.push("Confirm and record");
-    }
-    if (activeDraft.clarification_options.length > 0) {
-      chips.push(...activeDraft.clarification_options.slice(0, 3));
-    }
+    if (activeDraft.status === "draft" && canConfirm && !activeDraft.route_to_manual_flow) chips.push("Confirm and record");
+    if (activeDraft.clarification_options.length > 0) chips.push(...activeDraft.clarification_options.slice(0, 3));
     return chips;
   }, [activeDraft, canConfirm]);
 
@@ -145,7 +194,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         convId = created.id;
         setSelectedConvId(convId);
       }
-      const res = await aiImportsApi.sendAIChatMessage(
+      return aiImportsApi.sendAIChatMessage(
         workspaceId,
         convId,
         {
@@ -156,37 +205,29 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         },
         `ai-chat-${workspaceId}-${convId}-${Date.now()}`,
       );
-      return res;
     },
     onSuccess: (res) => {
       setComposerText("");
       setOptimisticUserText(null);
       setSelectedConvId(res.conversation.id);
-      if (res.confirmed?.id) {
-        toast.success(`Recorded to your workspace ledger (#${res.confirmed.id}).`);
-      }
+      if (res.confirmed?.id) toast.success("Recorded");
       refreshAIState(res.conversation.id);
     },
     onError: (err) => {
       setOptimisticUserText(null);
-      toast.danger(err instanceof Error ? err.message : "AI request failed — your credit was not consumed. You can retry or enter manually.");
+      toast.danger(err instanceof Error ? err.message : "That didn't go through. No credit was used. Try again.");
       refreshAIState(activeConvId);
     },
   });
 
   const updateDraftMutation = useMutation({
-    mutationFn: ({
-      draftId,
-      patch,
-    }: {
-      draftId: number;
-      patch: Parameters<typeof aiImportsApi.updateAIDraft>[2];
-    }) => aiImportsApi.updateAIDraft(workspaceId, draftId, patch),
+    mutationFn: ({ draftId, patch }: { draftId: number; patch: Parameters<typeof aiImportsApi.updateAIDraft>[2] }) =>
+      aiImportsApi.updateAIDraft(workspaceId, draftId, patch),
     onSuccess: () => {
-      toast.success("Draft updated — review before confirming.");
+      toast.success("Draft updated");
       refreshAIState(activeConvId);
     },
-    onError: (err) => toast.danger(err instanceof Error ? err.message : "Failed to update draft"),
+    onError: (err) => toast.danger(err instanceof Error ? err.message : "Could not update the draft"),
   });
 
   const confirmDraftMutation = useMutation({
@@ -195,11 +236,11 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         expected_revision: draft.revision,
       }),
     onSuccess: () => {
-      toast.success("Recorded to your workspace ledger.");
+      toast.success("Recorded");
       refreshAIState(activeConvId);
     },
     onError: (err) => {
-      toast.danger(err instanceof Error ? err.message : "Confirmation blocked — check highlighted fields.");
+      toast.danger(err instanceof Error ? err.message : "Couldn't record it. Check the highlighted fields.");
       refreshAIState(activeConvId);
     },
   });
@@ -207,377 +248,184 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   const discardDraftMutation = useMutation({
     mutationFn: (draftId: number) => aiImportsApi.discardAIDraft(workspaceId, draftId),
     onSuccess: () => {
-      toast.success("Draft discarded.");
+      toast.success("Draft discarded");
       refreshAIState(activeConvId);
     },
-    onError: (err) => toast.danger(err instanceof Error ? err.message : "Failed to discard draft"),
+    onError: (err) => toast.danger(err instanceof Error ? err.message : "Could not discard the draft"),
   });
 
   if (!canUseAI) {
     return (
       <Page>
-        <PageHeader title="Rekordly AI" description="Conversational capture for everyday expenses and income." />
-        <Alert
-          status="error"
-          title="Permission required"
-          description="You do not have permission (ai.use) to use AI chat in this workspace. Manual entry remains available."
-        />
-        <Link href="/transactions/new">
-          <AppButton label="Switch to manual entry" />
-        </Link>
+        <PageHeader title="Rekordly AI" />
+        <Alert status="warning" title="You can't use AI in this space" description="Ask the owner for access, or enter records yourself." />
+        <Link href="/transactions/new"><AppButton label="Switch to manual entry" /></Link>
       </Page>
     );
   }
 
-  const u = usage.data;
-  const moduleDisabled = u?.module_enabled === false;
-  const planBlocked = u ? !u.plan_entitled : false;
-  const totalRemaining = u?.total_credits_remaining ?? u?.credits_remaining ?? 0;
-  const creditsExhausted = u ? u.plan_entitled && totalRemaining <= 0 : false;
-  const dailyExhausted = u ? u.per_user_daily_limit > 0 && u.user_daily_used >= u.per_user_daily_limit : false;
-  const composerBlocked = moduleDisabled || planBlocked || creditsExhausted || dailyExhausted;
-
+  const notice = blockingNotice(usage.data);
+  const blocked = Boolean(notice);
   const messages = conversationDetail.data?.messages ?? [];
   const draftsById = new Map<number, AIDraft>();
-  for (const d of conversationDetail.data?.drafts ?? []) {
-    draftsById.set(d.id, d);
-  }
+  for (const d of conversationDetail.data?.drafts ?? []) draftsById.set(d.id, d);
+  const empty = activeConvId === null && !optimisticUserText;
+  const title = activeConvId ? conversationDetail.data?.conversation.title ?? "Chat" : "New chat";
 
-  const tokenCount = u?.period_total_tokens ?? 0;
+  const composer = (
+    <div className="space-y-3">
+      {notice ? <PromptNotice title={notice.title} description={notice.description} actions={notice.actions} /> : null}
+      <PromptInput
+        value={composerText}
+        onChange={setComposerText}
+        onSubmit={() => sendMessageMutation.mutate(composerText)}
+        disabled={blocked}
+        isLoading={sendMessageMutation.isPending}
+        autoFocus={empty}
+        placeholder={empty ? "Describe a sale, expense or income" : "Reply or ask for a change"}
+        quickActions={empty ? [] : quickReplyChips}
+        onQuickAction={(chip) => { if (!blocked) sendMessageMutation.mutate(chip); }}
+        leading={<span className="rounded-full bg-surface-secondary px-2.5 py-1 text-[12px] font-medium text-muted">{isBusiness ? "Business" : "Personal"} · {currency}</span>}
+        trailing={<CreditsContext usage={usage.data} />}
+      />
+      <p className="text-center text-[12px] text-muted">AI-assisted · Nothing is recorded until you confirm.</p>
+    </div>
+  );
 
   return (
-    <Page className="space-y-6">
-      <PageHeader
-        title="Rekordly AI"
-        description="Describe what happened in plain language. Review the draft before anything is recorded."
-        badge={
-          <StatusPill tone="neutral">
-            AI-assisted · {isBusiness ? "Business workspace" : "Personal workspace"}
-          </StatusPill>
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <AppButton
-              size="sm"
-              variant="secondary"
-              startContent={<Plus size={15} />}
-              label="New chat"
-              isLoading={createConversationMutation.isPending}
-              onPress={() => createConversationMutation.mutate()}
-            />
-            <Link href="/transactions/new">
-              <AppButton size="sm" variant="tertiary" label="Switch to manual entry" />
-            </Link>
+    <div className="mx-auto flex min-h-[calc(100dvh-6.5rem)] w-full max-w-[1280px] flex-col">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-1">
+          <button type="button" aria-label="Chat history" onClick={() => setHistoryOpen(true)}
+            className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-surface-secondary hover:text-foreground">
+            <ClockCounterClockwise size={18} />
+          </button>
+          <p className="truncate text-[15px] font-semibold">{title}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {!empty ? <AppButton size="sm" variant="ghost" startContent={<NotePencil size={16} />} label="New chat" onPress={startNewChat} /> : null}
+          <ActionsMenu items={[
+            { key: "manual", label: "Switch to manual entry", icon: <Receipt />, href: "/transactions/new" },
+            { key: "billing", label: "Billing & credits", icon: <CreditCard />, href: "/billing" },
+          ]} />
+        </div>
+      </div>
+
+      {empty ? (
+        <ConversationEmptyState
+          title={firstName ? `${greeting()}, ${firstName}` : greeting()}
+          subtitle="What would you like to record?"
+        >
+          {composer}
+          <Suggestions
+            items={isBusiness ? BUSINESS_SUGGESTIONS : PERSONAL_SUGGESTIONS}
+            disabled={blocked}
+            onSelect={(text) => (blocked ? setComposerText(text) : sendMessageMutation.mutate(text))}
+          />
+        </ConversationEmptyState>
+      ) : (
+        <>
+          <div className="flex-1 pt-6">
+            {conversationDetail.isError ? (
+              <div className="mx-auto max-w-3xl"><Alert status="error" description="This chat couldn't load. Start a new one." /></div>
+            ) : null}
+            <Conversation>
+              {conversationDetail.isPending && activeConvId !== null && !optimisticUserText ? (
+                <div className="space-y-4" aria-label="Loading chat">
+                  <div className="ml-auto h-10 w-2/3 animate-pulse rounded-3xl bg-surface-secondary" />
+                  <div className="h-24 w-full animate-pulse rounded-2xl bg-surface-secondary" />
+                </div>
+              ) : null}
+              {messages.map((msg) => {
+                const linkedDraft = msg.ai_draft_id ? (draftsById.get(msg.ai_draft_id) ?? msg.draft) : msg.draft;
+                const receipt = msg.role === "assistant" && msg.metadata?.action === "draft_confirmed" && Boolean(msg.metadata?.confirmed_record_id);
+                return (
+                  <Message key={msg.id} role={msg.role} content={msg.content}>
+                    {msg.role === "assistant" ? (
+                      receipt ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-primary-soft/60 px-4 py-3 text-[13px]">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-primary"><CheckCircle size={16} weight="fill" />Recorded</span>
+                          <Link href={msg.metadata.confirmed_record_route || "/transactions"} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+                            View record <ArrowSquareOut size={14} />
+                          </Link>
+                        </div>
+                      ) : (
+                        <>
+                          <ClassificationTrace draft={linkedDraft} metadata={msg.metadata} />
+                          {linkedDraft ? (
+                            <DraftConfirmationCard
+                              key={`${linkedDraft.id}-r${linkedDraft.revision}`}
+                              draft={linkedDraft}
+                              currency={currency}
+                              workspaceKind={workspaceKind}
+                              accounts={accounts.data ?? []}
+                              categories={categories.data ?? []}
+                              canConfirm={canConfirm}
+                              isUpdating={updateDraftMutation.isPending}
+                              isConfirming={confirmDraftMutation.isPending}
+                              isDiscarding={discardDraftMutation.isPending}
+                              onUpdate={async (draftId, patch) => { await updateDraftMutation.mutateAsync({ draftId, patch }); }}
+                              onPreview={(draftId) => setPreviewDraftId(draftId)}
+                              onConfirm={(d) => confirmDraftMutation.mutate(d)}
+                              onDiscard={(draftId) => discardDraftMutation.mutate(draftId)}
+                            />
+                          ) : null}
+                        </>
+                      )
+                    ) : null}
+                  </Message>
+                );
+              })}
+              {optimisticUserText ? <Message role="user" content={optimisticUserText} /> : null}
+              {sendMessageMutation.isPending ? <MessageThinking /> : null}
+            </Conversation>
           </div>
-        }
+          <div className="sticky bottom-0 z-10 -mx-4 bg-gradient-to-t from-background from-70% to-transparent px-4 pt-6 pb-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+            <div className="mx-auto w-full max-w-3xl">{composer}</div>
+          </div>
+        </>
+      )}
+
+      <PickerDrawer
+        isOpen={historyOpen}
+        onOpenChange={setHistoryOpen}
+        title="Chats"
+        items={(conversations.data ?? []).map((conv) => ({ id: String(conv.id), label: conv.title || "Untitled chat", description: formatDate(conv.updated_at ?? conv.created_at) }))}
+        isLoading={conversations.isPending}
+        selectedId={activeConvId ? String(activeConvId) : undefined}
+        onSelect={(item) => { setSelectedConvId(Number(item.id)); setStartedFresh(false); }}
+        searchPlaceholder="Search chats"
+        emptyText="No chats yet."
+        footer={<AppButton className="w-full" startContent={<NotePencil size={16} />} label="New chat" onPress={startNewChat} />}
       />
 
-      {/* Usage & Token Telemetry Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-[12.5px]">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-            <Coins size={16} weight="duotone" className="text-primary" />
-            {u ? (
-              <>
-                <span className="font-mono font-semibold">{totalRemaining}</span> credits remaining
-                {typeof u.pack_remaining === "number" && u.pack_remaining > 0 ? (
-                  <span className="text-muted">
-                    ({u.recurring_remaining ?? 0} monthly + {u.pack_remaining} pack)
-                  </span>
-                ) : (
-                  <span className="text-muted">of {u.monthly_credit_limit} monthly</span>
-                )}
-              </>
-            ) : (
-              "Loading AI allowance…"
-            )}
-          </span>
-
-          <span className="hidden h-3.5 w-px bg-border sm:inline-block" />
-
-          <span className="inline-flex items-center gap-1.5 text-muted">
-            <Cpu size={15} weight="duotone" className="text-secondary" />
-            <span className="font-mono text-foreground">{tokenCount.toLocaleString()}</span> tokens this period
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3 text-[12px]">
-          {u?.plan_code ? (
-            <span className="rounded-full bg-surface-secondary px-2.5 py-0.5 font-medium text-muted">
-              Plan: {u.plan_code.replaceAll("_", " ")}
-            </span>
-          ) : null}
-          <Link href="/billing" className="font-semibold text-primary hover:underline">
-            Billing & credits
-          </Link>
-        </div>
-      </div>
-
-      {/* Contextual Gates & Fallbacks */}
-      {u && !u.provider_configured ? (
-        <Alert
-          status="warning"
-          title="AI provider offline or unconfigured"
-          description="Server-side AI provider keys are not configured right now. Manual transaction entry remains available."
-        />
-      ) : null}
-
-      {moduleDisabled ? (
-        <Alert
-          status="warning"
-          title="AI assistant is turned off for this workspace"
-          description="Enable AI capture in Settings → Features to send new messages. Existing drafts and manual entry remain available."
-        />
-      ) : null}
-
-      {planBlocked ? (
-        <div className="space-y-2">
-          <Alert
-            status="warning"
-            title="AI chat is not included on your current plan"
-            description="Upgrade your plan in Billing to unlock AI capture. Your existing drafts, saved records, and manual entry stay available."
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href="/plans">
-              <AppButton size="sm" label="View plans & upgrade" />
-            </Link>
-            <Link href="/transactions/new">
-              <AppButton size="sm" variant="tertiary" label="Use manual entry" />
-            </Link>
-          </div>
-        </div>
-      ) : null}
-
-      {creditsExhausted ? (
-        <div className="space-y-2">
-          <Alert
-            status="warning"
-            title="AI credits exhausted for this period"
-            description={
-              u?.can_buy_pack
-                ? `Your monthly allowance${u.reset_at ? ` resets ${formatDate(u.reset_at)}` : ""}. Add an AI credit pack or upgrade in Billing, or switch to manual entry anytime.`
-                : `Your monthly allowance${u?.reset_at ? ` resets ${formatDate(u.reset_at)}` : ""}. Upgrade in Billing to raise your allowance, or switch to manual entry anytime.`
-            }
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href={u?.can_buy_pack ? "/billing" : "/plans"}>
-              <AppButton size="sm" label={u?.can_buy_pack ? "Add AI credit pack" : "Upgrade plan"} />
-            </Link>
-            <Link href="/transactions/new">
-              <AppButton size="sm" variant="tertiary" label="Use manual entry" />
-            </Link>
-          </div>
-        </div>
-      ) : null}
-
-      {dailyExhausted ? (
-        <Alert
-          status="warning"
-          title="Daily AI rate limit reached"
-          description="You have reached your per-user daily AI limit. Switch to manual entry or try again tomorrow."
-        />
-      ) : null}
-
-      {/* Main Conversational Shell */}
-      <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
-        {/* Conversation history rail */}
-        <aside className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-3 lg:h-[640px]">
-          <div className="flex items-center justify-between px-1 pb-1">
-            <span className="text-[12px] font-semibold uppercase tracking-wider text-muted">Conversations</span>
-            <button
-              type="button"
-              onClick={() => createConversationMutation.mutate()}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium text-primary hover:bg-primary-soft"
-            >
-              <Plus size={13} weight="bold" />
-              New
-            </button>
-          </div>
-
-          <div className="flex gap-1.5 overflow-x-auto lg:flex-1 lg:flex-col lg:overflow-y-auto">
-            {(conversations.data ?? []).length === 0 ? (
-              <p className="px-2 py-3 text-[12px] text-muted">
-                Start typing to open your first AI capture thread.
-              </p>
-            ) : (
-              (conversations.data ?? []).map((conv) => {
-                const isActive = conv.id === activeConvId;
-                return (
-                  <button
-                    key={conv.id}
-                    type="button"
-                    onClick={() => setSelectedConvId(conv.id)}
-                    className={`flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] transition-colors lg:w-full ${
-                      isActive
-                        ? "bg-primary-soft font-semibold text-primary-soft-foreground"
-                        : "text-foreground hover:bg-surface-secondary"
-                    }`}
-                  >
-                    <ChatCircleText
-                      size={15}
-                      weight="duotone"
-                      className={isActive ? "shrink-0 text-primary" : "shrink-0 text-muted"}
-                    />
-                    <span className="truncate">{conv.title}</span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </aside>
-
-        {/* Active Chat Canvas */}
-        <section className="flex min-h-[540px] flex-col gap-3 lg:h-[640px]">
-          {conversationDetail.isError ? (
-            <Alert
-              status="error"
-              title="Could not load conversation"
-              description="Refresh or start a new chat — manual entry remains available."
-            />
-          ) : null}
-          <Conversation>
-            {messages.length === 0 && !optimisticUserText ? (
-              <ConversationEmptyState
-                workspaceBadge={`${isBusiness ? "Business" : "Personal"} · ${currency}`}
-                title="What would you like to record?"
-                description="Tell Rekordly about a purchase, expense, or income. We match your workspace categories, active modules, and accounts — and only save after you confirm."
-                suggestions={isBusiness ? BUSINESS_SUGGESTIONS : PERSONAL_SUGGESTIONS}
-                onSelectSuggestion={(text) => {
-                  if (!composerBlocked) {
-                    sendMessageMutation.mutate(text);
-                  } else {
-                    setComposerText(text);
-                  }
-                }}
-              />
-            ) : (
-              <>
-                {messages.map((msg) => {
-                  const linkedDraft = msg.ai_draft_id ? (draftsById.get(msg.ai_draft_id) ?? msg.draft) : msg.draft;
-                  const isConfirmedReceiptMsg =
-                    msg.role === "assistant" &&
-                    msg.metadata?.action === "draft_confirmed" &&
-                    Boolean(msg.metadata?.confirmed_record_id);
-                  return (
-                    <Message
-                      key={msg.id}
-                      role={msg.role}
-                      content={msg.content}
-                      timestamp={formatDate(msg.created_at)}
-                    >
-                      {msg.role === "assistant" ? (
-                        isConfirmedReceiptMsg ? (
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/35 bg-primary-soft/50 px-3.5 py-2.5 text-[12.5px]">
-                            <span className="inline-flex items-center gap-1.5 font-medium text-primary">
-                              <CheckCircle size={16} weight="duotone" />
-                              Saved record #{msg.metadata.confirmed_record_id}
-                            </span>
-                            <Link
-                              href={msg.metadata.confirmed_record_route || "/transactions"}
-                              className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
-                            >
-                              View saved record
-                              <ArrowSquareOut size={14} />
-                            </Link>
-                          </div>
-                        ) : (
-                          <>
-                            <ClassificationTrace draft={linkedDraft} metadata={msg.metadata} />
-                            {linkedDraft ? (
-                              <DraftConfirmationCard
-                                key={`${linkedDraft.id}-r${linkedDraft.revision}`}
-                                draft={linkedDraft}
-                                currency={currency}
-                                workspaceKind={workspaceKind}
-                                accounts={accounts.data ?? []}
-                                categories={categories.data ?? []}
-                                canConfirm={canConfirm}
-                                isUpdating={updateDraftMutation.isPending}
-                                isConfirming={confirmDraftMutation.isPending}
-                                isDiscarding={discardDraftMutation.isPending}
-                                onUpdate={async (draftId, patch) => {
-                                  await updateDraftMutation.mutateAsync({ draftId, patch });
-                                }}
-                                onPreview={(draftId) => setPreviewDraftId(draftId)}
-                                onConfirm={(d) => confirmDraftMutation.mutate(d)}
-                                onDiscard={(draftId) => discardDraftMutation.mutate(draftId)}
-                              />
-                            ) : null}
-                          </>
-                        )
-                      ) : null}
-                    </Message>
-                  );
-                })}
-
-                {optimisticUserText ? <Message role="user" content={optimisticUserText} /> : null}
-                {sendMessageMutation.isPending ? <MessageThinking /> : null}
-              </>
-            )}
-          </Conversation>
-
-          <PromptInput
-            value={composerText}
-            onChange={setComposerText}
-            onSubmit={() => sendMessageMutation.mutate(composerText)}
-            disabled={composerBlocked}
-            isLoading={sendMessageMutation.isPending}
-            quickActions={quickReplyChips}
-            onQuickAction={(chip) => {
-              if (!composerBlocked) {
-                sendMessageMutation.mutate(chip);
-              }
-            }}
-            helperText={
-              composerBlocked
-                ? "AI input paused — manual entry stays available."
-                : "Press Enter to send · Shift+Enter for new line · Review before posting"
-            }
-          />
-        </section>
-      </div>
-
-      {/* Deterministic Ledger Preview Drawer */}
-      <FormDrawer
+      <SideSheet
         isOpen={previewDraftId !== null}
-        onOpenChange={(open) => !open && setPreviewDraftId(null)}
-        title="Accounting impact preview"
-        submitLabel="Close"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setPreviewDraftId(null);
-        }}
+        onClose={() => setPreviewDraftId(null)}
+        title="Ledger preview"
+        footer={<AppButton variant="ghost" label="Close" onPress={() => setPreviewDraftId(null)} />}
       >
         {preview.isPending ? (
-          <p className="text-sm text-muted">Computing balanced ledger lines from server posting rules…</p>
+          <div className="h-32 animate-pulse rounded-xl bg-surface-secondary" aria-label="Loading preview" />
         ) : preview.isError ? (
-          <Alert status="warning" description="Fill missing amount, date, or account before previewing ledger lines." />
+          <Alert status="warning" description="Add the amount, date and account first." />
         ) : preview.data ? (
-          <div className="space-y-3 text-sm">
-            <div className="flex items-center justify-between text-xs text-muted">
-              <span>Posting template</span>
-              <span className="font-mono text-foreground">{preview.data.template_key}</span>
-            </div>
-            <div className="space-y-2">
+          <div className="space-y-3 text-[13px]">
+            <ul className="divide-y divide-separator overflow-hidden rounded-xl border border-border">
               {preview.data.lines.map((line, i) => (
-                <div key={i} className="flex items-center justify-between rounded-xl border border-border bg-surface-secondary/40 p-3">
-                  <span className="font-medium text-foreground">
-                    {line.chart_account_code} {line.chart_account_name}
+                <li key={i} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                  <span className="min-w-0 truncate font-medium">{line.chart_account_name} <span className="font-normal text-muted">{line.chart_account_code}</span></span>
+                  <span className="shrink-0 text-right tabular">
+                    {BigInt(line.debit_minor || "0") > BigInt(0) ? `Dr ${formatMinorAmount(line.debit_minor, currency, 2)}` : `Cr ${formatMinorAmount(line.credit_minor, currency, 2)}`}
                   </span>
-                  <span className="font-mono text-xs text-foreground">
-                    Dr {formatMinorAmount(line.debit_minor, currency, 2)} / Cr {formatMinorAmount(line.credit_minor, currency, 2)}
-                  </span>
-                </div>
+                </li>
               ))}
-            </div>
-            <div className="flex items-center gap-1.5 text-xs text-primary">
-              <Sparkle size={14} weight="duotone" />
-              Server-calculated double-entry preview (read-only until you confirm).
-            </div>
+            </ul>
+            <p className="text-[12px] text-muted">Read-only until you confirm.</p>
           </div>
         ) : null}
-      </FormDrawer>
-    </Page>
+      </SideSheet>
+    </div>
   );
 }
 

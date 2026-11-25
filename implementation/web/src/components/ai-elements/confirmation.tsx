@@ -151,176 +151,82 @@ export function DraftConfirmationCard({
         ? "Needs review"
         : "Ready to confirm";
 
+  const detail = (label: string, value: React.ReactNode) => (
+    <div className="flex items-start justify-between gap-4 py-2 text-[13px]">
+      <dt className="shrink-0 text-muted">{label}</dt>
+      <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{value}</dd>
+    </div>
+  );
+
   return (
-    <div
-      className={`rounded-2xl border bg-surface p-4 transition-colors ${
-        isConfirmed
-          ? "border-primary/40 bg-primary-soft/30"
-          : hasScopeMismatch
-            ? "border-secondary/50"
-            : "border-border"
-      }`}
-    >
-      {/* Header row */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 space-y-0.5">
+    <div className={`overflow-hidden rounded-2xl border bg-surface ${isConfirmed ? "border-primary/40" : hasScopeMismatch ? "border-secondary/50" : "border-border"}`}>
+      <div className="flex items-start justify-between gap-4 px-4 pt-4">
+        <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-heading text-[14.5px] font-bold text-foreground">
-              {draft.description || draft.purpose.replaceAll("_", " ")}
-            </span>
+            <p className="text-[15px] font-semibold">{draft.description || draft.purpose.replaceAll("_", " ")}</p>
             <StatusPill tone={tone}>{statusLabel}</StatusPill>
-            <span className="font-mono text-[11px] text-muted">rev {draft.revision}</span>
           </div>
-          <p className="text-[12px] text-muted">
-            {draft.direction === "money_in" ? "Income" : draft.direction === "money_out" ? "Expense" : "Transaction"}
-            {draft.supplier_name ? ` · ${draft.supplier_name}` : ""}
+          <p className="text-[13px] text-muted">
+            {draft.direction === "money_in" ? "Income" : draft.direction === "money_out" ? "Expense" : "Record"}
             {draft.effective_date ? ` · ${formatDate(draft.effective_date)}` : " · Date needed"}
           </p>
         </div>
-
-        <div className="text-right">
-          <p className="font-mono text-[16px] font-bold text-foreground">{formattedAmount}</p>
-          <p className="text-[11px] text-muted">{draft.account_name || "Account not selected"}</p>
-        </div>
+        <p className={`shrink-0 text-[20px] font-bold tracking-[-0.02em] tabular ${draft.amount_major ? "" : "text-secondary"}`}>{formattedAmount}</p>
       </div>
 
-      {/* Scope mismatch warning */}
       {hasScopeMismatch && isEditable ? (
-        <div className="mt-3 flex items-start gap-2 rounded-xl border border-secondary/35 bg-secondary-soft px-3 py-2 text-[12px] text-foreground">
-          <Warning size={16} weight="duotone" className="mt-0.5 shrink-0 text-secondary" />
-          <div className="space-y-1">
-            <p className="font-medium">Personal vs. Business check</p>
-            <p className="text-muted">
-              {draft.clarification_question ||
-                `This draft looks ${draft.scope}, while you are currently in a ${workspaceKind} workspace.`}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setScope(workspaceKind);
-                void onUpdate(draft.id, { scope: workspaceKind });
-              }}
-              className="text-[12px] font-semibold text-primary hover:underline"
-            >
-              Keep in this {workspaceKind} workspace
+        <div className="mx-4 mt-3 flex items-start gap-2.5 rounded-xl bg-secondary-soft px-3 py-2.5 text-[13px]">
+          <Warning size={16} weight="fill" className="mt-0.5 shrink-0 text-secondary" />
+          <div className="min-w-0">
+            <p>{draft.clarification_question || `This looks ${draft.scope}, but you're in your ${workspaceKind} space.`}</p>
+            <button type="button" onClick={() => { setScope(workspaceKind); void onUpdate(draft.id, { scope: workspaceKind }); }}
+              className="mt-1 cursor-pointer font-semibold text-primary hover:underline">
+              Keep it in {workspaceKind}
             </button>
           </div>
         </div>
       ) : null}
 
-      {/* Missing fields / specialized manual workflow notice */}
       {isEditable && draft.missing_fields.length > 0 ? (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12px]">
-          <span className="font-medium text-secondary">Needs check:</span>
-          {draft.missing_fields.map((f) => (
-            <span
-              key={f}
-              className="rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-medium text-secondary"
-            >
-              {f.replaceAll("_", " ")}
-            </span>
+        <div className="mx-4 mt-3 flex flex-wrap items-center gap-1.5 text-[12px]">
+          <span className="text-muted">Still needed:</span>
+          {draft.missing_fields.map((field) => (
+            <span key={field} className="rounded-full bg-secondary-soft px-2 py-0.5 font-medium text-secondary">{field.replaceAll("_", " ")}</span>
           ))}
         </div>
       ) : null}
 
       {isEditable && draft.route_to_manual_flow ? (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary-soft/60 px-3 py-2 text-[12px]">
-          <span className="text-foreground">This workflow needs a specialized form before posting.</span>
-          <Link
-            href={draft.route_to_manual_flow}
-            className="inline-flex shrink-0 items-center gap-1 font-semibold text-primary hover:underline"
-          >
-            Open {draft.route_to_manual_flow}
-            <ArrowSquareOut size={13} />
+        <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-xl bg-surface-secondary px-3 py-2.5 text-[13px]">
+          <span>This needs its own form.</span>
+          <Link href={draft.route_to_manual_flow} className="inline-flex shrink-0 items-center gap-1 font-semibold text-primary hover:underline">
+            Open form <ArrowSquareOut size={13} />
           </Link>
         </div>
       ) : null}
 
-      {/* Compact read-only summary grid OR inline edit form */}
       {!editing ? (
-        <dl className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-surface-secondary/50 p-3 text-[12px] sm:grid-cols-4">
-          <div>
-            <dt className="text-[11px] text-muted">Category</dt>
-            <dd className="font-medium text-foreground">{draft.category_path || draft.category_name || "Uncategorized"}</dd>
-          </div>
-          <div>
-            <dt className="text-[11px] text-muted">Supplier / Party</dt>
-            <dd className="font-medium text-foreground">{draft.supplier_name || "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-[11px] text-muted">Account</dt>
-            <dd className="font-medium text-foreground">{draft.account_name || "Select account"}</dd>
-          </div>
-          <div>
-            <dt className="text-[11px] text-muted">Scope</dt>
-            <dd className="font-medium capitalize text-foreground">{draft.scope}</dd>
-          </div>
+        <dl className="mx-4 mt-2 divide-y divide-separator">
+          {detail("Category", draft.category_path || draft.category_name || <span className="text-secondary">Choose one</span>)}
+          {detail(draft.direction === "money_in" ? "From" : "Paid to", draft.supplier_name || "—")}
+          {detail(draft.direction === "money_in" ? "Into" : "From account", draft.account_name || <span className="text-secondary">Choose one</span>)}
+          {detail("Space", <span className="capitalize">{draft.scope}</span>)}
         </dl>
       ) : (
-        <form onSubmit={handleSaveEdit} className="mt-3 space-y-3 rounded-xl border border-border bg-surface-secondary/40 p-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <AppInput
-              label="Description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              isRequired
-            />
-            <AppInput
-              label="Supplier / Counterparty"
-              placeholder="e.g. OfficeMart"
-              value={supplier}
-              onChange={(e) => setSupplier(e.target.value)}
-            />
-            <MoneyInput
-              label={`Amount (${draft.currency || currency})`}
-              currency={draft.currency || currency}
-              exponent={draft.currency_exponent ?? 2}
-              value={amount}
-              onValueChange={setAmount}
-              isRequired
-            />
-            <AppInput
-              label="Date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              isRequired
-            />
-            <AppSelect
-              label="Direction"
-              selectedKey={direction}
-              onSelectionChange={setDirection}
-              options={[
-                { key: "money_out", label: "Expense (Money out)" },
-                { key: "money_in", label: "Income (Money in)" },
-              ]}
-            />
-            <AppSelect
-              label="Account"
-              placeholder="Select account…"
-              selectedKey={accountId || undefined}
-              onSelectionChange={setAccountId}
-              options={accounts.map((a) => ({ key: String(a.id), label: `${a.name} (${a.currency})` }))}
-              isRequired
-            />
-            <AppSelect
-              label="Category"
-              placeholder="Select category…"
-              selectedKey={categoryId || undefined}
-              onSelectionChange={setCategoryId}
-              options={categoryOptions}
-            />
-            <AppSelect
-              label="Scope"
-              selectedKey={scope}
-              onSelectionChange={setScope}
-              options={[
-                { key: "business", label: "Business" },
-                { key: "personal", label: "Personal" },
-              ]}
-            />
+        <form onSubmit={handleSaveEdit} className="mx-4 mt-3 space-y-4 rounded-2xl bg-surface-secondary/60 p-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <AppInput label="Description" value={description} onChange={(e) => setDescription(e.target.value)} isRequired />
+            <MoneyInput label="Amount" currency={draft.currency || currency} exponent={draft.currency_exponent ?? 2} value={amount} onValueChange={setAmount} isRequired />
+            <AppInput label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} isRequired />
+            <AppInput label={direction === "money_in" ? "From" : "Paid to"} placeholder="e.g. OfficeMart" value={supplier} onChange={(e) => setSupplier(e.target.value)} />
+            <AppSelect label="Type" selectedKey={direction} onSelectionChange={setDirection}
+              options={[{ key: "money_out", label: "Expense" }, { key: "money_in", label: "Income" }]} />
+            <AppSelect label="Account" placeholder="Choose account" selectedKey={accountId || undefined} onSelectionChange={setAccountId}
+              options={accounts.map((a) => ({ key: String(a.id), label: `${a.name} · ${a.currency}` }))} isRequired />
+            <AppSelect label="Category" placeholder="Choose category" selectedKey={categoryId || undefined} onSelectionChange={setCategoryId} options={categoryOptions} />
+            <AppSelect label="Space" selectedKey={scope} onSelectionChange={setScope}
+              options={[{ key: "business", label: "Business" }, { key: "personal", label: "Personal" }]} />
           </div>
-
           <div className="flex justify-end gap-2">
             <AppButton size="sm" variant="ghost" label="Cancel" onPress={() => setEditing(false)} />
             <AppButton size="sm" type="submit" label="Save changes" isLoading={isUpdating} />
@@ -328,61 +234,25 @@ export function DraftConfirmationCard({
         </form>
       )}
 
-      {/* Footer actions */}
       {isConfirmed ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-primary/20 pt-3 text-[12.5px]">
-          <span className="inline-flex items-center gap-1.5 font-medium text-primary">
-            <CheckCircle size={16} weight="duotone" />
-            Saved to your records (#{draft.confirmed_record_id})
-          </span>
-          <Link
-            href={draft.confirmed_record_route || "/transactions"}
-            className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
-          >
-            View saved record
-            <ArrowSquareOut size={14} />
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-separator bg-primary-soft/40 px-4 py-3 text-[13px]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-primary"><CheckCircle size={16} weight="fill" />Recorded</span>
+          <Link href={draft.confirmed_record_route || "/transactions"} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+            View record <ArrowSquareOut size={14} />
           </Link>
         </div>
-      ) : isEditable ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {!editing ? (
-              <AppButton
-                size="sm"
-                variant="ghost"
-                startContent={<PencilSimple size={14} />}
-                label="Edit"
-                onPress={openEditor}
-              />
-            ) : null}
-            <AppButton
-              size="sm"
-              variant="ghost"
-              startContent={<Scales size={14} />}
-              label="Ledger preview"
-              onPress={() => onPreview(draft.id)}
-            />
-            <AppButton
-              size="sm"
-              variant="ghost"
-              startContent={<Trash size={14} />}
-              label="Discard"
-              isLoading={isDiscarding}
-              onPress={() => onDiscard(draft.id)}
-            />
+      ) : isEditable && !editing ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-separator px-3 py-2.5">
+          <div className="flex items-center gap-0.5">
+            <AppButton size="sm" variant="ghost" startContent={<PencilSimple size={14} />} label="Edit" onPress={openEditor} />
+            <AppButton size="sm" variant="ghost" startContent={<Scales size={14} />} label="Ledger preview" onPress={() => onPreview(draft.id)} />
+            <AppButton size="sm" variant="ghost" startContent={<Trash size={14} />} label="Discard" isLoading={isDiscarding} onPress={() => onDiscard(draft.id)} />
           </div>
-
-          {canConfirm && draft.status === "draft" && !draft.route_to_manual_flow && !editing ? (
-            <AppButton
-              size="sm"
-              startContent={<CheckCircle size={15} />}
-              label="Confirm & record"
-              isLoading={isConfirming}
-              onPress={() => onConfirm(draft)}
-            />
+          {canConfirm && draft.status === "draft" && !draft.route_to_manual_flow ? (
+            <AppButton size="sm" startContent={<CheckCircle size={15} />} label="Confirm & record" isLoading={isConfirming} onPress={() => onConfirm(draft)} />
           ) : null}
         </div>
-      ) : null}
+      ) : <div className="h-3" />}
     </div>
   );
 }

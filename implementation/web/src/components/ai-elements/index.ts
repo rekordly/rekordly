@@ -1,6 +1,7 @@
-export { Conversation, ConversationEmptyState, type ConversationEmptyStateProps, type ConversationProps } from "./conversation";
+export { Conversation, ConversationEmptyState, Suggestions, type ConversationEmptyStateProps, type ConversationProps, type SuggestionItem } from "./conversation";
+export { CreditsContext } from "./context";
 export { Message, MessageThinking, type MessageProps } from "./message";
-export { PromptInput, type PromptInputProps } from "./prompt-input";
+export { PromptInput, PromptNotice, type PromptInputProps } from "./prompt-input";
 export { ClassificationTrace, type ClassificationTraceProps } from "./reasoning";
 export {
   DraftConfirmationCard,

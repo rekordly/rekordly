@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, Sparkle } from "@phosphor-icons/react";
+import { ArrowDown } from "@phosphor-icons/react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 export interface ConversationProps {
@@ -9,57 +9,42 @@ export interface ConversationProps {
 }
 
 /**
- * Shadcn AI Elements `Conversation` container adapted to Rekordly semantic tokens.
- * Manages sticky-to-bottom scrolling and exposes a scroll-to-latest pill when scrolled up.
+ * AI Elements `Conversation`: a centred thread that scrolls with the page.
+ * Follows new messages while you're at the bottom, and offers a
+ * "Latest" pill when you've scrolled up.
  */
 export function Conversation({ children, className = "" }: ConversationProps) {
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const [showScrollButton, setShowScrollButton] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const [away, setAway] = useState(false);
 
-  const checkScroll = useCallback(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setShowScrollButton(distanceFromBottom > 96);
-  }, []);
-
-  const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior });
-  }, []);
+  const nearBottom = useCallback(() => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 200, []);
 
   useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-    }
-    checkScroll();
-  }, [children, checkScroll]);
+    const onScroll = () => setAway(!nearBottom());
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [nearBottom]);
+
+  useEffect(() => {
+    if (nearBottom()) endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [children, nearBottom]);
 
   return (
-    <div className={`relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-surface ${className}`}>
-      <div
-        ref={scrollerRef}
-        onScroll={checkScroll}
-        className="flex-1 overflow-y-auto px-4 py-5 sm:px-6"
-        role="log"
-        aria-live="polite"
-      >
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">{children}</div>
-      </div>
-
-      {showScrollButton ? (
-        <button
-          type="button"
-          onClick={() => scrollToBottom("smooth")}
-          aria-label="Scroll to latest message"
-          className="absolute bottom-4 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-[12px] font-medium text-foreground shadow-md transition-colors hover:bg-surface-secondary"
-        >
-          <ArrowDown size={14} weight="bold" className="text-primary" />
-          Latest message
-        </button>
+    <div className={`relative mx-auto w-full max-w-3xl ${className}`} role="log" aria-live="polite">
+      <div className="flex flex-col gap-8 pt-2 pb-6">{children}</div>
+      <div ref={endRef} />
+      {away ? (
+        <div className="pointer-events-none sticky bottom-40 z-20 flex justify-center">
+          <button
+            type="button"
+            onClick={() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })}
+            aria-label="Scroll to latest message"
+            className="pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-[12px] font-medium shadow-md transition-colors hover:bg-surface-secondary"
+          >
+            <ArrowDown size={14} weight="bold" />
+            Latest
+          </button>
+        </div>
       ) : null}
     </div>
   );
@@ -67,46 +52,43 @@ export function Conversation({ children, className = "" }: ConversationProps) {
 
 export interface ConversationEmptyStateProps {
   title: string;
-  description: string;
-  workspaceBadge?: string;
-  suggestions?: string[];
-  onSelectSuggestion?: (text: string) => void;
+  subtitle?: string;
+  children?: React.ReactNode;
 }
 
-export function ConversationEmptyState({
-  title,
-  description,
-  workspaceBadge,
-  suggestions = [],
-  onSelectSuggestion,
-}: ConversationEmptyStateProps) {
+/** The start screen: a greeting, then whatever is passed (composer, suggestions). */
+export function ConversationEmptyState({ title, subtitle, children }: ConversationEmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center py-10 text-center">
-      <div className="mb-4 flex size-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
-        <Sparkle size={24} weight="duotone" />
-      </div>
-      {workspaceBadge ? (
-        <span className="mb-2 inline-flex items-center rounded-full border border-border bg-surface-secondary px-2.5 py-0.5 text-[11px] font-medium text-muted">
-          {workspaceBadge}
-        </span>
-      ) : null}
-      <h2 className="font-heading text-[18px] font-bold tracking-[-0.015em] text-foreground">{title}</h2>
-      <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-muted">{description}</p>
-
-      {suggestions.length > 0 && onSelectSuggestion ? (
-        <div className="mt-6 flex flex-wrap justify-center gap-2">
-          {suggestions.map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => onSelectSuggestion(item)}
-              className="rounded-xl border border-border bg-surface-secondary px-3.5 py-2 text-left text-[12.5px] font-medium text-foreground transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary-soft-foreground"
-            >
-              “{item}”
-            </button>
-          ))}
-        </div>
-      ) : null}
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center py-10">
+      <h1 className="text-center text-[28px] font-semibold tracking-[-0.02em] sm:text-[32px]">{title}</h1>
+      {subtitle ? <p className="mt-2 text-center text-[15px] text-muted">{subtitle}</p> : null}
+      <div className="mt-8 w-full">{children}</div>
     </div>
+  );
+}
+
+export interface SuggestionItem {
+  text: string;
+  icon: React.ReactNode;
+}
+
+/** Starter prompts under the composer, Gemini-style: one tidy row each. */
+export function Suggestions({ items, onSelect, disabled }: { items: SuggestionItem[]; onSelect: (text: string) => void; disabled?: boolean }) {
+  return (
+    <ul className="mt-5 space-y-1 px-2">
+      {items.map((item) => (
+        <li key={item.text}>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onSelect(item.text)}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14px] text-foreground transition-colors hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <span className="grid size-5 shrink-0 place-items-center text-muted [&>svg]:size-[18px]" aria-hidden="true">{item.icon}</span>
+            <span className="min-w-0 truncate">{item.text}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
