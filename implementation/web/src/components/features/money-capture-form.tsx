@@ -12,6 +12,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
+import { AppSwitch } from "@/components/ui/app-switch";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
@@ -246,7 +247,7 @@ export function MoneyCaptureForm({
       <Alert
         status="info"
         title="Choose a space first"
-        description="Switch to Personal or Business to record money. All spaces is a read-only summary."
+        description="Switch to Personal or Business to record money."
       />
     );
   }
@@ -528,24 +529,20 @@ function CaptureForm({
 
   const itemizedToggleAndList = direction !== "transfer" ? (
     <div className="space-y-3">
-      <label className="inline-flex cursor-pointer items-center gap-2.5 text-[13.5px] font-medium text-foreground">
-        <input
-          type="checkbox"
-          className="size-4 rounded border-border accent-primary"
-          checked={addAsItems}
-          onChange={(e) => {
-            const next = e.target.checked;
-            setUserToggledItems(true);
-            setAddAsItems(next);
-            setItemsError(null);
-            if (next) {
-              const total = computeItemsTotalMajor(lineItems, exponent);
-              if (total) form.setValue("amount", total, { shouldValidate: true });
-            }
-          }}
-        />
-        <span>Add as items (name, qty, rate — does not affect stock)</span>
-      </label>
+      <AppSwitch
+        isSelected={addAsItems}
+        label="List the items"
+        description="Name, quantity and price. Stock doesn't change."
+        onChange={(next) => {
+          setUserToggledItems(true);
+          setAddAsItems(next);
+          setItemsError(null);
+          if (next) {
+            const total = computeItemsTotalMajor(lineItems, exponent);
+            if (total) form.setValue("amount", total, { shouldValidate: true });
+          }
+        }}
+      />
 
       {addAsItems ? (
         <div className="space-y-3">

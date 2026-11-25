@@ -2,7 +2,7 @@
 
 import { HeaderActions } from "@/components/ui/actions-menu";
 
-import { ArrowDownLeft, ArrowUpRight, CalendarDots, ChartPieSlice, Eye, Plus, Receipt, Scales } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, Briefcase, CalendarDots, ChartPieSlice, Eye, HandCoins, Plus, Receipt, Scales } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth } from "date-fns";
 import Link from "next/link";
@@ -114,14 +114,18 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
         description={
           income
             ? isBusiness
-              ? "All business income including sales, service fees, grants and refunds."
-              : "Salary, gigs and any other money you receive."
+              ? "Sales, fees, grants and refunds."
+              : "Salary, gigs and other money in."
             : isBusiness
-              ? "Operating expenses, payroll, subscriptions, and stock & supplier bills in one place."
-              : "Everyday spending, health, housing, utilities and recurring bills."
+              ? "Running costs, payroll, bills and stock."
+              : "Everyday spending and bills."
         }
         actions={
           <HeaderActions
+            items={income && !isBusiness ? [
+              isOn("salary") && { key: "salary", label: "Salary", icon: <HandCoins />, href: "/salary" },
+              isOn("gigs") && { key: "gigs", label: "Gigs", icon: <Briefcase />, href: "/gigs" },
+            ] : []}
             primary={
               canWrite ? (
                 <AppButton
@@ -204,14 +208,6 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
               ]}
             />
           </div>
-        }
-        toolbarActions={
-          income && !isBusiness && (isOn("salary") || isOn("gigs")) ? (
-            <div className="flex flex-wrap gap-3 text-sm font-medium text-primary">
-              {isOn("salary") && <Link href="/salary">Salary</Link>}
-              {isOn("gigs") && <Link href="/gigs">Gigs</Link>}
-            </div>
-          ) : undefined
         }
         empty={<EmptyState icon={Receipt} title={income ? "No income records found" : "No expense records found"} />}
         columns={[
