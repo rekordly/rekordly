@@ -1,7 +1,7 @@
 "use client";
 
 import { toast } from "@heroui/react";
-import { ChatCircleText, Coins, Cpu, Plus, Sparkle } from "@phosphor-icons/react";
+import { ArrowSquareOut, ChatCircleText, CheckCircle, Coins, Cpu, Plus, Sparkle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -160,8 +160,8 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
       setComposerText("");
       setOptimisticUserText(null);
       setSelectedConvId(res.conversation.id);
-      if (res.confirmed?.transaction?.id) {
-        toast.success("Confirmed and recorded to your workspace ledger.");
+      if (res.confirmed?.id) {
+        toast.success(`Recorded to your workspace ledger (#${res.confirmed.id}).`);
       }
       refreshAIState(res.conversation.id);
     },
@@ -425,6 +425,10 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
               <>
                 {messages.map((msg) => {
                   const linkedDraft = msg.ai_draft_id ? (draftsById.get(msg.ai_draft_id) ?? msg.draft) : msg.draft;
+                  const isConfirmedReceiptMsg =
+                    msg.role === "assistant" &&
+                    msg.metadata?.action === "draft_confirmed" &&
+                    Boolean(msg.metadata?.confirmed_record_id);
                   return (
                     <Message
                       key={msg.id}
@@ -433,29 +437,45 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
                       timestamp={formatDate(msg.created_at)}
                     >
                       {msg.role === "assistant" ? (
-                        <>
-                          <ClassificationTrace draft={linkedDraft} metadata={msg.metadata} />
-                          {linkedDraft ? (
-                            <DraftConfirmationCard
-                              key={`${linkedDraft.id}-r${linkedDraft.revision}`}
-                              draft={linkedDraft}
-                              currency={currency}
-                              workspaceKind={workspaceKind}
-                              accounts={accounts.data ?? []}
-                              categories={categories.data ?? []}
-                              canConfirm={canConfirm}
-                              isUpdating={updateDraftMutation.isPending}
-                              isConfirming={confirmDraftMutation.isPending}
-                              isDiscarding={discardDraftMutation.isPending}
-                              onUpdate={async (draftId, patch) => {
-                                await updateDraftMutation.mutateAsync({ draftId, patch });
-                              }}
-                              onPreview={(draftId) => setPreviewDraftId(draftId)}
-                              onConfirm={(d) => confirmDraftMutation.mutate(d)}
-                              onDiscard={(draftId) => discardDraftMutation.mutate(draftId)}
-                            />
-                          ) : null}
-                        </>
+                        isConfirmedReceiptMsg ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/35 bg-primary-soft/50 px-3.5 py-2.5 text-[12.5px]">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-primary">
+                              <CheckCircle size={16} weight="duotone" />
+                              Saved record #{msg.metadata.confirmed_record_id}
+                            </span>
+                            <Link
+                              href={msg.metadata.confirmed_record_route || "/money"}
+                              className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                            >
+                              Open in Money
+                              <ArrowSquareOut size={14} />
+                            </Link>
+                          </div>
+                        ) : (
+                          <>
+                            <ClassificationTrace draft={linkedDraft} metadata={msg.metadata} />
+                            {linkedDraft ? (
+                              <DraftConfirmationCard
+                                key={`${linkedDraft.id}-r${linkedDraft.revision}`}
+                                draft={linkedDraft}
+                                currency={currency}
+                                workspaceKind={workspaceKind}
+                                accounts={accounts.data ?? []}
+                                categories={categories.data ?? []}
+                                canConfirm={canConfirm}
+                                isUpdating={updateDraftMutation.isPending}
+                                isConfirming={confirmDraftMutation.isPending}
+                                isDiscarding={discardDraftMutation.isPending}
+                                onUpdate={async (draftId, patch) => {
+                                  await updateDraftMutation.mutateAsync({ draftId, patch });
+                                }}
+                                onPreview={(draftId) => setPreviewDraftId(draftId)}
+                                onConfirm={(d) => confirmDraftMutation.mutate(d)}
+                                onDiscard={(draftId) => discardDraftMutation.mutate(draftId)}
+                              />
+                            ) : null}
+                          </>
+                        )
                       ) : null}
                     </Message>
                   );

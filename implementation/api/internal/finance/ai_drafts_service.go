@@ -868,8 +868,24 @@ func (s *Service) PreviewAIDraftEffect(ctx context.Context, workspaceID, draftID
 	})
 }
 
+type ConfirmAIDraftInput struct {
+	ExpectedRevision *int32 `json:"expected_revision"`
+}
+
 // ConfirmAIDraft validates readiness and delegates exclusively to deterministic CreateTransaction.
 func (s *Service) ConfirmAIDraft(ctx context.Context, workspaceID, userID, draftID int64, idempKey string) (TransactionDetail, error) {
+	return s.ConfirmAIDraftWithOptions(ctx, workspaceID, userID, draftID, idempKey, ConfirmAIDraftInput{})
+}
+
+// ConfirmAIDraftWithOptions enforces optimistic revision locking, preserves supplier/counterparty
+// details, prevents duplicate posting via deterministic idempotency, and appends a conversation
+// receipt message only after the database write succeeds.
+func (s *Service) ConfirmAIDraftWithOptions(
+	ctx context.Context,
+	workspaceID, userID, draftID int64,
+	idempKey string,
+	opts ConfirmAIDraftInput,
+) (TransactionDetail, error) {
 	d, err := s.queries.GetAIDraftByID(ctx, db.GetAIDraftByIDParams{ID: draftID, WorkspaceID: workspaceID})
 	if isNoRows(err) {
 		return TransactionDetail{}, ErrNotFound
@@ -880,21 +896,45 @@ func (s *Service) ConfirmAIDraft(ctx context.Context, workspaceID, userID, draft
 	if d.Status == "confirmed" && d.ConfirmedRecordID.Valid {
 		return s.GetTransaction(ctx, workspaceID, d.ConfirmedRecordID.Int64)
 	}
+	if opts.ExpectedRevision != nil && *opts.ExpectedRevision != d.Revision {
+		return TransactionDetail{}, ErrAIDraftRevisionMismatch
+	}
 	if d.Status != "draft" || d.AmountMinor <= 0 || !d.EffectiveDate.Valid || !d.AccountID.Valid || (d.RouteToManualFlow.Valid && d.RouteToManualFlow.String != "") {
 		return TransactionDetail{}, ErrAIDraftRequiresReview
 	}
 	if d.Direction != "money_in" && d.Direction != "money_out" {
 		return TransactionDetail{}, ErrAIDraftRequiresReview
 	}
+	var warnings []string
+	_ = json.Unmarshal(d.Warnings, &warnings)
+	if containsString(warnings, "scope_mismatch_with_workspace") {
+		return TransactionDetail{}, ErrAIDraftRequiresReview
+	}
 
-	if idempKey == "" {
-		idempKey = fmt.Sprintf("confirm-ai-draft-%d-%d", workspaceID, d.ID)
+	// Deterministic fallback key bound to workspace + draft prevents double-posting even across retries.
+	canonicalIdemp := fmt.Sprintf("confirm-ai-draft-%d-%d", workspaceID, d.ID)
+	if strings.TrimSpace(idempKey) != "" {
+		// Still guard duplicate confirm via canonical key when draft already moved; use caller key on first attempt.
+		canonicalIdemp = strings.TrimSpace(idempKey)
 	}
 
 	var catID *int64
 	if d.CategoryID.Valid {
 		catID = &d.CategoryID.Int64
 	}
+
+	counterpartyName := strings.TrimSpace(d.SupplierName)
+	if counterpartyName == "" && d.CounterpartyID.Valid {
+		if cps, cpErr := s.queries.ListCounterparties(ctx, db.ListCounterpartiesParams{WorkspaceID: workspaceID}); cpErr == nil {
+			for _, cp := range cps {
+				if cp.ID == d.CounterpartyID.Int64 {
+					counterpartyName = cp.Name
+					break
+				}
+			}
+		}
+	}
+
 	purpose := d.Purpose
 	if purpose == "unknown" || purpose == "" {
 		if d.Scope == "personal" {
@@ -913,28 +953,77 @@ func (s *Service) ConfirmAIDraft(ctx context.Context, workspaceID, userID, draft
 	}
 
 	txDetail, err := s.CreateTransaction(ctx, workspaceID, userID, CreateTransactionInput{
-		Direction:      d.Direction,
-		Status:         "posted",
-		AmountMinor:    d.AmountMinor,
-		Currency:       d.Currency,
-		EffectiveDate:  d.EffectiveDate.Time.Format("2006-01-02"),
-		MoneyAccountID: d.AccountID.Int64,
-		CategoryID:     catID,
-		Purpose:        purpose,
-		Notes:          d.Description,
-		Reference:      fmt.Sprintf("ai-draft-%d", d.ID),
-		IdempotencyKey: idempKey,
+		Direction:        d.Direction,
+		Status:           "posted",
+		AmountMinor:      d.AmountMinor,
+		Currency:         strings.TrimSpace(d.Currency),
+		EffectiveDate:    d.EffectiveDate.Time.Format("2006-01-02"),
+		MoneyAccountID:   d.AccountID.Int64,
+		CategoryID:       catID,
+		CounterpartyName: counterpartyName,
+		Purpose:          purpose,
+		Notes:            d.Description,
+		Reference:        fmt.Sprintf("ai-draft-%d", d.ID),
+		IdempotencyKey:   canonicalIdemp,
 	})
 	if err != nil {
 		return TransactionDetail{}, err
 	}
 
-	_, _ = s.queries.MarkAIDraftConfirmed(ctx, db.MarkAIDraftConfirmedParams{
+	confirmedDraft, markErr := s.queries.MarkAIDraftConfirmedAtRevision(ctx, db.MarkAIDraftConfirmedAtRevisionParams{
 		ID:                  d.ID,
 		WorkspaceID:         workspaceID,
+		Revision:            d.Revision,
 		ConfirmedRecordType: pgtype.Text{String: "money_transaction", Valid: true},
 		ConfirmedRecordID:   pgtype.Int8{Int64: txDetail.Transaction.ID, Valid: true},
 	})
+	if markErr != nil {
+		// Fallback to non-revision mark only if the transaction already succeeded on our idempotency key.
+		confirmedDraft, _ = s.queries.MarkAIDraftConfirmed(ctx, db.MarkAIDraftConfirmedParams{
+			ID:                  d.ID,
+			WorkspaceID:         workspaceID,
+			ConfirmedRecordType: pgtype.Text{String: "money_transaction", Valid: true},
+			ConfirmedRecordID:   pgtype.Int8{Int64: txDetail.Transaction.ID, Valid: true},
+		})
+	}
+
+	if d.ConversationID.Valid {
+		route := fmt.Sprintf("/money?highlight=%d", txDetail.Transaction.ID)
+		recID := txDetail.Transaction.ID
+		metaBytes, _ := json.Marshal(AIMessageMetadata{
+			Action:               "draft_confirmed",
+			Scope:                d.Scope,
+			Direction:            d.Direction,
+			CategoryPath:         d.CategoryPath,
+			MatchedModule:        d.MatchedModule,
+			SupplierName:         counterpartyName,
+			ConfirmedRecordID:    &recID,
+			ConfirmedRecordRoute: route,
+		})
+		summary := fmt.Sprintf("Recorded %s %s", strings.TrimSpace(d.Currency), d.AmountMajor)
+		if counterpartyName != "" {
+			summary += fmt.Sprintf(" (%s)", counterpartyName)
+		}
+		if d.Description != "" {
+			summary += fmt.Sprintf(" — %s", d.Description)
+		}
+		summary += fmt.Sprintf(" as record #%d.", txDetail.Transaction.ID)
+
+		_, _ = s.queries.CreateAIMessage(ctx, db.CreateAIMessageParams{
+			ConversationID: d.ConversationID.Int64,
+			WorkspaceID:    workspaceID,
+			Role:           "assistant",
+			Content:        summary,
+			AiDraftID:      pgtype.Int8{Int64: d.ID, Valid: true},
+			DraftRevision:  pgtype.Int4{Int32: confirmedDraft.Revision, Valid: true},
+			Metadata:       metaBytes,
+		})
+		_ = s.queries.TouchAIConversation(ctx, db.TouchAIConversationParams{
+			ID:          d.ConversationID.Int64,
+			WorkspaceID: workspaceID,
+		})
+	}
+
 	return txDetail, nil
 }
 

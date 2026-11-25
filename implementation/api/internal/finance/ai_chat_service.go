@@ -149,15 +149,27 @@ type SendAIChatMessageInput struct {
 	DirectionHint    string `json:"direction_hint"`
 	ExpectedDraftID  *int64 `json:"expected_draft_id"`
 	ExpectedRevision *int32 `json:"expected_revision"`
+	CanConfirm       bool   `json:"-"` // Populated strictly by server handler from workspace permissions.
+}
+
+type ConfirmedRecordSummary struct {
+	ID               int64  `json:"id"`
+	Direction        string `json:"direction"`
+	AmountMinor      string `json:"amount_minor"`
+	Currency         string `json:"currency"`
+	EffectiveDate    string `json:"effective_date"`
+	CounterpartyName string `json:"counterparty_name,omitempty"`
+	Notes            string `json:"notes,omitempty"`
+	Route            string `json:"route"`
 }
 
 type AIChatTurnResult struct {
-	Conversation     AIConversationDTO  `json:"conversation"`
-	UserMessage      AIMessageDTO       `json:"user_message"`
-	AssistantMessage AIMessageDTO       `json:"assistant_message"`
-	Request          *AIRequestDTO      `json:"request,omitempty"`
-	Drafts           []AIDraftDTO       `json:"drafts"`
-	Confirmed        *TransactionDetail `json:"confirmed,omitempty"`
+	Conversation     AIConversationDTO       `json:"conversation"`
+	UserMessage      AIMessageDTO            `json:"user_message"`
+	AssistantMessage AIMessageDTO            `json:"assistant_message"`
+	Request          *AIRequestDTO           `json:"request,omitempty"`
+	Drafts           []AIDraftDTO            `json:"drafts"`
+	Confirmed        *ConfirmedRecordSummary `json:"confirmed,omitempty"`
 }
 
 type catContextEntry struct {
@@ -1023,6 +1035,11 @@ func (s *Service) SendAIChatMessage(
 		return AIChatTurnResult{}, err
 	}
 
+	// Handle explicit confirmation sent through chat deterministically (no LLM call or AI credit consumed).
+	if isChatConfirmationPhrase(cleanedMsg) {
+		return s.handleChatConfirmationTurn(ctx, workspaceID, userID, conv, userMsgRow, idempKey, in)
+	}
+
 	// Parse message through domain-aware AI pipeline.
 	parseRes, parseErr := s.parseAIMoneyDraftWithContext(
 		ctx,
@@ -1149,4 +1166,200 @@ func (s *Service) SendAIChatMessage(
 		Request:          &reqDTO,
 		Drafts:           draftDTOs,
 	}, nil
+}
+
+func isChatConfirmationPhrase(msg string) bool {
+	norm := strings.ToLower(strings.TrimSpace(msg))
+	norm = strings.TrimRight(norm, ".!?")
+	switch norm {
+	case "confirm", "confirm it", "confirm and record", "confirm & record",
+		"yes", "yes confirm", "yes, confirm", "yes record", "yes, record",
+		"yes save", "yes, save", "yes save it", "yes, save it",
+		"record it", "save it", "approve", "post it":
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Service) handleChatConfirmationTurn(
+	ctx context.Context,
+	workspaceID, userID int64,
+	conv db.AiConversation,
+	userMsgRow db.AiMessage,
+	idempKey string,
+	in SendAIChatMessageInput,
+) (AIChatTurnResult, error) {
+	if !in.CanConfirm {
+		return AIChatTurnResult{}, ErrForbiddenAccount
+	}
+
+	convDrafts, err := s.queries.ListAIDraftsByConversation(ctx, db.ListAIDraftsByConversationParams{
+		WorkspaceID:    workspaceID,
+		ConversationID: pgtype.Int8{Int64: conv.ID, Valid: true},
+	})
+	if err != nil {
+		return AIChatTurnResult{}, err
+	}
+
+	var openDrafts []db.AiDraft
+	var target *db.AiDraft
+	for i := range convDrafts {
+		d := convDrafts[i]
+		if in.ExpectedDraftID != nil && d.ID == *in.ExpectedDraftID {
+			cp := d
+			target = &cp
+		}
+		if d.Status == "draft" || d.Status == "needs_review" {
+			openDrafts = append(openDrafts, d)
+		}
+	}
+
+	if target == nil {
+		if len(openDrafts) > 1 {
+			metaBytes, _ := json.Marshal(AIMessageMetadata{Action: "clarification_needed"})
+			_, _ = s.queries.CreateAIMessage(ctx, db.CreateAIMessageParams{
+				ConversationID: conv.ID,
+				WorkspaceID:    workspaceID,
+				Role:           "assistant",
+				Content:        fmt.Sprintf("There are %d open drafts in this conversation. Please click Confirm & record on the specific draft card you want to save.", len(openDrafts)),
+				Metadata:       metaBytes,
+			})
+			return AIChatTurnResult{}, ErrAIConfirmationAmbiguous
+		}
+		if len(openDrafts) == 1 {
+			cp := openDrafts[0]
+			target = &cp
+		} else if conv.ActiveDraftID.Valid {
+			if d, dErr := s.queries.GetAIDraftByID(ctx, db.GetAIDraftByIDParams{ID: conv.ActiveDraftID.Int64, WorkspaceID: workspaceID}); dErr == nil {
+				target = &d
+			}
+		}
+	}
+
+	if target == nil {
+		metaBytes, _ := json.Marshal(AIMessageMetadata{Action: "clarification_needed"})
+		assistRow, _ := s.queries.CreateAIMessage(ctx, db.CreateAIMessageParams{
+			ConversationID: conv.ID,
+			WorkspaceID:    workspaceID,
+			Role:           "assistant",
+			Content:        "There is no open draft to confirm yet. Describe a purchase or income first and I will prepare a draft for you to review.",
+			Metadata:       metaBytes,
+		})
+		return AIChatTurnResult{
+			Conversation:     toAIConversationDTO(conv),
+			UserMessage:      toAIMessageDTO(userMsgRow, nil),
+			AssistantMessage: toAIMessageDTO(assistRow, nil),
+			Drafts:           []AIDraftDTO{},
+		}, nil
+	}
+
+	// Idempotent replay when confirming an already confirmed draft.
+	if target.Status == "confirmed" && target.ConfirmedRecordID.Valid {
+		txDetail, gErr := s.GetTransaction(ctx, workspaceID, target.ConfirmedRecordID.Int64)
+		if gErr != nil {
+			return AIChatTurnResult{}, gErr
+		}
+		dto := s.BuildAIDraftDTO(ctx, workspaceID, *target)
+		route := fmt.Sprintf("/money?highlight=%d", txDetail.Transaction.ID)
+		recID := txDetail.Transaction.ID
+		metaBytes, _ := json.Marshal(AIMessageMetadata{
+			Action:               "draft_confirmed",
+			ConfirmedRecordID:    &recID,
+			ConfirmedRecordRoute: route,
+		})
+		assistRow, _ := s.queries.CreateAIMessage(ctx, db.CreateAIMessageParams{
+			ConversationID: conv.ID,
+			WorkspaceID:    workspaceID,
+			Role:           "assistant",
+			Content:        fmt.Sprintf("That draft was already recorded as record #%d — no duplicate entry was created.", txDetail.Transaction.ID),
+			AiDraftID:      pgtype.Int8{Int64: target.ID, Valid: true},
+			DraftRevision:  pgtype.Int4{Int32: target.Revision, Valid: true},
+			Metadata:       metaBytes,
+		})
+		return AIChatTurnResult{
+			Conversation:     toAIConversationDTO(conv),
+			UserMessage:      toAIMessageDTO(userMsgRow, map[int64]AIDraftDTO{dto.ID: dto}),
+			AssistantMessage: toAIMessageDTO(assistRow, map[int64]AIDraftDTO{dto.ID: dto}),
+			Drafts:           []AIDraftDTO{dto},
+			Confirmed:        toConfirmedRecordSummary(txDetail),
+		}, nil
+	}
+
+	// Bind strictly to revision if provided; reject stale confirmation after edits.
+	if in.ExpectedRevision != nil && *in.ExpectedRevision != target.Revision {
+		metaBytes, _ := json.Marshal(AIMessageMetadata{Action: "clarification_needed"})
+		_, _ = s.queries.CreateAIMessage(ctx, db.CreateAIMessageParams{
+			ConversationID: conv.ID,
+			WorkspaceID:    workspaceID,
+			Role:           "assistant",
+			Content:        fmt.Sprintf("This draft was updated to revision %d since your last review. Please check the latest details before confirming.", target.Revision),
+			AiDraftID:      pgtype.Int8{Int64: target.ID, Valid: true},
+			DraftRevision:  pgtype.Int4{Int32: target.Revision, Valid: true},
+			Metadata:       metaBytes,
+		})
+		return AIChatTurnResult{}, ErrAIDraftRevisionMismatch
+	}
+
+	confirmKey := strings.TrimSpace(idempKey)
+	if confirmKey == "" {
+		confirmKey = fmt.Sprintf("confirm-ai-draft-%d-%d-r%d", workspaceID, target.ID, target.Revision)
+	}
+	txDetail, err := s.ConfirmAIDraftWithOptions(ctx, workspaceID, userID, target.ID, confirmKey, ConfirmAIDraftInput{
+		ExpectedRevision: &target.Revision,
+	})
+	if err != nil {
+		if errors.Is(err, ErrAIDraftRequiresReview) {
+			metaBytes, _ := json.Marshal(AIMessageMetadata{Action: "clarification_needed"})
+			_, _ = s.queries.CreateAIMessage(ctx, db.CreateAIMessageParams{
+				ConversationID: conv.ID,
+				WorkspaceID:    workspaceID,
+				Role:           "assistant",
+				Content:        "I can't record this draft yet because some required or flagged fields still need review on the card above.",
+				AiDraftID:      pgtype.Int8{Int64: target.ID, Valid: true},
+				DraftRevision:  pgtype.Int4{Int32: target.Revision, Valid: true},
+				Metadata:       metaBytes,
+			})
+		}
+		return AIChatTurnResult{}, err
+	}
+
+	refreshedDraft, _ := s.queries.GetAIDraftByID(ctx, db.GetAIDraftByIDParams{ID: target.ID, WorkspaceID: workspaceID})
+	dto := s.BuildAIDraftDTO(ctx, workspaceID, refreshedDraft)
+	// ConfirmAIDraftWithOptions already persisted the assistant confirmation message; fetch latest message for response.
+	msgs, _ := s.queries.ListAIMessagesByConversation(ctx, db.ListAIMessagesByConversationParams{
+		WorkspaceID:    workspaceID,
+		ConversationID: conv.ID,
+		Limit:          100,
+	})
+	var latestAssist db.AiMessage
+	if len(msgs) > 0 {
+		latestAssist = msgs[len(msgs)-1]
+	}
+
+	return AIChatTurnResult{
+		Conversation:     toAIConversationDTO(conv),
+		UserMessage:      toAIMessageDTO(userMsgRow, map[int64]AIDraftDTO{dto.ID: dto}),
+		AssistantMessage: toAIMessageDTO(latestAssist, map[int64]AIDraftDTO{dto.ID: dto}),
+		Drafts:           []AIDraftDTO{dto},
+		Confirmed:        toConfirmedRecordSummary(txDetail),
+	}, nil
+}
+
+func toConfirmedRecordSummary(detail TransactionDetail) *ConfirmedRecordSummary {
+	t := detail.Transaction
+	eff := ""
+	if t.EffectiveDate.Valid {
+		eff = t.EffectiveDate.Time.Format("2006-01-02")
+	}
+	return &ConfirmedRecordSummary{
+		ID:               t.ID,
+		Direction:        t.Direction,
+		AmountMinor:      strconv.FormatInt(t.AmountMinor, 10),
+		Currency:         strings.TrimSpace(t.Currency),
+		EffectiveDate:    eff,
+		CounterpartyName: t.CounterpartyName.String,
+		Notes:            t.Notes.String,
+		Route:            fmt.Sprintf("/money?highlight=%d", t.ID),
+	}
 }

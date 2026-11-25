@@ -1,6 +1,7 @@
 package finance
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -111,6 +112,10 @@ func (h *Handler) sendAIChatMessage(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": err.Error()}})
 		return
 	}
+	in.CanConfirm = wsCtx.HasPermission("money.create") ||
+		wsCtx.HasPermission("purchases.create") ||
+		wsCtx.HasPermission("transactions.create") ||
+		wsCtx.HasPermission("imports.confirm")
 	res, err := h.service.SendAIChatMessage(c.Request.Context(), wsCtx.WorkspaceID, wsCtx.UserID, convID, c.GetHeader("Idempotency-Key"), in)
 	if err != nil {
 		writeBlueprint12Error(c, err)
@@ -240,12 +245,22 @@ func (h *Handler) confirmAIDraft(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_ID", "message": "invalid draft id"}})
 		return
 	}
-	res, err := h.service.ConfirmAIDraft(c.Request.Context(), wsCtx.WorkspaceID, wsCtx.UserID, draftID, c.GetHeader("Idempotency-Key"))
+	var in ConfirmAIDraftInput
+	_ = c.ShouldBindJSON(&in)
+	res, err := h.service.ConfirmAIDraftWithOptions(c.Request.Context(), wsCtx.WorkspaceID, wsCtx.UserID, draftID, c.GetHeader("Idempotency-Key"), in)
 	if err != nil {
 		writeBlueprint12Error(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": res})
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{
+		"transaction":            res.Transaction,
+		"attachments":            res.Attachments,
+		"ledger_entry":           res.LedgerEntry,
+		"ledger_lines":           res.LedgerLines,
+		"charges":                res.Charges,
+		"confirmed_record":       toConfirmedRecordSummary(res),
+		"confirmed_record_route": fmt.Sprintf("/money?highlight=%d", res.Transaction.ID),
+	}})
 }
 
 func (h *Handler) discardAIDraft(c *gin.Context) {

@@ -138,23 +138,24 @@ export interface AIConversationDetail {
   drafts: AIDraft[];
 }
 
+export interface ConfirmedRecordSummary {
+  id: number;
+  direction: string;
+  amount_minor: string;
+  currency: string;
+  effective_date: string;
+  counterparty_name?: string;
+  notes?: string;
+  route: string;
+}
+
 export interface AIChatTurnResult {
   conversation: AIConversation;
   user_message: AIMessage;
   assistant_message: AIMessage;
   request?: AIRequestRecord;
   drafts: AIDraft[];
-  confirmed?: {
-    transaction?: {
-      id: number;
-      direction: string;
-      amount_minor: string;
-      currency: string;
-      effective_date: string;
-      counterparty_name?: string;
-      notes?: string;
-    };
-  };
+  confirmed?: ConfirmedRecordSummary;
 }
 
 export interface AIMoneyDraftResult {
