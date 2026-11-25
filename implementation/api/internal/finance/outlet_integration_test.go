@@ -40,6 +40,20 @@ func TestOutletLifecycleAndTenantIsolation(t *testing.T) {
 	require.Equal(t, "Central Warehouse", out2.Name)
 	require.False(t, out2.IsDefault)
 
+	_, err = svc.CreateOutlet(ctx, wsA, userA, finance.CreateOutletInput{Name: "Over the plan limit"})
+	require.ErrorIs(t, err, finance.ErrPlanLimitReached)
+
+	subject, _, err := svc.ResolveSubjectForWorkspace(ctx, wsA)
+	require.NoError(t, err)
+	var freeID int64
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'free' AND version = 1`).Scan(&freeID))
+	impact, err := svc.GetDowngradeImpact(ctx, subject.ID, freeID)
+	require.NoError(t, err)
+	require.Contains(t, impact.ExcessItems, finance.DowngradeExcessItem{
+		ResourceType: string(finance.FeatBusinessOutletsMax), CurrentCount: 2, TargetLimit: 0, ExcessCount: 2,
+		Preservation: "Existing outlets and stock are preserved. Creating or reactivating outlets is restricted at the new limit.",
+	})
+
 	// 3. Enforce code uniqueness per workspace
 	_, err = svc.CreateOutlet(ctx, wsA, userA, finance.CreateOutletInput{
 		Name: "Duplicate Code Outlet",

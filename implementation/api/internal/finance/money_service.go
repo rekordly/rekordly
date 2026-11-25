@@ -284,7 +284,19 @@ func (s *Service) CreateAccount(ctx context.Context, workspaceID int64, in Creat
 		in.OpeningBalance = parsed
 	}
 
-	return s.queries.CreateMoneyAccount(ctx, db.CreateMoneyAccountParams{
+	limit, err := s.moneyAccountLimit(ctx, workspaceID)
+	if err != nil {
+		return db.MoneyAccount{}, err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return db.MoneyAccount{}, err
+	}
+	defer tx.Rollback(ctx)
+	if err := checkMoneyAccountCapacity(ctx, tx, workspaceID, limit); err != nil {
+		return db.MoneyAccount{}, err
+	}
+	account, err := s.queries.WithTx(tx).CreateMoneyAccount(ctx, db.CreateMoneyAccountParams{
 		WorkspaceID:         workspaceID,
 		Name:                name,
 		AccountType:         accType,
@@ -294,6 +306,10 @@ func (s *Service) CreateAccount(ctx context.Context, workspaceID int64, in Creat
 		CurrentBalanceMinor: in.OpeningBalance,
 		IsActive:            true,
 	})
+	if err != nil {
+		return db.MoneyAccount{}, err
+	}
+	return account, tx.Commit(ctx)
 }
 
 func (s *Service) ListAccounts(ctx context.Context, workspaceID int64) ([]db.MoneyAccount, error) {
@@ -1208,4 +1224,30 @@ func optionalPgText(val string) pgtype.Text {
 		return pgtype.Text{Valid: false}
 	}
 	return pgtype.Text{String: val, Valid: true}
+}
+
+func (s *Service) moneyAccountLimit(ctx context.Context, workspaceID int64) (int64, error) {
+	subject, _, err := s.ResolveSubjectForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return 0, err
+	}
+	snapshot, err := s.ResolveEntitlements(ctx, subject.ID)
+	if err != nil {
+		return 0, err
+	}
+	return snapshot.Features[FeatAccountsActiveMax].IntValue, nil
+}
+
+func checkMoneyAccountCapacity(ctx context.Context, tx pgx.Tx, workspaceID, limit int64) error {
+	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
+		return err
+	}
+	var count int64
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM money_accounts WHERE workspace_id = $1 AND is_active`, workspaceID).Scan(&count); err != nil {
+		return err
+	}
+	if count >= limit {
+		return ErrPlanLimitReached
+	}
+	return nil
 }

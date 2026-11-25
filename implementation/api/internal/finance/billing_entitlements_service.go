@@ -669,7 +669,7 @@ func (s *Service) GetUsageSummary(ctx context.Context, subjectID int64) ([]Usage
 		case FeatBusinessStaffMax:
 			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM workspace_memberships wm JOIN roles r ON r.id = wm.role_id WHERE wm.workspace_id = $1 AND wm.status = 'active' AND r.code = 'staff'`, snap.Subject.WorkspaceID).Scan(&used)
 		case FeatBusinessOutletsMax:
-			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM outlets WHERE workspace_id = $1 AND is_active = true`, snap.Subject.WorkspaceID).Scan(&used)
+			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM inventory_locations WHERE workspace_id = $1 AND is_active = true`, snap.Subject.WorkspaceID).Scan(&used)
 		}
 
 		pct := 0
@@ -726,17 +726,21 @@ func (s *Service) GetDowngradeImpact(ctx context.Context, subjectID, targetPlanV
 	requiresSelect := false
 	for _, m := range meters {
 		tDef, ok := targetMap[m.FeatureKey]
-		if !ok {
+		limit := tDef.IntValue.Int64
+		preservation := "Existing records and audit history remain intact; excess items become restricted/archived without deletion."
+		if m.FeatureKey == FeatBusinessOutletsMax {
+			preservation = "Existing outlets and stock are preserved. Creating or reactivating outlets is restricted at the new limit."
+		} else if !ok {
 			continue
 		}
-		if tDef.GrantType == "integer" && m.Consumed > tDef.IntValue.Int64 {
+		if (tDef.GrantType == "integer" || !ok) && m.Consumed > limit {
 			requiresSelect = true
 			excess = append(excess, DowngradeExcessItem{
 				ResourceType: string(m.FeatureKey),
 				CurrentCount: m.Consumed,
-				TargetLimit:  tDef.IntValue.Int64,
-				ExcessCount:  m.Consumed - tDef.IntValue.Int64,
-				Preservation: "Existing records and audit history remain intact; excess items become restricted/archived without deletion.",
+				TargetLimit:  limit,
+				ExcessCount:  m.Consumed - limit,
+				Preservation: preservation,
 			})
 		}
 	}

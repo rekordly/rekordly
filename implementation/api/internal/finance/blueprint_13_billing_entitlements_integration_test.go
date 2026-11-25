@@ -407,3 +407,38 @@ func TestBlueprint13_BetaGrantEndsInPaidMode(t *testing.T) {
 	require.Equal(t, paidMode.Plan.ID, freshSubscription.PlanVersionID)
 	require.False(t, freshSubscription.PaidThroughAt.Valid)
 }
+
+func TestBlueprint13_ActiveAccountLimit(t *testing.T) {
+	pool, personalWS, _, _, _ := createBlueprint13Env(t, "bp13-account-limit")
+	svc := finance.NewService(pool)
+	ctx := context.Background()
+
+	var firstID int64
+	for i := 1; i <= 3; i++ {
+		account, err := svc.CreatePersonalAccount(ctx, personalWS, finance.CreateAccountInput{
+			Name: fmt.Sprintf("Account %d", i), AccountType: "bank",
+		})
+		require.NoError(t, err)
+		if i == 1 {
+			firstID = account.ID
+		}
+	}
+	newAccount := finance.CreateAccountInput{Name: "Replacement account", AccountType: "bank"}
+	_, err := svc.CreatePersonalAccount(ctx, personalWS, newAccount)
+	require.ErrorIs(t, err, finance.ErrPlanLimitReached)
+
+	archived, err := svc.ArchivePersonalAccount(ctx, personalWS, firstID, true)
+	require.NoError(t, err)
+	require.False(t, archived.Account.IsActive)
+	replacement, err := svc.CreatePersonalAccount(ctx, personalWS, newAccount)
+	require.NoError(t, err)
+	_, err = svc.ArchivePersonalAccount(ctx, personalWS, firstID, false)
+	require.ErrorIs(t, err, finance.ErrPlanLimitReached)
+
+	_, err = svc.ArchivePersonalAccount(ctx, personalWS, replacement.ID, true)
+	require.NoError(t, err)
+	restored, err := svc.ArchivePersonalAccount(ctx, personalWS, firstID, false)
+	require.NoError(t, err)
+	require.True(t, restored.Account.IsActive)
+	require.Equal(t, firstID, restored.Account.ID)
+}

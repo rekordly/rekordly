@@ -148,6 +148,10 @@ func (h *Handler) createAccount(c *gin.Context) {
 	}
 
 	acc, err := h.service.CreateAccount(c.Request.Context(), wsCtx.WorkspaceID, in)
+	if errors.Is(err, ErrPlanLimitReached) {
+		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": ErrPlanLimitReached.Error(), "message": "This workspace has reached its plan limit."}})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "CREATE_ACCOUNT_FAILED", "message": err.Error()}})
 		return

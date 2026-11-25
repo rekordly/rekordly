@@ -93,10 +93,34 @@ func (s *Service) ArchivePersonalAccount(ctx context.Context, workspaceID, accou
 		return PersonalAccountArchiveResult{}, err
 	}
 
-	updated, err := s.queries.SetMoneyAccountArchived(ctx, db.SetMoneyAccountArchivedParams{
-		ID:          accountID,
-		WorkspaceID: workspaceID,
-		IsActive:    !archive,
+	q := s.queries
+	if !archive {
+		if acc.IsActive {
+			return PersonalAccountArchiveResult{Account: acc}, nil
+		}
+		limit, err := s.moneyAccountLimit(ctx, workspaceID)
+		if err != nil {
+			return PersonalAccountArchiveResult{}, err
+		}
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			return PersonalAccountArchiveResult{}, err
+		}
+		defer tx.Rollback(ctx)
+		if err := checkMoneyAccountCapacity(ctx, tx, workspaceID, limit); err != nil {
+			return PersonalAccountArchiveResult{}, err
+		}
+		account, err := q.WithTx(tx).SetMoneyAccountArchived(ctx, db.SetMoneyAccountArchivedParams{
+			ID: accountID, WorkspaceID: workspaceID, IsActive: true,
+		})
+		if err != nil {
+			return PersonalAccountArchiveResult{}, err
+		}
+		return PersonalAccountArchiveResult{Account: account}, tx.Commit(ctx)
+	}
+
+	updated, err := q.SetMoneyAccountArchived(ctx, db.SetMoneyAccountArchivedParams{
+		ID: accountID, WorkspaceID: workspaceID, IsActive: false,
 	})
 	if err != nil {
 		return PersonalAccountArchiveResult{}, err
