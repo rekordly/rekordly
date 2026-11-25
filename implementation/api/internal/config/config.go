@@ -80,7 +80,7 @@ func Load() (Config, error) {
 	v.SetDefault("FRONTEND_BASE_URL", "http://localhost:3000")
 	v.SetDefault("AI_DEFAULT_PROVIDER", "gemini")
 	v.SetDefault("AI_FALLBACK_PROVIDER", "deepseek")
-	v.SetDefault("GEMINI_MODEL", "gemini-2.5-flash")
+	v.SetDefault("GEMINI_MODEL", "gemini-3.5-flash")
 	v.SetDefault("DEEPSEEK_MODEL", "deepseek-chat")
 	v.SetDefault("AI_TIMEOUT_SECONDS", 45)
 	v.SetDefault("AI_MAX_RETRIES", 2)

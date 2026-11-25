@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -19,7 +20,7 @@ type GeminiProvider struct {
 
 func NewGeminiProvider(apiKey, model string, timeout time.Duration) *GeminiProvider {
 	if strings.TrimSpace(model) == "" {
-		model = "gemini-2.5-flash"
+		model = "gemini-3.5-flash"
 	}
 	if timeout <= 0 {
 		timeout = 45 * time.Second
@@ -100,16 +101,35 @@ func (g *GeminiProvider) ParseMoneyDraft(ctx context.Context, req ParseMoneyDraf
 
 	if resp.StatusCode != http.StatusOK {
 		cls, retryable := classifyHTTPStatus(resp.StatusCode)
+		detail := fmt.Sprintf("gemini returned HTTP %d", resp.StatusCode)
+		var gemErr struct {
+			Error struct {
+				Status  string `json:"status"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(respBytes, &gemErr) == nil && gemErr.Error.Message != "" {
+			msg := strings.TrimSpace(gemErr.Error.Message)
+			if len(msg) > 220 {
+				msg = msg[:220] + "..."
+			}
+			if gemErr.Error.Status != "" {
+				detail = fmt.Sprintf("gemini HTTP %d (%s): %s", resp.StatusCode, gemErr.Error.Status, msg)
+			} else {
+				detail = fmt.Sprintf("gemini HTTP %d: %s", resp.StatusCode, msg)
+			}
+		}
 		return StructuredDraftResponse{
 			Meta: ProviderMetadata{Provider: g.Name(), Model: g.model, LatencyMs: elapsedMs(start), FailureClass: cls},
-		}, &ProviderError{Provider: g.Name(), Class: cls, Retryable: retryable, Message: "gemini returned non-200 status"}
+		}, &ProviderError{Provider: g.Name(), Class: cls, Retryable: retryable, Message: detail}
 	}
 
 	var gemResp struct {
 		Candidates []struct {
 			Content struct {
 				Parts []struct {
-					Text string `json:"text"`
+					Text    string `json:"text"`
+					Thought bool   `json:"thought"`
 				} `json:"parts"`
 			} `json:"content"`
 		} `json:"candidates"`
@@ -124,7 +144,16 @@ func (g *GeminiProvider) ParseMoneyDraft(ctx context.Context, req ParseMoneyDraf
 		}, &ProviderError{Provider: g.Name(), Class: FailureInvalidOutput, Retryable: false, Message: "gemini response missing candidate content"}
 	}
 
-	rawText := gemResp.Candidates[0].Content.Parts[0].Text
+	rawText := ""
+	for _, p := range gemResp.Candidates[0].Content.Parts {
+		if !p.Thought && strings.TrimSpace(p.Text) != "" {
+			rawText = p.Text
+			break
+		}
+	}
+	if rawText == "" {
+		rawText = gemResp.Candidates[0].Content.Parts[0].Text
+	}
 	parsed, parseErr := ParseStrictDraftJSON(rawText)
 	meta := ProviderMetadata{
 		Provider:        g.Name(),
