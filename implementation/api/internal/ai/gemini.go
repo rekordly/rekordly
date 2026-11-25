@@ -135,8 +135,9 @@ func (g *GeminiProvider) ParseMoneyDraft(ctx context.Context, req ParseMoneyDraf
 			} `json:"content"`
 		} `json:"candidates"`
 		UsageMetadata struct {
-			PromptTokenCount     int `json:"promptTokenCount"`
-			CandidatesTokenCount int `json:"candidatesTokenCount"`
+			PromptTokenCount        int `json:"promptTokenCount"`
+			CachedContentTokenCount int `json:"cachedContentTokenCount"`
+			CandidatesTokenCount    int `json:"candidatesTokenCount"`
 		} `json:"usageMetadata"`
 	}
 	if err := json.Unmarshal(respBytes, &gemResp); err != nil || len(gemResp.Candidates) == 0 || len(gemResp.Candidates[0].Content.Parts) == 0 {
@@ -162,6 +163,7 @@ func (g *GeminiProvider) ParseMoneyDraft(ctx context.Context, req ParseMoneyDraf
 		LatencyMs:       elapsedMs(start),
 		InputTokens:     gemResp.UsageMetadata.PromptTokenCount,
 		OutputTokens:    gemResp.UsageMetadata.CandidatesTokenCount,
+		CachedTokens:    gemResp.UsageMetadata.CachedContentTokenCount,
 		StructuredValid: parseErr == nil,
 		FailureClass:    ClassifyError(parseErr),
 	}

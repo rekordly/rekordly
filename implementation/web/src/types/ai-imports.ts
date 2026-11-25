@@ -20,11 +20,16 @@ export interface AIUsageSummary {
   can_buy_pack?: boolean;
   upgrade_options?: string[];
   period_input_tokens?: number;
+  period_cached_tokens?: number;
   period_output_tokens?: number;
   period_total_tokens?: number;
+  cache_hit_rate_pct?: number;
+  period_estimated_cost_usd?: string;
   period_request_count?: number;
   per_user_daily_limit: number;
   user_daily_used: number;
+  per_user_minute_limit?: number;
+  user_minute_used?: number;
   default_provider: string;
   provider_configured: boolean;
 }

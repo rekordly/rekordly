@@ -40,6 +40,14 @@ WHERE workspace_id = $1
   AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC')
   AND status <> 'rejected';
 
+-- name: CountUserRecentAIRequests :one
+SELECT COUNT(*)::bigint
+FROM ai_requests
+WHERE workspace_id = $1
+  AND user_id = $2
+  AND created_at >= now() - interval '1 minute'
+  AND status <> 'rejected';
+
 -- name: GetAIRequestByIdempotency :one
 SELECT *
 FROM ai_requests
@@ -92,8 +100,8 @@ RETURNING *;
 
 -- name: CreateAIProviderUsageLog :one
 INSERT INTO ai_provider_usage_logs (
-    workspace_id, ai_request_id, provider, model, latency_ms, input_tokens, output_tokens, structured_valid, failure_class, is_fallback
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    workspace_id, ai_request_id, provider, model, latency_ms, input_tokens, cached_tokens, output_tokens, estimated_cost_micro_usd, structured_valid, failure_class, is_fallback
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
 -- name: CreateAIDraft :one
@@ -247,6 +255,17 @@ FROM ai_requests
 WHERE workspace_id = $1
   AND created_at >= $2
   AND status <> 'rejected';
+
+-- name: GetWorkspaceAIProviderTelemetrySince :one
+SELECT
+    COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens,
+    COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens,
+    COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens,
+    COALESCE(SUM(estimated_cost_micro_usd), 0)::bigint AS estimated_cost_micro_usd,
+    COUNT(*)::bigint AS attempt_count
+FROM ai_provider_usage_logs
+WHERE workspace_id = $1
+  AND created_at >= $2;
 
 -- ================= CSV Imports =================
 

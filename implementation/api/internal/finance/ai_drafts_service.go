@@ -53,14 +53,19 @@ type AIUsageSummary struct {
 	ResetAt               *time.Time `json:"reset_at,omitempty"`
 	CanBuyPack            bool       `json:"can_buy_pack"`
 	UpgradeOptions        []string   `json:"upgrade_options"`
-	PeriodInputTokens     int64      `json:"period_input_tokens"`
-	PeriodOutputTokens    int64      `json:"period_output_tokens"`
-	PeriodTotalTokens     int64      `json:"period_total_tokens"`
-	PeriodRequestCount    int64      `json:"period_request_count"`
-	PerUserDailyLimit     int32      `json:"per_user_daily_limit"`
-	UserDailyUsed         int64      `json:"user_daily_used"`
-	DefaultProvider       string     `json:"default_provider"`
-	ProviderConfigured    bool       `json:"provider_configured"`
+	PeriodInputTokens      int64      `json:"period_input_tokens"`
+	PeriodCachedTokens     int64      `json:"period_cached_tokens"`
+	PeriodOutputTokens     int64      `json:"period_output_tokens"`
+	PeriodTotalTokens      int64      `json:"period_total_tokens"`
+	CacheHitRatePct        int        `json:"cache_hit_rate_pct"`
+	PeriodEstimatedCostUSD string     `json:"period_estimated_cost_usd"`
+	PeriodRequestCount     int64      `json:"period_request_count"`
+	PerUserDailyLimit      int32      `json:"per_user_daily_limit"`
+	UserDailyUsed          int64      `json:"user_daily_used"`
+	PerUserMinuteLimit     int32      `json:"per_user_minute_limit"`
+	UserMinuteUsed         int64      `json:"user_minute_used"`
+	DefaultProvider        string     `json:"default_provider"`
+	ProviderConfigured     bool       `json:"provider_configured"`
 }
 
 type AIMoneyDraftResult struct {
@@ -114,6 +119,21 @@ func (s *Service) GetAIUsage(ctx context.Context, workspaceID, userID int64) (AI
 		WorkspaceID: workspaceID,
 		CreatedAt:   pgtype.Timestamptz{Time: al.PeriodStart, Valid: true},
 	})
+	provTel, _ := s.queries.GetWorkspaceAIProviderTelemetrySince(ctx, db.GetWorkspaceAIProviderTelemetrySinceParams{
+		WorkspaceID: workspaceID,
+		CreatedAt:   pgtype.Timestamptz{Time: al.PeriodStart, Valid: true},
+	})
+	minuteUsed, _ := s.queries.CountUserRecentAIRequests(ctx, db.CountUserRecentAIRequestsParams{
+		WorkspaceID: workspaceID,
+		UserID:      userID,
+	})
+	cacheHitRatePct := 0
+	if provTel.InputTokens > 0 {
+		cacheHitRatePct = int((provTel.CachedTokens * 100) / provTel.InputTokens)
+		if cacheHitRatePct > 100 {
+			cacheHitRatePct = 100
+		}
+	}
 
 	recRem := al.RecurringLimit - al.RecurringUsed - al.RecurringReserved
 	if recRem < 0 {
@@ -150,14 +170,19 @@ func (s *Service) GetAIUsage(ctx context.Context, workspaceID, userID int64) (AI
 		ResetAt:               &resetAt,
 		CanBuyPack:            al.CanBuyPack,
 		UpgradeOptions:        al.UpgradeOptions,
-		PeriodInputTokens:     tokUsage.InputTokens,
-		PeriodOutputTokens:    tokUsage.OutputTokens,
-		PeriodTotalTokens:     tokUsage.InputTokens + tokUsage.OutputTokens,
-		PeriodRequestCount:    tokUsage.RequestCount,
-		PerUserDailyLimit:     al.PerUserDailyLimit,
-		UserDailyUsed:         dailyUsed,
-		DefaultProvider:       "server-configured",
-		ProviderConfigured:    s.aiOrchestrator != nil,
+		PeriodInputTokens:      tokUsage.InputTokens,
+		PeriodCachedTokens:     provTel.CachedTokens,
+		PeriodOutputTokens:     tokUsage.OutputTokens,
+		PeriodTotalTokens:      tokUsage.InputTokens + tokUsage.OutputTokens,
+		CacheHitRatePct:        cacheHitRatePct,
+		PeriodEstimatedCostUSD: ai.FormatMicroUSD(provTel.EstimatedCostMicroUsd),
+		PeriodRequestCount:     tokUsage.RequestCount,
+		PerUserDailyLimit:      al.PerUserDailyLimit,
+		UserDailyUsed:          dailyUsed,
+		PerUserMinuteLimit:     defaultAIPerUserMinuteLimit,
+		UserMinuteUsed:         minuteUsed,
+		DefaultProvider:        "server-configured",
+		ProviderConfigured:     s.aiOrchestrator != nil,
 	}, nil
 }
 
@@ -334,17 +359,20 @@ func (s *Service) executeAIParseWithContext(
 
 	orchRes, callErr := s.aiOrchestrator.Parse(ctx, domCtx.Req)
 	for _, att := range orchRes.Attempts {
+		costMicro := ai.EstimateCostMicroUSD(att.Meta.Provider, att.Meta.Model, att.Meta.InputTokens, att.Meta.CachedTokens, att.Meta.OutputTokens)
 		_, _ = s.queries.CreateAIProviderUsageLog(ctx, db.CreateAIProviderUsageLogParams{
-			WorkspaceID:     workspaceID,
-			AiRequestID:     pgtype.Int8{Int64: reqRow.ID, Valid: true},
-			Provider:        att.Meta.Provider,
-			Model:           att.Meta.Model,
-			LatencyMs:       int32(att.Meta.LatencyMs),
-			InputTokens:     int32(att.Meta.InputTokens),
-			OutputTokens:    int32(att.Meta.OutputTokens),
-			StructuredValid: att.Meta.StructuredValid,
-			FailureClass:    pgtype.Text{String: string(att.Meta.FailureClass), Valid: att.Meta.FailureClass != ""},
-			IsFallback:      att.Meta.IsFallback,
+			WorkspaceID:           workspaceID,
+			AiRequestID:           pgtype.Int8{Int64: reqRow.ID, Valid: true},
+			Provider:              att.Meta.Provider,
+			Model:                 att.Meta.Model,
+			LatencyMs:             int32(att.Meta.LatencyMs),
+			InputTokens:           int32(att.Meta.InputTokens),
+			CachedTokens:          int32(att.Meta.CachedTokens),
+			OutputTokens:          int32(att.Meta.OutputTokens),
+			EstimatedCostMicroUsd: costMicro,
+			StructuredValid:       att.Meta.StructuredValid,
+			FailureClass:          pgtype.Text{String: string(att.Meta.FailureClass), Valid: att.Meta.FailureClass != ""},
+			IsFallback:            att.Meta.IsFallback,
 		})
 	}
 

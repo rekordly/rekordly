@@ -179,6 +179,8 @@ func (s *Service) resolveEffectiveAIAllowance(ctx context.Context, workspaceID i
 // reserveAICreditThroughBilling is the single authoritative server-side gate before any chargeable AI call.
 // It checks module toggle, plan entitlement, per-user daily limit, then atomically locks and reserves 1 unit
 // from monthly recurring credits first, falling back to purchased credit packs if recurring is exhausted.
+const defaultAIPerUserMinuteLimit int32 = 15
+
 // aiCreditCostForSelection returns the credit weight for the chosen model tier + effort.
 // Zero-token greetings and deterministic follow-ups bypass billing completely (0 credits).
 func aiCreditCostForSelection(model, effort string) int64 {
@@ -208,6 +210,20 @@ func (s *Service) reserveAICreditThroughBilling(ctx context.Context, workspaceID
 		return aiBillingReservation{}, ErrAINotEntitled
 	}
 
+	// Check credit availability before per-minute spam guard so exhausted workspaces
+	// always receive AI_CREDIT_LIMIT_REACHED (with upgrade/pack CTA) instead of a generic rate-limit error.
+	recAvail := al.RecurringLimit - al.RecurringUsed - al.RecurringReserved
+	if recAvail < 0 {
+		recAvail = 0
+	}
+	packAvail := al.PackLimit - al.PackUsed - al.PackReserved
+	if packAvail < 0 {
+		packAvail = 0
+	}
+	if recAvail < units && packAvail < units {
+		return aiBillingReservation{}, ErrAICreditLimitReached
+	}
+
 	dailyUsed, err := s.queries.CountUserDailyAIRequests(ctx, db.CountUserDailyAIRequestsParams{
 		WorkspaceID: workspaceID,
 		UserID:      userID,
@@ -216,6 +232,17 @@ func (s *Service) reserveAICreditThroughBilling(ctx context.Context, workspaceID
 		return aiBillingReservation{}, err
 	}
 	if al.PerUserDailyLimit > 0 && dailyUsed >= int64(al.PerUserDailyLimit) {
+		return aiBillingReservation{}, ErrAIRateLimited
+	}
+
+	minuteUsed, err := s.queries.CountUserRecentAIRequests(ctx, db.CountUserRecentAIRequestsParams{
+		WorkspaceID: workspaceID,
+		UserID:      userID,
+	})
+	if err != nil {
+		return aiBillingReservation{}, err
+	}
+	if defaultAIPerUserMinuteLimit > 0 && minuteUsed >= int64(defaultAIPerUserMinuteLimit) {
 		return aiBillingReservation{}, ErrAIRateLimited
 	}
 

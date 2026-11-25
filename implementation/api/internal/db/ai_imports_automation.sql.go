@@ -191,6 +191,27 @@ func (q *Queries) CountUserDailyAIRequests(ctx context.Context, arg CountUserDai
 	return column_1, err
 }
 
+const countUserRecentAIRequests = `-- name: CountUserRecentAIRequests :one
+SELECT COUNT(*)::bigint
+FROM ai_requests
+WHERE workspace_id = $1
+  AND user_id = $2
+  AND created_at >= now() - interval '1 minute'
+  AND status <> 'rejected'
+`
+
+type CountUserRecentAIRequestsParams struct {
+	WorkspaceID int64 `json:"workspace_id"`
+	UserID      int64 `json:"user_id"`
+}
+
+func (q *Queries) CountUserRecentAIRequests(ctx context.Context, arg CountUserRecentAIRequestsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countUserRecentAIRequests, arg.WorkspaceID, arg.UserID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createAIConversation = `-- name: CreateAIConversation :one
 
 INSERT INTO ai_conversations (workspace_id, user_id, title)
@@ -404,22 +425,24 @@ func (q *Queries) CreateAIMessage(ctx context.Context, arg CreateAIMessageParams
 
 const createAIProviderUsageLog = `-- name: CreateAIProviderUsageLog :one
 INSERT INTO ai_provider_usage_logs (
-    workspace_id, ai_request_id, provider, model, latency_ms, input_tokens, output_tokens, structured_valid, failure_class, is_fallback
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, workspace_id, ai_request_id, provider, model, latency_ms, input_tokens, output_tokens, structured_valid, failure_class, is_fallback, created_at
+    workspace_id, ai_request_id, provider, model, latency_ms, input_tokens, cached_tokens, output_tokens, estimated_cost_micro_usd, structured_valid, failure_class, is_fallback
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, workspace_id, ai_request_id, provider, model, latency_ms, input_tokens, output_tokens, structured_valid, failure_class, is_fallback, created_at, cached_tokens, estimated_cost_micro_usd
 `
 
 type CreateAIProviderUsageLogParams struct {
-	WorkspaceID     int64       `json:"workspace_id"`
-	AiRequestID     pgtype.Int8 `json:"ai_request_id"`
-	Provider        string      `json:"provider"`
-	Model           string      `json:"model"`
-	LatencyMs       int32       `json:"latency_ms"`
-	InputTokens     int32       `json:"input_tokens"`
-	OutputTokens    int32       `json:"output_tokens"`
-	StructuredValid bool        `json:"structured_valid"`
-	FailureClass    pgtype.Text `json:"failure_class"`
-	IsFallback      bool        `json:"is_fallback"`
+	WorkspaceID           int64       `json:"workspace_id"`
+	AiRequestID           pgtype.Int8 `json:"ai_request_id"`
+	Provider              string      `json:"provider"`
+	Model                 string      `json:"model"`
+	LatencyMs             int32       `json:"latency_ms"`
+	InputTokens           int32       `json:"input_tokens"`
+	CachedTokens          int32       `json:"cached_tokens"`
+	OutputTokens          int32       `json:"output_tokens"`
+	EstimatedCostMicroUsd int64       `json:"estimated_cost_micro_usd"`
+	StructuredValid       bool        `json:"structured_valid"`
+	FailureClass          pgtype.Text `json:"failure_class"`
+	IsFallback            bool        `json:"is_fallback"`
 }
 
 func (q *Queries) CreateAIProviderUsageLog(ctx context.Context, arg CreateAIProviderUsageLogParams) (AiProviderUsageLog, error) {
@@ -430,7 +453,9 @@ func (q *Queries) CreateAIProviderUsageLog(ctx context.Context, arg CreateAIProv
 		arg.Model,
 		arg.LatencyMs,
 		arg.InputTokens,
+		arg.CachedTokens,
 		arg.OutputTokens,
+		arg.EstimatedCostMicroUsd,
 		arg.StructuredValid,
 		arg.FailureClass,
 		arg.IsFallback,
@@ -449,6 +474,8 @@ func (q *Queries) CreateAIProviderUsageLog(ctx context.Context, arg CreateAIProv
 		&i.FailureClass,
 		&i.IsFallback,
 		&i.CreatedAt,
+		&i.CachedTokens,
+		&i.EstimatedCostMicroUsd,
 	)
 	return i, err
 }
@@ -1761,6 +1788,44 @@ func (q *Queries) GetLatestImportReconciliation(ctx context.Context, arg GetLate
 		&i.Reconciled,
 		&i.CurrencyTotals,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getWorkspaceAIProviderTelemetrySince = `-- name: GetWorkspaceAIProviderTelemetrySince :one
+SELECT
+    COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens,
+    COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens,
+    COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens,
+    COALESCE(SUM(estimated_cost_micro_usd), 0)::bigint AS estimated_cost_micro_usd,
+    COUNT(*)::bigint AS attempt_count
+FROM ai_provider_usage_logs
+WHERE workspace_id = $1
+  AND created_at >= $2
+`
+
+type GetWorkspaceAIProviderTelemetrySinceParams struct {
+	WorkspaceID int64              `json:"workspace_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type GetWorkspaceAIProviderTelemetrySinceRow struct {
+	InputTokens           int64 `json:"input_tokens"`
+	CachedTokens          int64 `json:"cached_tokens"`
+	OutputTokens          int64 `json:"output_tokens"`
+	EstimatedCostMicroUsd int64 `json:"estimated_cost_micro_usd"`
+	AttemptCount          int64 `json:"attempt_count"`
+}
+
+func (q *Queries) GetWorkspaceAIProviderTelemetrySince(ctx context.Context, arg GetWorkspaceAIProviderTelemetrySinceParams) (GetWorkspaceAIProviderTelemetrySinceRow, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceAIProviderTelemetrySince, arg.WorkspaceID, arg.CreatedAt)
+	var i GetWorkspaceAIProviderTelemetrySinceRow
+	err := row.Scan(
+		&i.InputTokens,
+		&i.CachedTokens,
+		&i.OutputTokens,
+		&i.EstimatedCostMicroUsd,
+		&i.AttemptCount,
 	)
 	return i, err
 }

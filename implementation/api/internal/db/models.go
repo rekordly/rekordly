@@ -131,18 +131,20 @@ type AiMessage struct {
 }
 
 type AiProviderUsageLog struct {
-	ID              int64              `json:"id"`
-	WorkspaceID     int64              `json:"workspace_id"`
-	AiRequestID     pgtype.Int8        `json:"ai_request_id"`
-	Provider        string             `json:"provider"`
-	Model           string             `json:"model"`
-	LatencyMs       int32              `json:"latency_ms"`
-	InputTokens     int32              `json:"input_tokens"`
-	OutputTokens    int32              `json:"output_tokens"`
-	StructuredValid bool               `json:"structured_valid"`
-	FailureClass    pgtype.Text        `json:"failure_class"`
-	IsFallback      bool               `json:"is_fallback"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	ID                    int64              `json:"id"`
+	WorkspaceID           int64              `json:"workspace_id"`
+	AiRequestID           pgtype.Int8        `json:"ai_request_id"`
+	Provider              string             `json:"provider"`
+	Model                 string             `json:"model"`
+	LatencyMs             int32              `json:"latency_ms"`
+	InputTokens           int32              `json:"input_tokens"`
+	OutputTokens          int32              `json:"output_tokens"`
+	StructuredValid       bool               `json:"structured_valid"`
+	FailureClass          pgtype.Text        `json:"failure_class"`
+	IsFallback            bool               `json:"is_fallback"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	CachedTokens          int32              `json:"cached_tokens"`
+	EstimatedCostMicroUsd int64              `json:"estimated_cost_micro_usd"`
 }
 
 type AiRequest struct {
