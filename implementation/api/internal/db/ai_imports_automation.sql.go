@@ -235,7 +235,7 @@ INSERT INTO ai_drafts (
     $20, $21, $22, $23, $24,
     $25, $26, $27, $28, $29, $30, $31
 )
-RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
+RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question, line_items
 `
 
 type CreateAIDraftParams struct {
@@ -345,6 +345,7 @@ func (q *Queries) CreateAIDraft(ctx context.Context, arg CreateAIDraftParams) (A
 		&i.MatchedModule,
 		&i.AssistantSummary,
 		&i.ClarificationQuestion,
+		&i.LineItems,
 	)
 	return i, err
 }
@@ -1147,7 +1148,7 @@ UPDATE ai_drafts
 SET status = 'discarded',
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status IN ('draft', 'needs_review')
-RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
+RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question, line_items
 `
 
 type DiscardAIDraftParams struct {
@@ -1196,6 +1197,7 @@ func (q *Queries) DiscardAIDraft(ctx context.Context, arg DiscardAIDraftParams) 
 		&i.MatchedModule,
 		&i.AssistantSummary,
 		&i.ClarificationQuestion,
+		&i.LineItems,
 	)
 	return i, err
 }
@@ -1280,7 +1282,7 @@ func (q *Queries) GetAIConversationByID(ctx context.Context, arg GetAIConversati
 }
 
 const getAIDraftByID = `-- name: GetAIDraftByID :one
-SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
+SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question, line_items
 FROM ai_drafts
 WHERE id = $1 AND workspace_id = $2
 `
@@ -1331,6 +1333,7 @@ func (q *Queries) GetAIDraftByID(ctx context.Context, arg GetAIDraftByIDParams) 
 		&i.MatchedModule,
 		&i.AssistantSummary,
 		&i.ClarificationQuestion,
+		&i.LineItems,
 	)
 	return i, err
 }
@@ -1835,7 +1838,7 @@ func (q *Queries) ListAIConversations(ctx context.Context, arg ListAIConversatio
 }
 
 const listAIDraftsByConversation = `-- name: ListAIDraftsByConversation :many
-SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
+SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question, line_items
 FROM ai_drafts
 WHERE workspace_id = $1 AND conversation_id = $2
 ORDER BY id DESC
@@ -1893,6 +1896,7 @@ func (q *Queries) ListAIDraftsByConversation(ctx context.Context, arg ListAIDraf
 			&i.MatchedModule,
 			&i.AssistantSummary,
 			&i.ClarificationQuestion,
+			&i.LineItems,
 		); err != nil {
 			return nil, err
 		}
@@ -1905,7 +1909,7 @@ func (q *Queries) ListAIDraftsByConversation(ctx context.Context, arg ListAIDraf
 }
 
 const listAIDraftsByRequest = `-- name: ListAIDraftsByRequest :many
-SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
+SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question, line_items
 FROM ai_drafts
 WHERE workspace_id = $1 AND ai_request_id = $2
 ORDER BY id ASC
@@ -1963,6 +1967,7 @@ func (q *Queries) ListAIDraftsByRequest(ctx context.Context, arg ListAIDraftsByR
 			&i.MatchedModule,
 			&i.AssistantSummary,
 			&i.ClarificationQuestion,
+			&i.LineItems,
 		); err != nil {
 			return nil, err
 		}
@@ -1975,7 +1980,7 @@ func (q *Queries) ListAIDraftsByRequest(ctx context.Context, arg ListAIDraftsByR
 }
 
 const listAIDraftsByWorkspace = `-- name: ListAIDraftsByWorkspace :many
-SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
+SELECT id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question, line_items
 FROM ai_drafts
 WHERE workspace_id = $1
   AND ($3::text IS NULL OR status = $3::text)
@@ -2036,6 +2041,7 @@ func (q *Queries) ListAIDraftsByWorkspace(ctx context.Context, arg ListAIDraftsB
 			&i.MatchedModule,
 			&i.AssistantSummary,
 			&i.ClarificationQuestion,
+			&i.LineItems,
 		); err != nil {
 			return nil, err
 		}
@@ -2498,7 +2504,7 @@ SET status = 'confirmed',
     confirmed_record_id = $4,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status IN ('draft', 'needs_review')
-RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
+RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question, line_items
 `
 
 type MarkAIDraftConfirmedParams struct {
@@ -2554,6 +2560,7 @@ func (q *Queries) MarkAIDraftConfirmed(ctx context.Context, arg MarkAIDraftConfi
 		&i.MatchedModule,
 		&i.AssistantSummary,
 		&i.ClarificationQuestion,
+		&i.LineItems,
 	)
 	return i, err
 }
@@ -2565,7 +2572,7 @@ SET status = 'confirmed',
     confirmed_record_id = $5,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND revision = $3 AND status IN ('draft', 'needs_review')
-RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
+RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question, line_items
 `
 
 type MarkAIDraftConfirmedAtRevisionParams struct {
@@ -2623,6 +2630,7 @@ func (q *Queries) MarkAIDraftConfirmedAtRevision(ctx context.Context, arg MarkAI
 		&i.MatchedModule,
 		&i.AssistantSummary,
 		&i.ClarificationQuestion,
+		&i.LineItems,
 	)
 	return i, err
 }
@@ -3008,7 +3016,7 @@ SET scope = $3,
     revision = revision + 1,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2 AND status IN ('draft', 'needs_review')
-RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question
+RETURNING id, workspace_id, user_id, ai_request_id, schema_version, scope, direction, purpose, amount_major, amount_minor, currency, currency_exponent, effective_date, account_id, account_alias, category_id, category_alias, counterparty_id, counterparty_alias, description, field_confidence, missing_fields, warnings, clarification_options, route_to_manual_flow, status, confirmed_record_type, confirmed_record_id, created_at, updated_at, conversation_id, revision, supplier_name, category_path, matched_module, assistant_summary, clarification_question, line_items
 `
 
 type UpdateAIDraftFieldsParams struct {
@@ -3100,6 +3108,7 @@ func (q *Queries) UpdateAIDraftFields(ctx context.Context, arg UpdateAIDraftFiel
 		&i.MatchedModule,
 		&i.AssistantSummary,
 		&i.ClarificationQuestion,
+		&i.LineItems,
 	)
 	return i, err
 }

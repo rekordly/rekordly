@@ -2916,7 +2916,7 @@ SET is_active = $3,
     archived_at = CASE WHEN $3 = false THEN now() ELSE NULL END,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color
+RETURNING id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color, supports_items
 `
 
 type SetCategoryArchivedParams struct {
@@ -2945,6 +2945,7 @@ func (q *Queries) SetCategoryArchived(ctx context.Context, arg SetCategoryArchiv
 		&i.DisplayOrder,
 		&i.Icon,
 		&i.Color,
+		&i.SupportsItems,
 	)
 	return i, err
 }
@@ -3246,7 +3247,7 @@ SET name = $3,
     color = $7,
     updated_at = now()
 WHERE id = $1 AND workspace_id = $2
-RETURNING id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color
+RETURNING id, workspace_id, name, direction, scope, account_class, is_system, is_active, created_at, updated_at, parent_id, is_archived, archived_at, display_order, icon, color, supports_items
 `
 
 type UpdateCategoryDetailsParams struct {
@@ -3288,6 +3289,7 @@ func (q *Queries) UpdateCategoryDetails(ctx context.Context, arg UpdateCategoryD
 		&i.DisplayOrder,
 		&i.Icon,
 		&i.Color,
+		&i.SupportsItems,
 	)
 	return i, err
 }
