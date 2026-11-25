@@ -154,12 +154,12 @@ export function DraftConfirmationCard({
   const detail = (label: string, value: React.ReactNode) => (
     <div className="min-w-0">
       <dt className="text-[12px] text-muted">{label}</dt>
-      <dd className="truncate text-[13px] font-medium">{value}</dd>
+      <dd className="text-[13px] font-medium [overflow-wrap:anywhere]">{value}</dd>
     </div>
   );
 
   return (
-    <div className={`max-w-xl overflow-hidden rounded-2xl border bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${isConfirmed ? "border-primary/40" : hasScopeMismatch ? "border-secondary/50" : "border-border"}`}>
+    <div className={`w-fit min-w-[min(100%,300px)] max-w-full overflow-hidden rounded-2xl border bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04)] ${isConfirmed ? "border-primary/40" : hasScopeMismatch ? "border-secondary/50" : "border-border"}`}>
       <div className="flex items-start justify-between gap-4 px-4 pt-3.5">
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -235,9 +235,9 @@ export function DraftConfirmationCard({
       )}
 
       {isConfirmed ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-separator bg-primary-soft/40 px-4 py-3 text-[13px]">
-          <span className="inline-flex items-center gap-1.5 font-medium text-primary"><CheckCircle size={16} weight="fill" />Recorded</span>
-          <Link href={draft.confirmed_record_route || "/transactions"} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-4 border-t border-separator px-4 py-2.5 text-[13px]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-success"><CheckCircle size={16} weight="fill" />Recorded</span>
+          <Link href={draft.confirmed_record_route || "/transactions"} className="inline-flex items-center gap-1 font-medium text-foreground hover:underline">
             View record <ArrowSquareOut size={14} />
           </Link>
         </div>

@@ -24,6 +24,7 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 
 import {
+  AIAvatar,
   ClassificationTrace,
   Conversation,
   ConversationEmptyState,
@@ -47,6 +48,7 @@ import { formatDate } from "@/lib/format";
 import { formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
 import { PERMISSIONS } from "@/lib/permissions-catalog";
 import { useAuthStore } from "@/stores/auth-store";
+import { useUIStore } from "@/stores/ui-store";
 import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-store";
 import type { AIDraft, AIUsageSummary } from "@/types/ai-imports";
 
@@ -70,9 +72,9 @@ function greeting() {
 }
 
 /** The one reason AI can't be used right now, with what to do about it. */
-function blockingNotice(usage: AIUsageSummary | undefined): { title: string; description: ReactNode; actions: ReactNode } | null {
+function blockingNotice(usage: AIUsageSummary | undefined, openManual: () => void): { title: string; description: ReactNode; actions: ReactNode } | null {
   if (!usage) return null;
-  const manual = <Link href="/transactions/new"><AppButton size="sm" variant="ghost" label="Switch to manual entry" /></Link>;
+  const manual = <AppButton size="sm" variant="ghost" label="Switch to manual entry" onPress={openManual} />;
   if (usage.module_enabled === false) {
     return { title: "AI is turned off for this space", description: "Turn it on in Settings → Features.", actions: <><Link href="/settings"><AppButton size="sm" variant="secondary" label="Open settings" /></Link>{manual}</> };
   }
@@ -101,6 +103,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   const queryClient = useQueryClient();
   const firstName = useAuthStore((state) => state.user?.display_name?.trim().split(/\s+/)[0]);
   const workspaceKind = isBusiness ? "business" : "personal";
+  const openManual = useUIStore((state) => state.openRecordPicker);
 
   const canUseAI = hasWorkspacePermission(scope, PERMISSIONS.AI_USE);
   const canConfirm = hasWorkspacePermission(scope, [
@@ -110,7 +113,6 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   ]);
 
   const [selectedConvId, setSelectedConvId] = useState<number | null>(null);
-  const [startedFresh, setStartedFresh] = useState(false);
   const [composerText, setComposerText] = useState("");
   const [previewDraftId, setPreviewDraftId] = useState<number | null>(null);
   const [optimisticUserText, setOptimisticUserText] = useState<string | null>(null);
@@ -128,9 +130,8 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
     enabled: canUseAI,
   });
 
-  // Open the start screen, unless a recent chat still has a draft waiting for review.
-  const pendingConvId = conversations.data?.find((conv) => conv.active_draft_id !== null)?.id ?? null;
-  const activeConvId = selectedConvId ?? (startedFresh ? null : pendingConvId);
+  // Always open on a new chat; earlier chats are one tap away in history.
+  const activeConvId = selectedConvId;
 
   const conversationDetail = useQuery({
     queryKey: aiImportsKeys.aiConversation(workspaceId, activeConvId ?? 0),
@@ -161,7 +162,6 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
 
   const startNewChat = () => {
     setSelectedConvId(null);
-    setStartedFresh(true);
     setComposerText("");
     setHistoryOpen(false);
   };
@@ -207,14 +207,15 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
       );
     },
     onSuccess: (res) => {
-      setComposerText("");
       setOptimisticUserText(null);
       setSelectedConvId(res.conversation.id);
       if (res.confirmed?.id) toast.success("Recorded");
       refreshAIState(res.conversation.id);
     },
-    onError: (err) => {
+    onError: (err, text) => {
       setOptimisticUserText(null);
+      // Give the words back so nothing is lost.
+      setComposerText((current) => current || text);
       toast.danger(err instanceof Error ? err.message : "That didn't go through. No credit was used. Try again.");
       refreshAIState(activeConvId);
     },
@@ -259,13 +260,18 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
       <Page>
         <PageHeader title="Rekordly AI" />
         <Alert status="warning" title="You can't use AI in this space" description="Ask the owner for access, or enter records yourself." />
-        <Link href="/transactions/new"><AppButton label="Switch to manual entry" /></Link>
+        <AppButton label="Switch to manual entry" onPress={openManual} />
       </Page>
     );
   }
 
-  const notice = blockingNotice(usage.data);
+  const notice = blockingNotice(usage.data, openManual);
   const blocked = Boolean(notice);
+  const send = (text: string) => {
+    if (!text.trim() || blocked || sendMessageMutation.isPending) return;
+    setComposerText("");
+    sendMessageMutation.mutate(text);
+  };
   const messages = conversationDetail.data?.messages ?? [];
   const draftsById = new Map<number, AIDraft>();
   for (const d of conversationDetail.data?.drafts ?? []) draftsById.set(d.id, d);
@@ -278,13 +284,13 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
       <PromptInput
         value={composerText}
         onChange={setComposerText}
-        onSubmit={() => sendMessageMutation.mutate(composerText)}
+        onSubmit={() => send(composerText)}
         disabled={blocked}
         isLoading={sendMessageMutation.isPending}
         autoFocus={empty}
         placeholder={empty ? "Describe a sale, expense or income" : "Reply or ask for a change"}
         quickActions={empty ? [] : quickReplyChips}
-        onQuickAction={(chip) => { if (!blocked) sendMessageMutation.mutate(chip); }}
+        onQuickAction={send}
         leading={<span className="ml-1 rounded-full border border-border px-2.5 py-0.5 text-[12px] font-medium text-muted">{isBusiness ? "Business" : "Personal"} · {currency}</span>}
         trailing={<CreditsContext usage={usage.data} />}
       />
@@ -305,7 +311,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         <div className="flex shrink-0 items-center gap-2">
           {!empty ? <AppButton size="sm" variant="ghost" startContent={<NotePencil size={16} />} label="New chat" onPress={startNewChat} /> : null}
           <ActionsMenu items={[
-            { key: "manual", label: "Switch to manual entry", icon: <Receipt />, href: "/transactions/new" },
+            { key: "manual", label: "Switch to manual entry", icon: <Receipt />, onClick: openManual },
             { key: "billing", label: "Billing & credits", icon: <CreditCard />, href: "/billing" },
           ]} />
         </div>
@@ -313,6 +319,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
 
       {empty ? (
         <ConversationEmptyState
+          icon={<AIAvatar size={48} />}
           title={firstName ? `${greeting()}, ${firstName}` : greeting()}
           subtitle="What would you like to record?"
         >
@@ -320,7 +327,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
           <Suggestions
             items={isBusiness ? BUSINESS_SUGGESTIONS : PERSONAL_SUGGESTIONS}
             disabled={blocked}
-            onSelect={(text) => (blocked ? setComposerText(text) : sendMessageMutation.mutate(text))}
+            onSelect={(text) => (blocked ? setComposerText(text) : send(text))}
           />
         </ConversationEmptyState>
       ) : (
@@ -342,9 +349,10 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
                   <Message key={msg.id} role={msg.role} content={msg.content}>
                     {msg.role === "assistant" ? (
                       receipt ? (
-                        <div className="flex max-w-xl flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary-soft/50 px-3.5 py-2.5 text-[13px]">
-                          <span className="inline-flex items-center gap-1.5 font-medium text-primary"><CheckCircle size={16} weight="fill" />Recorded</span>
-                          <Link href={msg.metadata.confirmed_record_route || "/transactions"} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-success"><CheckCircle size={16} weight="fill" />Recorded</span>
+                          <span className="text-muted" aria-hidden="true">·</span>
+                          <Link href={msg.metadata.confirmed_record_route || "/transactions"} className="inline-flex items-center gap-1 font-medium text-foreground hover:underline">
                             View record <ArrowSquareOut size={14} />
                           </Link>
                         </div>
@@ -391,7 +399,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         items={(conversations.data ?? []).map((conv) => ({ id: String(conv.id), label: conv.title || "Untitled chat", description: formatDate(conv.updated_at ?? conv.created_at) }))}
         isLoading={conversations.isPending}
         selectedId={activeConvId ? String(activeConvId) : undefined}
-        onSelect={(item) => { setSelectedConvId(Number(item.id)); setStartedFresh(false); }}
+        onSelect={(item) => setSelectedConvId(Number(item.id))}
         searchPlaceholder="Search chats"
         emptyText="No chats yet."
         footer={<AppButton className="w-full" startContent={<NotePencil size={16} />} label="New chat" onPress={startNewChat} />}

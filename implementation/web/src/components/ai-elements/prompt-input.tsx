@@ -74,7 +74,7 @@ export function PromptInput({
           event.preventDefault();
           if (canSubmit) onSubmit();
         }}
-        className="rounded-[24px] border border-border bg-surface p-2 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_16px_-8px_rgba(0,0,0,0.10)] transition-[border-color,box-shadow] focus-within:border-default focus-within:shadow-[0_1px_2px_rgba(0,0,0,0.05),0_8px_24px_-10px_rgba(0,0,0,0.16)]"
+        className="rounded-[24px] border border-primary/45 bg-surface p-2 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_16px_-8px_rgba(0,0,0,0.10)] transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_3px_var(--primary-soft),0_8px_24px_-10px_rgba(0,0,0,0.14)]"
       >
         <textarea
           ref={textareaRef}
@@ -103,9 +103,9 @@ export function PromptInput({
               type="submit"
               disabled={!canSubmit}
               aria-label={isLoading ? "Sending" : "Send"}
-              className="grid size-8 cursor-pointer place-items-center rounded-full bg-foreground text-background transition-opacity disabled:cursor-not-allowed disabled:opacity-25"
+              className="grid size-8 cursor-pointer place-items-center rounded-full bg-primary text-white transition-[opacity,background-color] hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-30"
             >
-              {isLoading ? <span className="size-3 animate-spin rounded-full border-2 border-background border-t-transparent" /> : <ArrowUp size={16} weight="bold" />}
+              {isLoading ? <span className="size-3 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <ArrowUp size={16} weight="bold" />}
             </button>
           </div>
         </div>

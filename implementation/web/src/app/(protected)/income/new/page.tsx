@@ -4,7 +4,7 @@ import { MoneyCaptureForm } from "@/components/features/money-capture-form";
 export default function Page() {
   return (
     <PermissionGuard permission="money.create">
-      <MoneyCaptureForm initialDirection="money_in" />
+      <MoneyCaptureForm recordPage initialDirection="money_in" />
     </PermissionGuard>
   );
 }

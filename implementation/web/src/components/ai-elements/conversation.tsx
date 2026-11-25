@@ -65,16 +65,19 @@ export function Conversation({ children, className = "", busy = false }: Convers
 }
 
 export interface ConversationEmptyStateProps {
+  /** Shown above the greeting, e.g. the AI avatar. */
+  icon?: React.ReactNode;
   title: string;
   subtitle?: string;
   children?: React.ReactNode;
 }
 
 /** The start screen: a greeting, then whatever is passed (composer, suggestions). */
-export function ConversationEmptyState({ title, subtitle, children }: ConversationEmptyStateProps) {
+export function ConversationEmptyState({ icon, title, subtitle, children }: ConversationEmptyStateProps) {
   return (
     <div className="flex min-h-0 flex-1 overflow-y-auto">
       <div className="m-auto w-full max-w-2xl px-4 py-10 sm:px-6">
+        {icon ? <div className="mb-4 flex justify-center">{icon}</div> : null}
         <h1 className="text-center text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{title}</h1>
         {subtitle ? <p className="mt-1.5 text-center text-[15px] text-muted">{subtitle}</p> : null}
         <div className="mt-7 w-full">{children}</div>

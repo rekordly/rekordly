@@ -13,7 +13,7 @@ function ExpenseForm() {
     <PermissionGuard permission="money.create">
       <WorkspaceGate>
         {({ isBusiness }) => (
-          <MoneyCaptureForm initialJobId={initialJobId} businessExpense={isBusiness} />
+          <MoneyCaptureForm recordPage initialJobId={initialJobId} businessExpense={isBusiness} />
         )}
       </WorkspaceGate>
     </PermissionGuard>
