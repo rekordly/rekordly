@@ -5,7 +5,7 @@ import { ArrowRight, Check, Storefront, UserCircle } from "@phosphor-icons/react
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
-import { onboardingApi, sessionApi, type OnboardingRole, type SpaceChoice } from "@/lib/auth";
+import { buildOnboardingRequests, onboardingApi, sessionApi, type OnboardingPurpose, type OnboardingRole, type SpaceChoice } from "@/lib/auth";
 import { sessionQueryKey } from "@/components/providers/session-provider";
 import { createSubmissionGuard, useAuthStore } from "@/stores/auth-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
@@ -145,12 +145,11 @@ function GuidedOnboarding() {
   const progress = useAuthStore((state) => state.user?.onboarding);
   const prefs = progress?.preferences;
   const initial = purposes.find((item) => item.key === prefs?.purpose)?.key;
-  const [purpose, setPurpose] = useState<string>(initial ?? "");
+  const [purpose, setPurpose] = useState<OnboardingPurpose | "">(initial ?? "");
   const [details, setDetails] = useState(Boolean(initial));
   const [profile, setProfile] = useState(typeof prefs?.profile === "string" ? prefs.profile : "");
   const [name, setName] = useState(typeof prefs?.business_name === "string" ? prefs.business_name : "");
   const personal = purpose === "personal";
-  const choice: SpaceChoice = personal ? "personal" : purpose === "sole_owner" ? "all" : "business";
   const [guard] = useState(createSubmissionGuard);
   const attempt = useRef<{ signature: string; key: string; preferencesSaved?: boolean; result?: Awaited<ReturnType<typeof onboardingApi.createInitialWorkspaces>> } | null>(null);
   const creation = useMutation({
@@ -160,17 +159,13 @@ function GuidedOnboarding() {
         attempt.current = { signature, key: createIdempotencyKey("onboarding") };
       }
       const current = attempt.current;
+      if (!purpose) throw new Error("Choose what you want to track.");
+      const requests = buildOnboardingRequests(purpose, profile, name);
       if (!current.preferencesSaved) {
-        const role: OnboardingRole = personal ? (profile === "freelance" ? "freelancer" : "personal")
-          : purpose === "sole_owner" ? "small_business" : "general_business";
-        await onboardingApi.savePreferences({ flow_version: 2, space_choice: choice,
-          selected_roles: personal && profile === "both" ? ["personal", "freelancer"] : [role], preferences: { purpose, profile, ...(!personal && { business_name: name.trim() }) } });
+        await onboardingApi.savePreferences(requests.preferences);
         current.preferencesSaved = true;
       }
-      current.result ??= await onboardingApi.createInitialWorkspaces({ space_choice: choice,
-        personal: choice !== "business" ? { name: "Personal finance", base_currency: "NGN", timezone: "Africa/Lagos" } : undefined,
-        business: !personal ? { name: name.trim(), base_currency: "NGN", timezone: "Africa/Lagos", business_type: profile, country: "NG" } : undefined },
-        current.key);
+      current.result ??= await onboardingApi.createInitialWorkspaces(requests.workspaces, current.key);
       const user = await sessionApi.getCurrentUser();
       const preferred = current.result.preferred_workspace_id
         ?? current.result.workspaces.find(({ kind }) => kind === (personal ? "personal" : "business"))?.id;
