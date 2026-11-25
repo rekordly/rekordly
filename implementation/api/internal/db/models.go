@@ -2536,6 +2536,27 @@ type PaymentWebhookEvent struct {
 	Outcome     string             `json:"outcome"`
 }
 
+type PaystackBillingPlan struct {
+	PlanVersionID    int64              `json:"plan_version_id"`
+	ProviderPlanCode string             `json:"provider_plan_code"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+}
+
+type PaystackBillingSubscription struct {
+	ProviderSubscriptionCode string             `json:"provider_subscription_code"`
+	SubscriptionID           int64              `json:"subscription_id"`
+	CheckoutIntentID         int64              `json:"checkout_intent_id"`
+	ProviderPlanCode         string             `json:"provider_plan_code"`
+	ProviderCustomerCode     string             `json:"provider_customer_code"`
+	ReplacedAt               pgtype.Timestamptz `json:"replaced_at"`
+	CreatedAt                pgtype.Timestamptz `json:"created_at"`
+}
+
+type PaystackRecurringCheckout struct {
+	CheckoutIntentID int64  `json:"checkout_intent_id"`
+	ProviderPlanCode string `json:"provider_plan_code"`
+}
+
 type PeriodCloseCheck struct {
 	ID              int64  `json:"id"`
 	CloseRunID      int64  `json:"close_run_id"`
@@ -4574,6 +4595,7 @@ type WorkspaceAiQuota struct {
 	CreditsReserved    int32              `json:"credits_reserved"`
 	PerUserDailyLimit  int32              `json:"per_user_daily_limit"`
 	UpdatedAt          pgtype.Timestamptz `json:"updated_at"`
+	PeriodStart        pgtype.Date        `json:"period_start"`
 }
 
 type WorkspaceModule struct {

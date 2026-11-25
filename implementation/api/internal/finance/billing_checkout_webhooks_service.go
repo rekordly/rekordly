@@ -32,6 +32,7 @@ type CommercialModeStatus struct {
 type CreateCheckoutInput struct {
 	PlanVersionID int64  `json:"plan_version_id" binding:"required"`
 	CallbackURL   string `json:"callback_url"`
+	AutoRenew     bool   `json:"auto_renew"`
 	// Client-supplied PriceMinor/Currency are deliberately NOT trusted or used.
 }
 
@@ -111,10 +112,23 @@ func (s *Service) ListPlans(ctx context.Context, subjectType string, isAddon *bo
 	if isAddon != nil {
 		ia = pgtype.Bool{Bool: *isAddon, Valid: true}
 	}
-	return s.queries.ListPlanVersions(ctx, db.ListPlanVersionsParams{
+	plans, err := s.queries.ListPlanVersions(ctx, db.ListPlanVersionsParams{
 		SubjectType: st,
 		IsAddon:     ia,
 	})
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	available := make([]db.PlanVersion, 0, len(plans))
+	for _, plan := range plans {
+		if (plan.EffectiveFrom.Valid && plan.EffectiveFrom.Time.After(now)) ||
+			(plan.EffectiveTo.Valid && !plan.EffectiveTo.Time.After(now)) {
+			continue
+		}
+		available = append(available, plan)
+	}
+	return available, nil
 }
 
 func (s *Service) CreateCheckoutIntent(ctx context.Context, subjectID, actorUserID int64, idempKey string, in CreateCheckoutInput) (db.CheckoutIntent, error) {
@@ -147,50 +161,149 @@ func (s *Service) CreateCheckoutIntent(ctx context.Context, subjectID, actorUser
 
 	// Authoritative server-side plan & price resolution (never trust client price/currency)
 	plan, err := s.queries.GetPlanVersionByID(ctx, in.PlanVersionID)
-	if isNoRows(err) || !plan.IsAvailable || (plan.EffectiveTo.Valid && plan.EffectiveTo.Time.Before(time.Now().UTC())) {
+	if isNoRows(err) {
 		return db.CheckoutIntent{}, ErrPlanVersionUnavailable
 	}
 	if err != nil {
 		return db.CheckoutIntent{}, err
 	}
+	now := time.Now().UTC()
+	if !plan.IsAvailable || plan.SubjectType != subj.SubjectType ||
+		(plan.EffectiveFrom.Valid && plan.EffectiveFrom.Time.After(now)) ||
+		(plan.EffectiveTo.Valid && !plan.EffectiveTo.Time.After(now)) {
+		return db.CheckoutIntent{}, ErrPlanVersionUnavailable
+	}
 	if plan.PriceMinor <= 0 {
 		return db.CheckoutIntent{}, ErrCheckoutNotAvailable
 	}
 
-	ref := randomBillingRef("rk_chk")
-	var authURL, accessCode string
-	if s.paymentProvider != nil && s.paymentProvider.IsConfigured() {
-		email := subj.BillingEmail
-		if email == "" {
-			email = fmt.Sprintf("billing-subject-%d@rekordly.local", subj.ID)
+	if !plan.IsAddon && !in.AutoRenew {
+		var recurring bool
+		err := s.pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM checkout_intents intent
+			JOIN paystack_recurring_checkouts recurring ON recurring.checkout_intent_id = intent.id
+			WHERE intent.billing_subject_id = $1 AND intent.status IN ('pending', 'mismatch_review')
+			UNION ALL
+			SELECT 1 FROM subscriptions sub
+			JOIN checkout_intents intent ON intent.billing_subject_id = sub.billing_subject_id
+				AND intent.reference = sub.provider_sub_ref
+			JOIN paystack_recurring_checkouts recurring ON recurring.checkout_intent_id = intent.id
+			WHERE sub.billing_subject_id = $1
+		)`, subjectID).Scan(&recurring)
+		if err != nil {
+			return db.CheckoutIntent{}, err
 		}
-		initResp, pErr := s.paymentProvider.InitializeCheckout(ctx, billing.InitializeCheckoutRequest{
-			Email:       email,
-			AmountMinor: plan.PriceMinor,
-			Currency:    plan.Currency,
-			Reference:   ref,
-			CallbackURL: in.CallbackURL,
-			Metadata:    map[string]any{"kind": "subscription", "billing_subject_id": subj.ID, "plan_version_id": plan.ID},
-		})
-		if pErr != nil {
-			return db.CheckoutIntent{}, pErr
+		if recurring {
+			return db.CheckoutIntent{}, ErrRecurringPlanChange
 		}
-		authURL = initResp.AuthorizationURL
-		accessCode = initResp.AccessCode
 	}
 
-	return s.queries.CreateCheckoutIntent(ctx, db.CreateCheckoutIntentParams{
+	if s.paymentProvider == nil || !s.paymentProvider.IsConfigured() {
+		return db.CheckoutIntent{}, billing.ErrProviderUnavailable
+	}
+	q := s.queries
+	var tx pgx.Tx
+	var recurringCode string
+	if in.AutoRenew {
+		if modeCfg.Mode != "paid_pilot" || plan.IsAddon || subj.BillingEmail == "" {
+			return db.CheckoutIntent{}, ErrCheckoutNotAvailable
+		}
+		provider, ok := s.paymentProvider.(interface {
+			CheckRecurringPlan(context.Context, string, int64, string, string) error
+		})
+		if !ok {
+			return db.CheckoutIntent{}, billing.ErrProviderUnavailable
+		}
+		tx, err = s.pool.Begin(ctx)
+		if err != nil {
+			return db.CheckoutIntent{}, err
+		}
+		defer tx.Rollback(ctx)
+		q = s.queries.WithTx(tx)
+		sub, err := q.GetSubscriptionForUpdate(ctx, subjectID)
+		if err != nil {
+			return db.CheckoutIntent{}, err
+		}
+		if existing, err := q.GetCheckoutIntentByIdemp(ctx, db.GetCheckoutIntentByIdempParams{
+			BillingSubjectID: subjectID, IdempotencyKey: idempKey,
+		}); err == nil {
+			return existing, nil
+		} else if !isNoRows(err) {
+			return db.CheckoutIntent{}, err
+		}
+		var hasRecurring bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM paystack_billing_subscriptions WHERE subscription_id = $1 AND replaced_at IS NULL
+			UNION ALL
+			SELECT 1 FROM paystack_recurring_checkouts recurring
+			JOIN checkout_intents intent ON intent.id = recurring.checkout_intent_id
+			WHERE intent.billing_subject_id = $2 AND (intent.status IN ('pending', 'mismatch_review') OR (intent.status = 'verified' AND intent.reference = $3))
+		)`, sub.ID, subjectID, sub.ProviderSubRef).Scan(&hasRecurring)
+		if err != nil {
+			return db.CheckoutIntent{}, err
+		}
+		if hasRecurring {
+			return db.CheckoutIntent{}, ErrCheckoutNotAvailable
+		}
+		err = tx.QueryRow(ctx, `SELECT provider_plan_code FROM paystack_billing_plans WHERE plan_version_id = $1`, plan.ID).Scan(&recurringCode)
+		if isNoRows(err) {
+			return db.CheckoutIntent{}, ErrPlanVersionUnavailable
+		}
+		if err != nil {
+			return db.CheckoutIntent{}, err
+		}
+		if err := provider.CheckRecurringPlan(ctx, recurringCode, plan.PriceMinor, plan.Currency, plan.BillingInterval); err != nil {
+			return db.CheckoutIntent{}, billing.ErrProviderUnavailable
+		}
+	}
+
+	ref := randomBillingRef("rk_chk")
+
+	email := subj.BillingEmail
+	if email == "" {
+		email = fmt.Sprintf("billing-subject-%d@rekordly.local", subj.ID)
+	}
+	initResp, pErr := s.paymentProvider.InitializeCheckout(ctx, billing.InitializeCheckoutRequest{
+		Email:       email,
+		AmountMinor: plan.PriceMinor,
+		Currency:    plan.Currency,
+		Reference:   ref,
+		CallbackURL: in.CallbackURL,
+		PlanCode:    recurringCode,
+		Metadata:    map[string]any{"kind": "subscription", "billing_subject_id": subj.ID, "plan_version_id": plan.ID},
+	})
+	if pErr != nil {
+		return db.CheckoutIntent{}, pErr
+	}
+	if strings.TrimSpace(initResp.AuthorizationURL) == "" || strings.TrimSpace(initResp.AccessCode) == "" {
+		return db.CheckoutIntent{}, billing.ErrProviderUnavailable
+	}
+
+	intent, err := q.CreateCheckoutIntent(ctx, db.CreateCheckoutIntentParams{
 		BillingSubjectID:   subj.ID,
 		PlanVersionID:      plan.ID,
 		Reference:          ref,
 		AmountMinor:        plan.PriceMinor,
 		Currency:           plan.Currency,
 		Status:             "pending",
-		ProviderAccessCode: accessCode,
-		AuthorizationUrl:   authURL,
+		ProviderAccessCode: initResp.AccessCode,
+		AuthorizationUrl:   initResp.AuthorizationURL,
 		IdempotencyKey:     idempKey,
 		CreatedByUserID:    pgtype.Int8{Int64: actorUserID, Valid: true},
 	})
+	if err != nil {
+		return db.CheckoutIntent{}, err
+	}
+	if tx != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO paystack_recurring_checkouts (checkout_intent_id, provider_plan_code)
+			VALUES ($1, $2)`, intent.ID, recurringCode); err != nil {
+			return db.CheckoutIntent{}, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return db.CheckoutIntent{}, err
+		}
+	}
+	return intent, nil
 }
 
 // VerifyCheckoutIntent verifies a pending checkout with Paystack. Never activates on unverified callbacks.
@@ -221,7 +334,7 @@ func (s *Service) VerifyCheckoutIntent(ctx context.Context, intentID int64) (db.
 		}
 		return intent, ErrPaymentConfirmPending
 	}
-	if ver.AmountMinor != intent.AmountMinor || !strings.EqualFold(ver.Currency, intent.Currency) {
+	if ver.Reference != intent.Reference || ver.AmountMinor != intent.AmountMinor || !strings.EqualFold(ver.Currency, intent.Currency) {
 		return s.queries.UpdateCheckoutIntentStatus(ctx, db.UpdateCheckoutIntentStatusParams{
 			ID: intent.ID, Status: "mismatch_review",
 		})
@@ -320,19 +433,35 @@ func (s *Service) processVerifiedPaystackBillingWebhook(ctx context.Context, raw
 	var evt struct {
 		Event string `json:"event"`
 		Data  struct {
-			ID        any    `json:"id"`
-			Reference string `json:"reference"`
-			Amount    int64  `json:"amount"`
-			Currency  string `json:"currency"`
-			PaidAt    string `json:"paid_at"`
-			CreatedAt string `json:"created_at"`
+			ID           any    `json:"id"`
+			Reference    string `json:"reference"`
+			Amount       int64  `json:"amount"`
+			Currency     string `json:"currency"`
+			PaidAt       string `json:"paid_at"`
+			CreatedAt    string `json:"created_at"`
+			InvoiceCode  string `json:"invoice_code"`
+			Paid         bool   `json:"paid"`
+			Subscription struct {
+				Code            string `json:"subscription_code"`
+				NextPaymentDate string `json:"next_payment_date"`
+			} `json:"subscription"`
+			Customer struct {
+				Code string `json:"customer_code"`
+			} `json:"customer"`
+
+			Transaction struct {
+				Reference string `json:"reference"`
+				Status    string `json:"status"`
+				Amount    int64  `json:"amount"`
+				Currency  string `json:"currency"`
+			} `json:"transaction"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(rawBody, &evt); err != nil || evt.Event == "" {
 		return "", errors.New("invalid webhook payload")
 	}
 
-	eventID := fmt.Sprintf("%s:%v:%s", evt.Event, evt.Data.ID, evt.Data.Reference)
+	eventID := fmt.Sprintf("%s:%v:%s:%s:%s", evt.Event, evt.Data.ID, evt.Data.Reference, evt.Data.InvoiceCode, evt.Data.Transaction.Reference)
 	occurredAt := time.Now().UTC()
 	if evt.Data.PaidAt != "" {
 		if t, err := time.Parse(time.RFC3339, evt.Data.PaidAt); err == nil {
@@ -358,55 +487,102 @@ func (s *Service) processVerifiedPaystackBillingWebhook(ctx context.Context, raw
 		RedactedSummary: redacted,
 	})
 	if isNoRows(err) {
-		return "duplicate_ignored", nil
+		err = s.pool.QueryRow(ctx, `SELECT id, processing_state, event_occurred_at
+			FROM provider_events WHERE provider = 'paystack' AND event_id = $1`, eventID).
+			Scan(&evRow.ID, &evRow.ProcessingState, &evRow.EventOccurredAt)
+		if err == nil && evRow.ProcessingState != "received" {
+			return "duplicate_ignored", nil
+		}
 	}
 	if err != nil {
 		return "", err
 	}
+	if evRow.EventOccurredAt.Valid {
+		occurredAt = evRow.EventOccurredAt.Time
+	}
+	finish := func(state, message string) error {
+		return s.queries.UpdateProviderEventState(ctx, db.UpdateProviderEventStateParams{
+			ID: evRow.ID, ProcessingState: state, ErrorMessage: message,
+		})
+	}
+
+	if (evt.Event == "invoice.update" || evt.Event == "invoice.create") && evt.Data.Paid && evt.Data.Transaction.Status == "success" && evt.Data.Subscription.Code != "" {
+		transaction := evt.Data.Transaction
+		linked, err := s.linkPaystackRecurringCheckout(ctx, evt.Data.Subscription.Code, evt.Data.Customer.Code,
+			transaction.Reference, transaction.Currency, transaction.Amount, occurredAt)
+		if err != nil {
+			return "", err
+		}
+		if linked {
+			return "recurring_checkout_linked", finish("processed", "")
+		}
+
+		outcome, err := s.applyPaystackRenewal(ctx, evt.Data.Subscription.Code, transaction.Reference,
+			transaction.Currency, transaction.Amount, occurredAt, evt.Data.Subscription.NextPaymentDate)
+		if err != nil {
+			return "", err
+		}
+		return outcome, finish("processed", outcome)
+	}
+
+	if evt.Event == "invoice.payment_failed" && evt.Data.Subscription.Code != "" {
+		code := evt.Data.Subscription.Code
+		var subjectID int64
+		err := s.pool.QueryRow(ctx, `SELECT sub.billing_subject_id
+			FROM paystack_billing_subscriptions link
+			JOIN subscriptions sub ON sub.id = link.subscription_id
+			WHERE link.provider_subscription_code = $1 AND link.replaced_at IS NULL`, code).Scan(&subjectID)
+		if isNoRows(err) {
+			return "renewal_unlinked", finish("processed", "no matching recurring subscription")
+		}
+		if err != nil {
+			return "", err
+		}
+		err = s.transitionSubscriptionState(ctx, subjectID, "past_due", "webhook_payment_failed", occurredAt, code)
+		if errors.Is(err, ErrOutOfOrderEvent) {
+			return "ignored_out_of_order", finish("ignored_out_of_order", "")
+		}
+		if err != nil {
+			return "", err
+		}
+		return "processed", finish("processed", "")
+	}
 
 	intent, iErr := s.queries.GetCheckoutIntentByReference(ctx, evt.Data.Reference)
 	if isNoRows(iErr) {
-		_ = s.queries.UpdateProviderEventState(ctx, db.UpdateProviderEventStateParams{
-			ID: evRow.ID, ProcessingState: "processed", ErrorMessage: "no matching checkout intent",
-		})
-		return "processed_unlinked", nil
+		return "processed_unlinked", finish("processed", "no matching checkout intent")
 	}
 	if iErr != nil {
 		return "", iErr
 	}
 
+	var processErr error
 	switch evt.Event {
 	case "charge.success":
 		if evt.Data.Amount != intent.AmountMinor || !strings.EqualFold(evt.Data.Currency, intent.Currency) {
-			_, _ = s.queries.UpdateCheckoutIntentStatus(ctx, db.UpdateCheckoutIntentStatusParams{
+			if _, err := s.queries.UpdateCheckoutIntentStatus(ctx, db.UpdateCheckoutIntentStatusParams{
 				ID: intent.ID, Status: "mismatch_review",
-			})
-			_ = s.queries.UpdateProviderEventState(ctx, db.UpdateProviderEventStateParams{
-				ID: evRow.ID, ProcessingState: "mismatch_review", ErrorMessage: "amount or currency mismatch",
-			})
-			return "mismatch_review", nil
-		}
-		if _, aErr := s.activateCheckoutIntent(ctx, intent, evt.Data.Reference, occurredAt); aErr != nil {
-			if errors.Is(aErr, ErrOutOfOrderEvent) {
-				_ = s.queries.UpdateProviderEventState(ctx, db.UpdateProviderEventStateParams{
-					ID: evRow.ID, ProcessingState: "ignored_out_of_order",
-				})
-				return "ignored_out_of_order", nil
+			}); err != nil {
+				return "", err
 			}
-			return "", aErr
+			return "mismatch_review", finish("mismatch_review", "amount or currency mismatch")
 		}
+		_, processErr = s.activateCheckoutIntent(ctx, intent, evt.Data.Reference, occurredAt)
 	case "invoice.payment_failed":
-		_ = s.transitionSubscriptionState(ctx, intent.BillingSubjectID, "past_due", "webhook_payment_failed", occurredAt)
+		processErr = s.transitionSubscriptionState(ctx, intent.BillingSubjectID, "past_due", "webhook_payment_failed", occurredAt, "")
 	case "subscription.disable":
-		_ = s.transitionSubscriptionState(ctx, intent.BillingSubjectID, "grace", "webhook_subscription_disabled", occurredAt)
+		processErr = s.transitionSubscriptionState(ctx, intent.BillingSubjectID, "grace", "webhook_subscription_disabled", occurredAt, "")
 	case "charge.dispute.create":
-		_ = s.transitionSubscriptionState(ctx, intent.BillingSubjectID, "chargeback_review", "webhook_chargeback", occurredAt)
+		processErr = s.transitionSubscriptionState(ctx, intent.BillingSubjectID, "chargeback_review", "webhook_chargeback", occurredAt, "")
 	}
 
-	_ = s.queries.UpdateProviderEventState(ctx, db.UpdateProviderEventStateParams{
-		ID: evRow.ID, ProcessingState: "processed",
-	})
-	return "processed", nil
+	if errors.Is(processErr, ErrOutOfOrderEvent) {
+		return "ignored_out_of_order", finish("ignored_out_of_order", "")
+	}
+	if processErr != nil {
+		return "", processErr
+	}
+	return "processed", finish("processed", "")
 }
 
 var ErrOutOfOrderEvent = errors.New("out_of_order_provider_event")
@@ -423,6 +599,15 @@ func (s *Service) activateCheckoutIntent(ctx context.Context, intent db.Checkout
 	if err != nil {
 		return db.CheckoutIntent{}, err
 	}
+	// Verification and webhook delivery share the subject lock. Re-read the intent
+	// after acquiring it so concurrent confirmations cannot extend access twice.
+	intent, err = qtx.GetCheckoutIntentByID(ctx, intent.ID)
+	if err != nil {
+		return db.CheckoutIntent{}, err
+	}
+	if intent.Status == "verified" {
+		return intent, nil
+	}
 	if sub.LastEventAt.Valid && occurredAt.Before(sub.LastEventAt.Time) {
 		return db.CheckoutIntent{}, ErrOutOfOrderEvent
 	}
@@ -434,7 +619,7 @@ func (s *Service) activateCheckoutIntent(ctx context.Context, intent db.Checkout
 	now := time.Now().UTC()
 	var nextPaidThrough time.Time
 	base := now
-	if sub.PaidThroughAt.Valid && sub.PaidThroughAt.Time.After(now) && sub.State == "active" {
+	if !plan.IsAddon && sub.PlanVersionID == plan.ID && sub.PaidThroughAt.Valid && sub.PaidThroughAt.Time.After(now) {
 		base = sub.PaidThroughAt.Time
 	}
 	if plan.BillingInterval == "yearly" {
@@ -444,6 +629,10 @@ func (s *Service) activateCheckoutIntent(ctx context.Context, intent db.Checkout
 	}
 
 	if !plan.IsAddon {
+		if _, err := tx.Exec(ctx, `UPDATE subscription_changes SET status = 'cancelled'
+			WHERE subscription_id = $1 AND status = 'scheduled'`, sub.ID); err != nil {
+			return db.CheckoutIntent{}, err
+		}
 		if _, err := qtx.UpdateSubscriptionState(ctx, db.UpdateSubscriptionStateParams{
 			ID:                sub.ID,
 			PlanVersionID:     plan.ID,
@@ -462,14 +651,16 @@ func (s *Service) activateCheckoutIntent(ctx context.Context, intent db.Checkout
 		if plan.BillingInterval != "once" {
 			exp = pgtype.Timestamptz{Time: nextPaidThrough, Valid: true}
 		}
-		_, _ = qtx.CreateAddonInstance(ctx, db.CreateAddonInstanceParams{
+		if _, err := qtx.CreateAddonInstance(ctx, db.CreateAddonInstanceParams{
 			BillingSubjectID:   intent.BillingSubjectID,
 			AddonPlanVersionID: plan.ID,
 			Quantity:           1,
 			IsRecurring:        plan.BillingInterval != "once",
 			ExpiresAt:          exp,
 			IdempotencyKey:     "chk-addon:" + intent.Reference,
-		})
+		}); err != nil {
+			return db.CheckoutIntent{}, err
+		}
 	}
 
 	updatedIntent, err := qtx.UpdateCheckoutIntentStatus(ctx, db.UpdateCheckoutIntentStatusParams{
@@ -513,7 +704,7 @@ func (s *Service) activateCheckoutIntent(ctx context.Context, intent db.Checkout
 	}
 
 	docNum := fmt.Sprintf("RK-RCPT-%d-%d", intent.BillingSubjectID, btx.ID)
-	_, _ = qtx.CreateBillingDocument(ctx, db.CreateBillingDocumentParams{
+	_, err = qtx.CreateBillingDocument(ctx, db.CreateBillingDocumentParams{
 		BillingSubjectID:     intent.BillingSubjectID,
 		BillingTransactionID: pgtype.Int8{Int64: btx.ID, Valid: true},
 		DocumentNumber:       docNum,
@@ -526,13 +717,17 @@ func (s *Service) activateCheckoutIntent(ctx context.Context, intent db.Checkout
 		ContentText:          fmt.Sprintf("Rekordly Receipt %s\nPlan: %s\nAmount: %d %s\nReference: %s\n", docNum, plan.DisplayName, intent.AmountMinor, intent.Currency, providerRef),
 	})
 
+	if err != nil {
+		return db.CheckoutIntent{}, err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return db.CheckoutIntent{}, err
 	}
 	return updatedIntent, nil
 }
 
-func (s *Service) transitionSubscriptionState(ctx context.Context, subjectID int64, targetState, reason string, eventAt time.Time) error {
+func (s *Service) transitionSubscriptionState(ctx context.Context, subjectID int64, targetState, reason string, eventAt time.Time, recurringCode string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -544,14 +739,38 @@ func (s *Service) transitionSubscriptionState(ctx context.Context, subjectID int
 	if err != nil {
 		return err
 	}
+	if recurringCode != "" {
+		var stillLinked bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM paystack_billing_subscriptions link
+			JOIN paystack_billing_plans plan ON plan.provider_plan_code = link.provider_plan_code
+			WHERE link.subscription_id = $1 AND link.provider_subscription_code = $2
+			  AND link.replaced_at IS NULL AND plan.plan_version_id = $3
+		)`, sub.ID, recurringCode, sub.PlanVersionID).Scan(&stillLinked); err != nil {
+			return err
+		}
+		if !stillLinked || sub.CancelAtPeriodEnd || sub.State == "expired" ||
+			sub.State == "suspended" || sub.State == "chargeback_review" {
+			return ErrOutOfOrderEvent
+		}
+	}
 	if sub.LastEventAt.Valid && eventAt.Before(sub.LastEventAt.Time) {
 		return ErrOutOfOrderEvent
 	}
-	var graceEnds pgtype.Timestamptz
-	if targetState == "grace" {
-		graceEnds = pgtype.Timestamptz{Time: time.Now().UTC().Add(7 * 24 * time.Hour), Valid: true}
-	} else {
-		graceEnds = sub.GraceEndsAt
+	if sub.LastEventAt.Valid && eventAt.Equal(sub.LastEventAt.Time) && sub.State == targetState && sub.StateReason == reason {
+		return nil
+	}
+	graceEnds := sub.GraceEndsAt
+	if (targetState == "past_due" || targetState == "grace") && !graceEnds.Valid {
+		cfg, err := qtx.GetCommercialModeConfig(ctx)
+		if err != nil {
+			return err
+		}
+		days := int(cfg.GraceDays)
+		if targetState == "past_due" {
+			days += int(cfg.PastDueDays)
+		}
+		graceEnds = pgtype.Timestamptz{Time: eventAt.AddDate(0, 0, days), Valid: true}
 	}
 	if _, err := qtx.UpdateSubscriptionState(ctx, db.UpdateSubscriptionStateParams{
 		ID:                sub.ID,
@@ -589,7 +808,10 @@ func (s *Service) GetSubscriptionChangeQuote(ctx context.Context, subjectID, tar
 	proration := "immediate_upgrade"
 	effectiveAt := time.Now().UTC()
 	if target.PriceMinor < snap.Plan.PriceMinor {
-		imp, _ := s.GetDowngradeImpact(ctx, subjectID, target.ID)
+		imp, err := s.GetDowngradeImpact(ctx, subjectID, target.ID)
+		if err != nil {
+			return PlanChangeQuote{}, err
+		}
 		impact = &imp
 		amountDue = 0
 		proration = "end_of_period_downgrade"
@@ -615,19 +837,19 @@ func (s *Service) GetSubscriptionChangeQuote(ctx context.Context, subjectID, tar
 }
 
 func (s *Service) ChangePlan(ctx context.Context, subjectID, actorUserID int64, idempKey string, in ChangePlanInput) (db.Subscription, error) {
-	modeCfg, err := s.queries.GetCommercialModeConfig(ctx)
-	if err != nil {
-		return db.Subscription{}, err
-	}
 	target, err := s.queries.GetPlanVersionByID(ctx, in.TargetPlanVersionID)
-	if isNoRows(err) || !target.IsAvailable {
+	if isNoRows(err) {
 		return db.Subscription{}, ErrPlanVersionUnavailable
 	}
 	if err != nil {
 		return db.Subscription{}, err
 	}
-	if target.PriceMinor > 0 && modeCfg.Mode != "public_paid" && modeCfg.Mode != "paid_pilot" {
-		return db.Subscription{}, ErrCheckoutNotAvailable
+	now := time.Now().UTC()
+	if !target.IsAvailable || target.IsAddon || (target.EffectiveTo.Valid && !target.EffectiveTo.Time.After(now)) {
+		return db.Subscription{}, ErrPlanVersionUnavailable
+	}
+	if target.PriceMinor > 0 {
+		return db.Subscription{}, ErrPlanCheckoutRequired
 	}
 
 	quote, err := s.GetSubscriptionChangeQuote(ctx, subjectID, target.ID)
@@ -649,21 +871,53 @@ func (s *Service) ChangePlan(ctx context.Context, subjectID, actorUserID int64, 
 	if err != nil {
 		return db.Subscription{}, err
 	}
+	if sub.PlanVersionID == target.ID {
+		return sub, nil
+	}
+	if quote.DowngradeImpact != nil && !sub.PaidThroughAt.Time.Equal(quote.EffectiveAt) && sub.PaidThroughAt.Valid {
+		return db.Subscription{}, ErrEntitlementStale
+	}
+	status := "completed"
+	if quote.DowngradeImpact != nil && quote.EffectiveAt.After(time.Now().UTC()) {
+		status = "scheduled"
+	}
 	quoteJSON, _ := json.Marshal(quote)
 	if idempKey == "" {
 		idempKey = fmt.Sprintf("chg-%d-%d-%d", subjectID, target.ID, time.Now().UnixNano())
 	}
-	_, _ = qtx.CreateSubscriptionChange(ctx, db.CreateSubscriptionChangeParams{
+	change, err := qtx.CreateSubscriptionChange(ctx, db.CreateSubscriptionChangeParams{
 		BillingSubjectID:    subjectID,
 		SubscriptionID:      sub.ID,
 		SourcePlanVersionID: sub.PlanVersionID,
 		TargetPlanVersionID: target.ID,
 		QuoteSnapshot:       quoteJSON,
-		Status:              "completed",
+		Status:              status,
 		EffectiveAt:         pgtype.Timestamptz{Time: quote.EffectiveAt, Valid: true},
 		ActorUserID:         pgtype.Int8{Int64: actorUserID, Valid: true},
 		IdempotencyKey:      idempKey,
 	})
+	if err != nil {
+		return db.Subscription{}, err
+	}
+	if change.TargetPlanVersionID != target.ID || change.SourcePlanVersionID != sub.PlanVersionID {
+		return db.Subscription{}, ErrEntitlementStale
+	}
+
+	if _, err := tx.Exec(ctx, `UPDATE subscription_changes SET status = 'cancelled'
+		WHERE subscription_id = $1 AND status = 'scheduled' AND id < $2`, sub.ID, change.ID); err != nil {
+		return db.Subscription{}, err
+	}
+	if change.Status == "scheduled" {
+		if err := s.changeLinkedSubscriptionRenewal(ctx, tx, sub, false); err != nil {
+			return db.Subscription{}, err
+		}
+	}
+	if change.Status == "scheduled" || change.Status == "cancelled" {
+		if err := tx.Commit(ctx); err != nil {
+			return db.Subscription{}, err
+		}
+		return sub, nil
+	}
 
 	updated, err := qtx.UpdateSubscriptionState(ctx, db.UpdateSubscriptionStateParams{
 		ID:                sub.ID,
@@ -697,6 +951,19 @@ func (s *Service) CancelSubscription(ctx context.Context, subjectID int64, reaso
 	if err != nil {
 		return db.Subscription{}, err
 	}
+	if sub.CancelAtPeriodEnd {
+		return sub, nil
+	}
+	if !sub.PaidThroughAt.Valid || !sub.PaidThroughAt.Time.After(time.Now().UTC()) {
+		return db.Subscription{}, ErrCheckoutNotAvailable
+	}
+	plan, err := qtx.GetPlanVersionByID(ctx, sub.PlanVersionID)
+	if err != nil {
+		return db.Subscription{}, err
+	}
+	if plan.PriceMinor <= 0 {
+		return db.Subscription{}, ErrCheckoutNotAvailable
+	}
 	updated, err := qtx.UpdateSubscriptionState(ctx, db.UpdateSubscriptionStateParams{
 		ID:                sub.ID,
 		PlanVersionID:     sub.PlanVersionID,
@@ -710,6 +977,9 @@ func (s *Service) CancelSubscription(ctx context.Context, subjectID int64, reaso
 		StateReason:       "voluntary_cancel:" + strings.TrimSpace(reason),
 	})
 	if err != nil {
+		return db.Subscription{}, err
+	}
+	if err := s.changeLinkedSubscriptionRenewal(ctx, tx, sub, false); err != nil {
 		return db.Subscription{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -733,6 +1003,9 @@ func (s *Service) ResumeSubscription(ctx context.Context, subjectID int64) (db.S
 	if sub.State != "cancel_at_period_end" {
 		return sub, nil
 	}
+	if !sub.PaidThroughAt.Valid || !sub.PaidThroughAt.Time.After(time.Now().UTC()) {
+		return db.Subscription{}, ErrPlanCheckoutRequired
+	}
 	updated, err := qtx.UpdateSubscriptionState(ctx, db.UpdateSubscriptionStateParams{
 		ID:                sub.ID,
 		PlanVersionID:     sub.PlanVersionID,
@@ -745,6 +1018,9 @@ func (s *Service) ResumeSubscription(ctx context.Context, subjectID int64) (db.S
 		StateReason:       "cancellation_resumed",
 	})
 	if err != nil {
+		return db.Subscription{}, err
+	}
+	if err := s.changeLinkedSubscriptionRenewal(ctx, tx, sub, true); err != nil {
 		return db.Subscription{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -762,11 +1038,24 @@ func (s *Service) PurchaseAddon(ctx context.Context, subjectID int64, idempKey s
 		return db.AddOnInstance{}, ErrCheckoutNotAvailable
 	}
 	addon, err := s.queries.GetPlanVersionByID(ctx, in.AddonPlanVersionID)
-	if isNoRows(err) || !addon.IsAddon || !addon.IsAvailable {
+	if isNoRows(err) {
 		return db.AddOnInstance{}, ErrPlanVersionUnavailable
 	}
 	if err != nil {
 		return db.AddOnInstance{}, err
+	}
+	subject, err := s.queries.GetBillingSubjectByID(ctx, subjectID)
+	if err != nil {
+		return db.AddOnInstance{}, err
+	}
+	now := time.Now().UTC()
+	if !addon.IsAddon || !addon.IsAvailable || addon.SubjectType != subject.SubjectType ||
+		(addon.EffectiveFrom.Valid && addon.EffectiveFrom.Time.After(now)) ||
+		(addon.EffectiveTo.Valid && !addon.EffectiveTo.Time.After(now)) {
+		return db.AddOnInstance{}, ErrPlanVersionUnavailable
+	}
+	if addon.PriceMinor > 0 {
+		return db.AddOnInstance{}, ErrPlanCheckoutRequired
 	}
 	qty := in.Quantity
 	if qty <= 0 {
@@ -868,4 +1157,325 @@ func randomBillingRef(prefix string) string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	return prefix + "_" + hex.EncodeToString(b[:])
+}
+
+func (s *Service) applyDuePlanChange(ctx context.Context, current db.Subscription) (db.Subscription, error) {
+	var due bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM subscription_changes
+		WHERE subscription_id = $1 AND source_plan_version_id = $2
+		  AND status = 'scheduled' AND effective_at <= now())`, current.ID, current.PlanVersionID).Scan(&due); err != nil || (!due && !current.CancelAtPeriodEnd) {
+		return current, err
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return db.Subscription{}, err
+	}
+	defer tx.Rollback(ctx)
+	qtx := s.queries.WithTx(tx)
+	sub, err := qtx.GetSubscriptionForUpdate(ctx, current.BillingSubjectID)
+	if err != nil {
+		return db.Subscription{}, err
+	}
+	var changeID, targetID int64
+	err = tx.QueryRow(ctx, `SELECT id, target_plan_version_id FROM subscription_changes
+		WHERE subscription_id = $1 AND source_plan_version_id = $2
+		  AND status = 'scheduled' AND effective_at <= now()
+		ORDER BY id DESC LIMIT 1`, sub.ID, sub.PlanVersionID).Scan(&changeID, &targetID)
+	noScheduledChange := isNoRows(err)
+	if err != nil && !noScheduledChange {
+		return db.Subscription{}, err
+	}
+	if !sub.PaidThroughAt.Valid || sub.PaidThroughAt.Time.After(time.Now().UTC()) {
+		return sub, nil
+	}
+
+	var target db.PlanVersion
+	reason := "scheduled_plan_change_applied"
+	if noScheduledChange {
+		if !sub.CancelAtPeriodEnd {
+			return sub, nil
+		}
+		target, err = qtx.GetPlanVersionByCodeAndVersion(ctx, db.GetPlanVersionByCodeAndVersionParams{
+			PlanCode: "free", Version: 1,
+		})
+		reason = "cancellation_effective"
+	} else {
+		target, err = qtx.GetPlanVersionByID(ctx, targetID)
+	}
+	if err != nil {
+		return db.Subscription{}, err
+	}
+
+	if _, err := tx.Exec(ctx, `UPDATE paystack_billing_subscriptions SET replaced_at = now()
+		WHERE subscription_id = $1 AND replaced_at IS NULL`, sub.ID); err != nil {
+		return db.Subscription{}, err
+	}
+
+	sub, err = qtx.UpdateSubscriptionState(ctx, db.UpdateSubscriptionStateParams{
+		ID: sub.ID, PlanVersionID: target.ID, State: "active",
+		BillingInterval: target.BillingInterval, StateReason: reason,
+	})
+	if err != nil {
+		return db.Subscription{}, err
+	}
+	if !noScheduledChange {
+		if _, err := tx.Exec(ctx, `UPDATE subscription_changes SET status = 'completed' WHERE id = $1`, changeID); err != nil {
+			return db.Subscription{}, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return db.Subscription{}, err
+	}
+	return sub, nil
+}
+
+func (s *Service) advancePaymentRecovery(ctx context.Context, current db.Subscription) (db.Subscription, error) {
+	needsRecovery := func(sub db.Subscription, now time.Time) bool {
+		return sub.GraceEndsAt.Valid && (sub.State == "past_due" || sub.State == "grace") ||
+			sub.State == "active" && sub.ProviderSubRef.Valid && sub.PaidThroughAt.Valid &&
+				!now.Before(sub.PaidThroughAt.Time)
+	}
+	if !needsRecovery(current, time.Now().UTC()) {
+		return current, nil
+	}
+	cfg, err := s.queries.GetCommercialModeConfig(ctx)
+	if err != nil {
+		return db.Subscription{}, err
+	}
+	nextState := func(sub db.Subscription, now time.Time) (string, pgtype.Timestamptz) {
+		deadline := sub.GraceEndsAt
+		if !needsRecovery(sub, now) {
+			return sub.State, deadline
+		}
+		state := sub.State
+		if state == "active" {
+			deadline = pgtype.Timestamptz{
+				Time:  sub.PaidThroughAt.Time.AddDate(0, 0, int(cfg.PastDueDays)+int(cfg.GraceDays)),
+				Valid: true,
+			}
+			state = "past_due"
+		}
+		if !now.Before(deadline.Time) {
+			return "expired", deadline
+		}
+		if state == "past_due" && !now.Before(deadline.Time.AddDate(0, 0, -int(cfg.GraceDays))) {
+			return "grace", deadline
+		}
+		return state, deadline
+	}
+	if state, _ := nextState(current, time.Now().UTC()); state == current.State {
+		return current, nil
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return db.Subscription{}, err
+	}
+	defer tx.Rollback(ctx)
+	qtx := s.queries.WithTx(tx)
+	sub, err := qtx.GetSubscriptionForUpdate(ctx, current.BillingSubjectID)
+	if err != nil {
+		return db.Subscription{}, err
+	}
+	state, deadline := nextState(sub, time.Now().UTC())
+	if state == sub.State {
+		return sub, nil
+	}
+	sub, err = qtx.UpdateSubscriptionState(ctx, db.UpdateSubscriptionStateParams{
+		ID: sub.ID, PlanVersionID: sub.PlanVersionID, State: state, BillingInterval: sub.BillingInterval,
+		PaidThroughAt: sub.PaidThroughAt, GraceEndsAt: deadline, CancelAtPeriodEnd: sub.CancelAtPeriodEnd,
+		CancelledAt: sub.CancelledAt, ProviderSubRef: sub.ProviderSubRef, StateReason: "payment_recovery_" + state,
+	})
+	if err != nil {
+		return db.Subscription{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return db.Subscription{}, err
+	}
+	return sub, nil
+}
+
+// The caller holds the local subscription lock, serializing overlapping
+// cancellation and resume commands for the same Paystack subscription.
+func (s *Service) changeLinkedSubscriptionRenewal(ctx context.Context, tx pgx.Tx, sub db.Subscription, enabled bool) error {
+	var code string
+	err := tx.QueryRow(ctx, `SELECT provider_subscription_code FROM paystack_billing_subscriptions
+		WHERE subscription_id = $1 AND replaced_at IS NULL`, sub.ID).Scan(&code)
+	if isNoRows(err) {
+		if !sub.ProviderSubRef.Valid {
+			return nil
+		}
+		var awaitingLink bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM checkout_intents intent
+			JOIN paystack_recurring_checkouts recurring ON recurring.checkout_intent_id = intent.id
+			WHERE intent.billing_subject_id = $1 AND intent.reference = $2
+		)`, sub.BillingSubjectID, sub.ProviderSubRef.String).Scan(&awaitingLink)
+		if err != nil {
+			return err
+		}
+		if awaitingLink {
+			return ErrRecurringLinkPending
+		}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	provider, ok := s.paymentProvider.(interface {
+		ChangeSubscriptionRenewal(context.Context, string, bool) error
+	})
+	if !ok {
+		return billing.ErrProviderUnavailable
+	}
+	if err := provider.ChangeSubscriptionRenewal(ctx, code, enabled); err != nil {
+		return billing.ErrProviderUnavailable
+	}
+	return nil
+}
+
+func (s *Service) applyPaystackRenewal(ctx context.Context, code, reference, currency string, amount int64, paidAt time.Time, nextPayment string) (string, error) {
+	if reference == "" || amount <= 0 || currency == "" {
+		return "invalid_renewal", nil
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	var subjectID, planID, initialIntentID int64
+	err = tx.QueryRow(ctx, `
+		SELECT sub.billing_subject_id, plan.plan_version_id, link.checkout_intent_id
+		FROM paystack_billing_subscriptions link
+		JOIN subscriptions sub ON sub.id = link.subscription_id
+		JOIN paystack_billing_plans plan ON plan.provider_plan_code = link.provider_plan_code
+		WHERE link.provider_subscription_code = $1 AND link.replaced_at IS NULL
+		FOR UPDATE OF sub`, code).Scan(&subjectID, &planID, &initialIntentID)
+	if isNoRows(err) {
+		return "renewal_unlinked", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	qtx := s.queries.WithTx(tx)
+	initial, err := qtx.GetCheckoutIntentByID(ctx, initialIntentID)
+	if err != nil {
+		return "", err
+	}
+	if initial.Reference == reference {
+		return "initial_payment_already_handled", nil
+	}
+	if initial.AmountMinor != amount || !strings.EqualFold(initial.Currency, currency) {
+		return "renewal_amount_mismatch", nil
+	}
+	var recorded bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM billing_transactions
+		WHERE billing_subject_id = $1 AND provider_ref = $2 AND tx_type = 'charge')`, subjectID, reference).Scan(&recorded); err != nil {
+		return "", err
+	}
+	if recorded {
+		return "duplicate_renewal", nil
+	}
+	sub, err := qtx.GetSubscriptionForUpdate(ctx, subjectID)
+	if err != nil {
+		return "", err
+	}
+	if sub.PlanVersionID != planID || sub.CancelAtPeriodEnd || (sub.LastEventAt.Valid && paidAt.Before(sub.LastEventAt.Time)) {
+		return "renewal_requires_review", nil
+	}
+	paidThrough, err := time.Parse(time.RFC3339, nextPayment)
+	if err != nil || !paidThrough.After(paidAt) {
+		return "renewal_missing_next_payment_date", nil
+	}
+	if sub.PaidThroughAt.Valid && sub.PaidThroughAt.Time.After(paidThrough) {
+		paidThrough = sub.PaidThroughAt.Time
+	}
+	if _, err := qtx.UpdateSubscriptionState(ctx, db.UpdateSubscriptionStateParams{
+		ID: sub.ID, PlanVersionID: sub.PlanVersionID, State: "active", BillingInterval: sub.BillingInterval,
+		PaidThroughAt:  pgtype.Timestamptz{Time: paidThrough, Valid: true},
+		ProviderSubRef: sub.ProviderSubRef, StateReason: "renewal_verified",
+		LastEventAt: pgtype.Timestamptz{Time: paidAt, Valid: true},
+	}); err != nil {
+		return "", err
+	}
+	btx, err := qtx.CreateBillingTransaction(ctx, db.CreateBillingTransactionParams{
+		BillingSubjectID: subjectID, SubscriptionID: pgtype.Int8{Int64: sub.ID, Valid: true},
+		TxType: "charge", AmountMinor: amount, Currency: initial.Currency, Status: "succeeded",
+		ProviderRef: reference, IdempotencyKey: "btx:" + reference,
+	})
+	if err != nil {
+		return "", err
+	}
+	documentNumber := fmt.Sprintf("RK-RCPT-%d-%d", subjectID, btx.ID)
+	if _, err := qtx.CreateBillingDocument(ctx, db.CreateBillingDocumentParams{
+		BillingSubjectID: subjectID, BillingTransactionID: pgtype.Int8{Int64: btx.ID, Valid: true},
+		DocumentNumber: documentNumber, DocumentType: "receipt", Currency: initial.Currency,
+		SubtotalMinor: amount, TotalMinor: amount,
+		ServicePeriod: fmt.Sprintf("%s to %s", paidAt.Format("2006-01-02"), paidThrough.Format("2006-01-02")),
+		ContentText:   fmt.Sprintf("Rekordly Receipt %s\nAmount: %d %s\nReference: %s\n", documentNumber, amount, initial.Currency, reference),
+	}); err != nil {
+		return "", err
+	}
+	return "renewal_processed", tx.Commit(ctx)
+}
+
+func (s *Service) linkPaystackRecurringCheckout(ctx context.Context, subscriptionCode, customerCode, reference, currency string, amount int64, paidAt time.Time) (bool, error) {
+	if reference == "" || !strings.HasPrefix(subscriptionCode, "SUB_") || !strings.HasPrefix(customerCode, "CUS_") {
+		return false, nil
+	}
+	var intentID int64
+	err := s.pool.QueryRow(ctx, `SELECT intent.id FROM checkout_intents intent
+		JOIN paystack_recurring_checkouts recurring ON recurring.checkout_intent_id = intent.id
+		WHERE intent.reference = $1 AND intent.amount_minor = $2 AND upper(intent.currency) = upper($3)`,
+		reference, amount, currency).Scan(&intentID)
+	if isNoRows(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	intent, err := s.queries.GetCheckoutIntentByID(ctx, intentID)
+	if err != nil {
+		return false, err
+	}
+	if intent.Status == "pending" {
+		intent, err = s.activateCheckoutIntent(ctx, intent, reference, paidAt)
+		if err != nil {
+			return false, err
+		}
+	}
+	if intent.Status != "verified" {
+		return false, ErrPaymentConfirmPending
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	qtx := s.queries.WithTx(tx)
+	sub, err := qtx.GetSubscriptionForUpdate(ctx, intent.BillingSubjectID)
+	if err != nil {
+		return false, err
+	}
+	if sub.PlanVersionID != intent.PlanVersionID || !sub.ProviderSubRef.Valid || sub.ProviderSubRef.String != reference {
+		return false, nil
+	}
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO paystack_billing_subscriptions
+			(provider_subscription_code, subscription_id, checkout_intent_id, provider_plan_code, provider_customer_code)
+		SELECT $1, $2, recurring.checkout_intent_id, recurring.provider_plan_code, $3
+		FROM paystack_recurring_checkouts recurring WHERE recurring.checkout_intent_id = $4
+		ON CONFLICT (provider_subscription_code) DO NOTHING`, subscriptionCode, sub.ID, customerCode, intent.ID)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() == 0 {
+		var alreadyLinked bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM paystack_billing_subscriptions
+			WHERE provider_subscription_code = $1 AND checkout_intent_id = $2 AND provider_customer_code = $3)`,
+			subscriptionCode, intent.ID, customerCode).Scan(&alreadyLinked)
+		return alreadyLinked, err
+	}
+	return true, tx.Commit(ctx)
 }

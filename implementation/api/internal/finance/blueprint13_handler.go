@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/rekordly/rekordly-api/internal/billing"
+	"github.com/rekordly/rekordly-api/internal/db"
 )
 
 func (h *Handler) RegisterBlueprint13Routes(publicV1, protected *gin.RouterGroup) {
@@ -37,36 +38,43 @@ func (h *Handler) RegisterBlueprint13Routes(publicV1, protected *gin.RouterGroup
 		bs.GET("/billing-documents", h.listBillingDocuments)
 	}
 	protected.GET("/checkout-intents/:intentId", h.verifyCheckoutIntent)
+	protected.GET("/checkout-intents", h.verifyCheckoutByReference)
 	protected.GET("/billing-documents/:docId/download", h.downloadBillingDocument)
 }
 
 func (h *Handler) requireSubjectAccess(c *gin.Context, requiredPerms ...string) (int64, int64, bool) {
+	subjectID, err := strconv.ParseInt(c.Param("subjectId"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_ID", "message": "invalid billing subject id"}})
+		return 0, 0, false
+	}
+	return h.requireBillingSubjectAccess(c, subjectID, requiredPerms...)
+}
+
+func (h *Handler) requireBillingSubjectAccess(c *gin.Context, subjectID int64, requiredPerms ...string) (int64, int64, bool) {
 	wsCtx, err := GetWorkspaceContext(c)
 	if err != nil || wsCtx.UserID == 0 {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": gin.H{"code": "UNAUTHORIZED", "message": "authentication required"}})
 		return 0, 0, false
 	}
 	userID := wsCtx.UserID
-	subjectID, err := strconv.ParseInt(c.Param("subjectId"), 10, 64)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_ID", "message": "invalid billing subject id"}})
-		return 0, 0, false
-	}
 	subj, err := h.service.queries.GetBillingSubjectByID(c.Request.Context(), subjectID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": "billing subject not found"}})
 		return 0, 0, false
 	}
 	if subj.OwnerUserID != userID {
-		// Check workspace membership & permissions
 		var allowed bool
-		_ = h.service.pool.QueryRow(c.Request.Context(), `
-			SELECT EXISTS(
-				SELECT 1 FROM workspace_memberships wm
-				JOIN role_permissions rp ON rp.role_id = wm.role_id
-				WHERE wm.workspace_id = $1 AND wm.user_id = $2 AND wm.status = 'active'
-				  AND rp.permission_code = ANY($3)
-			)`, subj.WorkspaceID, userID, requiredPerms).Scan(&allowed)
+		err := h.service.pool.QueryRow(c.Request.Context(), `
+			SELECT count(DISTINCT rp.permission_code) = cardinality($3::text[])
+			FROM workspace_memberships wm
+			JOIN role_permissions rp ON rp.role_id = wm.role_id
+			WHERE wm.workspace_id = $1 AND wm.user_id = $2 AND wm.status = 'active'
+			  AND rp.permission_code = ANY($3::text[])`, subj.WorkspaceID, userID, requiredPerms).Scan(&allowed)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "BILLING_ACCESS_UNAVAILABLE", "message": "Unable to verify billing access."}})
+			return 0, 0, false
+		}
 		if !allowed {
 			c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "BILLING_PERMISSION_REQUIRED", "message": "billing permission required"}})
 			return 0, 0, false
@@ -95,7 +103,57 @@ func (h *Handler) listPlans(c *gin.Context) {
 		writeBlueprint13Error(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": res})
+	planIDs := make([]int64, 0, len(res))
+	for _, plan := range res {
+		planIDs = append(planIDs, plan.ID)
+	}
+	rows, err := h.service.pool.Query(c.Request.Context(), `
+		SELECT plan.id, mapping.plan_version_id IS NOT NULL, definition.feature_key, definition.int_value
+		FROM plan_versions plan
+		LEFT JOIN paystack_billing_plans mapping ON mapping.plan_version_id = plan.id
+		LEFT JOIN plan_entitlement_definitions definition ON definition.plan_version_id = plan.id
+			AND definition.feature_key IN ('records.confirmed.monthly', 'ai.draft.monthly', 'business.staff.active.max', 'business.outlets.active.max')
+		WHERE plan.id = ANY($1::bigint[])`, planIDs)
+	if err != nil {
+		writeBlueprint13Error(c, err)
+		return
+	}
+	defer rows.Close()
+	mapped := make(map[int64]bool)
+	limits := make(map[int64]map[string]int64)
+	for rows.Next() {
+		var id int64
+		var recurring bool
+		var feature *string
+		var limit *int64
+		if err := rows.Scan(&id, &recurring, &feature, &limit); err != nil {
+			writeBlueprint13Error(c, err)
+			return
+		}
+		mapped[id] = recurring
+		if feature != nil && limit != nil {
+			if limits[id] == nil {
+				limits[id] = make(map[string]int64)
+			}
+			limits[id][*feature] = *limit
+		}
+	}
+	if err := rows.Err(); err != nil {
+		writeBlueprint13Error(c, err)
+		return
+	}
+	type planView struct {
+		db.PlanVersion
+		PriceMinor         string           `json:"price_minor"`
+		AutoRenewAvailable bool             `json:"auto_renew_available"`
+		Limits             map[string]int64 `json:"limits,omitempty"`
+	}
+	plans := make([]planView, 0, len(res))
+	for _, plan := range res {
+		plans = append(plans, planView{PlanVersion: plan, PriceMinor: strconv.FormatInt(plan.PriceMinor, 10),
+			AutoRenewAvailable: !plan.IsAddon && plan.PriceMinor > 0 && mapped[plan.ID], Limits: limits[plan.ID]})
+	}
+	c.JSON(http.StatusOK, gin.H{"data": plans})
 }
 
 func (h *Handler) getWorkspaceBillingSubject(c *gin.Context) {
@@ -121,7 +179,15 @@ func (h *Handler) getSubscription(c *gin.Context) {
 		writeBlueprint13Error(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": snap})
+	scheduled, err := h.service.getScheduledPlanChange(c.Request.Context(), snap.Subscription)
+	if err != nil {
+		writeBlueprint13Error(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": struct {
+		SubjectEntitlementSnapshot
+		ScheduledChange *ScheduledPlanChange `json:"scheduled_change,omitempty"`
+	}{SubjectEntitlementSnapshot: snap, ScheduledChange: scheduled}})
 }
 
 func (h *Handler) getEntitlements(c *gin.Context) {
@@ -157,7 +223,7 @@ func (h *Handler) getUsage(c *gin.Context) {
 }
 
 func (h *Handler) getDowngradeImpact(c *gin.Context) {
-	subjID, _, ok := h.requireSubjectAccess(c, "billing.view", "billing.manage_plan")
+	subjID, _, ok := h.requireSubjectAccess(c, "billing.view")
 	if !ok {
 		return
 	}
@@ -198,7 +264,37 @@ func (h *Handler) verifyCheckoutIntent(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_ID", "message": "invalid checkout intent id"}})
 		return
 	}
-	res, err := h.service.VerifyCheckoutIntent(c.Request.Context(), intentID)
+	intent, err := h.service.queries.GetCheckoutIntentByID(c.Request.Context(), intentID)
+	h.verifyAuthorizedCheckout(c, intent, err)
+}
+
+func (h *Handler) verifyCheckoutByReference(c *gin.Context) {
+	reference := c.Query("reference")
+	if reference == "" || len(reference) > 128 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_REFERENCE", "message": "A valid checkout reference is required."}})
+		return
+	}
+	intent, err := h.service.queries.GetCheckoutIntentByReference(c.Request.Context(), reference)
+	h.verifyAuthorizedCheckout(c, intent, err)
+}
+
+func (h *Handler) verifyAuthorizedCheckout(c *gin.Context, intent db.CheckoutIntent, err error) {
+	if isNoRows(err) {
+		writeBlueprint13Error(c, ErrNotFound)
+		return
+	}
+	if err != nil {
+		writeBlueprint13Error(c, err)
+		return
+	}
+	if _, _, ok := h.requireBillingSubjectAccess(c, intent.BillingSubjectID, "billing.manage_plan"); !ok {
+		return
+	}
+	res, err := h.service.VerifyCheckoutIntent(c.Request.Context(), intent.ID)
+	if err == ErrPaymentConfirmPending {
+		c.JSON(http.StatusAccepted, gin.H{"data": res})
+		return
+	}
 	if err != nil {
 		writeBlueprint13Error(c, err)
 		return
@@ -405,6 +501,12 @@ func (h *Handler) paystackWebhook(c *gin.Context) {
 
 func writeBlueprint13Error(c *gin.Context, err error) {
 	switch err {
+	case ErrRecurringPlanChange:
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": err.Error(), "message": "Finish the current checkout or wait for the current recurring plan to end before starting another checkout."}})
+	case ErrRecurringLinkPending:
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": err.Error(), "message": "Paystack is still linking this subscription. Try the change again shortly."}})
+	case ErrPlanCheckoutRequired:
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": err.Error(), "message": "Use checkout to activate this paid plan or add-on."}})
 	case ErrNotFound:
 		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "NOT_FOUND", "message": err.Error()}})
 	case ErrFeatureNotIncluded, ErrPlanLimitReached, ErrEntitlementStale, ErrSubscriptionPastDue,

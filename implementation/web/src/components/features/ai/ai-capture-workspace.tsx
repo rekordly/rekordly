@@ -132,7 +132,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   }
 
   const u = usage.data;
-  const noCredits = u ? u.credits_remaining <= 0 || !u.plan_entitled : false;
+  const noCredits = u ? u.credits_remaining + (u.purchased_credits_remaining ?? 0) <= 0 || !u.plan_entitled : false;
 
   return (
     <Page>
@@ -166,7 +166,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-default-500">
           <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
             <Sparkle size={16} weight="duotone" />
-            AI-assisted draft parser ({u ? `${u.credits_remaining} of ${u.monthly_credit_limit} credits left` : "loading quota..."})
+            AI-assisted draft parser ({u ? `${u.credits_remaining} of ${u.monthly_credit_limit} monthly credits left · ${u.purchased_credits_remaining ?? 0} purchased credits left` : "loading quota..."})
           </span>
           <span>Max 2,000 characters · Server-validated</span>
         </div>

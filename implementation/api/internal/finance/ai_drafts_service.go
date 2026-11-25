@@ -31,15 +31,16 @@ type CreateAIMoneyDraftInput struct {
 }
 
 type AIUsageSummary struct {
-	PlanEntitled       bool   `json:"plan_entitled"`
-	MonthlyCreditLimit int32  `json:"monthly_credit_limit"`
-	CreditsUsed        int32  `json:"credits_used"`
-	CreditsReserved    int32  `json:"credits_reserved"`
-	CreditsRemaining   int32  `json:"credits_remaining"`
-	PerUserDailyLimit  int32  `json:"per_user_daily_limit"`
-	UserDailyUsed      int64  `json:"user_daily_used"`
-	DefaultProvider    string `json:"default_provider"`
-	ProviderConfigured bool   `json:"provider_configured"`
+	PlanEntitled              bool   `json:"plan_entitled"`
+	MonthlyCreditLimit        int32  `json:"monthly_credit_limit"`
+	CreditsUsed               int32  `json:"credits_used"`
+	CreditsReserved           int32  `json:"credits_reserved"`
+	CreditsRemaining          int32  `json:"credits_remaining"`
+	PurchasedCreditsRemaining int64  `json:"purchased_credits_remaining"`
+	PerUserDailyLimit         int32  `json:"per_user_daily_limit"`
+	UserDailyUsed             int64  `json:"user_daily_used"`
+	DefaultProvider           string `json:"default_provider"`
+	ProviderConfigured        bool   `json:"provider_configured"`
 }
 
 type AIMoneyDraftResult struct {
@@ -80,27 +81,49 @@ func (s *Service) GetAIUsage(ctx context.Context, workspaceID, userID int64) (AI
 	if err != nil {
 		return AIUsageSummary{}, err
 	}
-	dailyUsed, err := s.queries.CountUserDailyAIRequests(ctx, db.CountUserDailyAIRequestsParams{
-		WorkspaceID: workspaceID,
-		UserID:      userID,
-	})
+	limit, err := s.effectiveAIDraftLimit(ctx, quota)
 	if err != nil {
 		return AIUsageSummary{}, err
 	}
-	rem := quota.MonthlyCreditLimit - quota.CreditsUsed - quota.CreditsReserved
+	var dailyUsed int64
+	if userID > 0 {
+		dailyUsed, err = s.queries.CountUserDailyAIRequests(ctx, db.CountUserDailyAIRequestsParams{
+			WorkspaceID: workspaceID, UserID: userID,
+		})
+		if err != nil {
+			return AIUsageSummary{}, err
+		}
+	}
+	rem := limit - quota.CreditsUsed - quota.CreditsReserved
 	if rem < 0 {
 		rem = 0
 	}
+	var purchased int64
+	err = s.pool.QueryRow(ctx, `SELECT COALESCE(sum(GREATEST(addon.quantity::bigint * 100 - (
+			SELECT count(*) FROM ai_pack_reservations allocation
+			JOIN ai_usage_reservations reservation ON reservation.id = allocation.reservation_id
+			WHERE allocation.addon_instance_id = addon.id AND reservation.status IN ('reserved', 'consumed')
+		), 0)), 0)::bigint
+		FROM add_on_instances addon
+		JOIN billing_subjects subject ON subject.id = addon.billing_subject_id
+		JOIN plan_versions plan ON plan.id = addon.addon_plan_version_id
+		WHERE subject.workspace_id = $1 AND plan.addon_type = 'ai_credit_pack'
+		  AND addon.state = 'active' AND addon.effective_from <= now()
+		  AND (addon.expires_at IS NULL OR addon.expires_at > now())`, workspaceID).Scan(&purchased)
+	if err != nil {
+		return AIUsageSummary{}, err
+	}
 	return AIUsageSummary{
-		PlanEntitled:       quota.PlanEntitled,
-		MonthlyCreditLimit: quota.MonthlyCreditLimit,
-		CreditsUsed:        quota.CreditsUsed,
-		CreditsReserved:    quota.CreditsReserved,
-		CreditsRemaining:   rem,
-		PerUserDailyLimit:  quota.PerUserDailyLimit,
-		UserDailyUsed:      dailyUsed,
-		DefaultProvider:    "server-configured",
-		ProviderConfigured: s.aiOrchestrator != nil,
+		PlanEntitled:              limit > 0,
+		MonthlyCreditLimit:        limit,
+		CreditsUsed:               quota.CreditsUsed,
+		CreditsReserved:           quota.CreditsReserved,
+		CreditsRemaining:          rem,
+		PurchasedCreditsRemaining: purchased,
+		PerUserDailyLimit:         quota.PerUserDailyLimit,
+		UserDailyUsed:             dailyUsed,
+		DefaultProvider:           "server-configured",
+		ProviderConfigured:        s.aiOrchestrator != nil,
 	}, nil
 }
 
@@ -139,7 +162,11 @@ func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int
 	if err != nil {
 		return AIMoneyDraftResult{}, err
 	}
-	if !quota.PlanEntitled {
+	limit, err := s.effectiveAIDraftLimit(ctx, quota)
+	if err != nil {
+		return AIMoneyDraftResult{}, err
+	}
+	if limit <= 0 {
 		return AIMoneyDraftResult{}, ErrAINotEntitled
 	}
 	dailyUsed, err := s.queries.CountUserDailyAIRequests(ctx, db.CountUserDailyAIRequestsParams{
@@ -151,17 +178,6 @@ func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int
 	}
 	if dailyUsed >= int64(quota.PerUserDailyLimit) {
 		return AIMoneyDraftResult{}, ErrAIRateLimited
-	}
-
-	// Atomic credit reservation prevents concurrent requests from exceeding the limit.
-	if _, err := s.queries.ReserveWorkspaceAICredit(ctx, db.ReserveWorkspaceAICreditParams{
-		WorkspaceID:     workspaceID,
-		CreditsReserved: 1,
-	}); err != nil {
-		if isNoRows(err) {
-			return AIMoneyDraftResult{}, ErrAICreditLimitReached
-		}
-		return AIMoneyDraftResult{}, err
 	}
 
 	mode := "sync"
@@ -177,7 +193,52 @@ func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int
 		redacted = string([]rune(redacted)[:120]) + "..."
 	}
 
-	reqRow, err := s.queries.CreateAIRequest(ctx, db.CreateAIRequestParams{
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return AIMoneyDraftResult{}, err
+	}
+	defer tx.Rollback(ctx)
+	qtx := s.queries.WithTx(tx)
+	lockedQuota, err := qtx.EnsureWorkspaceAIQuota(ctx, workspaceID)
+	if err != nil {
+		return AIMoneyDraftResult{}, err
+	}
+	if !lockedQuota.PlanEntitled {
+		return AIMoneyDraftResult{}, ErrAINotEntitled
+	}
+	monthlyAvailable := lockedQuota.CreditsUsed+lockedQuota.CreditsReserved < min(limit, lockedQuota.MonthlyCreditLimit)
+	var packID int64
+	err = tx.QueryRow(ctx, `SELECT addon.id
+			FROM add_on_instances addon
+			JOIN billing_subjects subject ON subject.id = addon.billing_subject_id
+			JOIN plan_versions plan ON plan.id = addon.addon_plan_version_id
+			WHERE subject.workspace_id = $1 AND plan.addon_type = 'ai_credit_pack'
+			  AND addon.state = 'active' AND addon.effective_from <= now()
+			  AND (addon.expires_at > now() OR (addon.expires_at IS NULL AND NOT $2))
+			  AND addon.quantity::bigint * 100 > (
+				SELECT count(*) FROM ai_pack_reservations allocation
+				JOIN ai_usage_reservations reservation ON reservation.id = allocation.reservation_id
+				WHERE allocation.addon_instance_id = addon.id AND reservation.status IN ('reserved', 'consumed')
+			  )
+			ORDER BY addon.expires_at ASC NULLS LAST, addon.id LIMIT 1`, workspaceID, monthlyAvailable).Scan(&packID)
+	if err != nil && !isNoRows(err) {
+		return AIMoneyDraftResult{}, err
+	}
+	if packID == 0 {
+		if !monthlyAvailable {
+			return AIMoneyDraftResult{}, ErrAICreditLimitReached
+		}
+		if _, err := qtx.ReserveWorkspaceAICredit(ctx, db.ReserveWorkspaceAICreditParams{
+			WorkspaceID: workspaceID, CreditsReserved: 1,
+		}); err != nil {
+			if isNoRows(err) {
+				return AIMoneyDraftResult{}, ErrAICreditLimitReached
+			}
+			return AIMoneyDraftResult{}, err
+		}
+	}
+
+	reqRow, err := qtx.CreateAIRequest(ctx, db.CreateAIRequestParams{
 		WorkspaceID:     workspaceID,
 		UserID:          userID,
 		IdempotencyKey:  idempKey,
@@ -187,11 +248,10 @@ func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int
 		RedactedSummary: redacted,
 	})
 	if err != nil {
-		_, _ = s.queries.ReleaseWorkspaceAICredit(ctx, db.ReleaseWorkspaceAICreditParams{WorkspaceID: workspaceID, CreditsReserved: 1})
 		return AIMoneyDraftResult{}, err
 	}
 
-	resRow, err := s.queries.CreateAIUsageReservation(ctx, db.CreateAIUsageReservationParams{
+	resRow, err := qtx.CreateAIUsageReservation(ctx, db.CreateAIUsageReservationParams{
 		WorkspaceID:     workspaceID,
 		UserID:          userID,
 		AiRequestID:     pgtype.Int8{Int64: reqRow.ID, Valid: true},
@@ -199,7 +259,15 @@ func (s *Service) ParseAIMoneyDraft(ctx context.Context, workspaceID, userID int
 		CreditsReserved: 1,
 	})
 	if err != nil {
-		_, _ = s.queries.ReleaseWorkspaceAICredit(ctx, db.ReleaseWorkspaceAICreditParams{WorkspaceID: workspaceID, CreditsReserved: 1})
+		return AIMoneyDraftResult{}, err
+	}
+
+	if packID != 0 {
+		if _, err := tx.Exec(ctx, `INSERT INTO ai_pack_reservations (reservation_id, addon_instance_id) VALUES ($1, $2)`, resRow.ID, packID); err != nil {
+			return AIMoneyDraftResult{}, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return AIMoneyDraftResult{}, err
 	}
 
@@ -830,29 +898,45 @@ func (s *Service) DiscardAIDraft(ctx context.Context, workspaceID, draftID int64
 }
 
 func (s *Service) consumeReservation(ctx context.Context, workspaceID, reservationID int64) {
-	if _, err := s.queries.SettleAIUsageReservation(ctx, db.SettleAIUsageReservationParams{
-		ID:          reservationID,
-		WorkspaceID: workspaceID,
-		Status:      "consumed",
-	}); err == nil {
-		_, _ = s.queries.ConsumeWorkspaceAICredit(ctx, db.ConsumeWorkspaceAICreditParams{
-			WorkspaceID:     workspaceID,
-			CreditsReserved: 1,
-		})
-	}
+	s.settleDraftCredit(ctx, workspaceID, reservationID, "consumed")
 }
 
 func (s *Service) releaseReservation(ctx context.Context, workspaceID, reservationID int64) {
-	if _, err := s.queries.SettleAIUsageReservation(ctx, db.SettleAIUsageReservationParams{
-		ID:          reservationID,
-		WorkspaceID: workspaceID,
-		Status:      "released",
-	}); err == nil {
-		_, _ = s.queries.ReleaseWorkspaceAICredit(ctx, db.ReleaseWorkspaceAICreditParams{
-			WorkspaceID:     workspaceID,
-			CreditsReserved: 1,
-		})
+	s.settleDraftCredit(ctx, workspaceID, reservationID, "released")
+}
+
+func (s *Service) settleDraftCredit(ctx context.Context, workspaceID, reservationID int64, status string) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return
 	}
+	defer tx.Rollback(ctx)
+	qtx := s.queries.WithTx(tx)
+	reservation, err := qtx.SettleAIUsageReservation(ctx, db.SettleAIUsageReservationParams{
+		ID: reservationID, WorkspaceID: workspaceID, Status: status,
+	})
+	if err != nil {
+		return
+	}
+	var purchased bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ai_pack_reservations WHERE reservation_id = $1)`, reservation.ID).Scan(&purchased); err != nil {
+		return
+	}
+	if !purchased {
+		if status == "consumed" {
+			_, err = qtx.ConsumeWorkspaceAICredit(ctx, db.ConsumeWorkspaceAICreditParams{
+				WorkspaceID: workspaceID, CreditsReserved: reservation.CreditsReserved,
+			})
+		} else {
+			_, err = qtx.ReleaseWorkspaceAICredit(ctx, db.ReleaseWorkspaceAICreditParams{
+				WorkspaceID: workspaceID, CreditsReserved: reservation.CreditsReserved,
+			})
+		}
+		if err != nil {
+			return
+		}
+	}
+	_ = tx.Commit(ctx)
 }
 
 func uniqueStrings(items []string) []string {

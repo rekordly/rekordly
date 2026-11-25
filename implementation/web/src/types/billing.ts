@@ -23,6 +23,8 @@ export interface PlanVersion {
   is_available: boolean;
   is_addon: boolean;
   addon_type: string;
+  auto_renew_available?: boolean;
+  limits?: Record<string, number>;
 }
 
 export interface ResolvedEntitlement {
@@ -64,6 +66,7 @@ export interface SubjectEntitlementSnapshot {
   plan: PlanVersion;
   commercial_mode: CommercialMode;
   entitlement_revision: number;
+  scheduled_change?: { plan_name: string; effective_at: string };
   features: Record<string, ResolvedEntitlement>;
 }
 
@@ -77,6 +80,7 @@ export interface UsageMeter {
   warning_level: "ok" | "warn_70" | "warn_90" | "reached_100";
   period_start: string;
   period_end: string;
+  purchased_credits_remaining?: number;
 }
 
 export interface DowngradeImpactPreview {

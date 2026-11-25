@@ -144,10 +144,14 @@ func (q *Queries) ClaimNextJob(ctx context.Context, lockOwner pgtype.Text) (Job,
 const consumeWorkspaceAICredit = `-- name: ConsumeWorkspaceAICredit :one
 UPDATE workspace_ai_quotas
 SET credits_reserved = GREATEST(credits_reserved - $2, 0),
-    credits_used = credits_used + $2,
+    credits_used = CASE
+        WHEN period_start < date_trunc('month', now() AT TIME ZONE 'UTC')::date THEN $2
+        ELSE credits_used + $2
+    END,
+    period_start = GREATEST(period_start, date_trunc('month', now() AT TIME ZONE 'UTC')::date),
     updated_at = now()
 WHERE workspace_id = $1
-RETURNING workspace_id, plan_entitled, monthly_credit_limit, credits_used, credits_reserved, per_user_daily_limit, updated_at
+RETURNING workspace_id, plan_entitled, monthly_credit_limit, credits_used, credits_reserved, per_user_daily_limit, updated_at, period_start
 `
 
 type ConsumeWorkspaceAICreditParams struct {
@@ -166,6 +170,7 @@ func (q *Queries) ConsumeWorkspaceAICredit(ctx context.Context, arg ConsumeWorks
 		&i.CreditsReserved,
 		&i.PerUserDailyLimit,
 		&i.UpdatedAt,
+		&i.PeriodStart,
 	)
 	return i, err
 }
@@ -1095,8 +1100,10 @@ const ensureWorkspaceAIQuota = `-- name: EnsureWorkspaceAIQuota :one
 
 INSERT INTO workspace_ai_quotas (workspace_id)
 VALUES ($1)
-ON CONFLICT (workspace_id) DO UPDATE SET updated_at = workspace_ai_quotas.updated_at
-RETURNING workspace_id, plan_entitled, monthly_credit_limit, credits_used, credits_reserved, per_user_daily_limit, updated_at
+ON CONFLICT (workspace_id) DO UPDATE SET
+    credits_used = CASE WHEN workspace_ai_quotas.period_start < EXCLUDED.period_start THEN 0 ELSE workspace_ai_quotas.credits_used END,
+    period_start = GREATEST(workspace_ai_quotas.period_start, EXCLUDED.period_start)
+RETURNING workspace_id, plan_entitled, monthly_credit_limit, credits_used, credits_reserved, per_user_daily_limit, updated_at, period_start
 `
 
 // Blueprint 12: AI Assistant, Imports, Background Jobs & Deterministic Automation
@@ -1112,6 +1119,7 @@ func (q *Queries) EnsureWorkspaceAIQuota(ctx context.Context, workspaceID int64)
 		&i.CreditsReserved,
 		&i.PerUserDailyLimit,
 		&i.UpdatedAt,
+		&i.PeriodStart,
 	)
 	return i, err
 }
@@ -2407,7 +2415,7 @@ UPDATE workspace_ai_quotas
 SET credits_reserved = GREATEST(credits_reserved - $2, 0),
     updated_at = now()
 WHERE workspace_id = $1
-RETURNING workspace_id, plan_entitled, monthly_credit_limit, credits_used, credits_reserved, per_user_daily_limit, updated_at
+RETURNING workspace_id, plan_entitled, monthly_credit_limit, credits_used, credits_reserved, per_user_daily_limit, updated_at, period_start
 `
 
 type ReleaseWorkspaceAICreditParams struct {
@@ -2426,6 +2434,7 @@ func (q *Queries) ReleaseWorkspaceAICredit(ctx context.Context, arg ReleaseWorks
 		&i.CreditsReserved,
 		&i.PerUserDailyLimit,
 		&i.UpdatedAt,
+		&i.PeriodStart,
 	)
 	return i, err
 }
@@ -2437,7 +2446,7 @@ SET credits_reserved = credits_reserved + $2,
 WHERE workspace_id = $1
   AND plan_entitled = true
   AND credits_used + credits_reserved + $2 <= monthly_credit_limit
-RETURNING workspace_id, plan_entitled, monthly_credit_limit, credits_used, credits_reserved, per_user_daily_limit, updated_at
+RETURNING workspace_id, plan_entitled, monthly_credit_limit, credits_used, credits_reserved, per_user_daily_limit, updated_at, period_start
 `
 
 type ReserveWorkspaceAICreditParams struct {
@@ -2456,6 +2465,7 @@ func (q *Queries) ReserveWorkspaceAICredit(ctx context.Context, arg ReserveWorks
 		&i.CreditsReserved,
 		&i.PerUserDailyLimit,
 		&i.UpdatedAt,
+		&i.PeriodStart,
 	)
 	return i, err
 }

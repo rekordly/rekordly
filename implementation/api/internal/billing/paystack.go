@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/rekordly/rekordly-api/internal/paystack"
@@ -22,6 +23,7 @@ type InitializeCheckoutRequest struct {
 	Currency    string         `json:"currency"`
 	Reference   string         `json:"reference"`
 	CallbackURL string         `json:"callback_url,omitempty"`
+	PlanCode    string         `json:"plan,omitempty"`
 	Metadata    map[string]any `json:"metadata,omitempty"`
 }
 
@@ -140,4 +142,88 @@ func (p *PaystackProvider) RefundTransaction(ctx context.Context, req RefundRequ
 		return RefundResponse{}, ErrProviderUnavailable
 	}
 	return RefundResponse{RefundRef: fmt.Sprintf("%v", env.Data.ID), Status: env.Data.Status}, nil
+}
+
+// SetSubscriptionRenewal updates a Paystack subscription using its subscription
+// code and email token. A transaction reference cannot be used for this call.
+func (p *PaystackProvider) SetSubscriptionRenewal(ctx context.Context, code, token string, enabled bool) error {
+	if !p.IsConfigured() {
+		return ErrProviderUnavailable
+	}
+	if !strings.HasPrefix(code, "SUB_") || strings.TrimSpace(token) == "" {
+		return errors.New("paystack subscription code and token required")
+	}
+	path := "/subscription/disable"
+	if enabled {
+		path = "/subscription/enable"
+	}
+	var response struct {
+		Status bool `json:"status"`
+	}
+	_, err := p.client.DoJSON(ctx, http.MethodPost, path, map[string]string{"code": code, "token": token}, &response)
+	if err != nil {
+		return err
+	}
+	if !response.Status {
+		return errors.New("paystack did not confirm subscription renewal change")
+	}
+	return nil
+}
+
+// ChangeSubscriptionRenewal retrieves the current email token server-side
+// so Rekordly does not have to keep it in subscription records.
+func (p *PaystackProvider) ChangeSubscriptionRenewal(ctx context.Context, code string, enabled bool) error {
+	if !p.IsConfigured() {
+		return ErrProviderUnavailable
+	}
+	if !strings.HasPrefix(code, "SUB_") {
+		return errors.New("paystack subscription code required")
+	}
+	var response struct {
+		Status bool `json:"status"`
+		Data   struct {
+			Code  string `json:"subscription_code"`
+			Token string `json:"email_token"`
+		} `json:"data"`
+	}
+	_, err := p.client.DoJSON(ctx, http.MethodGet, "/subscription/"+url.PathEscape(code), nil, &response)
+	if err != nil {
+		return err
+	}
+	if !response.Status || response.Data.Code != code {
+		return errors.New("paystack did not return the expected subscription")
+	}
+	return p.SetSubscriptionRenewal(ctx, code, response.Data.Token, enabled)
+}
+
+// CheckRecurringPlan verifies the terms Paystack would charge when a
+// subscription is initialized with the provider plan code.
+func (p *PaystackProvider) CheckRecurringPlan(ctx context.Context, code string, amount int64, currency, interval string) error {
+	if !p.IsConfigured() {
+		return ErrProviderUnavailable
+	}
+	if interval == "yearly" {
+		interval = "annually"
+	}
+	if !strings.HasPrefix(code, "PLN_") || (interval != "monthly" && interval != "annually") {
+		return errors.New("invalid recurring plan code or interval")
+	}
+	var response struct {
+		Status bool `json:"status"`
+		Data   struct {
+			Code     string `json:"plan_code"`
+			Amount   int64  `json:"amount"`
+			Currency string `json:"currency"`
+			Interval string `json:"interval"`
+		} `json:"data"`
+	}
+	_, err := p.client.DoJSON(ctx, http.MethodGet, "/plan/"+url.PathEscape(code), nil, &response)
+	if err != nil {
+		return err
+	}
+	if !response.Status || response.Data.Code != code || response.Data.Amount != amount ||
+		!strings.EqualFold(response.Data.Currency, currency) || response.Data.Interval != interval {
+		return errors.New("paystack plan does not match the Rekordly catalog")
+	}
+	return nil
 }

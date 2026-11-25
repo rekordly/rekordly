@@ -106,11 +106,35 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
         />
       ) : null}
 
+      {snap?.scheduled_change ? (
+        <Alert
+          status="info"
+          title="Downgrade scheduled"
+          description={`Your plan will change to ${snap.scheduled_change.plan_name} on ${formatDate(snap.scheduled_change.effective_at)}.`}
+        />
+      ) : null}
+
+      {sub?.cancel_at_period_end && sub.paid_through_at ? (
+        <Alert
+          status="info"
+          title="Cancellation scheduled"
+          description={`Your current plan ends on ${formatDate(sub.paid_through_at)}. You can resume it before then.`}
+        />
+      ) : null}
+
       {sub?.state === "past_due" || sub?.state === "grace" ? (
         <Alert
           status="warning"
           title={`Subscription ${sub.state.replaceAll("_", " ")}`}
           description={`Payment recovery needed before ${sub.grace_ends_at ? formatDate(sub.grace_ends_at) : "grace ends"}. Your financial history and exports remain preserved.`}
+        />
+      ) : null}
+
+      {sub?.state === "expired" ? (
+        <Alert
+          status="warning"
+          title="Paid access expired"
+          description="Your existing records and exports are available. Open Compare plans to restore paid access."
         />
       ) : null}
 
@@ -169,7 +193,7 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
             <AppButton variant="ghost" label="Billing transactions" />
           </Link>
         ) : null}
-        {canCancelResume && sub?.state === "active" ? (
+        {canCancelResume && sub?.state === "active" && sub.paid_through_at && plan && Number(plan.price_minor) > 0 ? (
           <AppButton variant="ghost" label="Cancel at period end" isLoading={cancelMut.isPending} onPress={() => cancelMut.mutate()} />
         ) : canCancelResume && sub?.state === "cancel_at_period_end" ? (
           <AppButton startContent={<ArrowCounterClockwise size={16} />} label="Resume subscription" isLoading={resumeMut.isPending} onPress={() => resumeMut.mutate()} />
@@ -179,11 +203,14 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
       <DataView<UsageMeter>
         title="Usage meters"
         rows={usageQ.data ?? []}
+        selectable={false}
+        searchPlaceholder="Search usage"
+        getSearchText={(meter) => meter.feature_key === "ai.draft.monthly" ? "AI monthly credits" : meter.feature_key}
         rowKey={(m) => m.feature_key}
         isLoading={usageQ.isPending}
         isError={usageQ.isError}
         columns={[
-          { key: "feat", label: "Metric", render: (m) => <span className="font-mono text-xs">{m.feature_key}</span> },
+          { key: "feat", label: "Metric", render: (m) => <span>{m.feature_key === "ai.draft.monthly" ? "AI monthly credits" : m.feature_key}</span> },
           { key: "used", label: "Used / Reserved", render: (m) => `${m.consumed} / ${m.reserved} reserved` },
           { key: "limit", label: "Limit", align: "right", render: (m) => String(m.limit) },
           {
@@ -201,13 +228,14 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
               </StatusPill>
             ),
           },
+          { key: "purchased", label: "Purchased credits left", align: "right", render: (m) => m.purchased_credits_remaining ?? "—" },
           { key: "reset", label: "Resets", render: (m) => formatDate(m.period_end) },
         ]}
         renderCard={(m) => (
           <RecordCard
             icon={<Gauge size={18} weight="duotone" />}
-            reference={`Resets ${formatDate(m.period_end)}`}
-            title={m.feature_key}
+            reference={m.purchased_credits_remaining === undefined ? `Resets ${formatDate(m.period_end)}` : `${m.purchased_credits_remaining} purchased credits left`}
+            title={m.feature_key === "ai.draft.monthly" ? "AI monthly credits" : m.feature_key}
             amount={`${m.consumed} / ${m.limit}`}
             status={<StatusPill tone={m.warning_level === "reached_100" ? "danger" : "neutral"}>{m.percent_used}%</StatusPill>}
           />

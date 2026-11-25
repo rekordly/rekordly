@@ -4,6 +4,7 @@ export interface AIUsageSummary {
   credits_used: number;
   credits_reserved: number;
   credits_remaining: number;
+  purchased_credits_remaining?: number;
   per_user_daily_limit: number;
   user_daily_used: number;
   default_provider: string;

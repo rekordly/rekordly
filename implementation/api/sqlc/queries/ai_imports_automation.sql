@@ -5,7 +5,9 @@
 -- name: EnsureWorkspaceAIQuota :one
 INSERT INTO workspace_ai_quotas (workspace_id)
 VALUES ($1)
-ON CONFLICT (workspace_id) DO UPDATE SET updated_at = workspace_ai_quotas.updated_at
+ON CONFLICT (workspace_id) DO UPDATE SET
+    credits_used = CASE WHEN workspace_ai_quotas.period_start < EXCLUDED.period_start THEN 0 ELSE workspace_ai_quotas.credits_used END,
+    period_start = GREATEST(workspace_ai_quotas.period_start, EXCLUDED.period_start)
 RETURNING *;
 
 -- name: ReserveWorkspaceAICredit :one
@@ -20,7 +22,11 @@ RETURNING *;
 -- name: ConsumeWorkspaceAICredit :one
 UPDATE workspace_ai_quotas
 SET credits_reserved = GREATEST(credits_reserved - $2, 0),
-    credits_used = credits_used + $2,
+    credits_used = CASE
+        WHEN period_start < date_trunc('month', now() AT TIME ZONE 'UTC')::date THEN $2
+        ELSE credits_used + $2
+    END,
+    period_start = GREATEST(period_start, date_trunc('month', now() AT TIME ZONE 'UTC')::date),
     updated_at = now()
 WHERE workspace_id = $1
 RETURNING *;

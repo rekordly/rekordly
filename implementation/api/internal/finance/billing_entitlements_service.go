@@ -18,6 +18,9 @@ var (
 	ErrPlanLimitReached          = errors.New("PLAN_LIMIT_REACHED")
 	ErrEntitlementStale          = errors.New("ENTITLEMENT_STALE")
 	ErrSubscriptionPastDue       = errors.New("SUBSCRIPTION_PAST_DUE")
+	ErrRecurringPlanChange       = errors.New("RECURRING_PLAN_CHANGE_REQUIRED")
+	ErrRecurringLinkPending      = errors.New("RECURRING_LINK_PENDING")
+	ErrPlanCheckoutRequired      = errors.New("PLAN_CHECKOUT_REQUIRED")
 	ErrCheckoutNotAvailable      = errors.New("CHECKOUT_NOT_AVAILABLE")
 	ErrPlanVersionUnavailable    = errors.New("PLAN_VERSION_UNAVAILABLE")
 	ErrBillingPermissionRequired = errors.New("BILLING_PERMISSION_REQUIRED")
@@ -96,15 +99,16 @@ type SubjectEntitlementSnapshot struct {
 }
 
 type UsageMeter struct {
-	FeatureKey       FeatureKey `json:"feature_key"`
-	Consumed         int64      `json:"consumed"`
-	Reserved         int64      `json:"reserved"`
-	ManualAdjustment int64      `json:"manual_adjustment"`
-	Limit            int64      `json:"limit"`
-	PercentUsed      int        `json:"percent_used"`
-	WarningLevel     string     `json:"warning_level"` // ok, warn_70, warn_90, reached_100
-	PeriodStart      time.Time  `json:"period_start"`
-	PeriodEnd        time.Time  `json:"period_end"`
+	FeatureKey                FeatureKey `json:"feature_key"`
+	Consumed                  int64      `json:"consumed"`
+	Reserved                  int64      `json:"reserved"`
+	ManualAdjustment          int64      `json:"manual_adjustment"`
+	Limit                     int64      `json:"limit"`
+	PercentUsed               int        `json:"percent_used"`
+	WarningLevel              string     `json:"warning_level"` // ok, warn_70, warn_90, reached_100
+	PeriodStart               time.Time  `json:"period_start"`
+	PeriodEnd                 time.Time  `json:"period_end"`
+	PurchasedCreditsRemaining *int64     `json:"purchased_credits_remaining,omitempty"`
 }
 
 type DowngradeExcessItem struct {
@@ -156,8 +160,12 @@ func (s *Service) ResolveSubjectForWorkspace(ctx context.Context, workspaceID in
 
 	sub, err := s.queries.GetSubscriptionBySubject(ctx, subj.ID)
 	if isNoRows(err) {
+		mode, modeErr := s.queries.GetCommercialModeConfig(ctx)
+		if modeErr != nil {
+			return db.BillingSubject{}, db.Subscription{}, modeErr
+		}
 		defaultCode := "free"
-		if subj.SubjectType == "business" {
+		if subj.SubjectType == "business" && mode.Mode == "controlled_beta" {
 			defaultCode = "business_monthly"
 		}
 		pv, pErr := s.queries.GetPlanVersionByCodeAndVersion(ctx, db.GetPlanVersionByCodeAndVersionParams{
@@ -167,12 +175,16 @@ func (s *Service) ResolveSubjectForWorkspace(ctx context.Context, workspaceID in
 		if pErr != nil {
 			return db.BillingSubject{}, db.Subscription{}, pErr
 		}
+		var paidThrough pgtype.Timestamptz
+		if pv.PriceMinor > 0 {
+			paidThrough = pgtype.Timestamptz{Time: time.Now().UTC().AddDate(0, 1, 0), Valid: true}
+		}
 		sub, err = s.queries.CreateSubscription(ctx, db.CreateSubscriptionParams{
 			BillingSubjectID: subj.ID,
 			PlanVersionID:    pv.ID,
 			State:            "active",
 			BillingInterval:  pv.BillingInterval,
-			PaidThroughAt:    pgtype.Timestamptz{Time: time.Now().UTC().Add(30 * 24 * time.Hour), Valid: true},
+			PaidThroughAt:    paidThrough,
 			StateReason:      "initial_workspace_grant",
 		})
 		if err != nil {
@@ -199,6 +211,16 @@ func (s *Service) ResolveEntitlements(ctx context.Context, subjectID int64) (Sub
 	if err != nil {
 		return SubjectEntitlementSnapshot{}, err
 	}
+	if sub.PaidThroughAt.Valid && !sub.PaidThroughAt.Time.After(time.Now().UTC()) {
+		sub, err = s.applyDuePlanChange(ctx, sub)
+		if err != nil {
+			return SubjectEntitlementSnapshot{}, err
+		}
+	}
+	sub, err = s.advancePaymentRecovery(ctx, sub)
+	if err != nil {
+		return SubjectEntitlementSnapshot{}, err
+	}
 	plan, err := s.queries.GetPlanVersionByID(ctx, sub.PlanVersionID)
 	if err != nil {
 		return SubjectEntitlementSnapshot{}, err
@@ -208,7 +230,44 @@ func (s *Service) ResolveEntitlements(ctx context.Context, subjectID int64) (Sub
 		return SubjectEntitlementSnapshot{}, err
 	}
 
-	defs, err := s.queries.ListPlanEntitlementDefinitions(ctx, plan.ID)
+	if sub.StateReason == "initial_workspace_grant" && plan.PriceMinor > 0 &&
+		(modeCfg.Mode == "public_paid" || modeCfg.Mode == "paid_pilot") {
+		free, err := s.queries.GetPlanVersionByCodeAndVersion(ctx, db.GetPlanVersionByCodeAndVersionParams{
+			PlanCode: "free", Version: 1,
+		})
+		if err != nil {
+			return SubjectEntitlementSnapshot{}, err
+		}
+		// Compare the revision so a parallel verified payment cannot be
+		// overwritten by the transition out of the initial beta grant.
+		if _, err := s.pool.Exec(ctx, `UPDATE subscriptions SET plan_version_id = $1, billing_interval = $2,
+			paid_through_at = NULL, entitlement_revision = entitlement_revision + 1,
+			state_reason = 'beta_grant_ended', updated_at = now()
+			WHERE id = $3 AND entitlement_revision = $4 AND state_reason = 'initial_workspace_grant'`,
+			free.ID, free.BillingInterval, sub.ID, sub.EntitlementRevision); err != nil {
+			return SubjectEntitlementSnapshot{}, err
+		}
+		sub, err = s.queries.GetSubscriptionBySubject(ctx, subjectID)
+		if err != nil {
+			return SubjectEntitlementSnapshot{}, err
+		}
+		plan, err = s.queries.GetPlanVersionByID(ctx, sub.PlanVersionID)
+		if err != nil {
+			return SubjectEntitlementSnapshot{}, err
+		}
+	}
+
+	grantPlan := plan
+	if sub.State == "expired" || sub.State == "suspended" || sub.State == "chargeback_review" {
+		grantPlan, err = s.queries.GetPlanVersionByCodeAndVersion(ctx, db.GetPlanVersionByCodeAndVersionParams{
+			PlanCode: "free", Version: 1,
+		})
+		if err != nil {
+			return SubjectEntitlementSnapshot{}, err
+		}
+	}
+
+	defs, err := s.queries.ListPlanEntitlementDefinitions(ctx, grantPlan.ID)
 	if err != nil {
 		return SubjectEntitlementSnapshot{}, err
 	}
@@ -222,13 +281,19 @@ func (s *Service) ResolveEntitlements(ctx context.Context, subjectID int64) (Sub
 			IntValue:    d.IntValue.Int64,
 			TextValue:   d.TextValue.String,
 			PeriodModel: d.PeriodModel,
-			Source:      fmt.Sprintf("plan:%s:v%d", plan.PlanCode, plan.Version),
+			Source:      fmt.Sprintf("plan:%s:v%d", grantPlan.PlanCode, grantPlan.Version),
 		}
 	}
 
 	// Apply active add-ons additively
-	addons, _ := s.queries.ListActiveAddonsBySubject(ctx, subj.ID)
+	addons, err := s.queries.ListActiveAddonsBySubject(ctx, subj.ID)
+	if err != nil {
+		return SubjectEntitlementSnapshot{}, err
+	}
 	for _, ad := range addons {
+		if grantPlan.ID != plan.ID && ad.AddonType != "ai_credit_pack" {
+			continue
+		}
 		qty := int64(ad.Quantity)
 		switch ad.AddonType {
 		case "extra_staff":
@@ -272,7 +337,10 @@ func (s *Service) ResolveEntitlements(ctx context.Context, subjectID int64) (Sub
 	}
 
 	// Apply explicit entitlement overrides (support remediation, founding offers, incident overrides)
-	overrides, _ := s.queries.ListActiveEntitlementOverrides(ctx, subj.ID)
+	overrides, err := s.queries.ListActiveEntitlementOverrides(ctx, subj.ID)
+	if err != nil {
+		return SubjectEntitlementSnapshot{}, err
+	}
 	for _, ov := range overrides {
 		fk := FeatureKey(ov.FeatureKey)
 		f := features[fk]
@@ -330,7 +398,7 @@ func (s *Service) CheckFeature(ctx context.Context, workspaceID int64, feature F
 		gracePtr = &t
 	}
 
-	if snap.Subscription.State == "past_due" || snap.Subscription.State == "chargeback_review" {
+	if snap.Subscription.State == "grace" || snap.Subscription.State == "chargeback_review" {
 		if feature == FeatBusinessStorefront || feature == FeatCSVImportEnabled {
 			return EntitlementDecision{
 				Allowed: false, Feature: feature, ReasonCode: "SUBSCRIPTION_PAST_DUE",
@@ -579,8 +647,19 @@ func (s *Service) GetUsageSummary(ctx context.Context, subjectID int64) ([]Usage
 		}
 		c := byKey[string(fk)]
 		used := c.Consumed + c.Reserved + c.ManualAdjustment
+		limit := def.IntValue
+		var purchased *int64
 		// For active-count resources, read real active counts from workspace
 		switch fk {
+		case FeatAIDraftMonthly:
+			usage, err := s.GetAIUsage(ctx, snap.Subject.WorkspaceID, 0)
+			if err != nil {
+				return nil, err
+			}
+			c.Consumed, c.Reserved, c.ManualAdjustment = int64(usage.CreditsUsed), int64(usage.CreditsReserved), 0
+			used = c.Consumed + c.Reserved
+			limit = int64(usage.MonthlyCreditLimit)
+			purchased = &usage.PurchasedCreditsRemaining
 		case FeatAccountsActiveMax:
 			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM money_accounts WHERE workspace_id = $1 AND is_active = true`, snap.Subject.WorkspaceID).Scan(&used)
 		case FeatCategoriesCustomMax:
@@ -594,8 +673,8 @@ func (s *Service) GetUsageSummary(ctx context.Context, subjectID int64) ([]Usage
 		}
 
 		pct := 0
-		if def.IntValue > 0 {
-			pct = int((used * 100) / def.IntValue)
+		if limit > 0 {
+			pct = int((used * 100) / limit)
 		}
 		warn := "ok"
 		if pct >= 100 {
@@ -605,9 +684,14 @@ func (s *Service) GetUsageSummary(ctx context.Context, subjectID int64) ([]Usage
 		} else if pct >= 70 {
 			warn = "warn_70"
 		}
+		reportedUsed := used
+		if fk == FeatAIDraftMonthly {
+			reportedUsed = c.Consumed
+		}
 		out = append(out, UsageMeter{
-			FeatureKey: fk, Consumed: used, Reserved: c.Reserved, ManualAdjustment: c.ManualAdjustment,
-			Limit: def.IntValue, PercentUsed: pct, WarningLevel: warn, PeriodStart: pStart, PeriodEnd: pEnd,
+			FeatureKey: fk, Consumed: reportedUsed, Reserved: c.Reserved, ManualAdjustment: c.ManualAdjustment,
+			Limit: limit, PercentUsed: pct, WarningLevel: warn, PeriodStart: pStart, PeriodEnd: pEnd,
+			PurchasedCreditsRemaining: purchased,
 		})
 	}
 	return out, nil
@@ -634,7 +718,10 @@ func (s *Service) GetDowngradeImpact(ctx context.Context, subjectID, targetPlanV
 		targetMap[FeatureKey(d.FeatureKey)] = d
 	}
 
-	meters, _ := s.GetUsageSummary(ctx, subjectID)
+	meters, err := s.GetUsageSummary(ctx, subjectID)
+	if err != nil {
+		return DowngradeImpactPreview{}, err
+	}
 	var excess []DowngradeExcessItem
 	requiresSelect := false
 	for _, m := range meters {
@@ -715,4 +802,49 @@ func upgradeOptionsFor(feature FeatureKey) []string {
 		}
 		return []string{"personal_plus_monthly", "personal_plus_yearly"}
 	}
+}
+
+type ScheduledPlanChange struct {
+	PlanName    string    `json:"plan_name"`
+	EffectiveAt time.Time `json:"effective_at"`
+}
+
+func (s *Service) getScheduledPlanChange(ctx context.Context, sub db.Subscription) (*ScheduledPlanChange, error) {
+	var change ScheduledPlanChange
+	err := s.pool.QueryRow(ctx, `SELECT plan.display_name, change.effective_at
+		FROM subscription_changes change
+		JOIN plan_versions plan ON plan.id = change.target_plan_version_id
+		WHERE change.subscription_id = $1 AND change.source_plan_version_id = $2 AND change.status = 'scheduled'
+		ORDER BY change.id DESC LIMIT 1`, sub.ID, sub.PlanVersionID).Scan(&change.PlanName, &change.EffectiveAt)
+	if isNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &change, nil
+}
+
+// effectiveAIDraftLimit applies the subscription allowance to the existing AI
+// workspace meter. The workspace quota remains an operational ceiling.
+func (s *Service) effectiveAIDraftLimit(ctx context.Context, quota db.WorkspaceAiQuota) (int32, error) {
+	if !quota.PlanEntitled {
+		return 0, nil
+	}
+	subject, _, err := s.ResolveSubjectForWorkspace(ctx, quota.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	snapshot, err := s.ResolveEntitlements(ctx, subject.ID)
+	if err != nil {
+		return 0, err
+	}
+	limit := snapshot.Features[FeatAIDraftMonthly].IntValue
+	if limit <= 0 {
+		return 0, nil
+	}
+	if limit >= int64(quota.MonthlyCreditLimit) {
+		return quota.MonthlyCreditLimit, nil
+	}
+	return int32(limit), nil
 }

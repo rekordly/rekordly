@@ -133,6 +133,7 @@ func TestBlueprint12_AIDraftAuthorityMultiRecordAndRouting(t *testing.T) {
 	usage, err := svc.GetAIUsage(ctx, wsID, ownerID)
 	require.NoError(t, err)
 	require.Equal(t, int32(1), usage.CreditsUsed)
+	require.EqualValues(t, 300, usage.MonthlyCreditLimit)
 
 	// 3. Draft 0 is valid & ready -> preview + confirm uses deterministic CreateTransaction.
 	require.Equal(t, "draft", res.Drafts[0].Status)
@@ -321,4 +322,79 @@ func TestBlueprint12_JobsConcurrencyDeadLetterAndAutomation(t *testing.T) {
 	execRes, err := svc.RunAutomationRule(ctx, wsID, "inv-due")
 	require.NoError(t, err)
 	require.Equal(t, "succeeded", execRes.Status)
+}
+
+func TestBlueprint12_AIPurchasedCredits(t *testing.T) {
+	pool, workspaceID, _, ownerID, _ := createBlueprint12Env(t, "bp12-pack")
+	ctx := context.Background()
+	var providerCalls int
+	mock := &bp12MockProvider{
+		name: "gemini",
+		fn: func(context.Context, ai.ParseMoneyDraftRequest) (ai.StructuredDraftResponse, error) {
+			providerCalls++
+			if providerCalls > 2 {
+				return ai.StructuredDraftResponse{}, fmt.Errorf("provider unavailable")
+			}
+			return ai.StructuredDraftResponse{
+				SchemaVersion: ai.SchemaVersionV1,
+				Records: []ai.DraftRecord{{
+					Scope: "business", Direction: "money_out", Purpose: "business_direct_expense",
+					AmountMajor: "12000", Currency: "NGN", EffectiveDate: "2026-11-10", Description: "Printer paper",
+				}},
+			}, nil
+		},
+	}
+	svc := finance.NewService(pool, finance.WithAIOrchestrator(ai.NewOrchestrator(mock, nil, 10*time.Second, 2000, 1500)))
+	subject, _, err := svc.ResolveSubjectForWorkspace(ctx, workspaceID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO workspace_ai_quotas (workspace_id, monthly_credit_limit, credits_used) VALUES ($1, 1, 0)`, workspaceID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO add_on_instances (billing_subject_id, addon_plan_version_id, idempotency_key, expires_at)
+		SELECT $1, id, 'test-pack', now() + interval '1 day' FROM plan_versions WHERE plan_code = 'addon_ai_pack' AND version = 1`, subject.ID)
+	require.NoError(t, err)
+
+	input := finance.CreateAIMoneyDraftInput{Narration: "Bought printer paper for 12000"}
+	first, err := svc.ParseAIMoneyDraft(ctx, workspaceID, ownerID, "purchase-credit-1", input)
+	require.NoError(t, err)
+	require.Len(t, first.Drafts, 1)
+	replay, err := svc.ParseAIMoneyDraft(ctx, workspaceID, ownerID, "purchase-credit-1", input)
+	require.NoError(t, err)
+	require.Equal(t, first.Request.ID, replay.Request.ID)
+	require.Equal(t, 1, providerCalls)
+	usage, err := svc.GetAIUsage(ctx, workspaceID, ownerID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, usage.CreditsRemaining)
+	require.EqualValues(t, 99, usage.PurchasedCreditsRemaining)
+
+	// A non-expiring pack is used after monthly allowance is exhausted.
+	_, err = pool.Exec(ctx, `UPDATE workspace_ai_quotas SET credits_used = 1 WHERE workspace_id = $1`, workspaceID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE add_on_instances SET expires_at = NULL WHERE billing_subject_id = $1 AND idempotency_key = 'test-pack'`, subject.ID)
+	require.NoError(t, err)
+	second, err := svc.ParseAIMoneyDraft(ctx, workspaceID, ownerID, "purchase-credit-2", input)
+	require.NoError(t, err)
+	require.Len(t, second.Drafts, 1)
+
+	failed, _ := svc.ParseAIMoneyDraft(ctx, workspaceID, ownerID, "purchase-credit-failed", input)
+	require.Empty(t, failed.Drafts)
+	require.GreaterOrEqual(t, providerCalls, 3)
+	usage, err = svc.GetAIUsage(ctx, workspaceID, ownerID)
+	require.NoError(t, err)
+	require.EqualValues(t, 98, usage.PurchasedCreditsRemaining)
+	require.EqualValues(t, 0, usage.CreditsReserved)
+
+	meters, err := svc.GetUsageSummary(ctx, subject.ID)
+	require.NoError(t, err)
+	for _, meter := range meters {
+		if meter.FeatureKey == finance.FeatAIDraftMonthly {
+			require.EqualValues(t, usage.CreditsUsed, meter.Consumed)
+			require.EqualValues(t, usage.CreditsReserved, meter.Reserved)
+			require.EqualValues(t, usage.MonthlyCreditLimit, meter.Limit)
+			require.NotNil(t, meter.PurchasedCreditsRemaining)
+			require.Equal(t, usage.PurchasedCreditsRemaining, *meter.PurchasedCreditsRemaining)
+			return
+		}
+	}
+	t.Fatal("missing monthly AI meter in billing usage")
+
 }
