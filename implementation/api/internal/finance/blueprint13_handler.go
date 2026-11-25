@@ -66,11 +66,12 @@ func (h *Handler) requireBillingSubjectAccess(c *gin.Context, subjectID int64, r
 	if subj.OwnerUserID != userID {
 		var allowed bool
 		err := h.service.pool.QueryRow(c.Request.Context(), `
-			SELECT count(DISTINCT rp.permission_code) = cardinality($3::text[])
+			SELECT COALESCE(bool_or(rp.permission_code = '*'), false)
+			    OR count(DISTINCT rp.permission_code) FILTER (WHERE rp.permission_code <> '*') = cardinality($3::text[])
 			FROM memberships wm
 			JOIN role_permissions rp ON rp.role_id = wm.role_id
 			WHERE wm.workspace_id = $1 AND wm.user_id = $2 AND wm.status = 'active'
-			  AND rp.permission_code = ANY($3::text[])`, subj.WorkspaceID, userID, requiredPerms).Scan(&allowed)
+			  AND (rp.permission_code = '*' OR rp.permission_code = ANY($3::text[]))`, subj.WorkspaceID, userID, requiredPerms).Scan(&allowed)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "BILLING_ACCESS_UNAVAILABLE", "message": "Unable to verify billing access."}})
 			return 0, 0, false

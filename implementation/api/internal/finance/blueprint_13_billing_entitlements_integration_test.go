@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -508,4 +509,44 @@ func TestBlueprint13_MonthlyRecordLimit(t *testing.T) {
 		}
 	}
 	t.Fatal("monthly record meter missing")
+}
+
+func TestBlueprint13_BillingPermissionsHTTP(t *testing.T) {
+	pool, _, workspaceID, _, staffID := createBlueprint13Env(t, "bp13-billing-perms")
+	ctx := context.Background()
+	svc := finance.NewService(pool)
+	subject, _, err := svc.ResolveSubjectForWorkspace(ctx, workspaceID)
+	require.NoError(t, err)
+	var roleID, freeID int64
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO roles (workspace_id, code, name)
+		VALUES ($1, 'billing_reader', 'Billing reader') RETURNING id`, workspaceID).Scan(&roleID))
+	_, err = pool.Exec(ctx, `INSERT INTO memberships (workspace_id, user_id, role_id) VALUES ($1,$2,$3)`, workspaceID, staffID, roleID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_code) VALUES ($1,'billing.view')`, roleID)
+	require.NoError(t, err)
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'free' AND version = 1`).Scan(&freeID))
+
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set(finance.ContextWorkspaceKey, finance.WorkspaceContext{WorkspaceID: workspaceID, UserID: staffID, Kind: "business"})
+	})
+	finance.NewHandler(svc, nil).RegisterBlueprint13Routes(router.Group("/public"), router.Group("/api/v1"))
+	subjectPath := fmt.Sprintf("/api/v1/billing-subjects/%d", subject.ID)
+	request := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, subjectPath+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		return response
+	}
+	view := request(http.MethodGet, fmt.Sprintf("/downgrade-impact?target_plan_version=%d", freeID), "")
+	require.Equal(t, http.StatusOK, view.Code, view.Body.String())
+	payload := fmt.Sprintf(`{"target_plan_version_id":%d}`, freeID)
+	denied := request(http.MethodPost, "/subscription-change-quotes", payload)
+	require.Equal(t, http.StatusForbidden, denied.Code, denied.Body.String())
+
+	_, err = pool.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_code) VALUES ($1,'billing.manage_plan')`, roleID)
+	require.NoError(t, err)
+	allowed := request(http.MethodPost, "/subscription-change-quotes", payload)
+	require.Equal(t, http.StatusOK, allowed.Code, allowed.Body.String())
 }
