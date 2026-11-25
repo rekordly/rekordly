@@ -63,6 +63,9 @@ describe("Blueprint 13 Plans, Billing, Entitlements & Downgrades Frontend", () =
       if (rel.endsWith("/plans-compare-page.tsx")) {
         assert.ok(src.includes('aria-label="Billing cycle"'), "Pricing must expose the billing cycle");
         assert.ok(src.includes('scope="col"') && src.includes('scope="row"'), "Pricing must compare plans by feature");
+      } else if (rel.endsWith("/billing-overview-page.tsx")) {
+        // The overview is a settings page: plan, usage meters and billing details in cards.
+        assert.ok(src.includes("UsageMeterRow"), `${rel} must show usage as meters`);
       } else {
         assert.ok(src.includes("DataView"), `${rel} must use DataView`);
         assert.ok(src.includes("renderCard"), `${rel} must provide DataView renderCard`);

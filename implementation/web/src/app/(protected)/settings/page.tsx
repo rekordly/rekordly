@@ -1,6 +1,6 @@
 "use client";
 
-import { Buildings, Check } from "@phosphor-icons/react";
+import { Check } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -9,7 +9,9 @@ import { WorkspaceGate, type WorkspaceInfo } from "@/components/features/finance
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppSelect } from "@/components/ui/app-select";
-import { Page, PageHeader } from "@/components/ui/page";
+import { AppInput } from "@/components/ui/app-input";
+import { AppTextarea } from "@/components/ui/app-textarea";
+import { SettingsBody, SettingsCard, SettingsPage, SettingsRow, SettingsSection } from "@/components/ui/settings";
 import { BUSINESS_TYPES, businessTypeLabel, workspaceModulesKey } from "@/lib/workspace-modules";
 import { financeApi } from "@/lib/money";
 import { PERMISSIONS } from "@/lib/permissions-catalog";
@@ -68,108 +70,74 @@ function WorkspaceProfile({ workspaceId, isBusiness }: WorkspaceInfo) {
     }
   };
 
+  const field = (id: string, label: string, value: string, set: (v: string) => void, type = "text") => (
+    <AppInput id={id} label={label} type={type} value={value} onChange={(event) => set(event.target.value)} isDisabled={!canManageSettings} />
+  );
+
   return (
-    <Page>
-      <PageHeader title="Workspace profile" description={scope.active?.name} />
+    <SettingsPage
+      title="General"
+      description="Your workspace's name, location and contact details."
+      actions={canManageSettings && profileQuery.data ? (
+        <AppButton type="submit" form="workspace-profile" startContent={<Check size={16} />} label="Save changes" isLoading={savingProfile} />
+      ) : undefined}
+    >
+      {!canManageSettings ? <Alert status="info" description="Only people who can manage settings can change these details." /> : null}
       {profileQuery.isError ? (
         <Alert status="error" description="Could not load workspace details." />
       ) : profileQuery.isPending ? (
-        <p role="status" className="text-sm text-muted">Loading workspace details…</p>
+        <div role="status" aria-label="Loading workspace details" className="h-64 animate-pulse rounded-2xl bg-surface-secondary" />
       ) : (
-        <form onSubmit={handleSaveProfile} className="max-w-3xl space-y-5 rounded-3xl border border-border/60 bg-surface p-6">
-          <div className="flex items-center gap-2 border-b border-border/40 pb-3">
-            <Buildings size={18} className="text-primary" />
-            <h2 className="font-heading text-sm font-bold text-foreground">Workspace details</h2>
-          </div>
+        <form id="workspace-profile" onSubmit={handleSaveProfile} className="space-y-8">
+          <SettingsSection title="Workspace">
+            <SettingsCard>
+              <SettingsBody className="grid gap-4 sm:grid-cols-2">
+                <AppInput id="workspace-name" label="Workspace name" isRequired value={name} onChange={(event) => setName(event.target.value)} isDisabled={!canManageSettings} />
+                {isBusiness ? (
+                  <AppSelect
+                    isDisabled={!canManageSettings}
+                    label="Business type"
+                    description="Sets which features start on."
+                    options={[
+                      ...BUSINESS_TYPES.map((type) => ({ key: type.key, label: type.label })),
+                      ...(businessType && !BUSINESS_TYPES.some((type) => type.key === businessType)
+                        ? [{ key: businessType, label: businessTypeLabel(businessType) }]
+                        : []),
+                    ]}
+                    selectedKey={businessType || undefined}
+                    onSelectionChange={(key) => setBusinessType(key)}
+                  />
+                ) : null}
+                {field("workspace-country", "Country", country, setCountry)}
+                {field("workspace-timezone", "Timezone", timezone, setTimezone)}
+              </SettingsBody>
+            </SettingsCard>
+          </SettingsSection>
 
-          <fieldset disabled={!canManageSettings} className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1">
-              <label htmlFor="workspace-name" className="text-xs font-semibold text-foreground">Workspace name</label>
-              <input
-                type="text"
-                required
-                id="workspace-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground"
-              />
-            </div>
-            {isBusiness ? (
-              <AppSelect
-                isDisabled={!canManageSettings}
-                label="Business type"
-                description="Sets the default features for this workspace."
-                options={[
-                  ...BUSINESS_TYPES.map((type) => ({ key: type.key, label: type.label })),
-                  ...(businessType && !BUSINESS_TYPES.some((type) => type.key === businessType)
-                    ? [{ key: businessType, label: businessTypeLabel(businessType) }]
-                    : []),
-                ]}
-                selectedKey={businessType || undefined}
-                onSelectionChange={(key) => setBusinessType(key)}
-              />
-            ) : null}
-            <div className="space-y-1">
-              <label htmlFor="workspace-country" className="text-xs font-semibold text-foreground">Country</label>
-              <input
-                type="text"
-                id="workspace-country"
-                value={country}
-                onChange={(e) => setCountry(e.target.value)}
-                className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground"
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="workspace-timezone" className="text-xs font-semibold text-foreground">Timezone</label>
-              <input
-                type="text"
-                id="workspace-timezone"
-                value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-                className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground"
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="workspace-phone" className="text-xs font-semibold text-foreground">Contact Phone</label>
-              <input
-                type="tel"
-                id="workspace-phone"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground"
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="workspace-email" className="text-xs font-semibold text-foreground">Contact Email</label>
-              <input
-                type="email"
-                id="workspace-email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full h-11 px-3 rounded-2xl border border-border bg-background text-sm text-foreground"
-              />
-            </div>
-            <div className="space-y-1 sm:col-span-2">
-              <label htmlFor="workspace-address" className="text-xs font-semibold text-foreground">Business Address</label>
-              <textarea
-                rows={2}
-                id="workspace-address"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="w-full p-3 rounded-2xl border border-border bg-background text-sm text-foreground"
-              />
-            </div>
-          </fieldset>
+          <SettingsSection title="Contact details" description="Shown on invoices, receipts and your store.">
+            <SettingsCard>
+              <SettingsBody className="grid gap-4 sm:grid-cols-2">
+                {field("workspace-phone", "Phone", phone, setPhone, "tel")}
+                {field("workspace-email", "Email", email, setEmail, "email")}
+                <div className="sm:col-span-2">
+                  <AppTextarea id="workspace-address" label="Address" rows={2} value={address} onChange={(event) => setAddress(event.target.value)} isDisabled={!canManageSettings} />
+                </div>
+              </SettingsBody>
+            </SettingsCard>
+          </SettingsSection>
 
-          <div className="flex justify-end">
-            <AppButton type="submit" startContent={<Check size={16} />} label="Save changes" isLoading={savingProfile} isDisabled={!canManageSettings} />
-          </div>
+          <SettingsSection title="Workspace info">
+            <SettingsCard>
+              <SettingsRow title="Type" description={isBusiness ? "Business workspace" : "Personal workspace"} />
+              <SettingsRow title="Currency" description={w?.base_currency ?? "NGN"} />
+            </SettingsCard>
+          </SettingsSection>
         </form>
       )}
-    </Page>
+    </SettingsPage>
   );
 }
 
-export default function SettingsPage() {
+export default function WorkspaceGeneralRoute() {
   return <WorkspaceGate>{(workspace) => <WorkspaceProfile key={workspace.workspaceId} {...workspace} />}</WorkspaceGate>;
 }

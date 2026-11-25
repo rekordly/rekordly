@@ -1,6 +1,6 @@
 "use client";
 
-import { Bank, CalendarCheck, Coins, HandCoins, PencilSimple } from "@phosphor-icons/react";
+import { Bank, CalendarCheck, Coins, HandCoins, Key, PencilSimple } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@heroui/react";
 import Link from "next/link";
@@ -8,6 +8,7 @@ import { useState } from "react";
 import { usePermission } from "@/components/auth/can";
 import { DetailsPanel, DocumentActions, DocumentError, DocumentShell, DocumentSkeleton, DocumentTabs, ItemsTable, SummaryRow } from "@/components/features/finance/document-page";
 import { StatusBadge, today, WorkspaceGate } from "@/components/features/finance/shared";
+import { InviteMemberDrawer } from "@/components/features/settings/team-settings";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
@@ -38,6 +39,8 @@ function StaffProfile({ workspaceId, detail }: { workspaceId: number; detail: St
   const canWrite = usePermission("money.create");
   const [editingProfile, setEditingProfile] = useState(false);
   const [editingPay, setEditingPay] = useState(false);
+  const [givingAccess, setGivingAccess] = useState(false);
+  const canInvite = usePermission("settings.manage");
   const [profile, setProfile] = useState({
     full_name: staff.full_name, role: staff.role, email: staff.email ?? "", phone: staff.phone ?? "",
     pay_type: staff.pay_type, start_date: staff.start_date ?? "",
@@ -96,7 +99,10 @@ function StaffProfile({ workspaceId, detail }: { workspaceId: number; detail: St
         actions={canWrite ? (
           <DocumentActions
             primary={<AppButton startContent={<HandCoins />} label="Edit pay setup" onPress={openPay} />}
-            more={[{ key: "profile", label: "Edit profile", icon: <PencilSimple />, onClick: openProfile }]}
+            more={[
+              { key: "profile", label: "Edit profile", icon: <PencilSimple />, onClick: openProfile },
+              canInvite && staff.status === "active" && { key: "access", label: "Give app access", icon: <Key />, onClick: () => setGivingAccess(true) },
+            ]}
           />
         ) : undefined}
         kpis={<>
@@ -220,6 +226,8 @@ function StaffProfile({ workspaceId, detail }: { workspaceId: number; detail: St
           <AppInput label="Starts on" type="date" isRequired value={setup.effective_on} onChange={(e) => updateSetup({ effective_on: e.target.value })} />
         </PayBreakdownSheet>
       ) : null}
+      {/* A login for this person. Payroll stays free; the login uses one seat. */}
+      <InviteMemberDrawer workspaceId={workspaceId} isOpen={givingAccess} onClose={() => setGivingAccess(false)} defaultEmail={staff.email ?? ""} staffName={staff.full_name.split(" ")[0]} />
     </>
   );
 }

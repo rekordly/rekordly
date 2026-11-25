@@ -2,9 +2,10 @@
 
 // Rekordly AI (/capture): describe what happened, review the draft, confirm.
 // Built like a modern chat: a greeting and one big composer to start, then a
-// centred thread with the composer pinned at the bottom. Chat history opens in
-// a drawer; credits live in a small ring by the send button. Nothing is
-// recorded until you confirm a draft.
+// centred thread with the composer pinned at the bottom. Full screen like the
+// POS: chat history sits where the app sidebar would be (a drawer on phones).
+// Credits live in a small ring by the send button. Nothing is recorded until
+// you confirm a draft.
 
 import { toast } from "@heroui/react";
 import {
@@ -13,6 +14,8 @@ import {
   CheckCircle,
   ClockCounterClockwise,
   CreditCard,
+  House,
+  MagnifyingGlass,
   GasPump,
   HandCoins,
   NotePencil,
@@ -128,6 +131,65 @@ function blockingNotice(usage: AIUsageSummary | undefined, openManual: () => voi
     return { title: "AI is unavailable right now", description: "You can still enter it yourself.", actions: manual };
   }
   return null;
+}
+
+interface ChatSummary {
+  id: number;
+  title?: string | null;
+  updated_at?: string | null;
+  created_at: string;
+}
+
+/** Desktop: the chat list where the app sidebar would be. */
+function ChatHistoryPanel({ chats, isLoading, activeId, workspaceName, onSelect, onNewChat }: {
+  chats: ChatSummary[];
+  isLoading: boolean;
+  activeId: number | null;
+  workspaceName?: string;
+  onSelect: (id: number) => void;
+  onNewChat: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const visible = chats.filter((chat) => !query || (chat.title || "Untitled chat").toLowerCase().includes(query));
+  return (
+    <aside aria-label="Chats" className="hidden w-[264px] shrink-0 flex-col lg:flex">
+      <div className="flex items-center gap-2 px-2 pt-1 pb-3">
+        <Link href="/dashboard" aria-label="Back to the app" className="grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface hover:text-foreground">
+          <House size={18} />
+        </Link>
+        <div className="min-w-0">
+          <p className="truncate text-[14px] font-semibold">Rekordly AI</p>
+          {workspaceName ? <p className="truncate text-[11.5px] text-muted">{workspaceName}</p> : null}
+        </div>
+      </div>
+      <button type="button" onClick={onNewChat}
+        className="mx-1 flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-border bg-surface px-3 text-[13.5px] font-medium transition-colors hover:bg-surface-secondary">
+        <NotePencil size={16} /> New chat
+      </button>
+      <label className="mx-1 mt-2 flex h-9 items-center gap-2 rounded-xl px-3 text-muted focus-within:bg-surface">
+        <MagnifyingGlass size={15} aria-hidden="true" />
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search chats" aria-label="Search chats"
+          className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted" />
+      </label>
+      <p className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">Recent</p>
+      <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1 pb-2">
+        {isLoading ? [0, 1, 2, 3].map((row) => <li key={row} className="mx-2 my-2 h-4 animate-pulse rounded bg-surface-tertiary" />) : null}
+        {!isLoading && visible.length === 0 ? <li className="px-3 py-2 text-[13px] text-muted">{query ? "No chats match." : "No chats yet."}</li> : null}
+        {visible.map((chat) => {
+          const active = chat.id === activeId;
+          return (
+            <li key={chat.id}>
+              <button type="button" onClick={() => onSelect(chat.id)} aria-current={active ? "true" : undefined}
+                className={`block w-full cursor-pointer truncate rounded-lg px-3 py-2 text-left text-[13.5px] transition-colors ${active ? "bg-surface font-medium text-foreground shadow-[0_0_0_1px_var(--border)]" : "text-muted hover:bg-surface hover:text-foreground"}`}>
+                {chat.title || "Untitled chat"}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
+  );
 }
 
 function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
@@ -327,11 +389,14 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
 
   if (!canUseAI) {
     return (
-      <Page>
-        <PageHeader title="Rekordly AI" />
-        <Alert status="warning" title="You can't use AI in this space" description="Ask the owner for access, or enter records yourself." />
-        <AppButton label="Switch to manual entry" onPress={openManual} />
-      </Page>
+      <div className="p-4 sm:p-8">
+        <Page>
+          <Link href="/dashboard" className="text-[13px] text-muted hover:text-foreground">← Back to the app</Link>
+          <PageHeader title="Rekordly AI" />
+          <Alert status="warning" title="You can't use AI in this space" description="Ask the owner for access, or enter records yourself." />
+          <AppButton label="Switch to manual entry" onPress={openManual} />
+        </Page>
+      </div>
     );
   }
 
@@ -375,11 +440,24 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   );
 
   return (
-    <div className="mx-auto -mb-6 flex h-[calc(100dvh-6rem)] w-full max-w-[1280px] flex-col overflow-hidden rounded-3xl border border-border bg-surface lg:-mb-4 lg:h-[calc(100dvh-3rem)]">
+    <div className="flex min-h-0 flex-1 gap-2 p-2">
+    <ChatHistoryPanel
+      chats={conversations.data ?? []}
+      isLoading={conversations.isPending}
+      activeId={activeConvId}
+      workspaceName={scope.active?.name}
+      onSelect={(id) => setSelectedConvId(id)}
+      onNewChat={startNewChat}
+    />
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-3xl border border-border bg-surface">
       <div className="flex h-14 shrink-0 items-center justify-between gap-3 px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-1">
+          <Link href="/dashboard" aria-label="Back to the app"
+            className="grid size-9 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-surface-secondary hover:text-foreground lg:hidden">
+            <House size={18} />
+          </Link>
           <button type="button" aria-label="Chat history" onClick={() => setHistoryOpen(true)}
-            className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-surface-secondary hover:text-foreground">
+            className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-surface-secondary hover:text-foreground lg:hidden">
             <ClockCounterClockwise size={18} />
           </button>
           <p className="truncate text-[15px] font-semibold">{title}</p>
@@ -565,6 +643,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
           </div>
         ) : null}
       </SideSheet>
+    </div>
     </div>
   );
 }

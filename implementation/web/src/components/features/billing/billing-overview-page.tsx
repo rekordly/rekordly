@@ -1,18 +1,16 @@
 "use client";
 
 import { toast } from "@heroui/react";
-import { ArrowCounterClockwise, CreditCard, Export, Gauge, ListChecks, Receipt, ShieldCheck, SquaresFour, WarningCircle, XCircle } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CreditCard, Gauge, ListChecks, Receipt, SquaresFour, XCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 
 import { Alert } from "@/components/ui/alert";
-import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
-import { DataView } from "@/components/ui/data-view";
-import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
-import { RecordCard } from "@/components/ui/record-card";
-import { KpiCard, KpiRow } from "@/components/ui/cards";
+import { EmptyState, StatusPill } from "@/components/ui/page";
+import { SettingsCard, SettingsPage, SettingsRow, SettingsSection, UsageMeterRow } from "@/components/ui/settings";
 import { billingApi, billingKeys } from "@/lib/billing";
+import { intervalInfo, planName } from "@/lib/billing-plans";
 import { capitalise, formatDate } from "@/lib/format";
 import { ApiClientError } from "@/lib/errors";
 import { formatMinorAmount } from "@/lib/money";
@@ -24,8 +22,8 @@ import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 
 const USAGE_LABELS: Record<string, string> = {
   "ai.draft.monthly": "AI credits",
-  "records.confirmed.monthly": "Posted records",
-  "business.staff.active.max": "Active staff seats",
+  "records.confirmed.monthly": "Records",
+  "business.staff.active.max": "Staff login seats",
   "business.outlets.active.max": "Active outlets",
 };
 
@@ -62,7 +60,7 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
   const cancelMut = useMutation({
     mutationFn: () => billingApi.cancelSubscription(subjectId!, "Voluntary cancellation from billing overview"),
     onSuccess: () => {
-      toast.success("Subscription set to cancel at period end. All your financial records remain preserved.");
+      toast.success("Your plan will end at the end of this period. Your records stay.");
       void queryClient.invalidateQueries({ queryKey: billingKeys.subscription(subjectId!) });
     },
     onError: (err) => toast.danger(err instanceof Error ? err.message : "Failed to cancel subscription"),
@@ -71,7 +69,7 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
   const resumeMut = useMutation({
     mutationFn: () => billingApi.resumeSubscription(subjectId!),
     onSuccess: () => {
-      toast.success("Subscription resumed");
+      toast.success("Your plan will keep renewing");
       void queryClient.invalidateQueries({ queryKey: billingKeys.subscription(subjectId!) });
     },
     onError: (err) => toast.danger(err instanceof Error ? err.message : "Failed to resume subscription"),
@@ -79,10 +77,9 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
 
   if (!canViewBilling) {
     return (
-      <Page>
-        <PageHeader title="Plan & billing" description="Manage this workspace’s subscription." />
-        <Alert status="error" title="Permission required" description="You lack billing.view permission for this workspace." />
-      </Page>
+      <SettingsPage title="Plan & billing" description="Your plan, what you've used and how you pay.">
+        <Alert status="error" title="Permission required" description="Ask the owner for billing access." />
+      </SettingsPage>
     );
   }
 
@@ -93,127 +90,125 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
   const isLoadingPlan = subjectQ.isPending || (Boolean(subjectId) && snapQ.isPending);
   const isPaidPlan = Boolean(plan && BigInt(plan.price_minor) > BigInt(0));
   const canCancel = canCancelResume && sub?.state === "active" && Boolean(sub.paid_through_at) && isPaidPlan;
-  const priceInterval = plan?.billing_interval === "yearly" ? "Per year" : plan?.billing_interval === "monthly" ? "Per month" : undefined;
   const canResume = canCancelResume && sub?.state === "cancel_at_period_end" && !resumeUnavailable;
+  const period = intervalInfo(plan?.billing_interval);
+  const meters = usageQ.data ?? [];
+  const usageLoading = isLoadingPlan || (Boolean(subjectId) && usageQ.isPending);
+  const resetsOn = meters.find((meter) => meter.period_end)?.period_end;
+  const renewal = sub?.cancel_at_period_end ? "Ends" : "Renews";
 
   return (
-    <Page>
-      <PageHeader
-        title="Plan & billing"
-        description={scope.active?.name ? `Subscription and usage for ${scope.active.name}.` : "Manage this workspace’s subscription."}
-        actions={
-          <HeaderActions
-            items={[
-              { key: "entitlements", label: "Plan features", icon: <ListChecks />, href: "/settings/entitlements" },
-              scope.mode === "business" && hasWorkspacePermission(scope, PERMISSIONS.REPORTS_VIEW_ACCOUNTING) && { key: "export", label: "Export records", icon: <Export />, href: "/reports/accounting" },
-              canViewDocs && { key: "transactions", label: "Billing transactions", icon: <CreditCard />, href: "/billing/transactions" },
-              isPaidPlan && { key: "downgrade", label: "Preview downgrade", icon: <ListChecks />, href: "/billing/downgrade" },
-              canCancel && { key: "cancel", label: "Cancel at period end", icon: <XCircle />, danger: true, disabled: cancelMut.isPending, onClick: () => cancelMut.mutate() },
-              canResume && { key: "resume", label: "Resume subscription", icon: <ArrowCounterClockwise />, disabled: resumeMut.isPending, onClick: () => resumeMut.mutate() },
-              canViewDocs && { key: "receipts", label: "Receipts", icon: <Receipt />, href: "/billing/documents" },
-            ]}
-            primary={<Link href="/plans"><AppButton startContent={<SquaresFour />} label="View pricing" /></Link>}
-          />
-        }
-      />
-
-      {snapQ.isError || subjectQ.isError ? (
-        <Alert status="warning" title="Could not load your plan" description="Refresh the page to try again." />
-      ) : null}
-
+    <SettingsPage
+      title="Plan & billing"
+      description={scope.active?.name ? `Your plan, usage and payments for ${scope.active.name}.` : "Your plan, what you've used and how you pay."}
+    >
+      {snapQ.isError || subjectQ.isError ? <Alert status="warning" title="Couldn't load your plan" description="Refresh the page to try again." /> : null}
       {snap?.scheduled_change ? (
-        <Alert
-          status="info"
-          title="Downgrade scheduled"
-          description={`Your plan will change to ${snap.scheduled_change.plan_name} on ${formatDate(snap.scheduled_change.effective_at)}.`}
-        />
+        <Alert status="info" title="Plan change scheduled" description={`You move to ${snap.scheduled_change.plan_name} on ${formatDate(snap.scheduled_change.effective_at)}.`} />
       ) : null}
-
-      {sub?.cancel_at_period_end && sub.paid_through_at ? (
-        <Alert
-          status="info"
-          title="Cancellation scheduled"
-          description={resumeUnavailable
-            ? `Your current plan ends on ${formatDate(sub.paid_through_at)}. You can choose a new plan after it ends.`
-            : `Your current plan ends on ${formatDate(sub.paid_through_at)}.`}
-        />
-      ) : null}
-
       {sub?.state === "past_due" || sub?.state === "grace" ? (
-        <Alert
-          status="warning"
-          title={`Subscription ${sub.state.replaceAll("_", " ")}`}
-          description={`Payment recovery needed before ${sub.grace_ends_at ? formatDate(sub.grace_ends_at) : "grace ends"}. Your financial history and exports remain preserved.`}
-        />
+        <Alert status="warning" title="Payment needed"
+          description={`Update your payment before ${sub.grace_ends_at ? formatDate(sub.grace_ends_at) : "the grace period ends"}. Your records and exports stay available.`} />
       ) : null}
+      {sub?.state === "expired" ? <Alert status="warning" title="Your paid plan has ended" description="Everything you recorded is still here. Choose a plan to get paid features back." /> : null}
+      {sub?.state === "pending" ? <Alert status="info" title="Confirming your payment" description="We're checking with Paystack. Please don't pay again." /> : null}
 
-      {sub?.state === "expired" ? (
-        <Alert
-          status="warning"
-          title="Paid access expired"
-          description="Your existing records and exports are available. Open Pricing to restore paid access."
-        />
+      <SettingsSection title="Current plan">
+        <SettingsCard>
+          {isLoadingPlan ? (
+            <div className="space-y-2 px-5 py-5"><div className="h-5 w-40 animate-pulse rounded bg-surface-secondary" /><div className="h-4 w-64 animate-pulse rounded bg-surface-secondary" /></div>
+          ) : plan ? (
+            <>
+              <div className="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 text-[16px] font-semibold">
+                    {planName(plan)}
+                    {sub ? <StatusPill tone={sub.state === "active" || sub.state === "trialing" ? "success" : sub.state === "cancel_at_period_end" ? "warning" : "neutral"}>{stateLabel(sub.state)}</StatusPill> : null}
+                  </p>
+                  <p className="mt-1 text-[13.5px] text-muted">
+                    {isPaidPlan ? <>{formatMinorAmount(plan.price_minor, plan.currency, 2)}{period ? ` / ${period.short}` : ""}</> : "Free"}
+                    {snap?.commercial_mode === "controlled_beta" ? " · Free beta access" : ""}
+                    {sub?.paid_through_at ? ` · ${renewal} ${formatDate(sub.paid_through_at)}` : ""}
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {canResume ? <AppButton size="sm" variant="secondary" startContent={<ArrowCounterClockwise size={15} />} label="Keep my plan" isLoading={resumeMut.isPending} onPress={() => resumeMut.mutate()} /> : null}
+                  <Link href="/plans"><AppButton size="sm" startContent={<SquaresFour size={15} />} label={isPaidPlan ? "Change plan" : "Upgrade"} /></Link>
+                </div>
+              </div>
+              {!isPaidPlan ? (
+                <SettingsRow title="Need more room?" description="Paid plans add more records, AI credits, staff logins and outlets." />
+              ) : null}
+            </>
+          ) : (
+            <EmptyState icon={CreditCard} title="No plan yet" description="Choose a plan to get started." />
+          )}
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title={period && period.key !== "monthly" ? "Usage this period" : "Usage this month"}>
+        <SettingsCard>
+          {usageLoading ? (
+            <div className="space-y-3 px-5 py-5">{[0, 1, 2].map((row) => <div key={row} className="h-4 animate-pulse rounded bg-surface-secondary" />)}</div>
+          ) : usageQ.isError ? (
+            <div className="p-5"><Alert status="error" description="Couldn't load usage." /></div>
+          ) : meters.length === 0 ? (
+            <EmptyState icon={Gauge} title="Nothing used yet" description="Usage shows up as you record and use AI." />
+          ) : (
+            <>
+              {meters.map((meter) => (
+                <UsageMeterRow
+                  key={meter.feature_key}
+                  label={usageLabel(meter)}
+                  used={meter.consumed + (meter.reserved ?? 0)}
+                  limit={meter.limit}
+                  hint={meter.purchased_credits_remaining ? `${meter.purchased_credits_remaining.toLocaleString()} purchased credits left` : undefined}
+                />
+              ))}
+              {resetsOn ? <p className="px-5 py-3.5 text-[13px] text-muted">Usage resets on {formatDate(resetsOn)}.</p> : null}
+            </>
+          )}
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="Billing details">
+        <SettingsCard>
+          <SettingsRow title="Billed to" description={[snap?.subject.billing_name || scope.active?.name, snap?.subject.billing_email].filter(Boolean).join(" · ") || "No billing details yet. They appear after you upgrade."} />
+          {canViewDocs ? (
+            <SettingsRow title="Payments and receipts" description="Every charge, renewal and refund, with downloadable receipts.">
+              <Link href="/billing/transactions"><AppButton size="sm" variant="secondary" startContent={<Receipt size={15} />} label="View payments" /></Link>
+            </SettingsRow>
+          ) : null}
+          <SettingsRow title="What your plan includes" description="Every feature and limit on your current plan.">
+            <Link href="/settings/entitlements"><AppButton size="sm" variant="ghost" startContent={<ListChecks size={15} />} label="Plan features" /></Link>
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
+
+      {isPaidPlan || canCancel ? (
+        <SettingsSection title="Change or cancel">
+          <SettingsCard>
+            {isPaidPlan ? (
+              <SettingsRow title="Move to a smaller plan" description="See what changes first. Nothing you've recorded is deleted.">
+                <Link href="/billing/downgrade"><AppButton size="sm" variant="secondary" label="Preview downgrade" /></Link>
+              </SettingsRow>
+            ) : null}
+            {canCancel ? (
+              <SettingsRow tone="danger" title="Cancel plan" description={`You keep paid features until ${sub?.paid_through_at ? formatDate(sub.paid_through_at) : "the end of this period"}. Your records stay.`}>
+                <AppButton size="sm" variant="danger" startContent={<XCircle size={15} />} label="Cancel plan" isLoading={cancelMut.isPending} onPress={() => cancelMut.mutate()} />
+              </SettingsRow>
+            ) : null}
+          </SettingsCard>
+        </SettingsSection>
       ) : null}
-
-      {sub?.state === "pending" ? (
-        <Alert status="info" title="Payment confirmation pending" description="We are verifying your checkout with Paystack. Do not retry payment blindly." />
-      ) : null}
-
-      <KpiRow>
-        <KpiCard tone="accent" icon={CreditCard} label="Current plan" loading={isLoadingPlan}
-          value={plan ? plan.display_name : "—"} hint={snap?.commercial_mode === "controlled_beta" ? "Free beta access" : undefined} />
-        <KpiCard icon={ShieldCheck} label="Price" loading={isLoadingPlan}
-          value={plan ? formatMinorAmount(plan.price_minor, plan.currency, 2) : "—"} hint={isPaidPlan ? priceInterval : undefined} />
-        <KpiCard icon={WarningCircle} label="Status" loading={isLoadingPlan}
-          value={sub ? capitalise(sub.state.replaceAll("_", " ")) : "—"} hint={sub?.paid_through_at ? `Paid through ${formatDate(sub.paid_through_at)}` : undefined} />
-        <KpiCard icon={Gauge} label="Billed to" loading={isLoadingPlan}
-          value={snap?.subject.billing_name || (snap ? scope.active?.name : undefined) || "—"} hint={snap?.subject.billing_email} />
-      </KpiRow>
-
-      <DataView<UsageMeter>
-        title="Plan usage"
-        rows={usageQ.data ?? []}
-        selectable={false}
-        searchPlaceholder="Search usage"
-        getSearchText={usageLabel}
-        rowKey={(m) => m.feature_key}
-        isLoading={isLoadingPlan || (Boolean(subjectId) && usageQ.isPending)}
-        isError={subjectQ.isError || usageQ.isError}
-        columns={[
-          { key: "feat", label: "Feature", render: usageLabel },
-          { key: "used", label: "Used", render: (m) => m.reserved ? `${m.consumed} (+${m.reserved} reserved)` : String(m.consumed) },
-          { key: "limit", label: "Limit", align: "right", render: (m) => String(m.limit) },
-          {
-            key: "warn",
-            label: "Status",
-            render: (m) => (
-              <StatusPill tone={m.warning_level === "reached_100" ? "danger" : m.warning_level === "ok" ? "success" : "warning"}>
-                {m.warning_level === "reached_100"
-                  ? "100% limit reached"
-                  : m.warning_level === "warn_90"
-                    ? `${m.percent_used}% (near limit)`
-                    : m.warning_level === "warn_70"
-                      ? `${m.percent_used}% warning`
-                      : `${m.percent_used}% OK`}
-              </StatusPill>
-            ),
-          },
-          { key: "purchased", label: "Purchased credits left", align: "right", render: (m) => m.purchased_credits_remaining ?? "—" },
-          { key: "reset", label: "Resets", render: (m) => formatDate(m.period_end) },
-        ]}
-        renderCard={(m) => (
-          <RecordCard
-            icon={<Gauge size={18} weight="duotone" />}
-            reference={m.purchased_credits_remaining === undefined ? `Resets ${formatDate(m.period_end)}` : `${m.purchased_credits_remaining} purchased credits left`}
-            title={usageLabel(m)}
-            amount={`${m.consumed} / ${m.limit}`}
-            status={<StatusPill tone={m.warning_level === "reached_100" ? "danger" : "neutral"}>{m.percent_used}%</StatusPill>}
-          />
-        )}
-        empty={<EmptyState icon={Gauge} title="No usage to show" description="Usage counters appear as records and AI drafts are created." />}
-      />
-    </Page>
+    </SettingsPage>
   );
+}
+
+function stateLabel(state: string) {
+  if (state === "cancel_at_period_end") return "Cancelling";
+  if (state === "past_due") return "Payment due";
+  return capitalise(state.replaceAll("_", " "));
 }
 
 export function BillingOverviewPage() {

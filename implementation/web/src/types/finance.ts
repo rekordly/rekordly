@@ -1243,6 +1243,10 @@ export interface WorkspaceMemberRow {
   display_name?: string | null;
   role_code: string;
   role_name: string;
+  /** The member's sign-in email, when the API sends it. */
+  email?: string | null;
+  /** The payroll record this login belongs to, if linked. */
+  staff_member_id?: number | null;
 }
 
 export interface WorkspaceRoleRow {
@@ -1251,6 +1255,10 @@ export interface WorkspaceRoleRow {
   name: string;
   is_system: boolean;
   permissions: string[];
+  /** One line on what the role is for (custom roles). */
+  description?: string | null;
+  /** Active members with this role (when the API sends it). */
+  member_count?: number;
 }
 
 export interface WorkspaceInvitationRow {

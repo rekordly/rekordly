@@ -320,6 +320,10 @@ function scopedPut<T>(workspaceId: number, path: string, body: unknown): Promise
   return apiClient.put<unknown, T>(path, body, { headers: workspaceHeaders(workspaceId) });
 }
 
+function scopedDelete<T = unknown>(workspaceId: number, path: string): Promise<T> {
+  return apiClient.delete<T>(path, { headers: workspaceHeaders(workspaceId) });
+}
+
 function inferStoreSlugFromLocation(explicitSlug?: string): string | undefined {
   const trimmed = explicitSlug?.trim();
   if (trimmed) return trimmed;
@@ -887,6 +891,17 @@ export const financeApi = {
     apiClient.delete(`/api/v1/workspaces/${workspaceId}/invitations/${invitationId}`),
   updateRolePermissions: (workspaceId: number, roleId: number, permissions: string[]) =>
     scopedPatch<{ permissions: string[] }>(workspaceId, `/api/v1/settings/team/roles/${roleId}/permissions`, { permissions }),
+  // Custom roles and member management. See planning/59-team-roles-seats-backend-prompt.md for the contract.
+  createWorkspaceRole: (workspaceId: number, body: { name: string; description?: string; permissions: string[] }) =>
+    scopedPost<{ role: WorkspaceRoleRow }>(workspaceId, "/api/v1/settings/team/roles", body).then((r) => r.role),
+  updateWorkspaceRole: (workspaceId: number, roleId: number, body: { name?: string; description?: string }) =>
+    scopedPatch<{ role: WorkspaceRoleRow }>(workspaceId, `/api/v1/settings/team/roles/${roleId}`, body).then((r) => r.role),
+  deleteWorkspaceRole: (workspaceId: number, roleId: number) =>
+    scopedDelete(workspaceId, `/api/v1/settings/team/roles/${roleId}`),
+  updateMemberRole: (workspaceId: number, memberId: number, roleId: number) =>
+    scopedPatch<{ member: WorkspaceMemberRow }>(workspaceId, `/api/v1/settings/team/members/${memberId}/role`, { role_id: roleId }),
+  removeWorkspaceMember: (workspaceId: number, memberId: number) =>
+    scopedDelete(workspaceId, `/api/v1/settings/team/members/${memberId}`),
 
   listNotifications: (workspaceId: number) =>
     scopedGet<{ notifications: WorkspaceNotification[]; unread_count: number }>(workspaceId, "/api/v1/notifications"),

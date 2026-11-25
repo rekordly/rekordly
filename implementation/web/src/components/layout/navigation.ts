@@ -7,19 +7,23 @@ import {
   ArrowsLeftRight,
   ArrowUpRight,
   Bell,
+  Buildings,
   CashRegister,
   ChartLineUp,
   CreditCard,
-  Desktop,
   FileText,
   FolderSimple,
   GearSix,
   UserCircle,
   HandCoins,
   House,
+  IdentificationBadge,
   Lifebuoy,
+  LockKey,
   Package,
+  Percent,
   Receipt,
+  ShieldCheck,
   ShoppingCart,
   Sparkle,
   UsersFour,
@@ -249,33 +253,71 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
   ],
 };
 
-function workspaceSettingsGroup(mode: Exclude<ShellMode, "all">): NavGroup {
-  return {
-    title: "Manage",
-    items: [{
-      label: "Workspace settings",
-      href: "/settings",
-      icon: GearSix,
-      children: [
-        { label: "Workspace profile", href: "/settings" },
-        { label: "Features", href: "/settings/features" },
-        { label: "Charges", href: "/settings/charges" },
-        ...(mode === "business" ? [{ label: "Taxes", href: "/settings/taxes" }] : []),
-        { label: "Team & permissions", href: "/settings/team", permission: PERMISSIONS.SETTINGS_MANAGE },
-      ],
-    }],
-  };
+function workspaceSettingsGroup(): NavGroup {
+  // One sidebar entry; the pages are grouped inside Settings (see SETTINGS_NAV).
+  return { title: "Manage", items: [{ label: "Settings", href: "/settings", icon: GearSix }] };
 }
 
-/** Account pages live in the profile menu at the bottom of the sidebar. */
-const ACCOUNT_LINKS: (NavLink & { icon: PhosphorIcon })[] = [
-  { label: "Account profile", href: "/settings/account", icon: UserCircle },
-  { label: "Notifications", href: "/notifications", icon: Bell },
-  { label: "Plan & billing", href: "/billing", icon: CreditCard, permission: PERMISSIONS.BILLING_VIEW },
-  { label: "Pricing", href: "/plans", icon: SquaresFour, permission: PERMISSIONS.BILLING_VIEW },
-  { label: "Signed-in devices", href: "/settings/sessions", icon: Desktop },
-  { label: "Support", href: "/support", icon: Lifebuoy },
+export interface SettingsNavItem extends NavLink {
+  icon: PhosphorIcon;
+  /** Only in business workspaces. */
+  businessOnly?: boolean;
+}
+
+/** The menu inside Settings: account first, then the workspace, the team and billing. */
+const SETTINGS_NAV: { title: string; items: SettingsNavItem[] }[] = [
+  {
+    title: "Account",
+    items: [
+      { label: "Profile", href: "/settings/account", icon: UserCircle },
+      { label: "Security", href: "/settings/security", icon: ShieldCheck },
+      { label: "Privacy & data", href: "/settings/privacy", icon: LockKey },
+    ],
+  },
+  {
+    title: "Workspace",
+    items: [
+      { label: "General", href: "/settings", icon: Buildings },
+      { label: "Features", href: "/settings/features", icon: SquaresFour },
+      { label: "Charges", href: "/settings/charges", icon: Receipt },
+      { label: "Taxes", href: "/settings/taxes", icon: Percent, businessOnly: true },
+    ],
+  },
+  {
+    title: "Team",
+    items: [
+      { label: "Members", href: "/settings/team", icon: UsersThree, permission: PERMISSIONS.SETTINGS_MANAGE, businessOnly: true },
+      { label: "Roles & access", href: "/settings/roles", icon: IdentificationBadge, permission: PERMISSIONS.SETTINGS_MANAGE, businessOnly: true },
+    ],
+  },
+  {
+    title: "Billing",
+    items: [
+      { label: "Plan & billing", href: "/billing", icon: CreditCard, permission: PERMISSIONS.BILLING_VIEW },
+      { label: "Payments", href: "/billing/transactions", icon: Wallet, permission: PERMISSIONS.BILLING_VIEW_DOCUMENTS },
+      { label: "Receipts", href: "/billing/documents", icon: FileText, permission: PERMISSIONS.BILLING_VIEW_DOCUMENTS },
+    ],
+  },
 ];
+
+export function settingsNavigationFor(mode: ShellMode, can: (permission: Permission) => boolean) {
+  return SETTINGS_NAV
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => (!item.permission || can(item.permission)) && (!item.businessOnly || mode === "business")),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+/** The profile menu: kept short. Everything else lives in Settings. */
+const ACCOUNT_LINKS: (NavLink & { icon: PhosphorIcon })[] = [
+  { label: "Settings", href: "/settings/account", icon: GearSix },
+  { label: "Notifications", href: "/notifications", icon: Bell },
+  { label: "Help & support", href: "/support", icon: Lifebuoy },
+];
+
+/** Pricing stays reachable from Plan & billing and the command menu. */
+export const PRICING_HREF = "/plans";
 
 export function accountLinksFor(can: (permission: Permission) => boolean) {
   return ACCOUNT_LINKS.filter((link) => !link.permission || can(link.permission));
@@ -317,7 +359,7 @@ export function navigationFor(
 ): NavGroup[] {
   const allowed = (link: { permission?: Permission; module?: ModuleKey }) =>
     (!link.permission || can(link.permission)) && (!link.module || isOn(link.module));
-  const groups = mode === "all" ? NAVIGATION[mode] : [...NAVIGATION[mode], workspaceSettingsGroup(mode)];
+  const groups = mode === "all" ? NAVIGATION[mode] : [...NAVIGATION[mode], workspaceSettingsGroup()];
   return groups
     .map((group) => ({
       ...group,
@@ -347,7 +389,9 @@ export function modeLabel(mode: ShellMode): string {
 }
 
 function matches(pathname: string, href: string) {
-  return pathname === href || (href !== "/settings" && pathname.startsWith(`${href}/`));
+  // Settings lights up for every settings and billing page.
+  if (href === "/settings") return pathname === "/settings" || pathname.startsWith("/settings/") || pathname.startsWith("/billing") || pathname === "/plans";
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 /** The single most specific href in the menu that contains the path, so only one row lights up. */

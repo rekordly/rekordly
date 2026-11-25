@@ -16,7 +16,7 @@ export interface PlanVersion {
   version: number;
   display_name: string;
   subject_type: "personal" | "business";
-  billing_interval: "monthly" | "yearly" | "once";
+  billing_interval: BillingInterval;
   currency: string;
   price_minor: string;
   tax_behavior: string;
@@ -24,8 +24,21 @@ export interface PlanVersion {
   is_addon: boolean;
   addon_type: string;
   auto_renew_available?: boolean;
+  /** Numeric allowances, e.g. "business.staff.active.max": 5. -1 means unlimited. */
   limits?: Record<string, number>;
+  /** On/off features, e.g. "business.inventory.enabled": true. */
+  features?: Record<string, boolean>;
+  /** Groups the same plan across billing periods, e.g. "business_growth". */
+  tier_code?: string;
+  /** Order on the pricing page, lowest first. */
+  tier_rank?: number;
+  /** One short line under the plan name. */
+  description?: string;
+  /** Marks the plan most people should pick. */
+  is_popular?: boolean;
 }
+
+export type BillingInterval = "monthly" | "quarterly" | "half_yearly" | "yearly" | "once";
 
 export interface ResolvedEntitlement {
   feature_key: string;

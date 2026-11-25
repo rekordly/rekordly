@@ -10,7 +10,8 @@ import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
-import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
+import { EmptyState, StatusPill } from "@/components/ui/page";
+import { SettingsPage } from "@/components/ui/settings";
 import { RecordCard } from "@/components/ui/record-card";
 import { billingApi, billingKeys } from "@/lib/billing";
 import { formatDate } from "@/lib/format";
@@ -38,16 +39,14 @@ function BillingTransactionsContent({ workspaceId }: WorkspaceInfo) {
 
   if (!canViewDocs) {
     return (
-      <Page>
-        <PageHeader title="Billing Transactions" description="Rekordly subscription charges and refunds." />
+      <SettingsPage title="Payments" description="Rekordly subscription charges and refunds.">
         <Alert status="error" title="Permission required" description="Staff cannot view billing instruments or receipts by default (billing.view_documents required)." />
-      </Page>
+      </SettingsPage>
     );
   }
 
   return (
-    <Page>
-      <PageHeader title="Billing Transactions" description="Verified subscription charges, renewals, and refunds." />
+    <SettingsPage title="Payments" description="Verified subscription charges, renewals, and refunds.">
       <DataView<BillingTransaction>
         selectable={false}
         title="Transactions"
@@ -75,7 +74,7 @@ function BillingTransactionsContent({ workspaceId }: WorkspaceInfo) {
         )}
         empty={<EmptyState icon={Receipt} title="No billing transactions" description="No subscription charges have occurred yet." />}
       />
-    </Page>
+    </SettingsPage>
   );
 }
 
@@ -96,16 +95,14 @@ function BillingDocumentsContent({ workspaceId }: WorkspaceInfo) {
 
   if (!canViewDocs) {
     return (
-      <Page>
-        <PageHeader title="Billing Documents" description="Rekordly subscription receipts and invoices." />
+      <SettingsPage title="Receipts" description="Rekordly subscription receipts and invoices.">
         <Alert status="error" title="Permission required" description="Staff cannot view billing documents (billing.view_documents required)." />
-      </Page>
+      </SettingsPage>
     );
   }
 
   return (
-    <Page>
-      <PageHeader title="Billing Documents" description="Downloadable Rekordly receipts, separate from your Business customer invoices." />
+    <SettingsPage title="Receipts" description="Downloadable Rekordly receipts, separate from your Business customer invoices.">
       <DataView<BillingDocument>
         selectable={false}
         title="Documents"
@@ -142,7 +139,7 @@ function BillingDocumentsContent({ workspaceId }: WorkspaceInfo) {
         )}
         empty={<EmptyState icon={FileText} title="No billing documents yet" description="Receipts appear after verified subscription payments." />}
       />
-    </Page>
+    </SettingsPage>
   );
 }
 
@@ -193,24 +190,22 @@ function DowngradeImpactContent({ workspaceId }: WorkspaceInfo) {
 
   if (!canViewBilling) {
     return (
-      <Page>
-        <PageHeader title="Downgrade Impact" description="Preview restrictions before changing plans." />
+      <SettingsPage title="Downgrade preview" description="Preview restrictions before changing plans.">
         <Alert status="error" title="Permission required" description="You lack billing.view permission." />
-      </Page>
+      </SettingsPage>
     );
   }
 
   return (
-    <Page>
-      <PageHeader
-        title="Downgrade Impact & Data Preservation"
-        description="Downgrade restricts new capacity above target limits — it never deletes journals, transactions, invoices, customers, or files."
-        actions={
-          <Link href="/reports/accounting">
-            <AppButton variant="tertiary" label="Export all records" />
-          </Link>
-        }
-      />
+    <SettingsPage
+      title="Downgrade preview"
+      description="A downgrade limits new records above the new plan's limits. It never deletes anything."
+      actions={
+        <Link href="/reports/accounting">
+          <AppButton variant="tertiary" label="Export all records" />
+        </Link>
+      }
+    >
 
       <div className="rounded-xl border border-default-200 bg-content1 p-4 space-y-3">
         <label className="block text-sm space-y-1">
@@ -261,7 +256,7 @@ function DowngradeImpactContent({ workspaceId }: WorkspaceInfo) {
           </div>
         ) : null}
       </div>
-    </Page>
+    </SettingsPage>
   );
 }
 
@@ -282,18 +277,16 @@ function EntitlementsMatrixContent({ workspaceId }: WorkspaceInfo) {
 
   if (!canViewBilling) {
     return (
-      <Page>
-        <PageHeader title="Entitlements" description="Server-resolved feature keys." />
+      <SettingsPage title="Plan features" description="Server-resolved feature keys.">
         <Alert status="error" title="Permission required" description="You lack billing.view permission." />
-      </Page>
+      </SettingsPage>
     );
   }
 
   const rows = Object.values(snapQ.data?.features ?? {});
 
   return (
-    <Page>
-      <PageHeader title="Feature Entitlements" description="Authoritative server-resolved feature keys for this workspace." />
+    <SettingsPage title="Plan features" description="Authoritative server-resolved feature keys for this workspace.">
       <DataView
         selectable={false}
         title="Resolved feature keys"
@@ -330,7 +323,7 @@ function EntitlementsMatrixContent({ workspaceId }: WorkspaceInfo) {
         )}
         empty={<EmptyState icon={ShieldCheck} title="No entitlements loaded" description="Select a workspace to inspect entitlements." />}
       />
-    </Page>
+    </SettingsPage>
   );
 }
 

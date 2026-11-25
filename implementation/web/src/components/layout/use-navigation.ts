@@ -8,7 +8,7 @@ import {
   useActiveWorkspace,
 } from "@/stores/workspace-store";
 
-import { accountLinksFor, addActionsFor, navigationFor } from "./navigation";
+import { accountLinksFor, addActionsFor, navigationFor, settingsNavigationFor } from "./navigation";
 
 /** Navigation and add actions for the workspace in view, filtered by its permissions and switched-on features. */
 export function useNavigation() {
@@ -30,4 +30,13 @@ export function useNavigation() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scope, modules],
   );
+}
+
+/** The grouped menu inside Settings for the workspace in view. */
+export function useSettingsNavigation() {
+  const scope = useActiveWorkspace();
+  return useMemo(() => {
+    const mode = scope.mode === "all" ? "personal" : scope.mode;
+    return settingsNavigationFor(mode, (permission: string) => hasWorkspacePermission(scope, permission));
+  }, [scope]);
 }

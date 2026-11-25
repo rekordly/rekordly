@@ -1,16 +1,21 @@
 "use client";
 
+// Pricing: one column per plan (price, one line, one button) above a feature
+// table grouped into Usage, Team and Features. The billing period switch shows
+// only the periods the catalogue offers, each with its saving against monthly.
+
 import { toast } from "@heroui/react";
-import { ArrowLeft, Check, CreditCard } from "@phosphor-icons/react";
+import { ArrowLeft, CheckCircle, CreditCard, XCircle } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
-import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
+import { EmptyState, Page, Segmented, StatusPill } from "@/components/ui/page";
 import { billingApi, billingKeys } from "@/lib/billing";
+import { INTERVALS, intervalInfo, isFree, monthlyEquivalentMinor, planName, savingPercent, tierOf, type RecurringInterval } from "@/lib/billing-plans";
 import { formatMinorAmount } from "@/lib/money";
 import { PERMISSIONS } from "@/lib/permissions-catalog";
 import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-store";
@@ -18,29 +23,61 @@ import type { PlanVersion } from "@/types/billing";
 
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
 
-const planLimitLabels = [
-  ["records.confirmed.monthly", "Records per month"],
-  ["ai.draft.monthly", "AI drafts per month"],
-  ["business.staff.active.max", "Staff seats"],
-  ["business.outlets.active.max", "Outlets"],
-] as const;
+type Subject = "personal" | "business";
 
-type BillingCycle = "monthly" | "yearly";
+type Row = { key: string; label: string; format?: (value: number) => string };
+const GROUPS: { title: string; rows: Row[] }[] = [
+  {
+    title: "Usage",
+    rows: [
+      { key: "records.confirmed.monthly", label: "Records a month" },
+      { key: "ai.draft.monthly", label: "AI credits a month" },
+      { key: "accounts.active.max", label: "Money accounts" },
+      { key: "budgets.active.max", label: "Budgets" },
+      { key: "attachments.storage.bytes", label: "Receipt storage", format: (bytes) => (bytes >= 1024 ** 3 ? `${Math.round(bytes / 1024 ** 3)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`) },
+      { key: "history.interactive.months", label: "History you can browse", format: (months) => (months % 12 === 0 ? `${months / 12} ${months === 12 ? "year" : "years"}` : `${months} months`) },
+    ],
+  },
+  {
+    title: "Team & locations",
+    rows: [
+      { key: "business.staff.active.max", label: "Staff logins" },
+      { key: "business.outlets.active.max", label: "Outlets" },
+      { key: "business.owned.max", label: "Businesses" },
+    ],
+  },
+  {
+    title: "Features",
+    rows: [
+      { key: "csv.import.enabled", label: "Import from CSV" },
+      { key: "business.inventory.enabled", label: "Inventory" },
+      { key: "business.procurement.enabled", label: "Purchases & suppliers" },
+      { key: "business.reports.financial", label: "Financial statements" },
+      { key: "business.tax_readiness.enabled", label: "Tax & VAT" },
+      { key: "business.storefront.enabled", label: "Online store" },
+      { key: "business.ai_document_draft.enabled", label: "AI invoice drafting" },
+      { key: "reports.personal.advanced", label: "Advanced reports" },
+      { key: "personal.loans.enabled", label: "Loans" },
+      { key: "personal.investments.enabled", label: "Investments" },
+      { key: "personal.insights.enabled", label: "Insights" },
+    ],
+  },
+];
 
-function planName(plan: PlanVersion) {
-  return plan.display_name.replace(/\s*\((monthly|yearly|annual)\)$/i, "");
+function valueOf(plan: PlanVersion, key: string): number | boolean | undefined {
+  return plan.features?.[key] ?? plan.limits?.[key];
 }
 
-function Price({ plan }: { plan: PlanVersion }) {
-  const interval = plan.billing_interval === "yearly" ? "/ year" : plan.billing_interval === "monthly" ? "/ month" : "one-time";
-  return (
-    <p className="flex flex-wrap items-baseline gap-x-1.5">
-      <span className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
-        {formatMinorAmount(plan.price_minor, plan.currency, 2)}
-      </span>
-      {BigInt(plan.price_minor) > BigInt(0) && <span className="text-xs font-normal text-muted">{interval}</span>}
-    </p>
-  );
+function Cell({ value, format }: { value: number | boolean | undefined; format?: (value: number) => string }) {
+  if (value === undefined) return <span className="text-muted" aria-label="Not included">—</span>;
+  if (typeof value === "boolean") {
+    return value
+      ? <CheckCircle size={18} weight="fill" className="text-success" aria-label="Included" />
+      : <XCircle size={18} weight="fill" className="text-danger/70" aria-label="Not included" />;
+  }
+  if (value < 0) return <span className="font-medium">Unlimited</span>;
+  if (value === 0) return <XCircle size={18} weight="fill" className="text-danger/70" aria-label="Not included" />;
+  return <span className="font-medium">{format ? format(value) : value.toLocaleString()}</span>;
 }
 
 function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
@@ -49,31 +86,19 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
   const canViewBilling = hasWorkspacePermission(scope, PERMISSIONS.BILLING_VIEW);
   const canManagePlan = hasWorkspacePermission(scope, PERMISSIONS.BILLING_MANAGE_PLAN);
 
-  const modeQ = useQuery({
-    queryKey: billingKeys.commercialMode(),
-    queryFn: () => billingApi.getCommercialMode(),
-  });
-
-  const plansQ = useQuery({
-    queryKey: billingKeys.plans(),
-    queryFn: () => billingApi.listPlans(),
-  });
-
+  const modeQ = useQuery({ queryKey: billingKeys.commercialMode(), queryFn: () => billingApi.getCommercialMode() });
+  const plansQ = useQuery({ queryKey: billingKeys.plans(), queryFn: () => billingApi.listPlans() });
   const subjectQ = useQuery({
     queryKey: billingKeys.workspaceSubject(workspaceId),
     queryFn: () => billingApi.getWorkspaceBillingSubject(workspaceId),
     enabled: canViewBilling,
   });
-
   const subjectId = subjectQ.data?.subject.id;
-  const subscriptionQ = useQuery({
-    queryKey: billingKeys.subscription(subjectId ?? 0),
-    queryFn: () => billingApi.getSubscription(subjectId!),
-    enabled: Boolean(subjectId),
-  });
+  const subscriptionQ = useQuery({ queryKey: billingKeys.subscription(subjectId ?? 0), queryFn: () => billingApi.getSubscription(subjectId!), enabled: Boolean(subjectId) });
 
-  const [selectedCycle, setSelectedCycle] = useState<BillingCycle | null>(null);
-  const [mobilePlanCode, setMobilePlanCode] = useState<string | null>(null);
+  const [subjectChoice, setSubjectChoice] = useState<Subject | null>(null);
+  const [selectedCycle, setSelectedCycle] = useState<RecurringInterval | null>(null);
+  const [mobileTier, setMobileTier] = useState<string | null>(null);
   const [autoRenewPlan, setAutoRenewPlan] = useState<number | null>(null);
 
   const checkoutMut = useMutation({
@@ -83,18 +108,18 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
       if (intent.authorization_url) {
         window.location.href = intent.authorization_url;
       } else {
-        toast.success(`Checkout intent ${intent.reference} created`);
+        toast.success(`Checkout ${intent.reference} created`);
         router.push(`/billing/checkout?intentId=${intent.id}`);
       }
     },
-    onError: (err) => toast.danger(err instanceof Error ? err.message : "Checkout unavailable"),
+    onError: (err) => toast.danger(err instanceof Error ? err.message : "Checkout isn't available right now"),
   });
 
   if (!canViewBilling) {
     return (
-      <Page>
-        <PageHeader title="Pricing" />
-        <Alert status="error" title="Permission required" description="You need billing access to view workspace pricing." />
+      <Page className="max-w-[1100px]">
+        <h1 className="font-heading text-3xl font-semibold">Pricing</h1>
+        <Alert status="error" title="Permission required" description="Ask the owner for billing access to see plans." />
       </Page>
     );
   }
@@ -102,164 +127,201 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
   const checkoutEnabled = modeQ.data?.checkout_enabled ?? false;
   const subscription = subscriptionQ.data?.subscription;
   const currentPlanId = subscription?.plan_version_id;
-  const subjectType = subjectQ.data?.subject.subject_type;
-  const workspacePlans = subjectType
-    ? (plansQ.data ?? []).filter((plan) => plan.subject_type === subjectType || plan.plan_code === "free")
-    : [];
+  const workspaceSubject = subjectQ.data?.subject.subject_type;
+  const subject: Subject = subjectChoice ?? workspaceSubject ?? (scope.mode === "business" ? "business" : "personal");
+  const allPlans = (plansQ.data ?? []).filter((plan) => plan.is_available !== false);
+  const subjectPlans = allPlans.filter((plan) => plan.subject_type === subject || plan.plan_code === "free");
+  const basePlans = subjectPlans.filter((plan) => !plan.is_addon);
 
-  const cycle = selectedCycle ?? (subscription?.billing_interval === "yearly" ? "yearly" : "monthly");
-  const plans = workspacePlans
-    .filter((plan) => !plan.is_addon && (plan.plan_code === "free" || plan.billing_interval === cycle))
-    .sort((left, right) => left.plan_code === "free" ? -1 : right.plan_code === "free" ? 1 : left.display_name.localeCompare(right.display_name));
-  const mobilePlan = plans.find((plan) => plan.plan_code === mobilePlanCode) ?? plans.find((plan) => plan.id === currentPlanId) ?? plans[0];
-  const addOns = workspacePlans.filter((plan) => plan.is_addon);
-  const comparisonRows = planLimitLabels.filter(([key]) => plans.some((plan) => plan.limits?.[key] !== undefined));
+  // Periods on offer for this kind of workspace, in a fixed order.
+  const offered = INTERVALS.filter((interval) => basePlans.some((plan) => !isFree(plan) && plan.billing_interval === interval.key));
+  const currentInterval = offered.find((interval) => interval.key === subscription?.billing_interval)?.key;
+  const cycle: RecurringInterval = selectedCycle && offered.some((interval) => interval.key === selectedCycle) ? selectedCycle : currentInterval ?? offered[0]?.key ?? "monthly";
+
+  const monthlyByTier = new Map(basePlans.filter((plan) => plan.billing_interval === "monthly").map((plan) => [tierOf(plan), plan]));
+  const bestSaving = (interval: RecurringInterval) =>
+    Math.max(0, ...basePlans.filter((plan) => plan.billing_interval === interval).map((plan) => savingPercent(plan, monthlyByTier.get(tierOf(plan)))));
+
+  const plans = basePlans
+    .filter((plan) => isFree(plan) || plan.billing_interval === cycle)
+    .filter((plan, index, list) => list.findIndex((other) => tierOf(other) === tierOf(plan)) === index)
+    .sort((left, right) => (left.tier_rank ?? Number.MAX_SAFE_INTEGER) - (right.tier_rank ?? Number.MAX_SAFE_INTEGER) || Number(BigInt(left.price_minor) - BigInt(right.price_minor)));
+  const paid = plans.filter((plan) => !isFree(plan));
+  const popularId = (plans.find((plan) => plan.is_popular) ?? (paid.length >= 3 ? paid[1] : undefined))?.id;
+  const mobilePlan = plans.find((plan) => tierOf(plan) === mobileTier) ?? plans.find((plan) => plan.id === currentPlanId) ?? plans.find((plan) => plan.id === popularId) ?? plans[0];
+  const addOns = subjectPlans.filter((plan) => plan.is_addon);
+  const groups = GROUPS.map((group) => ({ ...group, rows: group.rows.filter((row) => plans.some((plan) => valueOf(plan, row.key) !== undefined)) })).filter((group) => group.rows.length > 0);
   const hasError = plansQ.isError || subjectQ.isError || subscriptionQ.isError;
   const isLoading = plansQ.isPending || subjectQ.isPending || (Boolean(subjectId) && subscriptionQ.isPending);
+  const otherSubject = Boolean(workspaceSubject) && subject !== workspaceSubject;
+  const hide = (plan: PlanVersion) => (mobilePlan && plan.id !== mobilePlan.id ? "hidden md:table-cell" : "");
 
   const renderPlanAction = (plan: PlanVersion) => {
     const isCurrent = currentPlanId === plan.id;
     const canRecover = isCurrent && (subscription?.state === "expired" || subscription?.state === "past_due" || subscription?.state === "grace");
-    if (isCurrent && !canRecover) {
-      return <StatusPill tone="success">Current plan</StatusPill>;
-    }
+    if (isCurrent && !canRecover) return <div className="flex h-10 items-center justify-center rounded-full bg-surface-tertiary text-[13px] font-medium text-muted">Current plan</div>;
+    if (otherSubject) return <p className="text-[12px] text-muted">Switch to a {subject} workspace to choose this.</p>;
     if (!canManagePlan || !checkoutEnabled || !subscription) return null;
-    if (BigInt(plan.price_minor) === BigInt(0)) {
-      return <AppButton size="sm" variant="secondary" label="Review downgrade" onPress={() => router.push("/billing/downgrade")} />;
-    }
+    if (isFree(plan)) return <AppButton fullWidth variant="secondary" label="Move to Free" onPress={() => router.push("/billing/downgrade")} />;
     if (plan.addon_type === "ai_credit_pack" && (subscriptionQ.data?.features["ai.draft.monthly"]?.int_value ?? 0) <= 0) {
-      return <StatusPill tone="neutral">Requires AI draft access</StatusPill>;
+      return <StatusPill tone="neutral">Needs a plan with AI</StatusPill>;
     }
     const canAutoRenew = modeQ.data?.mode === "paid_pilot" && plan.auto_renew_available && Boolean(subjectQ.data?.subject.billing_email);
     return (
-      <div className="flex flex-col items-start gap-3">
-        {canAutoRenew ? (
-          <label className="inline-flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-4 shrink-0 accent-accent"
-              checked={autoRenewPlan === plan.id}
-              disabled={checkoutMut.isPending}
-              onChange={(event) => setAutoRenewPlan(event.target.checked ? plan.id : null)}
-            />
-            Renew automatically each {plan.billing_interval === "yearly" ? "year" : "month"}
-          </label>
-        ) : null}
+      <div className="space-y-2">
         <AppButton
-          size="sm"
-          startContent={<CreditCard size={14} />}
-          label={canRecover ? "Restore paid access" : plan.is_addon ? "Buy add-on" : "Choose plan"}
+          fullWidth
+          variant={plan.id === popularId || plan.is_addon ? "primary" : "secondary"}
+          startContent={<CreditCard size={15} />}
+          label={canRecover ? "Restore plan" : plan.is_addon ? "Buy" : "Choose plan"}
           isLoading={checkoutMut.isPending && checkoutMut.variables === plan.id}
           isDisabled={checkoutMut.isPending && checkoutMut.variables !== plan.id}
           onPress={() => checkoutMut.mutate(plan.id)}
         />
+        {canAutoRenew ? (
+          <label className="flex items-center justify-center gap-2 text-[12px] text-muted">
+            <input type="checkbox" className="size-3.5 accent-[var(--primary)]" checked={autoRenewPlan === plan.id} disabled={checkoutMut.isPending}
+              onChange={(event) => setAutoRenewPlan(event.target.checked ? plan.id : null)} />
+            Renew automatically
+          </label>
+        ) : null}
       </div>
     );
   };
 
   return (
-    <Page className="max-w-[1100px]">
-      <Link href="/billing" className="inline-flex items-center gap-2 text-sm text-muted hover:text-foreground">
+    <Page className="max-w-[1120px]">
+      <Link href="/billing" className="inline-flex items-center gap-2 text-[13px] text-muted hover:text-foreground">
         <ArrowLeft aria-hidden="true" /> Plan &amp; billing
       </Link>
 
-      <header className="flex flex-wrap items-end justify-between gap-5 pb-1">
+      <header className="mx-auto max-w-2xl space-y-5 text-center">
         <div>
-          <h1 className="font-heading text-4xl font-semibold tracking-tight sm:text-5xl">Pricing</h1>
-          <p className="mt-3 text-sm text-muted">
-            Compare plans for {scope.active?.name ?? "this workspace"}.
-          </p>
+          <h1 className="font-heading text-[34px] font-semibold tracking-[-0.03em] sm:text-[44px]">Simple pricing. No hidden fees.</h1>
+          <p className="mt-2 text-[15px] text-muted">Start free. Upgrade when you need more records, AI credits or staff logins.</p>
         </div>
-        <Segmented
-          aria-label="Billing cycle"
-          options={[{ key: "monthly", label: "Monthly" }, { key: "yearly", label: "Yearly" }]}
-          value={cycle}
-          onChange={setSelectedCycle}
-        />
+        <div className="flex flex-col items-center gap-3">
+          <Segmented aria-label="Workspace type" options={[{ key: "personal", label: "Personal" }, { key: "business", label: "Business" }]} value={subject} onChange={(next) => { setSubjectChoice(next as Subject); setMobileTier(null); }} />
+          {offered.length > 1 ? (
+            <div role="group" aria-label="Billing cycle" className="inline-flex flex-wrap justify-center gap-1 rounded-full border border-border bg-surface p-1">
+              {offered.map((interval) => {
+                const saving = bestSaving(interval.key);
+                const active = interval.key === cycle;
+                return (
+                  <button key={interval.key} type="button" aria-pressed={active} onClick={() => setSelectedCycle(interval.key)}
+                    className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-[13px] font-medium transition-colors ${active ? "bg-foreground text-background" : "text-muted hover:text-foreground"}`}>
+                    {interval.label}
+                    {saving > 0 ? <span className={`rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold ${active ? "bg-background/20" : "bg-primary-soft text-primary"}`}>−{saving}%</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
       </header>
 
-      {modeQ.isError && <Alert status="error" description="Unable to check whether checkout is available." />}
-      {modeQ.data && !checkoutEnabled && <Alert status="info" description="Paid checkout is currently closed. You can still compare prices and allowances." />}
+      {modeQ.isError ? <Alert status="error" description="Couldn't check whether checkout is open." /> : null}
+      {modeQ.data && !checkoutEnabled ? <Alert status="info" description="Paid checkout is closed for now. You can still compare plans." /> : null}
 
-      <section className="rounded-3xl border border-border bg-surface" aria-label="Compare plans">
+      <section aria-label="Compare plans" className="overflow-hidden rounded-3xl border border-border bg-surface">
         {hasError ? (
-          <div className="p-6"><Alert status="error" description="Unable to load pricing. Refresh the page to try again." /></div>
+          <div className="p-6"><Alert status="error" description="Couldn't load plans. Refresh to try again." /></div>
         ) : isLoading ? (
-          <p role="status" className="p-6 text-sm text-muted">Loading plans…</p>
+          <div role="status" aria-label="Loading plans" className="grid gap-4 p-6 md:grid-cols-4">{[0, 1, 2, 3].map((item) => <div key={item} className="h-48 animate-pulse rounded-2xl bg-surface-secondary" />)}</div>
         ) : plans.length === 0 ? (
-          <EmptyState icon={CreditCard} title="No plans available" description="Try another billing cycle." />
+          <EmptyState icon={CreditCard} title="No plans to show" description="Try another billing period." />
         ) : (
-          <div>
-            {plans.length > 1 && (
-              <div className="border-b border-border/70 p-3 md:hidden">
-                <Segmented
-                  aria-label="Plan to compare"
-                  options={plans.map((plan) => ({ key: plan.plan_code, label: planName(plan) }))}
-                  value={mobilePlan.plan_code}
-                  onChange={setMobilePlanCode}
-                />
+          <>
+            {plans.length > 1 ? (
+              <div className="border-b border-border p-3 md:hidden">
+                <Segmented aria-label="Plan to see" options={plans.map((plan) => ({ key: tierOf(plan), label: planName(plan) }))} value={mobilePlan ? tierOf(mobilePlan) : ""} onChange={setMobileTier} />
               </div>
-            )}
-            <div role="region" aria-label="Plan prices and allowances" tabIndex={0} className="overflow-x-auto">
+            ) : null}
+            <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="align-top">
-                    <th scope="col" className="w-[40%] p-3 md:w-[23%] align-bottom text-xs font-semibold text-muted sm:px-6 sm:pb-5">
-                      What’s included
+                    <th scope="col" className="w-[44%] p-5 align-bottom text-[12px] font-medium text-muted sm:p-6 md:w-[24%]">
+                      <span className="sr-only">Feature</span>
                     </th>
-                    {plans.map((plan) => (
-                      <th key={plan.id} scope="col" className={`min-w-36 p-3 font-normal sm:p-6 md:table-cell md:min-w-52 ${plan.id !== mobilePlan.id ? "hidden" : ""}`}>
-                        <div className="space-y-3">
-                          <div className="flex items-center gap-2">
-                            <span className={`size-2 shrink-0 rounded-full ${plan.plan_code === "free" ? "bg-muted" : "bg-accent"}`} aria-hidden="true" />
-                            <span className="font-heading text-base font-semibold">{planName(plan)}</span>
+                    {plans.map((plan) => {
+                      const monthly = monthlyByTier.get(tierOf(plan));
+                      const saving = savingPercent(plan, monthly);
+                      const period = intervalInfo(plan.billing_interval);
+                      const popular = plan.id === popularId;
+                      return (
+                        <th key={plan.id} scope="col" className={`p-5 font-normal sm:p-6 ${popular ? "bg-primary-soft/35" : ""} ${hide(plan)}`}>
+                          <div className="flex h-full flex-col gap-4">
+                            <div>
+                              <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
+                                {planName(plan)}
+                                {popular ? <span className="rounded-full bg-primary px-2 py-0.5 text-[10.5px] font-semibold text-white">Popular</span> : null}
+                              </p>
+                              {plan.description ? <p className="mt-1 text-[12.5px] leading-snug text-muted">{plan.description}</p> : null}
+                            </div>
+                            <div>
+                              <p className="flex flex-wrap items-baseline gap-x-1">
+                                <span className="font-heading text-[28px] font-semibold tracking-[-0.02em]">{formatMinorAmount(plan.price_minor, plan.currency, 0)}</span>
+                                {!isFree(plan) && period ? <span className="text-[12.5px] text-muted">/ {period.short}</span> : null}
+                              </p>
+                              <p className="mt-0.5 min-h-[18px] text-[12px] text-muted">
+                                {isFree(plan) ? "Free forever" : period && period.months > 1 ? `${formatMinorAmount(monthlyEquivalentMinor(plan), plan.currency, 0)} / month${saving > 0 ? ` · save ${saving}%` : ""}` : ""}
+                              </p>
+                            </div>
+                            <div className="mt-auto">{renderPlanAction(plan)}</div>
                           </div>
-                          <Price plan={plan} />
-                          <div className="min-h-8">{renderPlanAction(plan)}</div>
-                        </div>
-                      </th>
-                    ))}
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody>
-                  {comparisonRows.map(([key, label]) => (
-                    <tr key={key} className="border-t border-border/70">
-                      <th scope="row" className="px-3 py-4 text-xs font-medium sm:px-6 sm:text-sm">{label}</th>
-                      {plans.map((plan) => (
-                        <td key={plan.id} className={`px-3 py-4 text-sm tabular-nums sm:px-6 md:table-cell ${plan.id !== mobilePlan.id ? "hidden" : ""}`}>
-                          {plan.limits?.[key]?.toLocaleString() ?? <span className="text-muted" aria-label="No allowance listed">—</span>}
-                        </td>
+                  {groups.map((group) => (
+                    <Fragment key={group.title}>
+                      <tr className="border-t border-border">
+                        <th scope="colgroup" colSpan={plans.length + 1} className="px-5 pt-6 pb-2 text-[13px] font-semibold text-primary sm:px-6">{group.title}</th>
+                      </tr>
+                      {group.rows.map((row) => (
+                        <tr key={row.key} className="border-t border-border/60">
+                          <th scope="row" className="px-5 py-3.5 text-[13.5px] font-normal sm:px-6">{row.label}</th>
+                          {plans.map((plan) => (
+                            <td key={plan.id} className={`px-5 py-3.5 text-[13.5px] tabular sm:px-6 ${plan.id === popularId ? "bg-primary-soft/35" : ""} ${hide(plan)}`}>
+                              <Cell value={valueOf(plan, row.key)} format={row.format} />
+                            </td>
+                          ))}
+                        </tr>
                       ))}
-                    </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
+          </>
         )}
       </section>
 
-      {!hasError && !isLoading && addOns.length > 0 && (
-        <section className="space-y-4" aria-labelledby="pricing-add-ons">
-          <h2 id="pricing-add-ons" className="font-heading text-xl font-semibold">Add-ons</h2>
-          <div className="divide-y divide-border/70 rounded-3xl border border-border bg-surface">
+      {!hasError && !isLoading && addOns.length > 0 ? (
+        <section className="space-y-3" aria-labelledby="pricing-add-ons">
+          <div>
+            <h2 id="pricing-add-ons" className="text-[18px] font-semibold">Add-ons</h2>
+            <p className="mt-0.5 text-[13.5px] text-muted">Add more when you need it, without changing plan.</p>
+          </div>
+          <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
             {addOns.map((plan) => (
-              <div key={plan.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6">
-                <div className="space-y-1">
-                  <p className="flex items-center gap-2 text-sm font-medium">
-                    <Check size={15} className="text-accent" aria-hidden="true" /> {planName(plan)}
-                  </p>
-                  <p className="text-sm text-muted">
-                    {formatMinorAmount(plan.price_minor, plan.currency, 2)}
-                    {plan.billing_interval === "once" ? " one-time" : plan.billing_interval === "yearly" ? " / year" : " / month"}
+              <div key={plan.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+                <div>
+                  <p className="text-[14px] font-medium">{planName(plan)}</p>
+                  <p className="text-[13px] text-muted">
+                    {formatMinorAmount(plan.price_minor, plan.currency, 0)}
+                    {plan.billing_interval === "once" ? " one-time" : ` / ${intervalInfo(plan.billing_interval)?.short ?? "month"}`}
                   </p>
                 </div>
-                {renderPlanAction(plan)}
+                <div className="w-full sm:w-40">{renderPlanAction(plan)}</div>
               </div>
             ))}
           </div>
         </section>
-      )}
+      ) : null}
     </Page>
   );
 }

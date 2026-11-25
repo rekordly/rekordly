@@ -310,8 +310,15 @@ function SidebarContent({ collapsed, onNavigate, onClose }: { collapsed: boolean
                 </>
               )}
             </Dropdown.Trigger>
-            <Dropdown.Popover placement="top end" className="min-w-[210px] rounded-xl bg-overlay p-1">
-              <Dropdown.Menu
+            <Dropdown.Popover placement="top end" className="w-[232px] rounded-xl bg-overlay p-1">
+              <div className="flex items-center gap-2.5 border-b border-border px-2.5 pt-1.5 pb-2.5">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-tertiary text-[12px] font-bold" aria-hidden="true">{initials}</span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] font-semibold">{user?.display_name || "Account"}</span>
+                  <span className="block truncate text-[11.5px] text-muted">{scope.active?.name ?? "Rekordly"}</span>
+                </span>
+              </div>
+              <Dropdown.Menu className="pt-1"
                 aria-label="Account"
                 onAction={(key) => {
                   const link = accountLinks.find((item) => item.href === String(key));

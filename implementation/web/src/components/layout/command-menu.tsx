@@ -1,11 +1,12 @@
 "use client";
 
 import { Kbd, Modal } from "@heroui/react";
-import { ArrowUpRight, MagnifyingGlass, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { ArrowUpRight, MagnifyingGlass, SquaresFour, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import { useNavigation } from "./use-navigation";
+import { PRICING_HREF } from "./navigation";
+import { useNavigation, useSettingsNavigation } from "./use-navigation";
 import { useUIStore } from "@/stores/ui-store";
 
 interface Command {
@@ -19,6 +20,7 @@ interface Command {
 export function CommandMenu() {
   const router = useRouter();
   const { groups, addActions, accountLinks } = useNavigation();
+  const settingsGroups = useSettingsNavigation();
   const open = useUIStore((state) => state.isCommandMenuOpen);
   const setOpen = useUIStore((state) => state.setCommandMenuOpen);
   const [query, setQuery] = useState("");
@@ -38,7 +40,13 @@ export function CommandMenu() {
             : [{ key: `nav-${item.href}`, label: item.label, description: group.title, href: item.href, icon: item.icon }],
         ),
       ),
-      ...accountLinks.map((link) => ({
+      ...settingsGroups.flatMap((group) =>
+        group.items.map((item) => ({ key: `settings-${item.href}`, label: item.label, description: `Settings · ${group.title}`, href: item.href, icon: item.icon })),
+      ),
+      ...(settingsGroups.some((group) => group.items.some((item) => item.href === "/billing"))
+        ? [{ key: "nav-pricing", label: "Pricing", description: "Compare plans", href: PRICING_HREF, icon: SquaresFour }]
+        : []),
+      ...accountLinks.filter((link) => link.href !== "/settings/account").map((link) => ({
         key: `nav-${link.href}`,
         label: link.label,
         description: "Account",
@@ -53,7 +61,7 @@ export function CommandMenu() {
         icon: action.icon,
       })),
     ],
-    [accountLinks, addActions, groups],
+    [accountLinks, addActions, groups, settingsGroups],
   );
 
   const visible = useMemo(
