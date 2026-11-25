@@ -4,10 +4,10 @@ import { PaymentFields } from "@/components/ui/payment-fields";
 
 import { toast } from "@heroui/react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, ArrowRight, ArrowsLeftRight, Minus, Money, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { Minus, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { Fragment, useId, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 
 import { Alert } from "@/components/ui/alert";
@@ -16,13 +16,11 @@ import { AppSwitch } from "@/components/ui/app-switch";
 import { AppInput } from "@/components/ui/app-input";
 import { AppSelect } from "@/components/ui/app-select";
 import { AppTextarea } from "@/components/ui/app-textarea";
-import { DashboardCard } from "@/components/ui/dashboard-card";
 import { CategoryFields, resolveCategoryEntry } from "@/components/features/finance/category-fields";
 import { chargesForSubmit, PaymentChargesField, type FormCharge } from "@/components/features/payment-charges-field";
 import { lineTotal, toMinor } from "@/components/pickers/line-items-field";
 import { RecordFormFlow, SummaryPanel } from "@/components/ui/form-kit";
 import { MoneyInput } from "@/components/ui/money-input";
-import { Segmented } from "@/components/ui/page";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { formatDraftAmount, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
 import { moneyCaptureSchema, type MoneyCaptureValues } from "@/lib/schemas/money.schemas";
@@ -31,12 +29,6 @@ import { useActiveWorkspace } from "@/stores/workspace-store";
 import type { MoneyCategory } from "@/types/finance";
 
 import { useJobCost } from "./jobs/job-cost-field";
-
-const DIRECTION_OPTIONS = [
-  { key: "money_in", label: "Income" },
-  { key: "money_out", label: "Expense" },
-  { key: "transfer", label: "Transfer" },
-] as const;
 
 interface NonStockItem {
   id: string;
@@ -222,20 +214,12 @@ function NonStockItemFormFields({
 
 export type CaptureDirection = MoneyCaptureValues["direction"];
 
+/** The staged record page for income (/income/new), expenses (/expenses/new) and transfers (/transfers/new). */
 export function MoneyCaptureForm({
-  onCreated,
-  onCancel,
-  bare = false,
-  recordPage = false,
   initialJobId = null,
   businessExpense = false,
   initialDirection = "money_out",
 }: {
-  onCreated?: () => void;
-  onCancel?: () => void;
-  /** Render without its own card, for use inside a drawer. */
-  bare?: boolean;
-  recordPage?: boolean;
   initialJobId?: string | null;
   businessExpense?: boolean;
   initialDirection?: CaptureDirection;
@@ -261,10 +245,6 @@ export function MoneyCaptureForm({
       key={workspaceId}
       workspaceId={workspaceId}
       isBusiness={isBusiness}
-      onCreated={onCreated}
-      onCancel={onCancel}
-      bare={bare}
-      recordPage={recordPage}
       initialDirection={initialDirection}
       initialJobId={initialJobId}
       businessExpense={isBusiness}
@@ -275,10 +255,6 @@ export function MoneyCaptureForm({
 function CaptureForm({
   workspaceId,
   isBusiness,
-  onCreated,
-  onCancel,
-  bare,
-  recordPage,
   initialDirection,
   initialJobId,
   businessExpense,
@@ -287,19 +263,16 @@ function CaptureForm({
   isBusiness: boolean;
   initialJobId: string | null;
   businessExpense: boolean;
-  onCreated?: () => void;
-  onCancel?: () => void;
-  bare: boolean;
-  recordPage: boolean;
   initialDirection: CaptureDirection;
 }) {
   const router = useRouter();
   const jobCost = useJobCost(workspaceId, initialJobId, businessExpense);
   const overview = initialDirection === "money_in"
     ? { href: "/income", label: "Income" }
-    : { href: "/expenses", label: "Expenses" };
-  const recordTitle = initialDirection === "money_in" ? "Record income" : "Record expense";
-  const formId = useId();
+    : initialDirection === "transfer"
+      ? { href: "/transactions", label: "Records" }
+      : { href: "/expenses", label: "Expenses" };
+  const recordTitle = initialDirection === "money_in" ? "Record income" : initialDirection === "transfer" ? "Move money" : "Record expense";
   const queryClient = useQueryClient();
   const [categoryEntry, setCategoryEntry] = useState<string | null>(null);
   const [selectedCategoryName, setSelectedCategoryName] = useState<string>("");
@@ -329,10 +302,11 @@ function CaptureForm({
     },
   });
   const direction = useWatch({ control: form.control, name: "direction" });
-  const isExpensePage = recordPage && direction === "money_out";
+  const isExpensePage = direction === "money_out";
   const supplierName = useWatch({ control: form.control, name: "counterparty_name" });
   const accountId = useWatch({ control: form.control, name: "money_account_id" });
   const amount = useWatch({ control: form.control, name: "amount" });
+  const destinationAccountId = useWatch({ control: form.control, name: "destination_account_id" });
   const [charges, setCharges] = useState<FormCharge[]>([]);
 
   const accounts = useQuery({
@@ -454,32 +428,11 @@ function CaptureForm({
       setError(null);
       toast.success("Record saved");
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
-      onCreated?.();
-      if (recordPage) router.push(jobHref ?? overview.href);
-      else if (!bare) router.push("/transactions");
+      router.push(jobHref ?? overview.href);
     },
     onError: (mutationError: Error) => setError(mutationError.message),
   });
 
-  const heading = bare ? null : (
-    <div className="flex items-start gap-3">
-      <div className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary-soft text-primary">
-        <Money size={22} aria-hidden="true" />
-      </div>
-      <div>
-        <h2 className="text-[16px] font-bold text-foreground">Record money</h2>
-        <p className="mt-0.5 text-[13px] text-muted">Save a confirmed income, expense, or transfer.</p>
-      </div>
-    </div>
-  );
-  const Wrapper = bare ? Fragment : DashboardCard;
-
-  const actions = <>
-    <AppButton variant="ghost" label="Cancel" isDisabled={mutation.isPending}
-      onPress={onCancel ?? (() => recordPage ? router.push(overview.href) : router.back())} />
-    <AppButton type="submit" form={formId} size="lg" label="Confirm and save" isLoading={mutation.isPending}
-      endContent={direction === "transfer" ? <ArrowsLeftRight /> : <ArrowRight />} />
-  </>;
   const errorAlert = error ? <Alert status="error" description={error} onDismiss={() => setError(null)} /> : null;
 
   const counterpartyField = (
@@ -623,34 +576,6 @@ function CaptureForm({
     </div>
   ) : null;
 
-  const recordTypeField = <>
-    {!recordPage && <Controller
-      control={form.control}
-      name="direction"
-      render={({ field }) => (
-        <div>
-          <p className="mb-2 text-[13px] font-medium text-foreground">What happened?</p>
-          <Segmented
-            aria-label="Record type"
-            options={DIRECTION_OPTIONS}
-            value={field.value}
-            onChange={(value) => {
-              field.onChange(value);
-              form.setValue("category_id", "");
-              form.clearErrors("category_id");
-              setSelectedCategoryName("");
-              setCategoryEntry(null);
-              setUserToggledItems(false);
-              setAddAsItems(false);
-              setLineItems([]);
-              setItemsError(null);
-            }}
-          />
-        </div>
-      )}
-    />}
-  </>;
-
   const amountFields = (
     <div className="space-y-4">
       {itemizedToggleAndList}
@@ -712,7 +637,6 @@ function CaptureForm({
       ) : null}
     </div>
 
-    {!recordPage && categoryFields}
 
     {selectedAccount ? (
       <PaymentChargesField
@@ -773,34 +697,7 @@ function CaptureForm({
     unit_rate: "",
   };
 
-  // In bare mode (already inside QuickRecordDrawer), swap the view inline instead of
-  // opening a drawer inside a drawer.
-  if (bare && itemDrawer) {
-    return (
-      <div className="space-y-4">
-        <button
-          type="button"
-          onClick={() => setItemDrawer(null)}
-          className="inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-medium text-muted hover:text-foreground"
-        >
-          <ArrowLeft size={14} aria-hidden="true" />
-          {editingItem ? "Edit item" : "Add item"}
-        </button>
-        <NonStockItemFormFields
-          key={itemDrawer.key}
-          direction={direction}
-          currency={currency}
-          exponent={exponent}
-          initial={drawerInitial}
-          isEditing={Boolean(editingItem)}
-          onSave={handleSaveItem}
-          onCancel={() => setItemDrawer(null)}
-        />
-      </div>
-    );
-  }
-
-  const itemSideSheet = !bare && itemDrawer ? (
+  const itemSideSheet = itemDrawer ? (
     <SideSheet
       isOpen
       onClose={() => setItemDrawer(null)}
@@ -820,7 +717,7 @@ function CaptureForm({
     </SideSheet>
   ) : null;
 
-  if (recordPage) {
+  {
     const activeItemCount = addAsItems ? lineItems.length : 0;
     return (
       <>
@@ -830,8 +727,11 @@ function CaptureForm({
           pending={mutation.isPending}
           aside={
             <SummaryPanel
-              rows={[
-                ...(direction !== "transfer" ? [{ label: "Category", value: selectedCategoryName || "—" }] : []),
+              rows={direction === "transfer" ? [
+                { label: "From", value: selectedAccount?.name ?? "—" },
+                { label: "To", value: accountOptions.find((option) => option.key === destinationAccountId)?.label ?? "—" },
+              ] : [
+                { label: "Category", value: selectedCategoryName || "—" },
                 ...(isExpensePage ? [{ label: "Supplier", value: supplierName || "—" }] : []),
                 ...(activeItemCount > 0 ? [{ label: "Items", value: `${activeItemCount} line${activeItemCount === 1 ? "" : "s"}` }] : []),
                 { label: "Account", value: selectedAccount?.name ?? "—" },
@@ -843,12 +743,22 @@ function CaptureForm({
           onSubmit={form.handleSubmit((values) => mutation.mutate(values), () => {
             setError("Review the category, amount, date and account before saving.");
           })}
-          steps={[
+          steps={direction === "transfer" ? [
+            {
+              label: "Accounts & amount",
+              validate: () => form.trigger(["money_account_id", "destination_account_id", "amount"]),
+              sections: [
+                { title: "Accounts", fields: paymentFields },
+                { title: "Amount", fields: amountFields },
+              ],
+            },
+            { label: "Details", validate: () => form.trigger(["effective_date"]), fields: <>{errorAlert}{recordDetails}</> },
+          ] : [
             {
               label: "Category & amount",
               validate: validateStepOne,
               sections: [
-                ...(direction !== "transfer" ? [{ title: isExpensePage ? "Expense category" : "Income category", fields: categoryFields }] : []),
+                { title: isExpensePage ? "Expense category" : "Income category", fields: categoryFields },
                 { title: addAsItems ? "Items & total" : "Amount", fields: amountFields },
               ],
             },
@@ -860,26 +770,4 @@ function CaptureForm({
       </>
     );
   }
-
-  return (
-    <>
-      <Wrapper>
-        {heading}
-        {errorAlert}
-        <form
-          id={formId}
-          noValidate
-          className={bare ? "grid gap-5" : "mt-6 grid gap-5"}
-          onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
-        >
-          {recordTypeField}
-          {amountFields}
-          {paymentFields}
-          {recordDetails}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">{actions}</div>
-        </form>
-      </Wrapper>
-      {itemSideSheet}
-    </>
-  );
 }

@@ -149,7 +149,7 @@ function SidebarContent({ collapsed, onNavigate, onClose }: { collapsed: boolean
   const user = useAuthStore((state) => state.user);
   const unreadCount = useNotificationStore((state) => state.unreadCount);
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
-  const openMoneyRecord = useUIStore((state) => state.openMoneyRecord);
+  const openRecordPicker = useUIStore((state) => state.openRecordPicker);
   const setCommandMenuOpen = useUIStore((state) => state.setCommandMenuOpen);
   const { groups, scope, accountLinks } = useNavigation();
   const workspaceId = scope.active?.id ?? 0;
@@ -249,7 +249,7 @@ function SidebarContent({ collapsed, onNavigate, onClose }: { collapsed: boolean
           {collapsed ? (
             <button
               type="button"
-              onClick={() => openMoneyRecord()}
+              onClick={() => openRecordPicker()}
               aria-label="Record what happened"
               className={`${RAIL_BUTTON} bg-primary text-white hover:bg-primary-hover`}
             >
@@ -262,7 +262,7 @@ function SidebarContent({ collapsed, onNavigate, onClose }: { collapsed: boolean
               <button
                 type="button"
                 onClick={() => {
-                  openMoneyRecord();
+                  openRecordPicker();
                   onNavigate?.();
                 }}
                 className="mt-2.5 inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-white text-[12.5px] font-semibold text-primary transition-opacity hover:opacity-90"

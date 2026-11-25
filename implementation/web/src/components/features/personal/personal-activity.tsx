@@ -37,7 +37,7 @@ const ACTIVITY_TABS = [
 type ActivityTab = (typeof ACTIVITY_TABS)[number]["key"];
 
 function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
-  const openMoneyRecord = useUIStore((state) => state.openMoneyRecord);
+  const openRecordPicker = useUIStore((state) => state.openRecordPicker);
   const canWrite = usePermission("money.create");
   const [tab, setTab] = useState<ActivityTab>("all");
   const [cursors, setCursors] = useState<Array<{ date: string; id: number } | undefined>>([undefined]);
@@ -89,7 +89,7 @@ function PersonalActivityContent({ workspaceId }: WorkspaceInfo) {
   return (
     <Page>
       <PageHeader title="Activity" description="Bounded personal ledger activity. Drafts never affect posted balances."
-        actions={canWrite && <HeaderActions primary={<AppButton startContent={<Plus />} label="New record" onPress={() => openMoneyRecord()} />} />} />
+        actions={canWrite && <HeaderActions primary={<AppButton startContent={<Plus />} label="New record" onPress={() => openRecordPicker()} />} />} />
       <KpiRow>
         <KpiCard tone="accent" icon={CalendarBlank} label={isDrafts ? "Drafts on this page" : "Records on this page"} loading={activity.isPending} value={isDrafts && activity.data ? String(drafts.length) : count()} />
         <KpiCard icon={ArrowDownLeft} label="Income records" loading={activity.isPending} value={count("money_in")} />

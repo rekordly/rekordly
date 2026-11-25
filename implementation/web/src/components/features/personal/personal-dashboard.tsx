@@ -9,6 +9,7 @@ import { ArrowDownLeft, ArrowsLeftRight, ArrowUpRight, ChartLineUp, HandCoins, P
 import { useQuery } from "@tanstack/react-query";
 import { format, parse, startOfMonth, subMonths } from "date-fns";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { DashboardBudgetsCard } from "@/components/features/budgets/dashboard-budgets-card";
 import { HeaderActions } from "@/components/ui/actions-menu";
@@ -21,7 +22,6 @@ import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
 import { personalApi, personalKeys } from "@/lib/personal-finance";
 import { useAuthStore } from "@/stores/auth-store";
-import { useUIStore } from "@/stores/ui-store";
 import type { AuthorizedWorkspace } from "@/types/auth";
 
 import { CashByAccountCard, KpiRow, PeriodSelect, RecentRecordsTable, WeekChartCard, type DashboardPeriod } from "../finance/dashboard-parts";
@@ -40,7 +40,7 @@ export function PersonalDashboard({
   period: DashboardPeriod;
   onPeriodChange: (period: DashboardPeriod) => void;
 }) {
-  const openMoneyRecord = useUIStore((state) => state.openMoneyRecord);
+  const router = useRouter();
   const firstName = useAuthStore((state) => state.user?.display_name?.trim().split(/\s+/)[0]);
   const months = Number(period);
   const fromDate = format(startOfMonth(subMonths(new Date(), months - 1)), "yyyy-MM-dd");
@@ -91,8 +91,8 @@ export function PersonalDashboard({
       <PageHeader
         title={firstName ? `${greeting()}, ${firstName}` : "Home"}
         description={`Here is your money ${months === 1 ? "this month" : `over the last ${months} months`}.`}
-        actions={canWrite && <HeaderActions primary={<AppButton label="Record expense" startContent={<Plus />} onPress={() => openMoneyRecord("money_out")} />}
-          items={[{ key: "income", label: "Record income", icon: <ArrowDownLeft />, onClick: () => openMoneyRecord("money_in") }]} />}
+        actions={canWrite && <HeaderActions primary={<AppButton label="Record expense" startContent={<Plus />} onPress={() => router.push("/expenses/new")} />}
+          items={[{ key: "income", label: "Record income", icon: <ArrowDownLeft />, onClick: () => router.push("/income/new") }]} />}
       />
 
       <PeriodSelect value={period} onChange={onPeriodChange} />
@@ -114,8 +114,8 @@ export function PersonalDashboard({
           value={show(d?.total_cash_balance_minor)}
           caption="Across your accounts, right now"
           actions={[
-            { label: "Money in", icon: ArrowDownLeft, onPress: () => openMoneyRecord("money_in") },
-            { label: "Money out", icon: ArrowUpRight, onPress: () => openMoneyRecord("money_out") },
+            { label: "Money in", icon: ArrowDownLeft, onPress: () => router.push("/income/new") },
+            { label: "Money out", icon: ArrowUpRight, onPress: () => router.push("/expenses/new") },
           ]}
         />
 

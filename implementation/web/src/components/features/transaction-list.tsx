@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, ArrowsLeftRight, Eye, Plus, Receipt, Trash } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, ArrowsLeftRight, Eye, Plus, Receipt, Sparkle, Trash, UploadSimple } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -13,7 +14,7 @@ import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { formatDate } from "@/lib/format";
 import { moneyApi } from "@/lib/money";
-import { useUIStore } from "@/stores/ui-store";
+import { useNavigation } from "@/components/layout/use-navigation";
 import type { MoneyTransaction } from "@/types/finance";
 
 import { money, StatusBadge, useFinanceAction, useRecords, WorkspaceGate, type WorkspaceInfo } from "./finance/shared";
@@ -27,7 +28,10 @@ const DIRECTION_STYLE = {
 
 function TransactionsContent({ workspaceId, currency }: WorkspaceInfo) {
   const [voiding, setVoiding] = useState<MoneyTransaction | null>(null);
-  const openMoneyRecord = useUIStore((state) => state.openMoneyRecord);
+  const aiOn = useNavigation().addActions.some((action) => action.key === "capture");
+  const newRecord = aiOn
+    ? <Link href="/capture"><AppButton startContent={<Sparkle weight="fill" />} label="Record with AI" /></Link>
+    : <Link href="/transactions/new"><AppButton startContent={<Plus weight="bold" />} label="New record" /></Link>;
   const [direction, setDirection] = useState("all");
   const transactions = useRecords<MoneyTransaction>("transactions", workspaceId, { direction: direction === "all" ? undefined : direction });
 
@@ -67,7 +71,12 @@ function TransactionsContent({ workspaceId, currency }: WorkspaceInfo) {
       <PageHeader
         title="Records"
         description="Money that came in, went out, or moved between your accounts."
-        actions={<AppButton startContent={<Plus weight="bold" />} label="Add record" onPress={() => openMoneyRecord("money_out")} />}
+        actions={<HeaderActions primary={newRecord} items={[
+          { key: "expense", label: "Record expense", icon: <ArrowUpRight />, href: "/expenses/new" },
+          { key: "income", label: "Record income", icon: <ArrowDownLeft />, href: "/income/new" },
+          { key: "transfer", label: "Move money", icon: <ArrowsLeftRight />, href: "/transfers/new" },
+          { key: "import", label: "Import from CSV", icon: <UploadSimple />, href: "/transactions/import" },
+        ]} />}
       />
       <PageStats kind="records" workspaceId={workspaceId} currency={currency} />
 
@@ -89,7 +98,7 @@ function TransactionsContent({ workspaceId, currency }: WorkspaceInfo) {
             icon={Receipt}
             title={direction === "all" ? "No transactions yet" : "No records of this type"}
             description={direction === "all" ? "Record your first income, expense, or transfer to start the history." : "Choose another type to see more records."}
-            action={direction === "all" ? <AppButton startContent={<Plus weight="bold" />} label="Add record" onPress={() => openMoneyRecord("money_out")} /> : undefined}
+            action={direction === "all" ? newRecord : undefined}
           />
         }
         columns={[

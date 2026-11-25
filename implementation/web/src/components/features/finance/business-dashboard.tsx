@@ -9,6 +9,7 @@ import { ArrowDownLeft, ArrowRight, ArrowUpRight, Check, Clock, CoinVertical, Fi
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, subMonths } from "date-fns";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { DashboardBudgetsCard } from "@/components/features/budgets/dashboard-budgets-card";
@@ -17,7 +18,6 @@ import { Alert } from "@/components/ui/alert";
 import { BalanceHeroCard, CardFrame, KpiCard, SummaryRowsCard, type Delta } from "@/components/ui/cards";
 import { PageHeader } from "@/components/ui/page";
 import { financeApi, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
-import { useUIStore } from "@/stores/ui-store";
 import type { AuthorizedWorkspace } from "@/types/auth";
 import type { FinanceSummary } from "@/types/finance";
 
@@ -130,7 +130,7 @@ export function BusinessDashboard({
   period: DashboardPeriod;
   onPeriodChange: (period: DashboardPeriod) => void;
 }) {
-  const openMoneyRecord = useUIStore((state) => state.openMoneyRecord);
+  const router = useRouter();
   const months = Number(period);
   const fromDate = format(startOfMonth(subMonths(new Date(), months - 1)), "yyyy-MM-dd");
   const summary = useQuery({
@@ -180,8 +180,8 @@ export function BusinessDashboard({
           value={show(data?.cash_balance_minor)}
           caption="Across your active accounts, right now"
           actions={[
-            { label: "Money in", icon: ArrowDownLeft, onPress: () => openMoneyRecord("money_in") },
-            { label: "Money out", icon: ArrowUpRight, onPress: () => openMoneyRecord("money_out") },
+            { label: "Money in", icon: ArrowDownLeft, onPress: () => router.push("/income/new") },
+            { label: "Money out", icon: ArrowUpRight, onPress: () => router.push("/expenses/new") },
           ]}
         />
 

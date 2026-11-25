@@ -63,7 +63,6 @@ export interface AddAction {
   label: string;
   description: string;
   icon: PhosphorIcon;
-  direction?: "money_in" | "money_out" | "transfer";
   href?: string;
   permission?: Permission;
   module?: ModuleKey;
@@ -260,25 +259,25 @@ export function accountLinksFor(can: (permission: Permission) => boolean) {
 }
 
 const PERSONAL_ADD_ACTIONS: AddAction[] = [
-  { key: "money_in", direction: "money_in", label: "Money in", description: "Salary, gig pay, gifts or any income", icon: ArrowDownLeft },
-  { key: "money_out", direction: "money_out", label: "Money out", description: "Spending, bills and support", icon: ArrowUpRight },
-  { key: "transfer", direction: "transfer", label: "Moved money", description: "Between your own accounts", icon: ArrowsLeftRight },
-  { key: "capture", href: "/capture", label: "Type it instead", description: "Describe it and we fill the form", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
+  { key: "capture", href: "/capture", label: "Describe it to AI", description: "Say what happened; you confirm before it's saved", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
+  { key: "money_in", href: "/income/new", label: "Money in", description: "Salary, gig pay, gifts or any income", icon: ArrowDownLeft },
+  { key: "money_out", href: "/expenses/new", label: "Money out", description: "Spending, bills and support", icon: ArrowUpRight },
+  { key: "transfer", href: "/transfers/new", label: "Moved money", description: "Between your own accounts", icon: ArrowsLeftRight },
   { key: "salary", href: "/salary/new", label: "Salary received", description: "Confirm your take-home pay", icon: HandCoins, module: "salary" },
   { key: "gig", href: "/gigs?new=1", label: "Got paid for a gig", description: "Log freelance work and platform fees", icon: Receipt, module: "gigs" },
   { key: "pay_bill", href: "/subscriptions?pay=1", label: "Paid a bill", description: "Record a recurring payment", icon: Receipt, permission: "money.create", module: "subscriptions" },
 ];
 
 const BUSINESS_ADD_ACTIONS: AddAction[] = [
+  { key: "capture", href: "/capture", label: "Describe it to AI", description: "Say what happened; you confirm before it's saved", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
   { key: "pos", href: "/pos", label: "Sold at the counter", description: "Open the till and ring up a sale", icon: CashRegister, permission: PERMISSIONS.SALES_CREATE, module: "pos" },
   { key: "sale", href: "/sales/new", label: "Sold something", description: "A sale paid now or later", icon: Receipt, permission: PERMISSIONS.SALES_VIEW },
   { key: "invoice", href: "/invoices/new", label: "Sent an invoice", description: "Bill a customer to pay later", icon: FileText },
   { key: "purchase", href: "/purchases/new", label: "Quick stock purchase", description: "Record stock bought directly from a supplier", icon: ShoppingCart, permission: PERMISSIONS.PURCHASES_VIEW, module: "purchases" },
   { key: "asset", href: "/assets/new", label: "Bought equipment", description: "Record something your business will keep using", icon: Armchair, permission: "money.create", module: "assets" },
-  { key: "money_out", direction: "money_out", label: "Paid an expense", description: "Fuel, rent, data, repairs and more", icon: ArrowUpRight },
-  { key: "money_in", direction: "money_in", label: "Other money in", description: "Money that is not from a sale", icon: ArrowDownLeft },
-  { key: "transfer", direction: "transfer", label: "Moved money", description: "Between your accounts", icon: ArrowsLeftRight },
-  { key: "capture", href: "/capture", label: "Type it instead", description: "Describe it and we fill the form", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
+  { key: "money_out", href: "/expenses/new", label: "Paid an expense", description: "Fuel, rent, data, repairs and more", icon: ArrowUpRight },
+  { key: "money_in", href: "/income/new", label: "Other money in", description: "Money that is not from a sale", icon: ArrowDownLeft },
+  { key: "transfer", href: "/transfers/new", label: "Moved money", description: "Between your accounts", icon: ArrowsLeftRight },
   { key: "payroll", href: "/people/payroll/new", label: "Paid staff", description: "Run payroll with bonuses and deductions", icon: UsersFour, module: "payroll" },
   { key: "contractor", href: "/people/contractors/new", label: "Paid a helper", description: "Pay a contractor or casual helper", icon: HandCoins, module: "contractors" },
   { key: "pay_bill", href: "/subscriptions?pay=1", label: "Paid a bill", description: "Record a recurring payment", icon: Receipt, permission: "money.create", module: "subscriptions" },

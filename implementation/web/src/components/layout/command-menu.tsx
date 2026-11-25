@@ -6,20 +6,18 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { useNavigation } from "./use-navigation";
-import { useUIStore, type MoneyRecordDirection } from "@/stores/ui-store";
+import { useUIStore } from "@/stores/ui-store";
 
 interface Command {
   key: string;
   label: string;
   description: string;
   href?: string;
-  direction?: MoneyRecordDirection;
   icon: PhosphorIcon;
 }
 
 export function CommandMenu() {
   const router = useRouter();
-  const openMoneyRecord = useUIStore((state) => state.openMoneyRecord);
   const { groups, addActions, accountLinks } = useNavigation();
   const open = useUIStore((state) => state.isCommandMenuOpen);
   const setOpen = useUIStore((state) => state.setCommandMenuOpen);
@@ -51,7 +49,6 @@ export function CommandMenu() {
         key: `add-${action.key}`,
         label: action.label,
         description: action.description,
-        direction: action.direction,
         href: action.href,
         icon: action.icon,
       })),
@@ -81,8 +78,7 @@ export function CommandMenu() {
   }, [setOpen]);
 
   const choose = (command: Command) => {
-    if (command.direction) openMoneyRecord(command.direction);
-    else if (command.href) router.push(command.href);
+    if (command.href) router.push(command.href);
     setOpen(false);
     setQuery("");
   };

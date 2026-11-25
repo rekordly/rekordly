@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { NewRecordPage } from "@/components/features/new-record-page";
 
-/** Creation is an app-shell drawer, not a separate destination. */
-export default function NewTransactionPage() {
-  redirect("/transactions");
+/** "What happened?" as a page: where "Switch to manual entry" lands. */
+export default function Page() {
+  return <NewRecordPage />;
 }
