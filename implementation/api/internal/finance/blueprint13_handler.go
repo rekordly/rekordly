@@ -502,6 +502,8 @@ func (h *Handler) paystackWebhook(c *gin.Context) {
 
 func writeBlueprint13Error(c *gin.Context, err error) {
 	switch err {
+	case billing.ErrSubscriptionCannotResume:
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": err.Error(), "message": "Paystack cannot restart this subscription. Your access continues through the paid period. You can choose a new plan when it ends."}})
 	case ErrRecurringPlanChange:
 		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": err.Error(), "message": "Finish the current checkout or wait for the current recurring plan to end before starting another checkout."}})
 	case ErrRecurringLinkPending:

@@ -13,6 +13,7 @@ import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { StatCard } from "@/components/ui/stat-card";
 import { billingApi, billingKeys } from "@/lib/billing";
+import { ApiClientError } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { formatMinorAmount } from "@/lib/money";
 import { PERMISSIONS } from "@/lib/permissions-catalog";
@@ -76,6 +77,7 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
 
   const snap = snapQ.data;
   const sub = snap?.subscription;
+  const resumeUnavailable = resumeMut.error instanceof ApiClientError && resumeMut.error.code === "SUBSCRIPTION_CANNOT_RESUME";
   const plan = snap?.plan;
 
   return (
@@ -118,7 +120,9 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
         <Alert
           status="info"
           title="Cancellation scheduled"
-          description={`Your current plan ends on ${formatDate(sub.paid_through_at)}. You can resume it before then.`}
+          description={resumeUnavailable
+            ? `Your current plan ends on ${formatDate(sub.paid_through_at)}. You can choose a new plan after it ends.`
+            : `Your current plan ends on ${formatDate(sub.paid_through_at)}.`}
         />
       ) : null}
 
@@ -195,7 +199,7 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
         ) : null}
         {canCancelResume && sub?.state === "active" && sub.paid_through_at && plan && Number(plan.price_minor) > 0 ? (
           <AppButton variant="ghost" label="Cancel at period end" isLoading={cancelMut.isPending} onPress={() => cancelMut.mutate()} />
-        ) : canCancelResume && sub?.state === "cancel_at_period_end" ? (
+        ) : canCancelResume && sub?.state === "cancel_at_period_end" && !resumeUnavailable ? (
           <AppButton startContent={<ArrowCounterClockwise size={16} />} label="Resume subscription" isLoading={resumeMut.isPending} onPress={() => resumeMut.mutate()} />
         ) : null}
       </div>

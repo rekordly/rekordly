@@ -1408,6 +1408,9 @@ func (s *Service) changeLinkedSubscriptionRenewal(ctx context.Context, tx pgx.Tx
 		return billing.ErrProviderUnavailable
 	}
 	if err := provider.ChangeSubscriptionRenewal(ctx, code, enabled); err != nil {
+		if errors.Is(err, billing.ErrSubscriptionCannotResume) {
+			return err
+		}
 		return billing.ErrProviderUnavailable
 	}
 	return nil

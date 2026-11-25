@@ -14,8 +14,9 @@ import (
 )
 
 var (
-	ErrProviderUnavailable = errors.New("PROVIDER_TEMPORARILY_UNAVAILABLE")
-	ErrInvalidWebhookSig   = errors.New("invalid paystack webhook signature")
+	ErrProviderUnavailable      = errors.New("PROVIDER_TEMPORARILY_UNAVAILABLE")
+	ErrSubscriptionCannotResume = errors.New("SUBSCRIPTION_CANNOT_RESUME")
+	ErrInvalidWebhookSig        = errors.New("invalid paystack webhook signature")
 )
 
 type InitializeCheckoutRequest struct {
@@ -175,6 +176,10 @@ func (p *PaystackProvider) SetSubscriptionRenewal(ctx context.Context, code, tok
 	}
 	_, err := p.client.DoJSON(ctx, http.MethodPost, path, map[string]string{"code": code, "token": token}, &response)
 	if err != nil {
+		var providerErr *paystack.APIError
+		if enabled && errors.As(err, &providerErr) && strings.Contains(strings.ToLower(providerErr.Message), "cannot be reactivated") {
+			return ErrSubscriptionCannotResume
+		}
 		return err
 	}
 	if !response.Status {
