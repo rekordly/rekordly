@@ -612,6 +612,8 @@ func (handler *Handler) writeError(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "IDEMPOTENCY_CONFLICT", "message": "The idempotency key was already used for a different request."}})
 	case errors.Is(err, ErrOnboardingConflict):
 		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "ONBOARDING_CONFLICT", "message": "The onboarding operation is already in progress or conflicts with completed setup."}})
+	case errors.Is(err, ErrInvalidOnboardingInput):
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_ONBOARDING_INPUT", "message": err.Error()}})
 	default:
 		if strings.Contains(err.Error(), "password must contain") || strings.Contains(err.Error(), "invalid email") {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{"code": "VALIDATION_ERROR", "message": err.Error()}})
