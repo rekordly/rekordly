@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { AppSwitch } from "@/components/ui/app-switch";
 import { EmptyState, StatusPill } from "@/components/ui/page";
 import { billingApi, billingKeys } from "@/lib/billing";
 import { INTERVALS, intervalInfo, isFree, monthlyEquivalentMinor, planName, savingPercent, tierOf, type RecurringInterval } from "@/lib/billing-plans";
@@ -69,10 +70,15 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
 
   const [selectedCycle, setSelectedCycle] = useState<RecurringInterval | null>(null);
   const [mobileTier, setMobileTier] = useState<string | null>(null);
+  // Auto-renew is on by default wherever the plan supports it.
+  const [autoRenew, setAutoRenew] = useState(true);
 
   const checkoutMut = useMutation({
-    mutationFn: (planVersionId: number) =>
-      billingApi.createCheckoutIntent(subjectQ.data!.subject.id, planVersionId, `chk-${workspaceId}-${planVersionId}-${Date.now()}`, false),
+    mutationFn: (planVersionId: number) => {
+      const plan = (plansQ.data ?? []).find((item) => item.id === planVersionId);
+      const renew = autoRenew && Boolean(plan?.auto_renew_available) && !plan?.is_addon;
+      return billingApi.createCheckoutIntent(subjectQ.data!.subject.id, planVersionId, `chk-${workspaceId}-${planVersionId}-${Date.now()}`, renew);
+    },
     onSuccess: (intent) => {
       if (intent.authorization_url) window.location.href = intent.authorization_url;
       else router.push(`/billing/checkout?intentId=${intent.id}`);
@@ -121,11 +127,16 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
     const disabled = !canManagePlan || !checkoutEnabled || !subscription || Boolean(wrongSpace) || checkoutMut.isPending;
     const look = plan.id === popularId ? "bg-primary text-white hover:bg-primary-hover" : "bg-primary-soft text-primary hover:bg-primary-soft/70";
     return (
-      <button type="button" disabled={disabled} className={`${base} ${look}`}
-        title={wrongSpace ? `Open your ${plan.subject_type} space to choose this plan` : undefined}
-        onClick={() => (isFree(plan) ? router.push("/billing/downgrade") : checkoutMut.mutate(plan.id))}>
-        {checkoutMut.isPending && checkoutMut.variables === plan.id ? "Opening…" : isFree(plan) ? "Move to Free" : "Choose plan"}
-      </button>
+      <div>
+        <button type="button" disabled={disabled} className={`${base} ${look}`}
+          title={wrongSpace ? `Open your ${plan.subject_type} space to choose this plan` : undefined}
+          onClick={() => (isFree(plan) ? router.push("/billing/downgrade") : checkoutMut.mutate(plan.id))}>
+          {checkoutMut.isPending && checkoutMut.variables === plan.id ? "Opening…" : isFree(plan) ? "Move to Free" : "Choose plan"}
+        </button>
+        {checkoutEnabled && plan.auto_renew_available && !isFree(plan) ? (
+          <p className="mt-1.5 text-center text-[11.5px] text-muted">{autoRenew ? "Renews automatically" : "Auto-renew available"}</p>
+        ) : null}
+      </div>
     );
   };
 
@@ -152,6 +163,11 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
                   </button>
                 );
               })}
+            </div>
+          ) : null}
+          {checkoutEnabled && basePlans.some((plan) => plan.auto_renew_available) ? (
+            <div className="mt-4 flex justify-center">
+              <AppSwitch isSelected={autoRenew} onChange={setAutoRenew} label="Auto-renew" description="Renews each period. Cancel any time." />
             </div>
           ) : null}
         </header>

@@ -7,6 +7,10 @@ import axios, { type AxiosError } from "axios";
 import type { ApiErrorCode, ApiErrorDetail, ApiErrorEnvelope } from "../types/api.ts";
 
 export const DEFAULT_SAFE_MESSAGES: Readonly<Record<ApiErrorCode, string>> = {
+  PLAN_FEATURE_LOCKED: "Your plan doesn't include this. Upgrade to use it.",
+  PLAN_LIMIT_REACHED: "You've reached your plan's limit. Upgrade to add more.",
+  FEATURE_NOT_INCLUDED: "Your plan doesn't include this. Upgrade to use it.",
+  SEAT_LIMIT_REACHED: "All login seats are in use. Add seats or remove a member.",
   INVALID_CREDENTIALS: "Email or password is incorrect.",
   INVALID_PROOF:
     "This verification link or session proof is invalid, expired, or has already been used.",
@@ -39,19 +43,42 @@ export class ApiClientError extends Error {
   public readonly code: ApiErrorCode;
   public readonly status: number | null;
   public readonly retryAfterSeconds: number | null;
+  /** Set on plan errors (402/409): where the user can upgrade. */
+  public readonly upgradeUrl: string | null;
+  public readonly module: string | null;
+  public readonly feature: string | null;
 
   public constructor(options: {
     code: ApiErrorCode;
     message: string;
     status?: number | null;
     retryAfterSeconds?: number | null;
+    upgradeUrl?: string | null;
+    module?: string | null;
+    feature?: string | null;
   }) {
     super(options.message);
     this.name = "ApiClientError";
     this.code = options.code;
     this.status = options.status ?? null;
     this.retryAfterSeconds = options.retryAfterSeconds ?? null;
+    this.upgradeUrl = options.upgradeUrl ?? null;
+    this.module = options.module ?? null;
+    this.feature = options.feature ?? null;
   }
+}
+
+/** Errors that a plan upgrade would fix. */
+export const PLAN_ERROR_CODES: readonly ApiErrorCode[] = ["PLAN_FEATURE_LOCKED", "PLAN_LIMIT_REACHED", "FEATURE_NOT_INCLUDED", "SEAT_LIMIT_REACHED", "PLAN_LIMIT_EXCEEDED"];
+
+export function isPlanError(error: unknown): error is ApiClientError {
+  return error instanceof ApiClientError && PLAN_ERROR_CODES.includes(error.code);
+}
+
+/** A same-site path to upgrade at; never an external URL from the server. */
+export function upgradePath(error: unknown): string {
+  const raw = error instanceof ApiClientError ? error.upgradeUrl : null;
+  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/plans";
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -132,7 +159,14 @@ export function parseApiErrorEnvelope(
     const code = isKnownErrorCode(rawCode) ? rawCode : fallbackCodeForStatus(status);
     const rawMessage =
       typeof envelope.error.message === "string" ? envelope.error.message : undefined;
-    return { code, message: sanitizeUserMessage(code, rawMessage, sensitiveValues) };
+    const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+    return {
+      code,
+      message: sanitizeUserMessage(code, rawMessage, sensitiveValues),
+      upgradeUrl: text(envelope.error.upgrade_url),
+      module: text(envelope.error.module),
+      feature: text(envelope.error.feature),
+    };
   }
 
   const code = fallbackCodeForStatus(status);
@@ -158,6 +192,9 @@ export function normalizeUnknownError(
       message: sanitizeUserMessage(error.code, error.message, sensitiveValues),
       status: error.status,
       retryAfterSeconds: error.retryAfterSeconds,
+      upgradeUrl: error.upgradeUrl,
+      module: error.module,
+      feature: error.feature,
     });
   }
 
@@ -186,6 +223,9 @@ export function normalizeUnknownError(
       message: parsed.message,
       status,
       retryAfterSeconds: parseRetryAfterSeconds(axiosErr.response.headers?.["retry-after"]),
+      upgradeUrl: parsed.upgradeUrl,
+      module: parsed.module,
+      feature: parsed.feature,
     });
   }
 

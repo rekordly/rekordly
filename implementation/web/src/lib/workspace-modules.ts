@@ -35,6 +35,8 @@ export interface WorkspaceModule {
   enabled: boolean;
   default: boolean;
   custom: boolean;
+  /** Whether the owner's plan includes it (server decides; locked modules are never enabled). */
+  allowed?: boolean;
 }
 
 export interface WorkspaceModules {

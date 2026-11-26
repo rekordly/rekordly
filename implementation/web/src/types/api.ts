@@ -1,4 +1,8 @@
 export type ApiErrorCode =
+  | "PLAN_FEATURE_LOCKED"
+  | "PLAN_LIMIT_REACHED"
+  | "FEATURE_NOT_INCLUDED"
+  | "SEAT_LIMIT_REACHED"
   | "INVALID_CREDENTIALS"
   | "INVALID_PROOF"
   | "RATE_LIMITED"
@@ -25,12 +29,20 @@ export type ApiErrorCode =
 export interface ApiErrorDetail {
   code: ApiErrorCode;
   message: string;
+  /** Plan errors: where to upgrade (usually "/plans"). */
+  upgradeUrl?: string;
+  /** Plan errors: the module or feature that is locked. */
+  module?: string;
+  feature?: string;
 }
 
 export interface ApiErrorEnvelope {
   error: {
     code?: string;
     message?: string;
+    upgrade_url?: string;
+    module?: string;
+    feature?: string;
   };
 }
 

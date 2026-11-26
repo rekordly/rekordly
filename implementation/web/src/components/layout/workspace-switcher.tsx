@@ -1,11 +1,15 @@
 "use client";
 
 import { ListBox, Select } from "@heroui/react";
-import { Buildings, CaretUpDown, SquaresFour, UserCircle, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { Buildings, CaretUpDown, Plus, SquaresFour, UserCircle, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { useState } from "react";
 
 import { useActiveWorkspace } from "@/stores/workspace-store";
 
+import { NewBusinessDrawer } from "./new-business-drawer";
+
 const ALL_SPACES_KEY = "all";
+const NEW_BUSINESS_KEY = "__new_business__";
 
 interface WorkspaceOption {
   key: string;
@@ -20,6 +24,9 @@ function initialOf(name?: string) {
 
 export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
   const { mode, active, workspaces, canViewAll, selectWorkspace } = useActiveWorkspace();
+  const [creating, setCreating] = useState(false);
+  // Anyone who owns a space can start another business (the plan decides how many).
+  const canCreate = workspaces.some((workspace) => workspace.is_owner);
 
   const options: WorkspaceOption[] = [
     ...workspaces.map((workspace) => ({
@@ -31,17 +38,23 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
     ...(canViewAll
       ? [{ key: ALL_SPACES_KEY, name: "All spaces", kind: "Owner summary", icon: SquaresFour }]
       : []),
+    ...(canCreate ? [{ key: NEW_BUSINESS_KEY, name: "New business", kind: "Add another business", icon: Plus }] : []),
   ];
 
   const selectedKey = mode === "all" ? ALL_SPACES_KEY : String(active?.id ?? "");
   const selected = options.find((option) => option.key === selectedKey);
 
   return (
+    <>
     <Select
       aria-label="Workspace"
       selectedKey={selectedKey}
       onSelectionChange={(key) => {
         if (key === null || key === undefined) return;
+        if (key === NEW_BUSINESS_KEY) {
+          setCreating(true);
+          return;
+        }
         selectWorkspace(key === ALL_SPACES_KEY ? "all" : Number(key));
       }}
       className={compact ? "mx-auto w-fit" : "w-full"}
@@ -95,5 +108,7 @@ export function WorkspaceSwitcher({ compact = false }: { compact?: boolean }) {
         </ListBox>
       </Select.Popover>
     </Select>
+    {creating ? <NewBusinessDrawer isOpen onClose={() => setCreating(false)} /> : null}
+    </>
   );
 }

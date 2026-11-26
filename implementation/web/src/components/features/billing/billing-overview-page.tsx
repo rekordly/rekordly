@@ -134,6 +134,11 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
                   {isPaidPlan && period ? <span className="ml-1 text-[13px] text-muted">/ {period.short}</span> : null}
                 </p>
               </div>
+              {sub?.grandfathered_price_minor && plan && sub.grandfathered_price_minor !== plan.price_minor ? (
+                <p className="mt-3 rounded-xl bg-surface-secondary px-3 py-2.5 text-[13px] text-muted">
+                  Your renewal rate is locked at <span className="font-semibold text-foreground">{formatMinorAmount(sub.grandfathered_price_minor, plan.currency, 0)}{period ? ` / ${period.short}` : ""}</span> until you change plan.
+                </p>
+              ) : null}
               {canResume ? (
                 <div className="mt-4 border-t border-separator pt-4">
                   <ActionRow title="Your plan is set to end" description={sub?.paid_through_at ? `On ${formatDate(sub.paid_through_at)}.` : undefined}>

@@ -72,6 +72,8 @@ export interface Subscription {
   cancel_at_period_end: boolean;
   entitlement_revision: number;
   state_reason: string;
+  /** Price kept from a legacy plan until the next plan change (minor units). */
+  grandfathered_price_minor?: string | null;
 }
 
 export interface SubjectEntitlementSnapshot {

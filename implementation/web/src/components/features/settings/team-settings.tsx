@@ -25,6 +25,7 @@ import { FormDrawer } from "@/components/ui/form-drawer";
 import { EmptyState, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { SettingsPage, SettingsPanel, UsageMeterRow } from "@/components/ui/settings";
+import { UpgradeAlert } from "@/components/ui/upgrade-alert";
 import { getInitials } from "@/components/ui/user-avatar";
 import { billingApi, billingKeys } from "@/lib/billing";
 import { formatDate } from "@/lib/format";
@@ -169,6 +170,7 @@ export function InviteMemberDrawer({ workspaceId, isOpen, onClose, defaultEmail 
           action={<Link href="/settings/roles" onClick={close}><AppButton startContent={<Plus size={15} />} label="Create a role" /></Link>} />
       ) : (
         <div className="space-y-5">
+          <UpgradeAlert error={invite.error} label="Add seats" />
           <AppInput label="Email" type="email" isRequired placeholder="name@example.com" value={email} onChange={(event) => setEmail(event.target.value)} autoFocus={!defaultEmail} />
           {team.isPending ? <div className="h-40 animate-pulse rounded-xl bg-surface-secondary" /> : <RoleChoice roles={roles} value={role} onChange={setRoleCode} />}
         </div>

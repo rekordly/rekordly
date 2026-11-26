@@ -15,6 +15,7 @@ import { CardSkeleton } from "@/components/ui/cards";
 import { SettingsPanel } from "@/components/ui/settings";
 import { billingApi, billingKeys } from "@/lib/billing";
 import { moduleAllowed } from "@/lib/plan-features";
+import { ErrorOrUpgrade } from "@/components/ui/upgrade-alert";
 import {
   businessTypeLabel,
   MODULE_TEXT,
@@ -47,12 +48,13 @@ export function WorkspaceFeaturesPanel({ workspaceId, canManage }: { workspaceId
       icon={SquaresFour}
       title={data.kind === "business" ? `Features · ${businessTypeLabel(data.business_type)}` : "Features"}
     >
-      {save.isError ? <Alert status="error" description={save.error.message} /> : null}
+      {save.isError ? <ErrorOrUpgrade error={save.error} /> : null}
       {!canManage ? <Alert status="info" description="Only admins can change features." /> : null}
       <ul className="divide-y divide-separator border-t border-separator">
         {data.modules.map((feature) => {
           const text = MODULE_TEXT[feature.key] ?? { label: feature.key, description: "" };
-          const allowed = moduleAllowed(planFeatures, feature.key);
+          // The modules API is authoritative; the plan snapshot is a fallback while it loads.
+          const allowed = feature.allowed ?? moduleAllowed(planFeatures, feature.key);
           return (
             <li key={feature.key} className="flex items-center gap-4 py-3">
               <div className="min-w-0 flex-1">
