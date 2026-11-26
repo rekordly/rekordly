@@ -15,9 +15,12 @@ func (h *Handler) RegisterBlueprint13Routes(publicV1, protected *gin.RouterGroup
 	// Paystack webhook uses raw-body HMAC signature verification (not user session)
 	publicV1.POST("/webhooks/paystack", h.paystackWebhook)
 
+	// The plan catalogue and commercial mode are public: onboarding shows plans
+	// before the user has a workspace, and neither reveals account data.
+	publicV1.GET("/commercial-mode", h.getCommercialMode)
+	publicV1.GET("/plans", h.listPlans)
+
 	// Authenticated billing & entitlement endpoints
-	protected.GET("/commercial-mode", h.getCommercialMode)
-	protected.GET("/plans", h.listPlans)
 	protected.GET("/workspaces/:id/billing-subject", h.getWorkspaceBillingSubject)
 
 	bs := protected.Group("/billing-subjects/:subjectId")

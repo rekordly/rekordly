@@ -1289,6 +1289,8 @@ export interface OnboardingChecklist {
   has_customer: boolean;
   has_invoice: boolean;
   all_done: boolean;
+  /** Extra steps for Get started (stores, products, POS, payroll, personal modules…). */
+  [flag: string]: boolean | undefined;
 }
 
 export interface Budget {

@@ -406,6 +406,30 @@ func TestBusinessMemberCannotAccessOwnersPersonalWorkspaceModules(t *testing.T) 
 	require.True(t, enabledModuleSet(modResp.Data)["jobs"])
 	require.False(t, enabledModuleSet(modResp.Data)["pos"])
 
+	// Get-started checklist reports the tailored steps (e.g. suppliers).
+	checklist := func() map[string]bool {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/onboarding/checklist", nil)
+		req.Header.Set("X-Workspace-ID", fmt.Sprintf("%d", businessID))
+		req.AddCookie(&http.Cookie{Name: "rekordly_session", Value: ownerTok})
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var body struct {
+			Data struct {
+				Checklist map[string]bool `json:"checklist"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+		return body.Data.Checklist
+	}
+	before := checklist()
+	require.False(t, before["has_supplier"])
+	require.Contains(t, before, "has_product")
+	require.Contains(t, before, "store_published")
+	_, err = pool.Exec(ctx, `INSERT INTO counterparties (workspace_id, name, party_type) VALUES ($1, 'Paper Supplier', 'supplier')`, businessID)
+	require.NoError(t, err)
+	require.True(t, checklist()["has_supplier"])
+
 	// 2. Member (sales role, no settings.manage) cannot toggle modules on Business workspace.
 	req = httptest.NewRequest(http.MethodPut, "/api/v1/settings/modules/pos", bytes.NewBufferString(`{"enabled":true}`))
 	req.Header.Set("Content-Type", "application/json")

@@ -300,16 +300,44 @@ func (h *Handler) getOnboardingChecklist(c *gin.Context) {
 	_ = h.service.pool.QueryRow(c.Request.Context(), `SELECT COUNT(*) FROM counterparties WHERE workspace_id = $1 AND merged_into_id IS NULL`, wsCtx.WorkspaceID).Scan(&customerCount)
 	_ = h.service.pool.QueryRow(c.Request.Context(), `SELECT COUNT(*) FROM invoices WHERE workspace_id = $1`, wsCtx.WorkspaceID).Scan(&invoiceCount)
 
-	c.JSON(http.StatusOK, gin.H{
-		"data": gin.H{
-			"checklist": gin.H{
-				"has_account":  acctCount > 0,
-				"has_income":   incomeCount > 0,
-				"has_expense":  expenseCount > 0,
-				"has_customer": customerCount > 0,
-				"has_invoice":  invoiceCount > 0,
-				"all_done":     acctCount > 0 && incomeCount > 0 && expenseCount > 0 && (wsCtx.Kind != "business" || (customerCount > 0 && invoiceCount > 0)),
-			},
-		},
-	})
+	// Extra steps for the tailored "Get started" guide. Each is a cheap EXISTS on
+	// the workspace; a failed lookup just reports false.
+	exists := func(query string) bool {
+		var found bool
+		_ = h.service.pool.QueryRow(c.Request.Context(), query, wsCtx.WorkspaceID).Scan(&found)
+		return found
+	}
+	extra := gin.H{
+		"has_supplier":       exists(`SELECT EXISTS (SELECT 1 FROM counterparties WHERE workspace_id = $1 AND merged_into_id IS NULL AND party_type IN ('supplier', 'both'))`),
+		"has_product":        exists(`SELECT EXISTS (SELECT 1 FROM products WHERE workspace_id = $1)`),
+		"has_purchase":       exists(`SELECT EXISTS (SELECT 1 FROM purchases WHERE workspace_id = $1)`),
+		"has_quotation":      exists(`SELECT EXISTS (SELECT 1 FROM estimates WHERE workspace_id = $1)`),
+		"has_job":            exists(`SELECT EXISTS (SELECT 1 FROM jobs WHERE workspace_id = $1)`),
+		"has_pos_session":    exists(`SELECT EXISTS (SELECT 1 FROM pos_sessions WHERE workspace_id = $1)`),
+		"has_pos_sale":       exists(`SELECT EXISTS (SELECT 1 FROM pos_sales WHERE workspace_id = $1)`),
+		"has_store":          exists(`SELECT EXISTS (SELECT 1 FROM storefronts WHERE workspace_id = $1)`),
+		"store_branded":      exists(`SELECT EXISTS (SELECT 1 FROM storefront_settings WHERE workspace_id = $1 AND COALESCE(logo_url, '') <> '')`),
+		"store_delivery":     exists(`SELECT EXISTS (SELECT 1 FROM storefront_delivery_areas WHERE workspace_id = $1)`),
+		"store_published":    exists(`SELECT EXISTS (SELECT 1 FROM storefronts WHERE workspace_id = $1 AND status = 'published')`),
+		"has_staff":          exists(`SELECT EXISTS (SELECT 1 FROM staff_members WHERE workspace_id = $1)`),
+		"has_budget":         exists(`SELECT EXISTS (SELECT 1 FROM budgets WHERE workspace_id = $1)`),
+		"has_recurring_bill": exists(`SELECT EXISTS (SELECT 1 FROM recurring_bills WHERE workspace_id = $1)`),
+		"has_salary":         exists(`SELECT EXISTS (SELECT 1 FROM salary_slips WHERE workspace_id = $1)`),
+		"has_gig":            exists(`SELECT EXISTS (SELECT 1 FROM gigs WHERE workspace_id = $1)`),
+		"has_loan":           exists(`SELECT EXISTS (SELECT 1 FROM loans WHERE workspace_id = $1)`),
+		"has_investment":     exists(`SELECT EXISTS (SELECT 1 FROM investments WHERE workspace_id = $1)`),
+		"has_asset":          exists(`SELECT EXISTS (SELECT 1 FROM assets WHERE workspace_id = $1)`),
+	}
+	checklist := gin.H{
+		"has_account":  acctCount > 0,
+		"has_income":   incomeCount > 0,
+		"has_expense":  expenseCount > 0,
+		"has_customer": customerCount > 0,
+		"has_invoice":  invoiceCount > 0,
+		"all_done":     acctCount > 0 && incomeCount > 0 && expenseCount > 0 && (wsCtx.Kind != "business" || (customerCount > 0 && invoiceCount > 0)),
+	}
+	for key, value := range extra {
+		checklist[key] = value
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"checklist": checklist}})
 }

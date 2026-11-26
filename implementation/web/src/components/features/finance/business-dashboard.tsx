@@ -5,17 +5,17 @@
 // Row 2: money to collect and pay + cash by account | recent records.
 // Every amount is a server figure formatted from its exact string.
 
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Check, Clock, CoinVertical, FileText, HandCoins, Receipt, ShoppingCart, X } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, Clock, CoinVertical, FileText, HandCoins, Receipt, ShoppingCart } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, subMonths } from "date-fns";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+
+import { GetStarted } from "../get-started";
 
 import { DashboardBudgetsCard } from "@/components/features/budgets/dashboard-budgets-card";
 import { DashboardTargetsCard } from "@/components/features/budgets/dashboard-targets-card";
 import { Alert } from "@/components/ui/alert";
-import { BalanceHeroCard, CardFrame, KpiCard, SummaryRowsCard, type Delta } from "@/components/ui/cards";
+import { BalanceHeroCard, KpiCard, SummaryRowsCard, type Delta } from "@/components/ui/cards";
 import { PageHeader } from "@/components/ui/page";
 import { financeApi, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
 import type { AuthorizedWorkspace } from "@/types/auth";
@@ -35,87 +35,7 @@ import {
 } from "./dashboard-parts";
 
 /* -------------------------------------------------------------------------- */
-/* Setup steps                                                                 */
-/* -------------------------------------------------------------------------- */
 
-function SetupSteps({ workspace }: { workspace: AuthorizedWorkspace }) {
-  const [dismissed, setDismissed] = useState(false);
-  const checklist = useQuery({
-    queryKey: [...moneyKeys.workspace(workspace.id), "onboarding-checklist"],
-    queryFn: () => financeApi.getOnboardingChecklist(workspace.id),
-  });
-  const data = checklist.data;
-  if (!data || data.all_done || dismissed) return null;
-
-  const steps = [
-    { done: data.has_account, label: "Add an account", href: "/accounts" },
-    { done: data.has_income, label: "Record income", href: "/transactions" },
-    { done: data.has_expense, label: "Record an expense", href: "/transactions" },
-    { done: data.has_customer, label: "Add a customer", href: "/customers" },
-    { done: data.has_invoice, label: "Send an invoice", href: "/invoices" },
-  ];
-  const doneCount = steps.filter((step) => step.done).length;
-  const next = steps.find((step) => !step.done);
-
-  return (
-    <CardFrame>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-[15px] font-semibold">Finish setting up {workspace.name}</h2>
-          <p className="mt-0.5 text-[13px] text-muted">
-            {doneCount} of {steps.length} done. Each step makes your numbers more complete.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {next ? (
-            <Link
-              href={next.href}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-foreground px-4 text-[13px] font-semibold text-background transition-opacity hover:opacity-90"
-            >
-              Next: {next.label}
-              <ArrowRight size={14} weight="bold" aria-hidden="true" />
-            </Link>
-          ) : null}
-          <button
-            type="button"
-            aria-label="Hide setup steps"
-            onClick={() => setDismissed(true)}
-            className="grid size-9 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      <ol className="mt-5 grid grid-cols-5 gap-1">
-        {steps.map((step, index) => (
-          <li key={step.label} className="relative flex flex-col items-center text-center">
-            {index > 0 ? (
-              <span
-                aria-hidden="true"
-                className={`absolute top-3.5 right-1/2 left-[-50%] h-0.5 ${steps[index - 1].done && step.done ? "bg-primary" : "bg-separator"}`}
-              />
-            ) : null}
-            <Link
-              href={step.href}
-              aria-label={`${step.label}${step.done ? ", done" : ""}`}
-              className={`relative z-10 grid size-7 place-items-center rounded-full border-2 text-[12px] font-bold transition-colors ${
-                step.done
-                  ? "border-primary bg-primary text-white"
-                  : step === next
-                    ? "border-foreground bg-surface text-foreground"
-                    : "border-border bg-surface text-muted hover:border-foreground"
-              }`}
-            >
-              {step.done ? <Check size={14} weight="bold" aria-hidden="true" /> : index + 1}
-            </Link>
-            <span className={`mt-2 text-[11px] leading-tight sm:text-[12px] ${step.done ? "text-foreground" : "text-muted"}`}>{step.label}</span>
-          </li>
-        ))}
-      </ol>
-    </CardFrame>
-  );
-}
 
 /* -------------------------------------------------------------------------- */
 /* Dashboard                                                                   */
@@ -167,7 +87,7 @@ export function BusinessDashboard({
         actions={<PeriodSelect value={period} onChange={onPeriodChange} />}
       />
 
-      <SetupSteps workspace={workspace} />
+      <GetStarted workspace={workspace} />
 
       {summary.isError ? <Alert status="error" description={`Unable to load figures for ${workspace.name}.`} /> : null}
 

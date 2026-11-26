@@ -5,6 +5,7 @@
 // Row 2: budgets + where your money went | recent records.
 // Row 3: cash flow (income vs expenses) | cash by account + loans due soon.
 
+import { GetStarted } from "../get-started";
 import { ArrowDownLeft, ArrowsLeftRight, ArrowUpRight, ChartLineUp, HandCoins, PiggyBank, Tag, WarningCircle, Plus } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { format, parse, startOfMonth, subMonths } from "date-fns";
@@ -94,6 +95,8 @@ export function PersonalDashboard({
         actions={canWrite && <HeaderActions primary={<AppButton label="Record expense" startContent={<Plus />} onPress={() => router.push("/expenses/new")} />}
           items={[{ key: "income", label: "Record income", icon: <ArrowDownLeft />, onClick: () => router.push("/income/new") }]} />}
       />
+
+      <GetStarted workspace={workspace} />
 
       <PeriodSelect value={period} onChange={onPeriodChange} />
 

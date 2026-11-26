@@ -438,7 +438,7 @@ export interface CreateInitialWorkspacesInput {
 
 export type OnboardingPurpose = "personal" | "sole_owner" | "company";
 
-export function buildOnboardingRequests(purpose: OnboardingPurpose, profile: string, name: string) {
+export function buildOnboardingRequests(purpose: OnboardingPurpose, profile: string, name: string, planChoice?: string) {
   const personal = purpose === "personal";
   const choice: SpaceChoice = personal ? "personal" : purpose === "sole_owner" ? "all" : "business";
   const role: OnboardingRole = personal ? (profile === "freelance" ? "freelancer" : "personal")
@@ -448,7 +448,7 @@ export function buildOnboardingRequests(purpose: OnboardingPurpose, profile: str
     flow_version: 2,
     space_choice: choice,
     selected_roles: personal && profile === "both" ? ["personal", "freelancer"] : [role],
-    preferences: { purpose, profile, ...(!personal && { business_name: name.trim() }) },
+    preferences: { purpose, profile, ...(!personal && { business_name: name.trim() }), ...(planChoice && { plan_choice: planChoice }) },
   };
   const workspaces: CreateInitialWorkspacesInput = {
     space_choice: choice,

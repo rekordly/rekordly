@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Briefcase, Buildings, Check, DotsThreeCircle, Hammer, Key, Laptop, Money, ShoppingCartSimple, Stack, Storefront, Truck, UserCircle, Wrench, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -15,6 +15,10 @@ import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { ChoiceCards } from "@/components/ui/form-kit";
 import { BUSINESS_TYPES } from "@/lib/workspace-modules";
+import { billingApi, billingKeys } from "@/lib/billing";
+import { isFree, planName, tierOf } from "@/lib/billing-plans";
+import { formatMinorAmount } from "@/lib/money";
+import type { PlanVersion } from "@/types/billing";
 
 const roleOptions: { value: OnboardingRole; label: string; description: string }[] = [
   { value: "personal", label: "Personal finance", description: "Track income, spending, and everyday money." },
@@ -41,8 +45,8 @@ function StepHeader({ step, total = 2, title, description }: { step: number; tot
 /** The onboarding card: header, the step's fields, then Back on the left and the main button on the right. */
 function StepCard({ children, footer }: { children: ReactNode; footer: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-2xl py-6 sm:py-12">
-      <div className="rounded-3xl border border-border bg-surface p-6 sm:p-8">
+    <div className="mx-auto w-full max-w-xl py-6 sm:py-10">
+      <div className="rounded-3xl border border-border bg-surface p-6 sm:p-8 md:border-0 md:bg-transparent md:p-0">
         {children}
         <div className="mt-8 flex items-center justify-between gap-3 border-t border-separator pt-5">{footer}</div>
       </div>
@@ -156,6 +160,60 @@ const incomeProfiles = [
   { key: "other", label: "Something else", description: "Allowances, support or other income.", icon: DotsThreeCircle },
 ];
 
+/** Last step: one plan for the whole account. Free during beta; paid plans go to checkout after setup. */
+function PlanChoice({ value, onChange }: { value: string; onChange: (tier: string) => void }) {
+  const plans = useQuery({ queryKey: billingKeys.plans(), queryFn: () => billingApi.listPlans({ is_addon: false }) });
+  const mode = useQuery({ queryKey: billingKeys.commercialMode(), queryFn: () => billingApi.getCommercialMode() });
+  const tiers = (plans.data ?? [])
+    .filter((plan) => !plan.is_addon && plan.is_available !== false && (isFree(plan) || plan.billing_interval === "monthly"))
+    .filter((plan, index, list) => list.findIndex((other) => tierOf(other) === tierOf(plan)) === index)
+    .sort((left, right) => (left.tier_rank ?? 99) - (right.tier_rank ?? 99));
+  const beta = mode.data ? !mode.data.checkout_enabled : false;
+  const highlight = (plan: PlanVersion) => {
+    const value = (key: string) => plan.limits?.[key];
+    const records = value("records.confirmed.monthly");
+    const staff = value("business.staff.active.max");
+    return [
+      records === undefined ? null : records < 0 ? "Unlimited records" : `${records.toLocaleString()} records a month`,
+      staff === undefined ? null : staff <= 0 ? "Just you" : `${staff} staff ${staff === 1 ? "login" : "logins"}`,
+    ].filter(Boolean).join(" · ");
+  };
+
+  if (plans.isPending) return <div className="space-y-2">{[0, 1, 2, 3].map((item) => <div key={item} className="h-[72px] animate-pulse rounded-2xl bg-surface-secondary" />)}</div>;
+  if (plans.isError) return <Alert status="error" description="Couldn't load plans. You can choose one later in Settings." />;
+  return (
+    <div className="space-y-3">
+      {beta ? <Alert status="success" title="Free during beta" description="Pick the plan you'd want. You won't be charged while Rekordly is in beta." /> : null}
+      <div role="radiogroup" aria-label="Plan" className="space-y-2">
+        {tiers.map((plan) => {
+          const tier = tierOf(plan);
+          const active = tier === value;
+          return (
+            <button key={plan.id} type="button" role="radio" aria-checked={active} onClick={() => onChange(tier)}
+              className={`flex w-full cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3.5 text-left transition-colors ${active ? "border-primary bg-primary-soft/50" : "border-border bg-surface hover:bg-surface-secondary"}`}>
+              <span className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${active ? "border-primary bg-primary text-white" : "border-border"}`}>
+                {active ? <Check size={11} weight="bold" /> : null}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2 text-[14.5px] font-semibold">
+                  {planName(plan)}
+                  {plan.is_popular ? <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-primary">Popular</span> : null}
+                </span>
+                <span className="block truncate text-[12.5px] text-muted">{plan.description || highlight(plan)}</span>
+                {plan.description && highlight(plan) ? <span className="block truncate text-[12px] text-muted">{highlight(plan)}</span> : null}
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block text-[15px] font-semibold tabular">{isFree(plan) ? "Free" : formatMinorAmount(plan.price_minor, plan.currency, 0)}</span>
+                {!isFree(plan) ? <span className="text-[11.5px] text-muted">{beta ? "free in beta" : "/month"}</span> : null}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function OnboardingScreen() {
   const path = usePathname();
   const onboarding = useAuthStore((state) => state.user?.onboarding);
@@ -170,21 +228,27 @@ function GuidedOnboarding() {
   const prefs = progress?.preferences;
   const initial = purposes.find((item) => item.key === prefs?.purpose)?.key;
   const [purpose, setPurpose] = useState<OnboardingPurpose | "">(initial ?? "");
-  const [details, setDetails] = useState(Boolean(initial));
+  const [stage, setStage] = useState<1 | 2 | 3>(initial ? 2 : 1);
+  const details = stage >= 2;
+  const choosingPlan = stage === 3;
+  const [planDraft, setPlan] = useState<string | null>(typeof prefs?.plan_choice === "string" ? prefs.plan_choice : null);
+  const mode = useQuery({ queryKey: billingKeys.commercialMode(), queryFn: () => billingApi.getCommercialMode() });
+  const plans = useQuery({ queryKey: billingKeys.plans(), queryFn: () => billingApi.listPlans({ is_addon: false }) });
   const [profile, setProfile] = useState(typeof prefs?.profile === "string" ? prefs.profile : "");
   const [name, setName] = useState(typeof prefs?.business_name === "string" ? prefs.business_name : "");
   const personal = purpose === "personal";
+  const plan = planDraft ?? (personal ? "free" : "business");
   const [guard] = useState(createSubmissionGuard);
   const attempt = useRef<{ signature: string; key: string; preferencesSaved?: boolean; result?: Awaited<ReturnType<typeof onboardingApi.createInitialWorkspaces>> } | null>(null);
   const creation = useMutation({
     mutationFn: async () => {
-      const signature = JSON.stringify([purpose, profile, name.trim()]);
+      const signature = JSON.stringify([purpose, profile, name.trim(), plan]);
       if (attempt.current?.signature !== signature) {
         attempt.current = { signature, key: createIdempotencyKey("onboarding") };
       }
       const current = attempt.current;
       if (!purpose) throw new Error("Choose what you want to track.");
-      const requests = buildOnboardingRequests(purpose, profile, name);
+      const requests = buildOnboardingRequests(purpose, profile, name, plan);
       if (!current.preferencesSaved) {
         await onboardingApi.savePreferences(requests.preferences);
         current.preferencesSaved = true;
@@ -199,6 +263,23 @@ function GuidedOnboarding() {
       useWorkspaceStore.getState().select(user.id, preferred);
       client.setQueryData(sessionQueryKey, user);
       useAuthStore.getState().setAuthenticated(user);
+      // A paid plan chosen while checkout is open goes straight to payment.
+      const chosen = (plans.data ?? []).find((item) => tierOf(item) === plan && item.billing_interval === "monthly" && !isFree(item));
+      if (mode.data?.checkout_enabled && chosen) {
+        try {
+          const subject = await billingApi.getWorkspaceBillingSubject(preferred);
+          const intent = await billingApi.createCheckoutIntent(subject.subject.id, chosen.id, `onboarding-${current.key}`, Boolean(chosen.auto_renew_available));
+          if (intent.authorization_url) {
+            window.location.href = intent.authorization_url;
+            return;
+          }
+          router.replace(`/billing/checkout?intentId=${intent.id}`);
+          return;
+        } catch {
+          router.replace("/plans");
+          return;
+        }
+      }
       router.replace("/dashboard");
     },
   });
@@ -211,25 +292,28 @@ function GuidedOnboarding() {
       </div>
     );
   }
-  const canContinue = details ? Boolean(profile) && (personal || name.trim().length >= 2) : Boolean(purpose);
+  const canContinue = choosingPlan ? Boolean(plan) : details ? Boolean(profile) && (personal || name.trim().length >= 2) : Boolean(purpose);
+  const paidChoice = (plans.data ?? []).some((item) => tierOf(item) === plan && !isFree(item));
+  const finishLabel = mode.data?.checkout_enabled && paidChoice ? "Continue to payment" : "Create workspace";
   return (
     <StepCard
       footer={<>
-        {details ? <AppButton variant="ghost" startContent={<ArrowLeft />} onPress={() => { creation.reset(); setDetails(false); }}>Back</AppButton> : <span />}
-        <AppButton size="lg" endContent={details ? undefined : <ArrowRight />} isDisabled={!canContinue}
-          onPress={() => (details ? void guard.run(() => creation.mutateAsync()).catch(() => {}) : setDetails(true))}>
-          {details ? "Create workspace" : "Continue"}
+        {details ? <AppButton variant="ghost" startContent={<ArrowLeft />} onPress={() => { creation.reset(); setStage(choosingPlan ? 2 : 1); }}>Back</AppButton> : <span />}
+        <AppButton size="lg" endContent={choosingPlan ? undefined : <ArrowRight />} isDisabled={!canContinue}
+          onPress={() => (choosingPlan ? void guard.run(() => creation.mutateAsync()).catch(() => {}) : setStage(details ? 3 : 2))}>
+          {choosingPlan ? finishLabel : "Continue"}
         </AppButton>
       </>}
     >
-      <StepHeader step={details ? 2 : 1}
-        title={!details ? "What do you want to keep track of?" : personal ? "Where does your money come from?" : "Tell us about your business"}
-        description={details ? "We'll switch on what you need. You can change it later." : undefined} />
+      <StepHeader step={stage} total={3}
+        title={choosingPlan ? "Choose your plan" : !details ? "What do you want to keep track of?" : personal ? "Where does your money come from?" : "Tell us about your business"}
+        description={choosingPlan ? "One plan covers your personal money and your business." : details ? "We'll switch on what you need. You can change it later." : undefined} />
       {creation.isError ? <Alert status="error" description={creation.error.message} className="mb-5" /> : null}
-      {details && !personal ? (
+      {choosingPlan ? <PlanChoice value={plan} onChange={setPlan} /> : null}
+      {details && !choosingPlan && !personal ? (
         <AppInput label="Business name" isRequired autoFocus placeholder="e.g. Kola Ventures" value={name} containerClassName="mb-5" startContent={<Storefront />} onChange={(e) => setName(e.target.value)} />
       ) : null}
-      {details ? (
+      {choosingPlan ? null : details ? (
         <ChoiceCards
           label={personal ? "Main income" : "Business type"}
           options={personal ? incomeProfiles : BUSINESS_TYPES.map(({ key, label, description }) => ({ key, label, description, icon: BUSINESS_ICONS[key] }))}

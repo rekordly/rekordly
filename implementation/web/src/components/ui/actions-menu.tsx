@@ -62,7 +62,8 @@ export function HeaderActions({ primary, items = [] }: { primary?: ReactNode; it
   return (
     <div className="flex shrink-0 items-center gap-2">
       <ActionsMenu items={items} />
-      {primary}
+      {/* data-tour lets Get started spotlight the page's main button. */}
+      {primary ? <span data-tour="primary" className="inline-flex">{primary}</span> : null}
     </div>
   );
 }

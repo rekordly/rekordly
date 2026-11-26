@@ -410,7 +410,7 @@ func TestBlueprint13_PlanCatalogHTTP(t *testing.T) {
 	handler := finance.NewHandler(finance.NewService(pool), nil)
 	handler.RegisterBlueprint13Routes(router.Group("/public"), router.Group("/api/v1"))
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/plans?subject_type=account&is_addon=false", nil))
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/public/plans?subject_type=account&is_addon=false", nil))
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	var result struct {
 		Data []struct {

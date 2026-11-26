@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { CommandMenu } from "./command-menu";
 import { NetworkBanner } from "./network-banner";
 import { QuickRecordDrawer } from "./quick-record-drawer";
+import { TourSpotlight } from "./tour-spotlight";
 import { Sidebar } from "./sidebar";
 import { WorkspaceRouteGuard } from "./workspace-route-guard";
 import { MobileBar } from "./topbar";
@@ -38,6 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <CommandMenu />
       <QuickRecordDrawer />
+      <TourSpotlight />
     </div>
   );
 }
