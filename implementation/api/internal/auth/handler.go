@@ -44,6 +44,7 @@ func (handler *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	auth.POST("/logout-all", handler.logoutAll)
 	group.GET("/me/sessions", handler.listSessions)
 	group.DELETE("/me/sessions/:id", handler.revokeSession)
+	group.POST("/me/password/reset", handler.requestResetForSession)
 	group.GET("/me", handler.currentUser)
 	group.PUT("/me/onboarding/preferences", handler.saveOnboardingPreferences)
 	group.POST("/me/onboarding/workspaces", handler.createInitialWorkspaces)
@@ -163,6 +164,18 @@ func (handler *Handler) requestReset(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusAccepted, gin.H{"data": gin.H{"message": "If the account is eligible, password reset instructions will be sent."}})
+}
+
+func (handler *Handler) requestResetForSession(c *gin.Context) {
+	sessionToken, _, ok := handler.sessionAndCSRF(c)
+	if !ok {
+		return
+	}
+	if err := handler.service.RequestPasswordResetForSession(c.Request.Context(), sessionToken); err != nil {
+		handler.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"data": gin.H{"message": "We sent a reset link to your sign-in email."}})
 }
 
 func (handler *Handler) completeReset(c *gin.Context) {

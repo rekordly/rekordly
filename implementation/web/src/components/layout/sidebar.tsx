@@ -12,6 +12,7 @@ import {
   Plus,
   SidebarSimple,
   SignOut,
+  Sparkle,
   Sun,
   X,
 } from "@phosphor-icons/react";
@@ -151,7 +152,10 @@ function SidebarContent({ collapsed, onNavigate, onClose }: { collapsed: boolean
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
   const openRecordPicker = useUIStore((state) => state.openRecordPicker);
   const setCommandMenuOpen = useUIStore((state) => state.setCommandMenuOpen);
-  const { groups, scope, accountLinks } = useNavigation();
+  const { groups, scope, accountLinks, addActions } = useNavigation();
+  // The quick-record card opens the AI chat when this space can use it, else the record picker.
+  const aiAvailable = addActions.some((action) => action.key === "capture");
+  const startRecord = () => (aiAvailable ? router.push("/capture") : openRecordPicker());
   const workspaceId = scope.active?.id ?? 0;
   const pendingOrders = useQuery({
     queryKey: [...moneyKeys.workspace(workspaceId), "storefront-orders"],
@@ -249,26 +253,28 @@ function SidebarContent({ collapsed, onNavigate, onClose }: { collapsed: boolean
           {collapsed ? (
             <button
               type="button"
-              onClick={() => openRecordPicker()}
-              aria-label="Record what happened"
+              onClick={startRecord}
+              aria-label={aiAvailable ? "Record with AI" : "New record"}
               className={`${RAIL_BUTTON} bg-primary text-white hover:bg-primary-hover`}
             >
-              <Plus size={18} weight="bold" aria-hidden="true" />
+              {aiAvailable ? <Sparkle size={18} weight="fill" aria-hidden="true" /> : <Plus size={18} weight="bold" aria-hidden="true" />}
             </button>
           ) : (
             <div className="rounded-xl bg-primary p-3 text-white">
-              <p className="text-[13px] font-semibold">Record what happened</p>
-              <p className="mt-0.5 text-[11.5px] leading-snug text-white/80">A sale, a purchase, an expense or any money in or out.</p>
+              <p className="text-[13px] font-semibold">{aiAvailable ? "Record with AI" : "Record what happened"}</p>
+              <p className="mt-0.5 text-[11.5px] leading-snug text-white/80">
+                {aiAvailable ? "Just say what happened. Rekordly fills it in." : "A sale, a purchase, an expense or any money in or out."}
+              </p>
               <button
                 type="button"
                 onClick={() => {
-                  openRecordPicker();
+                  startRecord();
                   onNavigate?.();
                 }}
                 className="mt-2.5 inline-flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-white text-[12.5px] font-semibold text-primary transition-opacity hover:opacity-90"
               >
-                <Plus size={14} weight="bold" aria-hidden="true" />
-                New record
+                {aiAvailable ? <Sparkle size={14} weight="fill" aria-hidden="true" /> : <Plus size={14} weight="bold" aria-hidden="true" />}
+                {aiAvailable ? "Ask Rekordly AI" : "New record"}
               </button>
             </div>
           )}

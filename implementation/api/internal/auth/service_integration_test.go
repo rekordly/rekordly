@@ -141,6 +141,29 @@ func TestResetRequestIsNeutralAndContainsNoToken(t *testing.T) {
 	require.NotContains(t, payload, fixture.email)
 }
 
+func TestSignedInResetRequestQueuesForCurrentUser(t *testing.T) {
+	fixture := newAuthFixture(t)
+	t.Cleanup(func() {
+		_, _ = fixture.pool.Exec(context.Background(), `DELETE FROM auth_rate_limits WHERE subject_digest = $1`, fixture.service.subjectDigest("password_reset_request", fmt.Sprintf("user:%d", fixture.userID), "session"))
+	})
+	preAuthToken := "pre-auth-for-signed-in-reset"
+	fixture.createPreAuthSession(t, preAuthToken)
+	session, err := fixture.service.CreatePassword(context.Background(), preAuthToken, "initial safe password", "browser", "test-agent", "")
+	require.NoError(t, err)
+
+	require.NoError(t, fixture.service.RequestPasswordResetForSession(context.Background(), session.Token))
+	var queued int
+	require.NoError(t, fixture.pool.QueryRow(context.Background(), `SELECT count(*) FROM outbox_jobs WHERE job_type = 'prepare_password_reset' AND aggregate_id = $1`, fmt.Sprintf("%d", fixture.userID)).Scan(&queued))
+	require.Equal(t, 1, queued)
+
+	// Three an hour, then it's rate limited.
+	require.NoError(t, fixture.service.RequestPasswordResetForSession(context.Background(), session.Token))
+	require.NoError(t, fixture.service.RequestPasswordResetForSession(context.Background(), session.Token))
+	require.Error(t, fixture.service.RequestPasswordResetForSession(context.Background(), session.Token))
+
+	require.ErrorIs(t, fixture.service.RequestPasswordResetForSession(context.Background(), "not-a-session"), ErrInvalidProof)
+}
+
 func TestConcurrentOTPVerificationConsumesOnce(t *testing.T) {
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {

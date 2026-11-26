@@ -34,6 +34,23 @@ function Mark({ value, format }: { value: PlanValue; format?: (value: number) =>
   return <span>{format ? format(value) : value.toLocaleString()}</span>;
 }
 
+/** "₦8,000/month", with the monthly equivalent and saving under longer periods. */
+function Price({ plan, monthly, compact = false }: { plan: PlanVersion; monthly?: PlanVersion; compact?: boolean }) {
+  const period = intervalInfo(plan.billing_interval);
+  const saving = savingPercent(plan, monthly);
+  return (
+    <div className={compact ? "" : "mt-2"}>
+      <p className="flex flex-wrap items-baseline gap-x-1">
+        <span className={`font-heading font-bold tracking-[-0.02em] tabular ${compact ? "text-[19px]" : "text-[28px]"}`}>{formatMinorAmount(plan.price_minor, plan.currency, 0)}</span>
+        {!isFree(plan) && period ? <span className="text-[12.5px] text-muted">/{period.short}</span> : null}
+      </p>
+      {!isFree(plan) && period && period.months > 1 ? (
+        <p className="mt-0.5 text-[12px] text-muted">{formatMinorAmount(monthlyEquivalentMinor(plan), plan.currency, 0)}/mo{saving > 0 ? <span className="font-semibold text-primary"> · −{saving}%</span> : null}</p>
+      ) : null}
+    </div>
+  );
+}
+
 function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
   const scope = useActiveWorkspace();
   const router = useRouter();
@@ -95,7 +112,6 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
     .filter((group) => group.rows.some((row) => !row.always));
   const hasError = plansQ.isError || subjectQ.isError || subscriptionQ.isError;
   const isLoading = plansQ.isPending || subjectQ.isPending || (Boolean(subjectId) && subscriptionQ.isPending);
-  const hide = (plan: PlanVersion) => (mobilePlan && plan.id !== mobilePlan.id ? "hidden md:table-cell" : "");
 
   const action = (plan: PlanVersion) => {
     const base = "inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full text-[13.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60";
@@ -140,7 +156,6 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
           ) : null}
         </header>
 
-        {modeQ.data && !checkoutEnabled ? <div className="mx-auto mt-6 max-w-xl"><Alert status="info" description="Checkout is closed for now. You can still compare plans." /></div> : null}
 
         {hasError ? (
           <div className="mt-8"><Alert status="error" description="Couldn't load plans. Refresh to try again." /></div>
@@ -150,51 +165,74 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
           <div className="mt-8"><EmptyState icon={CreditCard} title="No plans to show" description="Try another billing period." /></div>
         ) : (
           <>
-            {plans.length > 1 ? (
-              <div className="mt-8 flex justify-center gap-1.5 overflow-x-auto md:hidden">
+            {/* Phones: pick a plan, see its price, button and what's included. */}
+            <div className="mt-8 md:hidden">
+              <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {plans.map((plan) => {
                   const active = mobilePlan?.id === plan.id;
                   return (
                     <button key={plan.id} type="button" onClick={() => setMobileTier(tierOf(plan))}
-                      className={`h-8 shrink-0 cursor-pointer rounded-full px-3.5 text-[13px] font-medium ${active ? "bg-primary text-white" : "bg-surface-secondary text-muted"}`}>
+                      className={`h-9 shrink-0 cursor-pointer rounded-full px-4 text-[13px] font-medium transition-colors ${active ? "bg-primary text-white" : "bg-surface-secondary text-muted"}`}>
                       {planName(plan)}
                     </button>
                   );
                 })}
               </div>
-            ) : null}
+              {mobilePlan ? (
+                <div className="mt-5">
+                  <p className="flex items-center gap-2 text-[17px] font-bold">
+                    {planName(mobilePlan)}
+                    {mobilePlan.id === popularId ? <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[11px] font-semibold text-primary">Popular</span> : null}
+                  </p>
+                  <Price plan={mobilePlan} monthly={monthlyByTier.get(tierOf(mobilePlan))} />
+                  {mobilePlan.description ? <p className="mt-1 text-[13px] text-muted">{mobilePlan.description}</p> : null}
+                  <div className="mt-4">{action(mobilePlan)}</div>
+                  {groups.map((group) => (
+                    <div key={group.title} className="mt-6">
+                      <p className="border-b border-separator pb-2 text-[13px] font-semibold text-primary">{group.title}</p>
+                      <ul>
+                        {group.rows.map((row) => (
+                          <li key={row.label} className="flex items-center justify-between gap-3 border-b border-separator py-2.5 text-[13.5px]">
+                            <span>{row.label}</span>
+                            <span className="shrink-0 tabular"><Mark value={planRowValue(mobilePlan, row)} format={row.format} /></span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
 
-            <div className="mt-8 overflow-x-auto md:mt-12">
-              <table className="w-full border-collapse text-left">
+            {/* Tablet and desktop: one table, equal columns. */}
+            <div className="mt-10 hidden md:block">
+              <table className="w-full table-fixed border-collapse text-left">
+                <colgroup>
+                  <col className="w-[26%]" />
+                  {plans.map((plan) => <col key={plan.id} />)}
+                </colgroup>
                 <thead>
-                  <tr className="align-bottom">
-                    <th scope="col" className="w-[42%] pb-6 md:w-[24%]"><span className="sr-only">Feature</span></th>
-                    {plans.map((plan) => {
-                      const period = intervalInfo(plan.billing_interval);
-                      const saving = savingPercent(plan, monthlyByTier.get(tierOf(plan)));
-                      return (
-                        <th key={plan.id} scope="col" className={`px-3 pb-6 align-top font-normal ${hide(plan)}`}>
-                          <div className="flex h-full flex-col">
-                            <p className="flex flex-wrap items-center gap-2 text-[16px] font-bold">
-                              {planName(plan)}
-                              {plan.id === popularId ? <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[11px] font-semibold text-primary">Popular</span> : null}
-                            </p>
-                            <p className="mt-2 flex items-baseline gap-1">
-                              <span className="font-heading text-[30px] font-bold tracking-[-0.02em]">{formatMinorAmount(plan.price_minor, plan.currency, 0)}</span>
-                              {!isFree(plan) && period ? <span className="text-[13px] text-muted">/{period.short}</span> : null}
-                            </p>
-                            <p className="mt-1 min-h-[34px] text-[12.5px] leading-snug text-muted">
-                              {plan.description || (isFree(plan) ? "To get started." : "")}
-                              {period && period.months > 1 && !isFree(plan) ? <span className="block">{formatMinorAmount(monthlyEquivalentMinor(plan), plan.currency, 0)}/month{saving > 0 ? ` · save ${saving}%` : ""}</span> : null}
-                            </p>
-                            <div className="mt-4">{action(plan)}</div>
-                          </div>
-                        </th>
-                      );
-                    })}
+                  <tr className="align-top">
+                    <th scope="col" className="pb-5"><span className="sr-only">Feature</span></th>
+                    {plans.map((plan) => (
+                      <th key={plan.id} scope="col" className="px-2.5 pb-5 font-normal">
+                        <p className="flex flex-wrap items-center gap-1.5 text-[15px] font-bold">
+                          {planName(plan)}
+                          {plan.id === popularId ? <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-primary">Popular</span> : null}
+                        </p>
+                        <p className="mt-1 line-clamp-2 min-h-[34px] text-[12px] leading-snug text-muted">{plan.description || (isFree(plan) ? "To get started." : "")}</p>
+                        <div className="mt-3">{action(plan)}</div>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
+                  <tr className="border-y border-separator">
+                    <th scope="row" className="py-3.5 pr-3 text-[13.5px] font-medium">Price</th>
+                    {plans.map((plan) => (
+                      <td key={plan.id} className="px-2.5 py-3.5 align-top"><Price plan={plan} monthly={monthlyByTier.get(tierOf(plan))} compact /></td>
+                    ))}
+                  </tr>
                   {groups.map((group) => (
                     <Fragment key={group.title}>
                       <tr>
@@ -204,7 +242,7 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
                         <tr key={row.label} className="border-b border-separator">
                           <th scope="row" className="py-3 pr-3 text-[13.5px] font-medium">{row.label}</th>
                           {plans.map((plan) => (
-                            <td key={plan.id} className={`px-3 py-3 text-[13.5px] tabular ${hide(plan)}`}>
+                            <td key={plan.id} className="px-2.5 py-3 text-[13.5px] tabular">
                               <Mark value={planRowValue(plan, row)} format={row.format} />
                             </td>
                           ))}

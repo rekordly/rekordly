@@ -80,6 +80,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
       title: "Main",
       items: [
         { label: "Home", href: "/dashboard", icon: House },
+        { label: "Rekordly AI", href: "/capture", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
         { label: "Activity", href: "/transactions", icon: Receipt },
         {
           label: "Expenses",
@@ -216,7 +217,7 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
             { label: "Periods & close", href: "/periods", permission: PERMISSIONS.RECONCILIATION_VIEW, module: "accounting" },
           ],
         },
-        { label: "Type what happened", href: "/capture", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
+        { label: "Rekordly AI", href: "/capture", icon: Sparkle, permission: PERMISSIONS.AI_USE, module: "ai_capture" },
         {
           label: "Files & automation",
           href: "/documents",

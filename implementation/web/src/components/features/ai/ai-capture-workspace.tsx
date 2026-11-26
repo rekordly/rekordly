@@ -7,10 +7,13 @@
 // Credits live in a small ring by the send button. Nothing is recorded until
 // you confirm a draft.
 
-import { toast } from "@heroui/react";
+import { Dropdown, toast } from "@heroui/react";
 import {
   ArrowClockwise,
   ArrowSquareOut,
+  Buildings,
+  CaretDown,
+  Check,
   CheckCircle,
   ClockCounterClockwise,
   CreditCard,
@@ -21,6 +24,7 @@ import {
   NotePencil,
   Receipt,
   ShoppingBag,
+  UserCircle,
   WifiHigh,
 } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -131,6 +135,42 @@ function blockingNotice(usage: AIUsageSummary | undefined, openManual: () => voi
     return { title: "AI is unavailable right now", description: "You can still enter it yourself.", actions: manual };
   }
   return null;
+}
+
+/** The space pill in the composer: switches which workspace this chat records into. */
+function SpacePicker({ currency }: { currency: string }) {
+  const { active, workspaces, selectWorkspace } = useActiveWorkspace();
+  const label = active ? `${active.kind === "business" ? active.name : "Personal"} · ${currency}` : currency;
+  if (workspaces.length < 2) {
+    return <span className="ml-1 rounded-full border border-border px-2.5 py-1 text-[12px] font-medium text-muted">{label}</span>;
+  }
+  return (
+    <Dropdown>
+      <Dropdown.Trigger aria-label="Record into" className="ml-1 inline-flex h-7 max-w-[200px] cursor-pointer items-center gap-1 rounded-full border border-border px-2.5 text-[12px] font-medium text-muted outline-none transition-colors hover:bg-surface-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent">
+        {active?.kind === "business" ? <Buildings size={13} aria-hidden="true" /> : <UserCircle size={13} aria-hidden="true" />}
+        <span className="truncate">{label}</span>
+        <CaretDown size={11} className="shrink-0" aria-hidden="true" />
+      </Dropdown.Trigger>
+      <Dropdown.Popover placement="top start" className="min-w-[220px] rounded-xl border border-border bg-overlay p-1 shadow-xl">
+        <Dropdown.Menu aria-label="Record into" selectionMode="single" disallowEmptySelection selectedKeys={new Set([String(active?.id ?? "")])}
+          onSelectionChange={(keys) => {
+            const [key] = keys === "all" ? [] : [...keys];
+            if (key !== undefined) selectWorkspace(Number(key));
+          }}>
+          {workspaces.map((workspace) => (
+            <Dropdown.Item key={workspace.id} id={String(workspace.id)} textValue={workspace.name} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] outline-none data-[focused=true]:bg-surface-secondary">
+              {workspace.kind === "business" ? <Buildings size={16} aria-hidden="true" /> : <UserCircle size={16} aria-hidden="true" />}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{workspace.kind === "business" ? workspace.name : "Personal"}</span>
+                <span className="block text-[11.5px] text-muted">{workspace.kind === "business" ? "Business" : "Your own money"}</span>
+              </span>
+              {workspace.id === active?.id ? <Check size={14} weight="bold" className="text-primary" aria-hidden="true" /> : null}
+            </Dropdown.Item>
+          ))}
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown>
+  );
 }
 
 interface ChatSummary {
@@ -426,7 +466,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
         placeholder={empty ? "Describe a sale, expense or income" : "Reply or ask for a change"}
         quickActions={empty ? [] : quickReplyChips}
         onQuickAction={send}
-        leading={<span className="ml-1 rounded-full border border-border px-2.5 py-0.5 text-[12px] font-medium text-muted">{isBusiness ? "Business" : "Personal"} · {currency}</span>}
+        leading={<SpacePicker currency={currency} />}
         modelSelector={
           <>
             <ModelSelector groups={MODEL_GROUPS} value={model} onChange={updateModel} isDisabled={blocked || sendMessageMutation.isPending} />

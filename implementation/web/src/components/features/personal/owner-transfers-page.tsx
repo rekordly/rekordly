@@ -6,9 +6,10 @@ import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { HeaderActions } from "@/components/ui/actions-menu";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowDownLeft, ArrowUpRight, ArrowsLeftRight, Plus, Receipt } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, ArrowsLeftRight, ChartLineUp } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Alert } from "@/components/ui/alert";
@@ -26,14 +27,16 @@ import { useActiveWorkspace } from "@/stores/workspace-store";
 import { MoneyField, NotesField, SelectField, TextInputField } from "../finance/fields";
 import { useFinanceAction } from "../finance/shared";
 
+/** What the money was for, in plain words. `into` = personal → business. */
 const PURPOSES = [
-  { key: "owner_capital_contribution", label: "Owner capital contribution (Personal -> Business)" },
-  { key: "owner_loan", label: "Owner loan to Business" },
-  { key: "owner_loan_repayment", label: "Owner loan repayment (Business -> Personal)" },
-  { key: "owner_drawing_distribution", label: "Owner drawing / distribution (Business -> Personal)" },
-  { key: "business_expense_reimbursement", label: "Reimbursement of Business expense paid personally" },
-  { key: "personal_expense_paid_for_business", label: "Personal expense paid for Business" },
+  { key: "owner_capital_contribution", label: "Put money into the business", into: true },
+  { key: "owner_loan", label: "Lent money to the business", into: true },
+  { key: "personal_expense_paid_for_business", label: "Paid a business cost from my pocket", into: true },
+  { key: "owner_drawing_distribution", label: "Took money out of the business", into: false },
+  { key: "owner_loan_repayment", label: "Business paid back my loan", into: false },
+  { key: "business_expense_reimbursement", label: "Business paid me back for a cost", into: false },
 ];
+const purposeLabel = (key: string) => PURPOSES.find((purpose) => purpose.key === key)?.label ?? key.replace(/_/g, " ");
 
 export function OwnerTransfersPage() {
   const { workspaces, canViewAll, workspaceId } = useActiveWorkspace();
@@ -41,7 +44,8 @@ export function OwnerTransfersPage() {
   const anchorWsId = workspaceId ?? ownedWorkspaces[0]?.id ?? 0;
 
   const [purposeFilter, setPurposeFilter] = useState("all");
-  const [isOpen, setIsOpen] = useState(false);
+  const searchParams = useSearchParams();
+  const [isOpen, setIsOpen] = useState(searchParams.get("new") === "1");
   const transfers = useQuery({
     queryKey: personalKeys.ownerTransfers(),
     queryFn: () => personalApi.listOwnerTransfers(anchorWsId),
@@ -67,6 +71,19 @@ export function OwnerTransfersPage() {
     },
   });
 
+  const purpose = form.watch("purpose");
+  useEffect(() => {
+    const into = PURPOSES.find((item) => item.key === purpose)?.into ?? true;
+    const personal = ownedWorkspaces.find((w) => w.kind === "personal")?.id;
+    const business = Number(form.getValues(into ? "to_workspace_id" : "from_workspace_id")) || ownedWorkspaces.find((w) => w.kind === "business")?.id;
+    if (!personal || !business) return;
+    form.setValue("from_workspace_id", String(into ? personal : business));
+    form.setValue("to_workspace_id", String(into ? business : personal));
+    form.setValue("from_money_account_id", "");
+    form.setValue("to_money_account_id", "");
+    // Only when the purpose changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [purpose]);
   const fromWsId = Number(form.watch("from_workspace_id") || 0);
   const toWsId = Number(form.watch("to_workspace_id") || 0);
 
@@ -103,7 +120,7 @@ export function OwnerTransfersPage() {
       );
     },
     {
-      success: "Owner transfer posted atomically across both spaces",
+      success: "Money moved. Both spaces are updated.",
       onDone: () => {
         setIsOpen(false);
         form.reset();
@@ -118,32 +135,41 @@ export function OwnerTransfersPage() {
         <PageHeader title="Owner transfers" description="Move funds between your Personal and owned Business spaces." />
         <Alert
           status="info"
-          description="Owner transfers require owning both a Personal workspace and at least one Business workspace."
+          description="You need a personal space and a business you own to move money between them."
         />
       </Page>
     );
   }
 
-  const wsOptions = ownedWorkspaces.map((w) => ({ key: String(w.id), label: `${w.name} (${w.kind})` }));
+  const wsOptions = ownedWorkspaces.map((w) => ({ key: String(w.id), label: w.kind === "personal" ? "Personal" : w.name }));
   const fromAccOptions = (fromAccounts.data ?? []).filter((a) => a.is_active).map((a) => ({ key: String(a.id), label: `${a.name} (${a.currency})` }));
   const toAccOptions = (toAccounts.data ?? []).filter((a) => a.is_active).map((a) => ({ key: String(a.id), label: `${a.name} (${a.currency})` }));
 
   const records = transfers.data ?? [];
-  const initiated = records.filter((row) => row.from_workspace_id === workspaceId);
-  const received = records.filter((row) => row.to_workspace_id === workspaceId);
+  const currency = records[0]?.currency ?? ownedWorkspaces[0]?.base_currency ?? "NGN";
+  const exponent = records[0]?.currency_exponent ?? 2;
+  const totalFor = (into: boolean) => records
+    .filter((row) => row.currency === currency && (PURPOSES.find((item) => item.key === row.purpose)?.into ?? true) === into)
+    .reduce((total, row) => total + BigInt(row.amount_minor), BigInt(0));
+  const sum = (into: boolean) => formatMinorAmount(totalFor(into).toString(), currency, exponent);
+  const net = formatMinorAmount((totalFor(true) - totalFor(false)).toString(), currency, exponent);
+  const spaceName = (id: number) => {
+    const space = workspaces.find((w) => w.id === id);
+    return space ? (space.kind === "personal" ? "Personal" : space.name) : `Space #${id}`;
+  };
   return (
     <Page>
       <PageHeader
         title="Owner transfers"
         description="Money moved between you and your business."
-        actions={<HeaderActions primary={<AppButton startContent={<Plus weight="bold" />} label="New owner transfer" onPress={() => setIsOpen(true)} />} />}
+        actions={<HeaderActions primary={<AppButton startContent={<ArrowsLeftRight weight="bold" />} label="Move money" onPress={() => setIsOpen(true)} />} />}
       />
 
       <KpiRow>
-        <KpiCard tone="accent" icon={ArrowsLeftRight} label="Transfers in view" value={transfers.data ? String(records.length) : "—"} loading={transfers.isPending} />
-        <KpiCard icon={ArrowUpRight} label="Sent from this space" value={transfers.data ? String(initiated.length) : "—"} loading={transfers.isPending} />
-        <KpiCard icon={ArrowDownLeft} label="Received in this space" value={transfers.data ? String(received.length) : "—"} loading={transfers.isPending} />
-        <KpiCard icon={Receipt} label="Latest transfer" value={records[0] ? formatMinorAmount(records[0].amount_minor, records[0].currency, records[0].currency_exponent) : "—"} loading={transfers.isPending} />
+        <KpiCard tone="accent" icon={ArrowUpRight} label="Put into business" value={transfers.data ? sum(true) : "—"} loading={transfers.isPending} />
+        <KpiCard icon={ArrowDownLeft} label="Taken out" value={transfers.data ? sum(false) : "—"} loading={transfers.isPending} />
+        <KpiCard icon={ChartLineUp} label="Net put in" value={transfers.data ? net : "—"} loading={transfers.isPending} hint="Put in minus taken out" />
+        <KpiCard icon={ArrowsLeftRight} label="Transfers" value={transfers.data ? String(records.length) : "—"} loading={transfers.isPending} hint={records[0] ? `Last on ${formatDate(records[0].effective_date)}` : undefined} />
       </KpiRow>
       <DataView
         selectable={false}
@@ -156,29 +182,17 @@ export function OwnerTransfersPage() {
         searchPlaceholder="Search purpose or date"
         getSearchText={(r) => `${r.purpose.replaceAll("_", " ")} ${formatDate(r.effective_date)}`}
         columns={[
-          {
-            key: "purpose",
-            label: "Economic purpose",
-            render: (r) => (
-              <div>
-                <p className="font-medium capitalize">{r.purpose.replace(/_/g, " ")}</p>
-                <p className="text-xs text-muted">{formatDate(r.effective_date)}</p>
-              </div>
-            ),
-          },
-          {
-            key: "amount",
-            label: "Amount",
-            align: "right",
-            render: (r) => <span className="tabular font-semibold">{formatMinorAmount(r.amount_minor, r.currency, r.currency_exponent)}</span>,
-          },
-          { key: "status", label: "Status", render: (r) => <StatusPill tone="success">{r.status}</StatusPill> },
+          { key: "purpose", label: "What for", render: (r) => <span className="font-semibold">{purposeLabel(r.purpose)}</span> },
+          { key: "route", label: "From → To", render: (r) => <span className="text-muted">{spaceName(r.from_workspace_id)} → {spaceName(r.to_workspace_id)}</span> },
+          { key: "date", label: "Date", render: (r) => <span className="text-muted">{formatDate(r.effective_date)}</span> },
+          { key: "amount", label: "Amount", align: "right", render: (r) => <span className="tabular font-semibold">{formatMinorAmount(r.amount_minor, r.currency, r.currency_exponent)}</span> },
+          { key: "status", label: "Status", render: (r) => <StatusPill tone="success">{r.status === "posted" ? "Done" : r.status}</StatusPill> },
         ]}
         renderCard={(r) => (
           <RecordCard
             icon={<ArrowsLeftRight size={18} weight="duotone" aria-hidden="true" />}
-            reference={formatDate(r.effective_date)}
-            title={r.purpose.replace(/_/g, " ")}
+            reference={`${formatDate(r.effective_date)} · ${spaceName(r.from_workspace_id)} → ${spaceName(r.to_workspace_id)}`}
+            title={purposeLabel(r.purpose)}
             amount={formatMinorAmount(r.amount_minor, r.currency, r.currency_exponent)}
             status={<StatusPill tone="success">{r.status}</StatusPill>}
           />
@@ -188,7 +202,7 @@ export function OwnerTransfersPage() {
             icon={ArrowsLeftRight}
             title={records.length ? "No transfers match this purpose" : "No owner transfers yet"}
             description={records.length ? "Change the purpose filter." : "Record money moved between you and your business."}
-            action={<AppButton startContent={<Plus weight="bold" />} label="New owner transfer" onPress={() => setIsOpen(true)} />}
+            action={<AppButton startContent={<ArrowsLeftRight weight="bold" />} label="Move money" onPress={() => setIsOpen(true)} />}
           />
         }
       />
@@ -196,13 +210,12 @@ export function OwnerTransfersPage() {
       <FormDrawer
         isOpen={isOpen}
         onOpenChange={setIsOpen}
-        title="Transfer between Personal and Business"
-        description="Choose what this money was for."
-        submitLabel="Confirm atomic transfer"
+        title="Move money"
+        submitLabel="Move money"
         isSubmitting={submitTransfer.isPending}
         onSubmit={form.handleSubmit((v) => submitTransfer.mutate(v))}
       >
-        <SelectField control={form.control} name="purpose" label="Economic purpose" options={PURPOSES} />
+        <SelectField control={form.control} name="purpose" label="What is it for?" options={PURPOSES.map(({ key, label }) => ({ key, label }))} />
         <div className="grid grid-cols-2 gap-3">
           <SelectField control={form.control} name="from_workspace_id" label="From space" options={wsOptions} />
           <SelectField control={form.control} name="to_workspace_id" label="To space" options={wsOptions} />
@@ -212,8 +225,8 @@ export function OwnerTransfersPage() {
           <SelectField control={form.control} name="to_money_account_id" label="To account" options={toAccOptions} />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <MoneyField control={form.control} name="amount" label="Amount" currency="NGN" exponent={2} />
-          <TextInputField control={form.control} name="effective_date" label="Effective date" type="date" />
+          <MoneyField control={form.control} name="amount" label="Amount" currency={ownedWorkspaces.find((w) => w.id === fromWsId)?.base_currency ?? "NGN"} exponent={2} />
+          <TextInputField control={form.control} name="effective_date" label="Date" type="date" />
         </div>
         <TextInputField control={form.control} name="reference" label="Reference (optional)" />
         <NotesField control={form.control} name="notes" label="Notes" />

@@ -52,7 +52,7 @@ export const MODULE_TEXT: Record<ModuleKey, { label: string; description: string
   budgets: { label: "Budgets", description: "Plan spending and see what is left." },
   wallets: { label: "Wallets", description: "Customer and staff wallets." },
   accounting: { label: "Accounting", description: "Ledger, chart of accounts, accounting reports and period close." },
-  ai_capture: { label: "Type what happened", description: "Describe a sale or expense in words and Rekordly fills the form." },
+  ai_capture: { label: "Rekordly AI", description: "Tell Rekordly what happened and it fills in the record." },
   automation: { label: "Automation", description: "Scheduled jobs and automatic rules." },
   quotations: { label: "Quotations", description: "Send prices for customer approval before work starts." },
   jobs: { label: "Jobs", description: "Track client jobs from quote and deposit through costs, invoices and profit." },

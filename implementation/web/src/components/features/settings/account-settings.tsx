@@ -7,7 +7,6 @@
 import { Desktop, DownloadSimple, Envelope, Key, LockKey, PencilSimple, ShieldCheck, Trash, UserCircle, Warning } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { useState } from "react";
 
 import { sessionQueryKey } from "@/components/providers/session-provider";
@@ -22,7 +21,6 @@ import { EmptyState, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { ActionRow, FieldList, FieldRow, SettingsPage, SettingsPanel } from "@/components/ui/settings";
 import { apiClient } from "@/lib/api";
-import { AUTH_ROUTES } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { bp16Api, bp16Keys } from "@/lib/settings-privacy-support";
 import { useActiveWorkspace } from "@/stores/workspace-store";
@@ -192,12 +190,22 @@ export function SecuritySettings() {
   });
 
   const others = (sessionsQuery.data ?? []).filter((session) => !session.current);
+  const [resetSent, setResetSent] = useState(false);
+  const sendReset = useMutation({
+    mutationFn: () => apiClient.post("/api/v1/me/password/reset", {}),
+    onSuccess: () => {
+      setResetSent(true);
+      toast.success("Reset link sent to your email");
+    },
+    onError: (err) => toast.danger(errorText(err, "Couldn't send the link. Try again later.")),
+  });
 
   return (
     <SettingsPage title="Security">
       <SettingsPanel icon={Key} title="Password">
-        <ActionRow title="Change password">
-          <Link href={AUTH_ROUTES.FORGOT_PASSWORD}><AppButton size="sm" variant="secondary" startContent={<LockKey size={15} />} label="Send reset link" /></Link>
+        <ActionRow title="Change password" description={resetSent ? "Check your email for the link." : undefined}>
+          <AppButton size="sm" variant="secondary" startContent={<LockKey size={15} />} label={resetSent ? "Send again" : "Send reset link"}
+            isLoading={sendReset.isPending} onPress={() => sendReset.mutate()} />
         </ActionRow>
       </SettingsPanel>
 

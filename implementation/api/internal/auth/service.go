@@ -189,6 +189,23 @@ func (service *Service) RequestPasswordReset(ctx context.Context, email, clientK
 	return err
 }
 
+// RequestPasswordResetForSession sends a reset link to the signed-in user's
+// sign-in email (Settings → Security). Limited to 3 requests an hour per user.
+func (service *Service) RequestPasswordResetForSession(ctx context.Context, rawSession string) error {
+	queries := db.New(service.pool)
+	current, err := service.authenticateFullSession(ctx, queries, rawSession)
+	if err != nil {
+		return err
+	}
+	subject := service.subjectDigest("password_reset_request", fmt.Sprintf("user:%d", current.UserID), "session")
+	if err := service.ensureNotBlocked(ctx, queries, subject, "password_reset_request"); err != nil {
+		return err
+	}
+	_, _ = queries.RecordAuthRateLimitFailure(ctx, db.RecordAuthRateLimitFailureParams{SubjectDigest: subject, Action: "password_reset_request", WindowSeconds: 3600, MaxAttempts: 3, BlockSeconds: 3600})
+	_, err = queries.EnqueuePasswordResetPreparation(ctx, fmt.Sprintf("%d", current.UserID))
+	return err
+}
+
 func (service *Service) CompletePasswordReset(ctx context.Context, resetToken, password, device, userAgent, ipPrefix string) (SessionProof, error) {
 	if err := ValidatePassword(password); err != nil {
 		return SessionProof{}, err
