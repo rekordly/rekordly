@@ -65,6 +65,9 @@ func NewRouter(cfg config.Config, logger *slog.Logger, readiness ReadinessCheck,
 
 	router := gin.New()
 	router.Use(gin.Recovery())
+	router.Use(securityHeadersMiddleware(cfg))
+	router.Use(requestBodyLimitMiddleware())
+	router.Use(rateLimitMiddleware())
 	router.Use(requestCorrelationMiddleware(cfg, logger))
 	router.Use(cors.New(cors.Config{
 		AllowOrigins:     cfg.CORSAllowedOrigins,

@@ -214,6 +214,14 @@ func (s *Service) ResolveSubjectForWorkspace(ctx context.Context, workspaceID in
 }
 
 func (s *Service) ResolveEntitlements(ctx context.Context, subjectID int64) (SubjectEntitlementSnapshot, error) {
+	cacheKey := fmt.Sprintf("ent:%d", subjectID)
+	if s.cacheStore != nil {
+		if cached, ok := s.cacheStore.Get(cacheKey); ok {
+			if snap, ok2 := cached.(SubjectEntitlementSnapshot); ok2 {
+				return snap, nil
+			}
+		}
+	}
 	subj, err := s.queries.GetBillingSubjectByID(ctx, subjectID)
 	if isNoRows(err) {
 		return SubjectEntitlementSnapshot{}, ErrNotFound
@@ -401,7 +409,7 @@ func (s *Service) ResolveEntitlements(ctx context.Context, subjectID int64) (Sub
 		}
 	}
 
-	return SubjectEntitlementSnapshot{
+	snap := SubjectEntitlementSnapshot{
 		Subject:             subj,
 		Subscription:        sub,
 		Plan:                plan,
@@ -409,7 +417,11 @@ func (s *Service) ResolveEntitlements(ctx context.Context, subjectID int64) (Sub
 		EntitlementRevision: sub.EntitlementRevision,
 		Addons:              addons,
 		Features:            features,
-	}, nil
+	}
+	if s.cacheStore != nil {
+		s.cacheStore.Set(cacheKey, snap, 60*time.Second)
+	}
+	return snap, nil
 }
 
 func (s *Service) CheckFeature(ctx context.Context, workspaceID int64, feature FeatureKey, currentCount int64) (EntitlementDecision, error) {

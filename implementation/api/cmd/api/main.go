@@ -13,6 +13,7 @@ import (
 	"github.com/rekordly/rekordly-api/internal/ai"
 	"github.com/rekordly/rekordly-api/internal/auth"
 	"github.com/rekordly/rekordly-api/internal/billing"
+	"github.com/rekordly/rekordly-api/internal/cache"
 	"github.com/rekordly/rekordly-api/internal/config"
 	"github.com/rekordly/rekordly-api/internal/crypto"
 	"github.com/rekordly/rekordly-api/internal/database"
@@ -98,6 +99,8 @@ func main() {
 		finance.WithPlatformCommissionPercent(cfg.PlatformCommissionPercent),
 		finance.WithDataEncryptionKey(cfg.DataEncryptionKey),
 		finance.WithPublicAPIBaseURL(cfg.PublicAPIBaseURL),
+		finance.WithCacheStore(cache.NewMemoryStore(20000)),
+		finance.WithAdminOpsToken(cfg.AdminOpsToken),
 	}
 	if cfg.PaystackSecretKey != "" {
 		serviceOpts = append(serviceOpts, finance.WithStorefrontPaymentProvider(
