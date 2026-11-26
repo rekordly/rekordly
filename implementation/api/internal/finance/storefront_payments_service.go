@@ -882,10 +882,10 @@ func (s *Service) markStorefrontOrderPaidInternal(
 		_ = s.BookStorefrontShipment(ctx, attempt.WorkspaceID, order.ID)
 	}
 
-	// B12: Receipt email amount formatted with order's currency exponent
-	if s.emailProvider != nil && order.CustomerEmail.Valid && strings.TrimSpace(order.CustomerEmail.String) != "" {
+	// B12: Receipt email amount formatted with order's currency exponent (tracked via outbox fallback on error)
+	if order.CustomerEmail.Valid && strings.TrimSpace(order.CustomerEmail.String) != "" {
 		formattedTotal := FormatMinorToMajor(order.TotalMinor, int(order.CurrencyExponent))
-		_, _ = s.emailProvider.SendEmail(ctx, notify.SendEmailRequest{
+		s.DeliverOrQueueEmail(ctx, attempt.WorkspaceID, "storefront_order", fmt.Sprintf("%d", order.ID), notify.SendEmailRequest{
 			To:       order.CustomerEmail.String,
 			Subject:  fmt.Sprintf("Payment Confirmed: Order %s", order.OrderReference),
 			HTMLBody: fmt.Sprintf("<p>Hi %s,</p><p>We have received your payment for order <strong>%s</strong>.</p><p>Total: %s %s</p>", order.CustomerName, order.OrderReference, order.Currency, formattedTotal),

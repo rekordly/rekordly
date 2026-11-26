@@ -560,23 +560,21 @@ func (s *Service) BookStorefrontShipment(ctx context.Context, wsID, orderID int6
 			Message:         optionalPgText("Courier booking failed: Retry — " + reason),
 		})
 		s.notifyStorefrontWorkspace(ctx, wsID, fmt.Sprintf("Courier booking failed for %s", order.OrderReference), "Courier booking failed: Retry from the order page ("+reason+")")
-		if s.emailProvider != nil {
-			merchantEmail := strings.TrimSpace(st.ContactEmail.String)
-			if merchantEmail == "" {
-				_ = s.pool.QueryRow(ctx, `
-					SELECT u.email FROM workspace_memberships m
-					JOIN users u ON u.id = m.user_id
-					WHERE m.workspace_id = $1 AND m.status = 'active'
-					ORDER BY m.id LIMIT 1
-				`, wsID).Scan(&merchantEmail)
-			}
-			if strings.TrimSpace(merchantEmail) != "" {
-				_, _ = s.emailProvider.SendEmail(ctx, notify.SendEmailRequest{
-					To:       strings.TrimSpace(merchantEmail),
-					Subject:  fmt.Sprintf("Courier booking failed: Order %s", order.OrderReference),
-					HTMLBody: fmt.Sprintf("<p>Payment was received for order <strong>%s</strong>, but automatic Shipbubble courier booking failed.</p><p>Reason: %s</p><p>Open Store Orders in Rekordly and click Retry courier booking.</p>", order.OrderReference, reason),
-				})
-			}
+		merchantEmail := strings.TrimSpace(st.ContactEmail.String)
+		if merchantEmail == "" {
+			_ = s.pool.QueryRow(ctx, `
+				SELECT ai.normalized_identifier FROM memberships m
+				JOIN auth_identities ai ON ai.user_id = m.user_id AND ai.provider = 'email' AND ai.status = 'active'
+				WHERE m.workspace_id = $1 AND m.status = 'active'
+				ORDER BY m.is_owner DESC, m.id ASC LIMIT 1
+			`, wsID).Scan(&merchantEmail)
+		}
+		if strings.TrimSpace(merchantEmail) != "" {
+			s.DeliverOrQueueEmail(ctx, wsID, "storefront_order", fmt.Sprintf("%d", order.ID), notify.SendEmailRequest{
+				To:       strings.TrimSpace(merchantEmail),
+				Subject:  fmt.Sprintf("Courier booking failed: Order %s", order.OrderReference),
+				HTMLBody: fmt.Sprintf("<p>Payment was received for order <strong>%s</strong>, but automatic Shipbubble courier booking failed.</p><p>Reason: %s</p><p>Open Store Orders in Rekordly and click Retry courier booking.</p>", order.OrderReference, reason),
+			})
 		}
 		return errors.New(reason)
 	}

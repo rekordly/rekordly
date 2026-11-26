@@ -38,6 +38,13 @@ type authEmailJob struct {
 	UserID       int64  `json:"user_id,omitempty"`
 }
 
+type transactionalEmailJob struct {
+	To       string `json:"to"`
+	Subject  string `json:"subject"`
+	TextBody string `json:"text_body"`
+	HTMLBody string `json:"html_body"`
+}
+
 type worker struct {
 	pool   *pgxpool.Pool
 	cfg    config.Config
@@ -62,6 +69,11 @@ func main() {
 	poolConfig.MaxConns = 5
 	poolConfig.MinConns = 1
 	poolConfig.MaxConnIdleTime = 5 * time.Minute
+	if poolConfig.ConnConfig.RuntimeParams == nil {
+		poolConfig.ConnConfig.RuntimeParams = map[string]string{}
+	}
+	poolConfig.ConnConfig.RuntimeParams["statement_timeout"] = "30000"
+	poolConfig.ConnConfig.RuntimeParams["lock_timeout"] = "10000"
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {
 		logger.Error("database pool creation failed", "error", err)
@@ -163,10 +175,32 @@ func (worker *worker) process(ctx context.Context, claimed job) error {
 		return worker.sendSecurityNotice(ctx, claimed)
 	case "onboarding_welcome":
 		return worker.sendOnboardingWelcome(ctx, claimed)
+	case "send_transactional_email":
+		return worker.sendTransactionalEmail(ctx, claimed)
 	default:
-		_, err := worker.pool.Exec(ctx, `UPDATE outbox_jobs SET status = 'failed', attempts = 3, last_error_class = 'unsupported_job', updated_at = now() WHERE id = $1`, claimed.ID)
+		// Domain projection/audit events (e.g. money_record_*, mixed_money_group_*)
+		// are acknowledged as completed rather than dead-lettered as unsupported.
+		if strings.HasPrefix(claimed.JobType, "money_record_") ||
+			strings.HasPrefix(claimed.JobType, "mixed_money_group_") ||
+			strings.HasPrefix(claimed.JobType, "workspace_") {
+			_, err := worker.pool.Exec(ctx, `UPDATE outbox_jobs SET status = 'completed', completed_at = now(), locked_at = NULL, locked_by = NULL, updated_at = now() WHERE id = $1`, claimed.ID)
+			return err
+		}
+		_, err := worker.pool.Exec(ctx, `UPDATE outbox_jobs SET status = 'failed', attempts = 3, locked_at = NULL, locked_by = NULL, last_error_class = 'unsupported_job', updated_at = now() WHERE id = $1`, claimed.ID)
 		return err
 	}
+}
+
+func (worker *worker) sendTransactionalEmail(ctx context.Context, claimed job) error {
+	var payload transactionalEmailJob
+	if err := json.Unmarshal(claimed.Payload, &payload); err != nil || strings.TrimSpace(payload.To) == "" || strings.TrimSpace(payload.Subject) == "" {
+		return errors.New("invalid_payload")
+	}
+	if err := worker.sendRich(ctx, strings.TrimSpace(payload.To), strings.TrimSpace(payload.Subject), payload.TextBody, payload.HTMLBody); err != nil {
+		return err
+	}
+	_, err := worker.pool.Exec(ctx, `UPDATE outbox_jobs SET status = 'completed', completed_at = now(), locked_at = NULL, locked_by = NULL, updated_at = now() WHERE id = $1`, claimed.ID)
+	return err
 }
 
 func (worker *worker) sendSecurityNotice(ctx context.Context, claimed job) error {
@@ -232,13 +266,15 @@ func (worker *worker) sendOTP(ctx context.Context, claimed job) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO otp_challenges (user_id, recipient_digest, code_digest, purpose, generation, expires_at) VALUES ($1, $2, $3, $4, $5, now() + interval '10 minutes')`, userID, recipientDigest, worker.otpDigest(payload.Email, payload.Purpose, generation, code), payload.Purpose, generation); err != nil {
 		return err
 	}
+	// Commit DB challenge BEFORE SMTP network I/O so we never hold a DB connection open across network calls.
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
 	if err := worker.send(ctx, payload.Email, "Your Rekordly verification code", "Your Rekordly verification code is "+code+". It expires in 10 minutes."); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE outbox_jobs SET status = 'completed', completed_at = now(), updated_at = now() WHERE id = $1`, claimed.ID); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	_, err = worker.pool.Exec(ctx, `UPDATE outbox_jobs SET status = 'completed', completed_at = now(), locked_at = NULL, locked_by = NULL, updated_at = now() WHERE id = $1`, claimed.ID)
+	return err
 }
 
 func (worker *worker) sendMagicLink(ctx context.Context, claimed job) error {
@@ -280,6 +316,10 @@ func (worker *worker) sendMagicLink(ctx context.Context, claimed job) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO magic_link_challenges (user_id, recipient_digest, token_digest, purpose, safe_return_context, generation, expires_at) VALUES ($1, $2, $3, $4, $5, $6, now() + interval '15 minutes')`, userID, recipientDigest, digest(token), payload.Purpose, returnContext, generation); err != nil {
 		return err
 	}
+	// Commit DB challenge BEFORE SMTP network I/O so we never hold a DB connection open across network calls.
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
 	path, subject := "/auth/magic?token=", "Sign in to Rekordly"
 	if payload.Purpose == "password_reset" {
 		path, subject = "/reset-password?token=", "Reset your Rekordly password"
@@ -288,13 +328,15 @@ func (worker *worker) sendMagicLink(ctx context.Context, claimed job) error {
 	if err := worker.send(ctx, payload.Email, subject, "Open this link to continue: "+link+"\n\nThis link expires in 15 minutes."); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE outbox_jobs SET status = 'completed', completed_at = now(), updated_at = now() WHERE id = $1`, claimed.ID); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	_, err = worker.pool.Exec(ctx, `UPDATE outbox_jobs SET status = 'completed', completed_at = now(), locked_at = NULL, locked_by = NULL, updated_at = now() WHERE id = $1`, claimed.ID)
+	return err
 }
 
 func (worker *worker) send(ctx context.Context, recipient, subject, body string) error {
+	return worker.sendRich(ctx, recipient, subject, body, "")
+}
+
+func (worker *worker) sendRich(ctx context.Context, recipient, subject, textBody, htmlBody string) error {
 	message := mail.NewMsg()
 	if err := message.FromFormat("Rekordly", extractAddress(worker.cfg.SMTPFrom)); err != nil {
 		return err
@@ -303,11 +345,23 @@ func (worker *worker) send(ctx context.Context, recipient, subject, body string)
 		return err
 	}
 	message.Subject(subject)
-	message.SetBodyString(mail.TypeTextPlain, body)
+	if strings.TrimSpace(htmlBody) != "" {
+		if strings.TrimSpace(textBody) != "" {
+			message.SetBodyString(mail.TypeTextPlain, textBody)
+			message.AddAlternativeString(mail.TypeTextHTML, htmlBody)
+		} else {
+			message.SetBodyString(mail.TypeTextHTML, htmlBody)
+		}
+	} else {
+		message.SetBodyString(mail.TypeTextPlain, textBody)
+	}
 	return worker.mailer.DialAndSendWithContext(ctx, message)
 }
 
-func (worker *worker) fail(ctx context.Context, claimed job, processErr error) {
+func (worker *worker) fail(_ context.Context, claimed job, processErr error) {
+	// Use a detached short-timeout context so graceful shutdown still releases the lock cleanly.
+	dbCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	nextAttempt := claimed.Attempts + 1
 	delays := []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute}
 	delay := delays[min(int(nextAttempt-1), len(delays)-1)]
@@ -315,7 +369,7 @@ func (worker *worker) fail(ctx context.Context, claimed job, processErr error) {
 	if nextAttempt >= 3 {
 		status = "failed"
 	}
-	_, _ = worker.pool.Exec(ctx, `UPDATE outbox_jobs SET status = $2, attempts = $3, available_at = now() + $4::interval, locked_at = NULL, locked_by = NULL, last_error_class = $5, updated_at = now() WHERE id = $1`, claimed.ID, status, nextAttempt, delay.String(), classify(processErr))
+	_, _ = worker.pool.Exec(dbCtx, `UPDATE outbox_jobs SET status = $2, attempts = $3, available_at = now() + $4::interval, locked_at = NULL, locked_by = NULL, last_error_class = $5, updated_at = now() WHERE id = $1`, claimed.ID, status, nextAttempt, delay.String(), classify(processErr))
 	worker.logger.Warn("job processing failed", "job_id", claimed.ID, "job_type", claimed.JobType, "attempt", nextAttempt, "error_class", classify(processErr))
 }
 
@@ -468,35 +522,44 @@ func (w *worker) processBlueprint12Job(ctx context.Context, j bp12Job) error {
 	case "bp14_expire_shares":
 		_, err := w.pool.Exec(ctx, `UPDATE share_grants SET revoked_at = now() WHERE revoked_at IS NULL AND expires_at < now()`)
 		return err
-	case "bp14_project_outbox", "bp14_render_pdf", "bp14_send_email", "bp14_delete_asset", "bp14_storage_reconcile":
+	case "bp14_send_email":
+		var payload transactionalEmailJob
+		if err := json.Unmarshal(j.Payload, &payload); err == nil && strings.TrimSpace(payload.To) != "" && strings.TrimSpace(payload.Subject) != "" {
+			return w.sendRich(ctx, strings.TrimSpace(payload.To), strings.TrimSpace(payload.Subject), payload.TextBody, payload.HTMLBody)
+		}
+		return nil
+	case "bp14_project_outbox", "bp14_render_pdf", "bp14_delete_asset", "bp14_storage_reconcile":
 		return nil
 	default:
 		return fmt.Errorf("job_type %s requires api-context execution", j.JobType)
 	}
 }
 
-func (w *worker) finishBlueprint12Job(ctx context.Context, workerID string, j bp12Job, execErr error) {
+func (w *worker) finishBlueprint12Job(_ context.Context, workerID string, j bp12Job, execErr error) {
+	// Use detached context so graceful shutdown still records completion/failure and releases locks.
+	dbCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	if execErr == nil {
-		_, _ = w.pool.Exec(ctx, `UPDATE job_attempts SET status = 'succeeded', finished_at = now() WHERE job_id = $1 AND attempt_number = $2 AND worker_id = $3`, j.ID, j.Attempts, workerID)
-		_, _ = w.pool.Exec(ctx, `UPDATE jobs SET state = 'succeeded', lock_owner = NULL, lock_expires_at = NULL, finished_at = now(), updated_at = now() WHERE id = $1`, j.ID)
+		_, _ = w.pool.Exec(dbCtx, `UPDATE job_attempts SET status = 'succeeded', finished_at = now() WHERE job_id = $1 AND attempt_number = $2 AND worker_id = $3`, j.ID, j.Attempts, workerID)
+		_, _ = w.pool.Exec(dbCtx, `UPDATE jobs SET state = 'succeeded', lock_owner = NULL, lock_expires_at = NULL, finished_at = now(), updated_at = now() WHERE id = $1`, j.ID)
 		return
 	}
 	errClass := "execution_failed"
 	if errors.Is(execErr, context.DeadlineExceeded) {
 		errClass = "timeout"
 	}
-	_, _ = w.pool.Exec(ctx, `UPDATE job_attempts SET status = 'failed', error_class = $4, error_message = $5, finished_at = now() WHERE job_id = $1 AND attempt_number = $2 AND worker_id = $3`,
+	_, _ = w.pool.Exec(dbCtx, `UPDATE job_attempts SET status = 'failed', error_class = $4, error_message = $5, finished_at = now() WHERE job_id = $1 AND attempt_number = $2 AND worker_id = $3`,
 		j.ID, j.Attempts, workerID, errClass, execErr.Error())
 	if j.Attempts < j.MaxAttempts {
 		delays := []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute}
 		delay := delays[min(int(j.Attempts-1), len(delays)-1)]
-		_, _ = w.pool.Exec(ctx, `UPDATE jobs SET state = 'retry_scheduled', available_at = now() + $2::interval, lock_owner = NULL, lock_expires_at = NULL, last_error_class = $3, last_error_message = $4, updated_at = now() WHERE id = $1`,
+		_, _ = w.pool.Exec(dbCtx, `UPDATE jobs SET state = 'retry_scheduled', available_at = now() + $2::interval, lock_owner = NULL, lock_expires_at = NULL, last_error_class = $3, last_error_message = $4, updated_at = now() WHERE id = $1`,
 			j.ID, delay.String(), errClass, execErr.Error())
 		return
 	}
-	_, _ = w.pool.Exec(ctx, `UPDATE jobs SET state = 'dead_letter', lock_owner = NULL, lock_expires_at = NULL, last_error_class = $2, last_error_message = $3, finished_at = now(), updated_at = now() WHERE id = $1`,
+	_, _ = w.pool.Exec(dbCtx, `UPDATE jobs SET state = 'dead_letter', lock_owner = NULL, lock_expires_at = NULL, last_error_class = $2, last_error_message = $3, finished_at = now(), updated_at = now() WHERE id = $1`,
 		j.ID, errClass, execErr.Error())
-	_, _ = w.pool.Exec(ctx, `
+	_, _ = w.pool.Exec(dbCtx, `
 		INSERT INTO failed_jobs (job_id, workspace_id, job_type, source_type, source_id, attempts, last_error_class, last_error_message, status)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'open')
 		ON CONFLICT (job_id) DO UPDATE SET attempts = EXCLUDED.attempts, last_error_class = EXCLUDED.last_error_class, last_error_message = EXCLUDED.last_error_message, status = 'open', updated_at = now()`,

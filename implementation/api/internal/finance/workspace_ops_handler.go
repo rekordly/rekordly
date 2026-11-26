@@ -11,6 +11,7 @@ import (
 
 func (h *Handler) RegisterWorkspaceOpsRoutes(protected *gin.RouterGroup) {
 	protected.POST("/workspaces", h.createBusinessWorkspace)
+	protected.GET("/workspace/bootstrap", h.getWorkspaceBootstrap)
 	protected.GET("/settings/workspace", h.getWorkspaceSettings)
 	protected.PATCH("/settings/workspace", h.updateWorkspaceSettings)
 	protected.GET("/settings/modules", h.getWorkspaceModules)

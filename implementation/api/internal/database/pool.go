@@ -21,6 +21,12 @@ func Open(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error) {
 	poolConfig.MaxConnIdleTime = 5 * time.Minute
 	poolConfig.HealthCheckPeriod = 30 * time.Second
 	poolConfig.ConnConfig.ConnectTimeout = cfg.DatabaseConnectTimeout
+	if poolConfig.ConnConfig.RuntimeParams == nil {
+		poolConfig.ConnConfig.RuntimeParams = map[string]string{}
+	}
+	// Guard against runaway queries or lock-wait pileups wedging API workers.
+	poolConfig.ConnConfig.RuntimeParams["statement_timeout"] = "30000"
+	poolConfig.ConnConfig.RuntimeParams["lock_timeout"] = "10000"
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
 	if err != nil {

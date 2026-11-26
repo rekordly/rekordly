@@ -128,25 +128,23 @@ func (s *Service) RequestShopperLoginCode(ctx context.Context, rawEmail, storeSl
 		return "", err
 	}
 
-	if s.emailProvider != nil {
-		cleanSlug := strings.TrimSpace(storeSlug)
-		signInURL := fmt.Sprintf("%s/orders?token=%s", s.frontendOrigin(), url.QueryEscape(linkToken))
-		if cleanSlug != "" {
-			signInURL = fmt.Sprintf("%s/s/%s/orders?token=%s", s.frontendOrigin(), url.PathEscape(cleanSlug), url.QueryEscape(linkToken))
-		}
-		_, _ = s.emailProvider.SendEmail(ctx, notify.SendEmailRequest{
-			To:      cleanEmail,
-			Subject: "Your Rekordly order tracking code",
-			TextBody: fmt.Sprintf(
-				"Your Rekordly verification code is %s (expires in 10 minutes).\nOr sign in directly: %s",
-				code, signInURL,
-			),
-			HTMLBody: fmt.Sprintf(
-				"<p>Your Rekordly order tracking code is:</p><p style=\"font-size:28px;font-weight:700;letter-spacing:4px;\">%s</p><p>This code expires in 10 minutes.</p><p><a href=\"%s\">View your orders</a></p>",
-				code, signInURL,
-			),
-		})
+	cleanSlug := strings.TrimSpace(storeSlug)
+	signInURL := fmt.Sprintf("%s/orders?token=%s", s.frontendOrigin(), url.QueryEscape(linkToken))
+	if cleanSlug != "" {
+		signInURL = fmt.Sprintf("%s/s/%s/orders?token=%s", s.frontendOrigin(), url.PathEscape(cleanSlug), url.QueryEscape(linkToken))
 	}
+	s.DeliverOrQueueEmail(ctx, 0, "shopper_login", cleanEmail, notify.SendEmailRequest{
+		To:      cleanEmail,
+		Subject: "Your Rekordly order tracking code",
+		TextBody: fmt.Sprintf(
+			"Your Rekordly verification code is %s (expires in 10 minutes).\nOr sign in directly: %s",
+			code, signInURL,
+		),
+		HTMLBody: fmt.Sprintf(
+			"<p>Your Rekordly order tracking code is:</p><p style=\"font-size:28px;font-weight:700;letter-spacing:4px;\">%s</p><p>This code expires in 10 minutes.</p><p><a href=\"%s\">View your orders</a></p>",
+			code, signInURL,
+		),
+	})
 	return uniformReply, nil
 }
 
