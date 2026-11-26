@@ -70,11 +70,11 @@ func TestBlueprint13_ControlledBetaEntitlementsAndConcurrency(t *testing.T) {
 	pSubj, _, err := svc.ResolveSubjectForWorkspace(ctx, personalWS)
 	require.NoError(t, err)
 
-	plans, err := svc.ListPlans(ctx, "personal", nil)
+	plans, err := svc.ListPlans(ctx, "account", nil)
 	require.NoError(t, err)
 	var plusMonthlyID int64
 	for _, p := range plans {
-		if p.PlanCode == "personal_plus_monthly" {
+		if p.PlanCode == "plus_monthly" {
 			plusMonthlyID = p.ID
 		}
 	}
@@ -85,18 +85,19 @@ func TestBlueprint13_ControlledBetaEntitlementsAndConcurrency(t *testing.T) {
 	})
 	require.ErrorIs(t, err, finance.ErrCheckoutNotAvailable)
 
-	// 2. Personal workspace does not unlock Business features.
+	// 2. On Business tier (default controlled_beta for owners with a business), Business features are unlocked.
+	bDec, err := svc.CheckFeature(ctx, businessWS, finance.FeatBusinessInventory, 0)
+	require.NoError(t, err)
+	require.True(t, bDec.Allowed)
+
+	// 3. On Free tier, Business inventory is not included.
+	setWorkspacePlan(t, pool, svc, personalWS, "free")
 	dec, err := svc.CheckFeature(ctx, personalWS, finance.FeatBusinessInventory, 0)
 	require.NoError(t, err)
 	require.False(t, dec.Allowed)
 	require.Equal(t, "FEATURE_NOT_INCLUDED", dec.ReasonCode)
 
-	// 3. Business workspace unlocks Business features.
-	bDec, err := svc.CheckFeature(ctx, businessWS, finance.FeatBusinessInventory, 0)
-	require.NoError(t, err)
-	require.True(t, bDec.Allowed)
-
-	// 4. Atomic concurrent reservation: Free personal has 100 monthly records; reserve 98, then 5 concurrent requests compete for final 2.
+	// 4. Atomic concurrent reservation: Free has 100 monthly records; reserve 98, then 5 concurrent requests compete for final 2.
 	_, _, err = svc.ReserveUsage(ctx, personalWS, finance.FeatRecordsConfirmedMonthly, "test", "bulk-98", 98)
 	require.NoError(t, err)
 
@@ -136,7 +137,7 @@ func TestBlueprint13_CheckoutWebhooksDowngradeAndRefunds(t *testing.T) {
 		case "/refund":
 			_, _ = w.Write([]byte(`{"status":true,"message":"Refund queued","data":{"id":"rf_123","status":"pending"}}`))
 		default:
-			_, _ = w.Write([]byte(`{"status":true,"data":{"reference":"rk_chk_mock","status":"success","amount":150000,"currency":"NGN"}}`))
+			_, _ = w.Write([]byte(`{"status":true,"data":{"reference":"rk_chk_mock","status":"success","amount":300000,"currency":"NGN"}}`))
 		}
 	}))
 	defer paystackMock.Close()
@@ -153,33 +154,33 @@ func TestBlueprint13_CheckoutWebhooksDowngradeAndRefunds(t *testing.T) {
 	bSubj, _, err := svc.ResolveSubjectForWorkspace(ctx, businessWS)
 	require.NoError(t, err)
 
-	plans, err := svc.ListPlans(ctx, "personal", nil)
+	plans, err := svc.ListPlans(ctx, "account", nil)
 	require.NoError(t, err)
 	var plusMonthlyID, freeID int64
 	for _, p := range plans {
-		if p.PlanCode == "personal_plus_monthly" {
+		if p.PlanCode == "plus_monthly" {
 			plusMonthlyID = p.ID
 		} else if p.PlanCode == "free" {
 			freeID = p.ID
 		}
 	}
 
-	// 1. Checkout uses authoritative server price (150000 kobo = NGN 1,500)
+	// 1. Checkout uses authoritative server price (300000 kobo = NGN 3,000)
 	intent, err := svc.CreateCheckoutIntent(ctx, pSubj.ID, ownerID, "idemp-chk-1", finance.CreateCheckoutInput{
 		PlanVersionID: plusMonthlyID,
 	})
 	require.NoError(t, err)
-	require.Equal(t, int64(150000), intent.AmountMinor)
+	require.Equal(t, int64(300000), intent.AmountMinor)
 	require.Equal(t, "pending", intent.Status)
 
 	// 2. Invalid webhook signature rejected
-	badBody := []byte(fmt.Sprintf(`{"event":"charge.success","data":{"id":101,"reference":%q,"amount":150000,"currency":"NGN"}}`, intent.Reference))
+	badBody := []byte(fmt.Sprintf(`{"event":"charge.success","data":{"id":101,"reference":%q,"amount":300000,"currency":"NGN"}}`, intent.Reference))
 	_, err = svc.ProcessPaystackWebhook(ctx, badBody, "invalid-sig")
 	require.ErrorIs(t, err, billing.ErrInvalidWebhookSig)
 
 	// 3. Valid webhook activates subscription + creates billing transaction & receipt document
 	nowStr := time.Now().UTC().Format(time.RFC3339)
-	goodBody := []byte(fmt.Sprintf(`{"event":"charge.success","data":{"id":102,"reference":%q,"amount":150000,"currency":"NGN","paid_at":%q}}`, intent.Reference, nowStr))
+	goodBody := []byte(fmt.Sprintf(`{"event":"charge.success","data":{"id":102,"reference":%q,"amount":300000,"currency":"NGN","paid_at":%q}}`, intent.Reference, nowStr))
 	outcome, err := svc.ProcessPaystackWebhook(ctx, goodBody, signPaystack(secret, goodBody))
 	require.NoError(t, err)
 	require.Equal(t, "processed", outcome)
@@ -191,7 +192,7 @@ func TestBlueprint13_CheckoutWebhooksDowngradeAndRefunds(t *testing.T) {
 
 	// 5. Out-of-order older webhook cannot regress active paid-through state
 	oldTime := time.Now().UTC().Add(-48 * time.Hour).Format(time.RFC3339)
-	oldBody := []byte(fmt.Sprintf(`{"event":"invoice.payment_failed","data":{"id":103,"reference":%q,"amount":150000,"currency":"NGN","created_at":%q}}`, intent.Reference, oldTime))
+	oldBody := []byte(fmt.Sprintf(`{"event":"invoice.payment_failed","data":{"id":103,"reference":%q,"amount":300000,"currency":"NGN","created_at":%q}}`, intent.Reference, oldTime))
 	_, err = svc.ProcessPaystackWebhook(ctx, oldBody, signPaystack(secret, oldBody))
 	require.NoError(t, err)
 	snap, err := svc.ResolveEntitlements(ctx, pSubj.ID)
@@ -206,12 +207,12 @@ func TestBlueprint13_CheckoutWebhooksDowngradeAndRefunds(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "active", resumed.State)
 
-	// 7. Refund limits: cannot exceed captured payment (150000)
+	// 7. Refund limits: cannot exceed captured payment (300000)
 	txs, err := svc.ListBillingTransactions(ctx, pSubj.ID)
 	require.NoError(t, err)
 	require.Len(t, txs, 1)
 	_, err = svc.RequestRefund(ctx, pSubj.ID, ownerID, "ref-over", finance.RequestRefundInput{
-		BillingTransactionID: txs[0].ID, AmountMinor: 200000, Reason: "too high",
+		BillingTransactionID: txs[0].ID, AmountMinor: 400000, Reason: "too high",
 	})
 	require.Error(t, err)
 	ref, err := svc.RequestRefund(ctx, pSubj.ID, ownerID, "ref-ok", finance.RequestRefundInput{
@@ -220,10 +221,10 @@ func TestBlueprint13_CheckoutWebhooksDowngradeAndRefunds(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(50000), ref.AmountMinor)
 
-	// 8. Downgrade impact: create 4 active accounts on personalWS (> Free limit of 3) and verify impact + preservation
-	for i := 0; i < 4; i++ {
+	// 8. Downgrade impact: create 6 active accounts on businessWS (> Free limit of 5) and verify impact + preservation
+	for i := 0; i < 6; i++ {
 		_, err = pool.Exec(ctx, `INSERT INTO money_accounts (workspace_id, name, account_type, currency) VALUES ($1, $2, 'bank', 'NGN')`,
-			personalWS, fmt.Sprintf("Acct-%d", i))
+			businessWS, fmt.Sprintf("Acct-%d", i))
 		require.NoError(t, err)
 	}
 	impact, err := svc.GetDowngradeImpact(ctx, pSubj.ID, freeID)
@@ -234,8 +235,9 @@ func TestBlueprint13_CheckoutWebhooksDowngradeAndRefunds(t *testing.T) {
 	_, err = svc.ChangePlan(ctx, pSubj.ID, ownerID, "chg-blocked", finance.ChangePlanInput{TargetPlanVersionID: freeID, AcceptDowngrade: false})
 	require.ErrorIs(t, err, finance.ErrDowngradeRequiresSelect)
 
-	// 9. Business billing subject stays separate from Personal
-	require.NotEqual(t, pSubj.ID, bSubj.ID)
+	// 9. Personal and Business workspaces of one owner share the unified account billing subject
+	require.Equal(t, pSubj.ID, bSubj.ID)
+	require.Equal(t, "account", pSubj.SubjectType)
 }
 
 // Paystack can publish a charge before the subscription appears. Webhook
@@ -253,10 +255,10 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/plan/" + planCode:
-			_, _ = fmt.Fprintf(w, `{"status":true,"data":{"plan_code":%q,"amount":150000,"currency":"NGN","interval":"monthly"}}`, planCode)
+			_, _ = fmt.Fprintf(w, `{"status":true,"data":{"plan_code":%q,"amount":300000,"currency":"NGN","interval":"monthly"}}`, planCode)
 		case "/transaction/initialize":
 			var request billing.InitializeCheckoutRequest
-			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.PlanCode != planCode || request.AmountMinor != 150000 {
+			if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.PlanCode != planCode || request.AmountMinor != 300000 {
 				http.Error(w, `{"status":false,"message":"invalid recurring checkout"}`, http.StatusBadRequest)
 				return
 			}
@@ -267,7 +269,7 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 				_, _ = w.Write([]byte(`{"status":true,"data":[],"meta":{"pageCount":0}}`))
 				return
 			}
-			_, _ = fmt.Fprintf(w, `{"status":true,"data":[{"subscription_code":%q,"createdAt":%q,"amount":150000,"customer":{"customer_code":"CUS_fixture"},"authorization":{"authorization_code":"AUTH_fixture"},"plan":{"plan_code":%q,"currency":"NGN"}}],"meta":{"pageCount":1}}`,
+			_, _ = fmt.Fprintf(w, `{"status":true,"data":[{"subscription_code":%q,"createdAt":%q,"amount":300000,"customer":{"customer_code":"CUS_fixture"},"authorization":{"authorization_code":"AUTH_fixture"},"plan":{"plan_code":%q,"currency":"NGN"}}],"meta":{"pageCount":1}}`,
 				subscriptionCode, paidAt.Format(time.RFC3339), planCode)
 		case "/subscription/disable":
 			disableCalls.Add(1)
@@ -280,7 +282,7 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 			_, _ = w.Write([]byte(`{"status":true}`))
 		default:
 			if reference, ok := strings.CutPrefix(r.URL.Path, "/transaction/verify/"); ok {
-				_, _ = fmt.Fprintf(w, `{"status":true,"data":{"status":"success","reference":%q,"amount":150000,"currency":"NGN","paid_at":%q,"customer":{"id":11,"customer_code":"CUS_fixture"},"authorization":{"authorization_code":"AUTH_fixture"},"plan_object":{"id":22,"plan_code":%q}}}`,
+				_, _ = fmt.Fprintf(w, `{"status":true,"data":{"status":"success","reference":%q,"amount":300000,"currency":"NGN","paid_at":%q,"customer":{"id":11,"customer_code":"CUS_fixture"},"authorization":{"authorization_code":"AUTH_fixture"},"plan_object":{"id":22,"plan_code":%q}}}`,
 					reference, paidAt.Format(time.RFC3339), planCode)
 				return
 			}
@@ -303,7 +305,7 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 	_, err = pool.Exec(ctx, `UPDATE billing_subjects SET billing_email = 'billing-test@example.test' WHERE id = $1`, subject.ID)
 	require.NoError(t, err)
 	var planID int64
-	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'personal_plus_monthly' AND version = 1`).Scan(&planID))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'plus_monthly' AND version = 1`).Scan(&planID))
 	renewalReference := fmt.Sprintf("rk_fixture_renewal_%d", suffix)
 	_, err = pool.Exec(ctx, `INSERT INTO paystack_billing_plans (plan_version_id, provider_plan_code) VALUES ($1, $2)`, planID, planCode)
 	require.NoError(t, err)
@@ -329,7 +331,7 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 
 	deliver := func(event, invoice, reference string, paidAt, nextPayment time.Time) string {
 		t.Helper()
-		body := []byte(fmt.Sprintf(`{"event":%q,"data":{"invoice_code":%q,"paid":true,"paid_at":%q,"subscription":{"subscription_code":%q,"next_payment_date":%q},"customer":{"customer_code":"CUS_fixture"},"transaction":{"status":"success","reference":%q,"currency":"NGN","amount":150000}}}`,
+		body := []byte(fmt.Sprintf(`{"event":%q,"data":{"invoice_code":%q,"paid":true,"paid_at":%q,"subscription":{"subscription_code":%q,"next_payment_date":%q},"customer":{"customer_code":"CUS_fixture"},"transaction":{"status":"success","reference":%q,"currency":"NGN","amount":300000}}}`,
 			event, invoice, paidAt.Format(time.RFC3339), subscriptionCode, nextPayment.Format(time.RFC3339), reference))
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/webhooks/paystack", strings.NewReader(string(body)))
 		req.Header.Set("Content-Type", "application/json")
@@ -346,7 +348,7 @@ func TestBlueprint13_RecurringInvoiceDelivery(t *testing.T) {
 		return result.Data.Status
 	}
 
-	charge := []byte(fmt.Sprintf(`{"event":"charge.success","data":{"id":101,"reference":%q,"amount":150000,"currency":"NGN","paid_at":%q}}`,
+	charge := []byte(fmt.Sprintf(`{"event":"charge.success","data":{"id":101,"reference":%q,"amount":300000,"currency":"NGN","paid_at":%q}}`,
 		initialReference, paidAt.Format(time.RFC3339)))
 	_, err = svc.ProcessPaystackWebhook(ctx, charge, signPaystack(secret, charge))
 	require.ErrorIs(t, err, finance.ErrRecurringLinkPending)
@@ -408,7 +410,7 @@ func TestBlueprint13_PlanCatalogHTTP(t *testing.T) {
 	handler := finance.NewHandler(finance.NewService(pool), nil)
 	handler.RegisterBlueprint13Routes(router.Group("/public"), router.Group("/api/v1"))
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/plans?subject_type=business&is_addon=false", nil))
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/plans?subject_type=account&is_addon=false", nil))
 	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 	var result struct {
 		Data []struct {
@@ -419,16 +421,16 @@ func TestBlueprint13_PlanCatalogHTTP(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
 	for _, plan := range result.Data {
-		if plan.Code != "business_monthly" {
+		if plan.Code != "account_business_monthly" {
 			continue
 		}
-		require.Equal(t, "500000", plan.PriceMinor)
-		require.EqualValues(t, 300, plan.Limits["ai.draft.monthly"])
+		require.Equal(t, "800000", plan.PriceMinor)
+		require.EqualValues(t, 500, plan.Limits["ai.draft.monthly"])
 		require.Positive(t, plan.Limits["business.staff.active.max"])
 		require.Positive(t, plan.Limits["business.outlets.active.max"])
 		return
 	}
-	t.Fatal("Business Monthly is missing from the business plan catalog")
+	t.Fatal("Business Monthly is missing from the account plan catalog")
 }
 
 func TestBlueprint13_BetaGrantEndsInPaidMode(t *testing.T) {
@@ -441,8 +443,8 @@ func TestBlueprint13_BetaGrantEndsInPaidMode(t *testing.T) {
 	require.NoError(t, err)
 	beta, err := svc.ResolveEntitlements(ctx, subject.ID)
 	require.NoError(t, err)
-	require.Equal(t, "business_monthly", beta.Plan.PlanCode)
-	require.EqualValues(t, 300, beta.Features[finance.FeatAIDraftMonthly].IntValue)
+	require.Equal(t, "account_business_monthly", beta.Plan.PlanCode)
+	require.EqualValues(t, 500, beta.Features[finance.FeatAIDraftMonthly].IntValue)
 
 	_, err = svc.SetCommercialMode(ctx, "paid_pilot", ownerID)
 	require.NoError(t, err)
@@ -466,9 +468,10 @@ func TestBlueprint13_ActiveAccountLimit(t *testing.T) {
 	pool, personalWS, _, _, _ := createBlueprint13Env(t, "bp13-account-limit")
 	svc := finance.NewService(pool)
 	ctx := context.Background()
+	setWorkspacePlan(t, pool, svc, personalWS, "free")
 
 	var firstID int64
-	for i := 1; i <= 3; i++ {
+	for i := 1; i <= 5; i++ {
 		account, err := svc.CreatePersonalAccount(ctx, personalWS, finance.CreateAccountInput{
 			Name: fmt.Sprintf("Account %d", i), AccountType: "bank",
 		})
@@ -501,6 +504,7 @@ func TestBlueprint13_MonthlyRecordLimit(t *testing.T) {
 	pool, workspaceID, _, ownerID, _ := createBlueprint13Env(t, "bp13-record-limit")
 	ctx := context.Background()
 	svc := finance.NewService(pool)
+	setWorkspacePlan(t, pool, svc, workspaceID, "free")
 	account, err := svc.CreatePersonalAccount(ctx, workspaceID, finance.CreateAccountInput{Name: "Main account", AccountType: "bank"})
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -594,7 +598,7 @@ func TestBlueprint13_AIPackRequiresDraftAccess(t *testing.T) {
 	subject, _, err := svc.ResolveSubjectForWorkspace(ctx, workspaceID)
 	require.NoError(t, err)
 	var planID int64
-	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'addon_ai_pack' AND version = 1`).Scan(&planID))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'account_addon_ai_pack' AND version = 1`).Scan(&planID))
 	_, err = pool.Exec(ctx, `INSERT INTO entitlement_overrides (billing_subject_id, feature_key, grant_source, int_value, reason)
 		VALUES ($1, $2, 'incident', 0, 'Disable AI drafts for this test')`, subject.ID, finance.FeatAIDraftMonthly)
 	require.NoError(t, err)

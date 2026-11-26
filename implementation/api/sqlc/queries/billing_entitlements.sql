@@ -34,6 +34,9 @@ ORDER BY feature_key ASC;
 -- name: GetBillingSubjectByWorkspace :one
 SELECT * FROM billing_subjects WHERE workspace_id = $1;
 
+-- name: GetAccountBillingSubjectByOwner :one
+SELECT * FROM billing_subjects WHERE subject_type = 'account' AND owner_user_id = $1;
+
 -- name: GetBillingSubjectByID :one
 SELECT * FROM billing_subjects WHERE id = $1;
 
@@ -41,6 +44,13 @@ SELECT * FROM billing_subjects WHERE id = $1;
 INSERT INTO billing_subjects (subject_type, workspace_id, owner_user_id, billing_name, billing_email)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (workspace_id) DO UPDATE SET updated_at = billing_subjects.updated_at
+RETURNING *;
+
+-- name: UpsertAccountBillingSubject :one
+INSERT INTO billing_subjects (subject_type, workspace_id, owner_user_id, billing_name, billing_email)
+VALUES ('account', NULL, $1, $2, $3)
+ON CONFLICT (owner_user_id) WHERE subject_type = 'account'
+DO UPDATE SET updated_at = billing_subjects.updated_at
 RETURNING *;
 
 -- name: TransferBillingSubjectOwner :one

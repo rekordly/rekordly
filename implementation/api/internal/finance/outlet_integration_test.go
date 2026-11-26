@@ -29,21 +29,7 @@ func TestOutletLifecycleAndTenantIsolation(t *testing.T) {
 	require.True(t, out1.IsActive)
 	require.Equal(t, "MAIN", *out1.Code)
 
-	// Business Starter allows 1 active outlet; a 2nd outlet is blocked until upgraded or add-on added.
-	_, err = svc.CreateOutlet(ctx, wsA, userA, finance.CreateOutletInput{Name: "Blocked on Starter"})
-	require.ErrorIs(t, err, finance.ErrPlanLimitReached)
-
-	// Add 1 extra outlet add-on so wsA has a limit of 2 active outlets.
-	subject, _, err := svc.ResolveSubjectForWorkspace(ctx, wsA)
-	require.NoError(t, err)
-	var addonOutletID int64
-	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'addon_outlet' AND is_addon = true LIMIT 1`).Scan(&addonOutletID))
-	_, err = pool.Exec(ctx, `
-		INSERT INTO add_on_instances (billing_subject_id, addon_plan_version_id, quantity, is_recurring, state, idempotency_key)
-		VALUES ($1, $2, 1, true, 'active', 'outlet-test-addon-1')`, subject.ID, addonOutletID)
-	require.NoError(t, err)
-
-	// 2. Create second outlet (Warehouse) in Workspace A -> not default by default
+	// 2. Create second outlet (Warehouse) in Workspace A -> allowed on Business tier (2 outlets per business)
 	out2, err := svc.CreateOutlet(ctx, wsA, userA, finance.CreateOutletInput{
 		Name:         "Central Warehouse",
 		LocationType: "warehouse",
@@ -57,12 +43,14 @@ func TestOutletLifecycleAndTenantIsolation(t *testing.T) {
 	_, err = svc.CreateOutlet(ctx, wsA, userA, finance.CreateOutletInput{Name: "Over the plan limit"})
 	require.ErrorIs(t, err, finance.ErrPlanLimitReached)
 
+	subject, _, err := svc.ResolveSubjectForWorkspace(ctx, wsA)
+	require.NoError(t, err)
 	var freeID int64
 	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'free' AND version = 1`).Scan(&freeID))
 	impact, err := svc.GetDowngradeImpact(ctx, subject.ID, freeID)
 	require.NoError(t, err)
 	require.Contains(t, impact.ExcessItems, finance.DowngradeExcessItem{
-		ResourceType: string(finance.FeatBusinessOutletsMax), CurrentCount: 2, TargetLimit: 0, ExcessCount: 2,
+		ResourceType: string(finance.FeatBusinessOutletsMax), CurrentCount: 2, TargetLimit: 1, ExcessCount: 1,
 		Preservation: "Existing outlets and stock are preserved. Creating or reactivating outlets is restricted at the new limit.",
 	})
 

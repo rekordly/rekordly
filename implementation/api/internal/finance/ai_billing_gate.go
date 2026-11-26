@@ -139,20 +139,14 @@ func (s *Service) resolveEffectiveAIAllowance(ctx context.Context, workspaceID i
 			SELECT 1 FROM plan_versions
 			WHERE is_addon = true AND addon_type = 'ai_credit_pack' AND is_available = true
 		)`).Scan(&packAvailable)
-	canBuyPack := packAvailable && planEntitled && subState != "chargeback_review" && subj.SubjectType == "business"
+	canBuyPack := packAvailable && planEntitled && subState != "chargeback_review" && (subj.SubjectType == "account" || subj.SubjectType == "business")
 
 	upgradeOpts := []string{}
-	if subj.SubjectType == "personal" {
-		if effectivePlan.PlanCode == "free" {
-			upgradeOpts = []string{"personal_plus_monthly", "personal_plus_yearly"}
-		}
-	} else {
-		if effectivePlan.PlanCode == "free" {
-			upgradeOpts = []string{"business_monthly", "business_yearly"}
-		}
-		if canBuyPack {
-			upgradeOpts = append(upgradeOpts, "addon_ai_pack")
-		}
+	if effectivePlan.PlanCode == "free" {
+		upgradeOpts = []string{"plus_monthly", "account_business_monthly", "pro_monthly"}
+	}
+	if canBuyPack {
+		upgradeOpts = append(upgradeOpts, "account_addon_ai_pack")
 	}
 
 	return resolvedAIAllowance{

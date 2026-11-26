@@ -185,12 +185,15 @@ func (service *Service) AcceptInvitation(ctx context.Context, rawSession, csrfTo
 		if seatLimit < 0 {
 			hasCapacity = true
 		} else {
-			// Active non-owner memberships must be strictly less than seatLimit
-			// (this pending invitation is being converted into an active membership).
+			// Active non-owner memberships pooled across all active businesses of this owner
+			// must be strictly less than seatLimit (this pending invitation is converting to active).
 			err = tx.QueryRow(ctx, `
 				SELECT count(*) < $2
 				FROM memberships member
-				WHERE member.workspace_id = $1 AND member.status = 'active' AND NOT member.is_owner`,
+				JOIN workspaces w ON w.id = member.workspace_id
+				WHERE w.owner_user_id = (SELECT owner_user_id FROM workspaces WHERE id = $1)
+				  AND w.kind = 'business' AND w.status = 'active'
+				  AND member.status = 'active' AND NOT member.is_owner`,
 				invitation.WorkspaceID, seatLimit).Scan(&hasCapacity)
 		}
 	}
@@ -315,22 +318,28 @@ func (service *Service) CreateWorkspaceInvitationWithStaff(
 		return CreatedInvitationResult{}, ErrInvalidProof
 	}
 
-	// Serialize seat allocation across concurrent invites for this workspace.
-	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
+	// Serialize seat allocation across concurrent invites for this owner's businesses.
+	var ownerUserID int64
+	if err := tx.QueryRow(ctx, `SELECT owner_user_id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID).Scan(&ownerUserID); err != nil {
 		return CreatedInvitationResult{}, err
 	}
 
-	// Enforce login seat capacity: active non-owner memberships + pending non-expired invitations.
+	// Enforce pooled login seat capacity across all active businesses owned by ownerUserID:
+	// active non-owner memberships + pending non-expired invitations.
 	if enforceBillingSeats && seatLimit >= 0 {
 		var inUse int64
 		err = tx.QueryRow(ctx, `
 			SELECT (
-				SELECT COUNT(*) FROM memberships
-				WHERE workspace_id = $1 AND status = 'active' AND NOT is_owner
+				SELECT COUNT(*) FROM memberships m
+				JOIN workspaces w ON w.id = m.workspace_id
+				WHERE w.owner_user_id = $1 AND w.kind = 'business' AND w.status = 'active'
+				  AND m.status = 'active' AND NOT m.is_owner
 			) + (
-				SELECT COUNT(*) FROM invitations
-				WHERE workspace_id = $1 AND status = 'pending' AND expires_at > now()
-			)`, workspaceID).Scan(&inUse)
+				SELECT COUNT(*) FROM invitations inv
+				JOIN workspaces w ON w.id = inv.workspace_id
+				WHERE w.owner_user_id = $1 AND w.kind = 'business' AND w.status = 'active'
+				  AND inv.status = 'pending' AND inv.expires_at > now()
+			)`, ownerUserID).Scan(&inUse)
 		if err != nil {
 			return CreatedInvitationResult{}, err
 		}

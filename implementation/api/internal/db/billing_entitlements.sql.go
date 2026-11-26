@@ -473,7 +473,7 @@ INSERT INTO subscriptions (
     billing_subject_id, plan_version_id, state, billing_interval, paid_through_at, state_reason
 ) VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (billing_subject_id) DO NOTHING
-RETURNING id, billing_subject_id, plan_version_id, state, billing_interval, current_period_start, paid_through_at, grace_ends_at, cancel_at_period_end, cancelled_at, provider_sub_ref, entitlement_revision, state_reason, last_event_at, created_at, updated_at
+RETURNING id, billing_subject_id, plan_version_id, state, billing_interval, current_period_start, paid_through_at, grace_ends_at, cancel_at_period_end, cancelled_at, provider_sub_ref, entitlement_revision, state_reason, last_event_at, created_at, updated_at, grandfathered_price_minor
 `
 
 type CreateSubscriptionParams struct {
@@ -512,6 +512,7 @@ func (q *Queries) CreateSubscription(ctx context.Context, arg CreateSubscription
 		&i.LastEventAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GrandfatheredPriceMinor,
 	)
 	return i, err
 }
@@ -611,6 +612,28 @@ func (q *Queries) CreateUsageReservation(ctx context.Context, arg CreateUsageRes
 	return i, err
 }
 
+const getAccountBillingSubjectByOwner = `-- name: GetAccountBillingSubjectByOwner :one
+SELECT id, subject_type, workspace_id, owner_user_id, billing_name, billing_email, provider_customer_ref, status, created_at, updated_at FROM billing_subjects WHERE subject_type = 'account' AND owner_user_id = $1
+`
+
+func (q *Queries) GetAccountBillingSubjectByOwner(ctx context.Context, ownerUserID int64) (BillingSubject, error) {
+	row := q.db.QueryRow(ctx, getAccountBillingSubjectByOwner, ownerUserID)
+	var i BillingSubject
+	err := row.Scan(
+		&i.ID,
+		&i.SubjectType,
+		&i.WorkspaceID,
+		&i.OwnerUserID,
+		&i.BillingName,
+		&i.BillingEmail,
+		&i.ProviderCustomerRef,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getBillingDocumentByID = `-- name: GetBillingDocumentByID :one
 SELECT id, billing_subject_id, billing_transaction_id, document_number, document_type, currency, subtotal_minor, tax_minor, total_minor, service_period, status, content_text, created_at FROM billing_documents WHERE id = $1
 `
@@ -662,7 +685,7 @@ const getBillingSubjectByWorkspace = `-- name: GetBillingSubjectByWorkspace :one
 SELECT id, subject_type, workspace_id, owner_user_id, billing_name, billing_email, provider_customer_ref, status, created_at, updated_at FROM billing_subjects WHERE workspace_id = $1
 `
 
-func (q *Queries) GetBillingSubjectByWorkspace(ctx context.Context, workspaceID int64) (BillingSubject, error) {
+func (q *Queries) GetBillingSubjectByWorkspace(ctx context.Context, workspaceID pgtype.Int8) (BillingSubject, error) {
 	row := q.db.QueryRow(ctx, getBillingSubjectByWorkspace, workspaceID)
 	var i BillingSubject
 	err := row.Scan(
@@ -885,7 +908,7 @@ func (q *Queries) GetPlanVersionByID(ctx context.Context, id int64) (PlanVersion
 }
 
 const getSubscriptionBySubject = `-- name: GetSubscriptionBySubject :one
-SELECT id, billing_subject_id, plan_version_id, state, billing_interval, current_period_start, paid_through_at, grace_ends_at, cancel_at_period_end, cancelled_at, provider_sub_ref, entitlement_revision, state_reason, last_event_at, created_at, updated_at FROM subscriptions WHERE billing_subject_id = $1
+SELECT id, billing_subject_id, plan_version_id, state, billing_interval, current_period_start, paid_through_at, grace_ends_at, cancel_at_period_end, cancelled_at, provider_sub_ref, entitlement_revision, state_reason, last_event_at, created_at, updated_at, grandfathered_price_minor FROM subscriptions WHERE billing_subject_id = $1
 `
 
 func (q *Queries) GetSubscriptionBySubject(ctx context.Context, billingSubjectID int64) (Subscription, error) {
@@ -908,12 +931,13 @@ func (q *Queries) GetSubscriptionBySubject(ctx context.Context, billingSubjectID
 		&i.LastEventAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GrandfatheredPriceMinor,
 	)
 	return i, err
 }
 
 const getSubscriptionForUpdate = `-- name: GetSubscriptionForUpdate :one
-SELECT id, billing_subject_id, plan_version_id, state, billing_interval, current_period_start, paid_through_at, grace_ends_at, cancel_at_period_end, cancelled_at, provider_sub_ref, entitlement_revision, state_reason, last_event_at, created_at, updated_at FROM subscriptions WHERE billing_subject_id = $1 FOR UPDATE
+SELECT id, billing_subject_id, plan_version_id, state, billing_interval, current_period_start, paid_through_at, grace_ends_at, cancel_at_period_end, cancelled_at, provider_sub_ref, entitlement_revision, state_reason, last_event_at, created_at, updated_at, grandfathered_price_minor FROM subscriptions WHERE billing_subject_id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetSubscriptionForUpdate(ctx context.Context, billingSubjectID int64) (Subscription, error) {
@@ -936,6 +960,7 @@ func (q *Queries) GetSubscriptionForUpdate(ctx context.Context, billingSubjectID
 		&i.LastEventAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GrandfatheredPriceMinor,
 	)
 	return i, err
 }
@@ -1635,7 +1660,7 @@ SET plan_version_id = $2,
     last_event_at = COALESCE($11, last_event_at),
     updated_at = now()
 WHERE id = $1
-RETURNING id, billing_subject_id, plan_version_id, state, billing_interval, current_period_start, paid_through_at, grace_ends_at, cancel_at_period_end, cancelled_at, provider_sub_ref, entitlement_revision, state_reason, last_event_at, created_at, updated_at
+RETURNING id, billing_subject_id, plan_version_id, state, billing_interval, current_period_start, paid_through_at, grace_ends_at, cancel_at_period_end, cancelled_at, provider_sub_ref, entitlement_revision, state_reason, last_event_at, created_at, updated_at, grandfathered_price_minor
 `
 
 type UpdateSubscriptionStateParams struct {
@@ -1682,6 +1707,39 @@ func (q *Queries) UpdateSubscriptionState(ctx context.Context, arg UpdateSubscri
 		&i.EntitlementRevision,
 		&i.StateReason,
 		&i.LastEventAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.GrandfatheredPriceMinor,
+	)
+	return i, err
+}
+
+const upsertAccountBillingSubject = `-- name: UpsertAccountBillingSubject :one
+INSERT INTO billing_subjects (subject_type, workspace_id, owner_user_id, billing_name, billing_email)
+VALUES ('account', NULL, $1, $2, $3)
+ON CONFLICT (owner_user_id) WHERE subject_type = 'account'
+DO UPDATE SET updated_at = billing_subjects.updated_at
+RETURNING id, subject_type, workspace_id, owner_user_id, billing_name, billing_email, provider_customer_ref, status, created_at, updated_at
+`
+
+type UpsertAccountBillingSubjectParams struct {
+	OwnerUserID  int64  `json:"owner_user_id"`
+	BillingName  string `json:"billing_name"`
+	BillingEmail string `json:"billing_email"`
+}
+
+func (q *Queries) UpsertAccountBillingSubject(ctx context.Context, arg UpsertAccountBillingSubjectParams) (BillingSubject, error) {
+	row := q.db.QueryRow(ctx, upsertAccountBillingSubject, arg.OwnerUserID, arg.BillingName, arg.BillingEmail)
+	var i BillingSubject
+	err := row.Scan(
+		&i.ID,
+		&i.SubjectType,
+		&i.WorkspaceID,
+		&i.OwnerUserID,
+		&i.BillingName,
+		&i.BillingEmail,
+		&i.ProviderCustomerRef,
+		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -1733,11 +1791,11 @@ RETURNING id, subject_type, workspace_id, owner_user_id, billing_name, billing_e
 `
 
 type UpsertBillingSubjectParams struct {
-	SubjectType  string `json:"subject_type"`
-	WorkspaceID  int64  `json:"workspace_id"`
-	OwnerUserID  int64  `json:"owner_user_id"`
-	BillingName  string `json:"billing_name"`
-	BillingEmail string `json:"billing_email"`
+	SubjectType  string      `json:"subject_type"`
+	WorkspaceID  pgtype.Int8 `json:"workspace_id"`
+	OwnerUserID  int64       `json:"owner_user_id"`
+	BillingName  string      `json:"billing_name"`
+	BillingEmail string      `json:"billing_email"`
 }
 
 func (q *Queries) UpsertBillingSubject(ctx context.Context, arg UpsertBillingSubjectParams) (BillingSubject, error) {

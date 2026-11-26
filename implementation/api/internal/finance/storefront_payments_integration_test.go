@@ -1752,7 +1752,7 @@ func TestUnifiedPaystackWebhookAndOrderCommandRoutes(t *testing.T) {
 	// Setup billing subscription checkout intent
 	subj, _, err := svc.ResolveSubjectForWorkspace(ctx, ws)
 	require.NoError(t, err)
-	plans, err := svc.ListPlans(ctx, "business", nil)
+	plans, err := svc.ListPlans(ctx, "account", nil)
 	require.NoError(t, err)
 	var paidPlanID int64
 	for _, p := range plans {

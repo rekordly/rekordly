@@ -168,7 +168,8 @@ func (s *Service) CreateCheckoutIntent(ctx context.Context, subjectID, actorUser
 		return db.CheckoutIntent{}, err
 	}
 	now := time.Now().UTC()
-	if !plan.IsAvailable || plan.SubjectType != subj.SubjectType ||
+	subjectMatches := plan.SubjectType == subj.SubjectType || (subj.SubjectType == "account" && plan.IsAddon)
+	if !plan.IsAvailable || !subjectMatches ||
 		(plan.EffectiveFrom.Valid && plan.EffectiveFrom.Time.After(now)) ||
 		(plan.EffectiveTo.Valid && !plan.EffectiveTo.Time.After(now)) {
 		return db.CheckoutIntent{}, ErrPlanVersionUnavailable
@@ -768,9 +769,11 @@ func (s *Service) activateCheckoutIntent(ctx context.Context, intent db.Checkout
 		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO storefront_theme_purchases (workspace_id, storefront_id, theme_key, plan_version_id, billing_transaction_id)
-			SELECT bs.workspace_id, sf.id, $2, $3, $4
+			SELECT sf.workspace_id, sf.id, $2, $3, $4
 			FROM billing_subjects bs
-			JOIN storefronts sf ON sf.workspace_id = bs.workspace_id
+			JOIN workspaces w ON (bs.workspace_id IS NOT NULL AND w.id = bs.workspace_id)
+			                  OR (bs.workspace_id IS NULL AND w.owner_user_id = bs.owner_user_id AND w.kind = 'business')
+			JOIN storefronts sf ON sf.workspace_id = w.id
 			WHERE bs.id = $1
 			ON CONFLICT (workspace_id, theme_key) DO NOTHING`, sub.BillingSubjectID, themeKey, plan.ID, btx.ID); err != nil {
 			return db.CheckoutIntent{}, err
@@ -1123,7 +1126,8 @@ func (s *Service) PurchaseAddon(ctx context.Context, subjectID int64, idempKey s
 		return db.AddOnInstance{}, err
 	}
 	now := time.Now().UTC()
-	if !addon.IsAddon || !addon.IsAvailable || addon.SubjectType != subject.SubjectType ||
+	addonSubjectMatches := addon.SubjectType == subject.SubjectType || subject.SubjectType == "account"
+	if !addon.IsAddon || !addon.IsAvailable || !addonSubjectMatches ||
 		(addon.EffectiveFrom.Valid && addon.EffectiveFrom.Time.After(now)) ||
 		(addon.EffectiveTo.Valid && !addon.EffectiveTo.Time.After(now)) {
 		return db.AddOnInstance{}, ErrPlanVersionUnavailable

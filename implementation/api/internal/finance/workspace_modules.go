@@ -21,7 +21,57 @@ import (
 // (workspace_modules_policy.go) so onboarding provisioning and Settings -> Features
 // always agree.
 
-var ErrUnknownModule = errors.New("that feature does not exist for this kind of space")
+var (
+	ErrUnknownModule     = errors.New("that feature does not exist for this kind of space")
+	ErrPlanFeatureLocked = errors.New("PLAN_FEATURE_LOCKED")
+)
+
+var moduleLabels = map[string]string{
+	"pos":           "Point of sale",
+	"store":         "Online store",
+	"stock":         "Products & stock",
+	"purchases":     "Purchases & bills",
+	"procurement":   "Purchase orders & approvals",
+	"budgets":       "Budgets",
+	"wallets":       "Wallets",
+	"accounting":    "Accounting",
+	"ai_capture":    "AI assistant",
+	"automation":    "Automation",
+	"jobs":          "Jobs",
+	"payroll":       "Payroll",
+	"contractors":   "Contractors",
+	"assets":        "Assets",
+	"subscriptions": "Bills & subscriptions",
+	"quotations":    "Quotations",
+	"loans":         "Loans",
+	"investments":   "Investments",
+	"salary":        "Salary",
+	"gigs":          "Gigs",
+}
+
+func ModuleLabel(key string) string {
+	if lbl, ok := moduleLabels[strings.TrimSpace(key)]; ok {
+		return lbl
+	}
+	return key
+}
+
+// IsModuleAllowedByPlan checks module.<key>.enabled on the workspace owner's account plan.
+// If the plan has no explicit definition for the key, defaults to true.
+func (s *Service) IsModuleAllowedByPlan(ctx context.Context, workspaceID int64, key string) (bool, error) {
+	subj, _, err := s.ResolveSubjectForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return false, err
+	}
+	snap, err := s.ResolveEntitlements(ctx, subj.ID)
+	if err != nil {
+		return false, err
+	}
+	if ent, ok := snap.Features[ModuleFeatureKey(key)]; ok {
+		return ent.BoolValue, nil
+	}
+	return true, nil
+}
 
 func moduleKind(workspaceKind string) string {
 	if workspaceKind == "business" {
@@ -42,6 +92,8 @@ func moduleDefault(kind, businessType, key string) bool {
 type WorkspaceModuleView struct {
 	Key     string `json:"key"`
 	Enabled bool   `json:"enabled"`
+	// Allowed reports whether the workspace owner's current plan includes this module.
+	Allowed bool `json:"allowed"`
 	// Default is what the business type gives; Custom is true when the owner changed it.
 	Default bool `json:"default"`
 	Custom  bool `json:"custom"`
@@ -53,7 +105,7 @@ type WorkspaceModulesView struct {
 	Modules      []WorkspaceModuleView `json:"modules"`
 }
 
-// GetWorkspaceModules lists every module for the workspace's kind with whether it is on.
+// GetWorkspaceModules lists every module for the workspace's kind with whether it is on and allowed by the plan.
 func (s *Service) GetWorkspaceModules(ctx context.Context, workspaceID int64) (WorkspaceModulesView, error) {
 	profile, err := s.queries.GetWorkspaceProfile(ctx, workspaceID)
 	if err != nil {
@@ -67,6 +119,14 @@ func (s *Service) GetWorkspaceModules(ctx context.Context, workspaceID int64) (W
 	for _, row := range settings {
 		chosen[row.ModuleKey] = row.Enabled
 	}
+
+	var planFeatures map[FeatureKey]ResolvedEntitlement
+	if subj, _, sErr := s.ResolveSubjectForWorkspace(ctx, workspaceID); sErr == nil {
+		if snap, eErr := s.ResolveEntitlements(ctx, subj.ID); eErr == nil {
+			planFeatures = snap.Features
+		}
+	}
+
 	kind := moduleKind(profile.Kind)
 	businessType := strings.TrimSpace(profile.BusinessType.String)
 	out := WorkspaceModulesView{Kind: kind, BusinessType: businessType, Modules: []WorkspaceModuleView{}}
@@ -74,11 +134,18 @@ func (s *Service) GetWorkspaceModules(ctx context.Context, workspaceID int64) (W
 		if m.Kind != kind {
 			continue
 		}
+		allowed := true
+		if ent, ok := planFeatures[ModuleFeatureKey(m.Key)]; ok {
+			allowed = ent.BoolValue
+		}
 		def := moduleDefault(kind, businessType, m.Key)
-		view := WorkspaceModuleView{Key: m.Key, Enabled: def, Default: def}
+		view := WorkspaceModuleView{Key: m.Key, Enabled: def, Allowed: allowed, Default: def}
 		if enabled, ok := chosen[m.Key]; ok {
 			view.Enabled = enabled
 			view.Custom = enabled != def
+		}
+		if !allowed {
+			view.Enabled = false
 		}
 		out.Modules = append(out.Modules, view)
 	}
@@ -97,6 +164,15 @@ func (s *Service) SetWorkspaceModule(ctx context.Context, workspaceID, userID in
 	key = strings.TrimSpace(key)
 	if !isKnownModule(kind, key) {
 		return WorkspaceModulesView{}, ErrUnknownModule
+	}
+	if enabled {
+		allowed, aErr := s.IsModuleAllowedByPlan(ctx, workspaceID, key)
+		if aErr != nil {
+			return WorkspaceModulesView{}, aErr
+		}
+		if !allowed {
+			return WorkspaceModulesView{}, ErrPlanFeatureLocked
+		}
 	}
 	if enabled == moduleDefault(kind, profile.BusinessType.String, key) {
 		if err := s.queries.DeleteWorkspaceModuleSetting(ctx, db.DeleteWorkspaceModuleSettingParams{WorkspaceID: workspaceID, ModuleKey: key}); err != nil {
@@ -149,6 +225,15 @@ func (h *Handler) setWorkspaceModule(c *gin.Context) {
 	view, err := h.service.SetWorkspaceModule(c.Request.Context(), wsCtx.WorkspaceID, wsCtx.UserID, c.Param("key"), *in.Enabled)
 	if errors.Is(err, ErrUnknownModule) {
 		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "UNKNOWN_MODULE", "message": err.Error()}})
+		return
+	}
+	if errors.Is(err, ErrPlanFeatureLocked) {
+		lbl := ModuleLabel(c.Param("key"))
+		c.JSON(http.StatusPaymentRequired, gin.H{"error": gin.H{
+			"code":    "PLAN_FEATURE_LOCKED",
+			"message": "Upgrade to use " + lbl + ".",
+			"module":  strings.TrimSpace(c.Param("key")),
+		}})
 		return
 	}
 	if err != nil {

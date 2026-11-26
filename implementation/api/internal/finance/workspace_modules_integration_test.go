@@ -292,6 +292,7 @@ func TestOnboardingV2PreservesExistingOwnerSavedToggle(t *testing.T) {
 	require.Len(t, res.Workspaces, 2)
 
 	// Existing Personal workspace must be reused with its saved toggles untouched (not overwritten to basic menu!).
+	setWorkspacePlan(t, pool, finSvc, personalID, "plus_monthly")
 	personalMods, err := finSvc.GetWorkspaceModules(ctx, personalID)
 	require.NoError(t, err)
 	pOn := enabledModuleSet(personalMods)
@@ -326,6 +327,7 @@ func TestOnboardingV1LegacyGeneralBusinessPreservesAllModules(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	setWorkspacePlan(t, pool, finSvc, res.PreferredWorkspaceID, "pro_monthly")
 	mods, err := finSvc.GetWorkspaceModules(ctx, res.PreferredWorkspaceID)
 	require.NoError(t, err)
 	on := enabledModuleSet(mods)

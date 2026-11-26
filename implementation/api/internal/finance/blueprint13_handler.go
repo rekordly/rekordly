@@ -65,14 +65,33 @@ func (h *Handler) requireBillingSubjectAccess(c *gin.Context, subjectID int64, r
 	}
 	if subj.OwnerUserID != userID {
 		var allowed bool
-		err := h.service.pool.QueryRow(c.Request.Context(), `
-			SELECT COALESCE(bool_or(rp.permission_code = '*'), false)
-			    OR count(DISTINCT rp.permission_code) FILTER (WHERE rp.permission_code <> '*') = cardinality($3::text[])
-			FROM memberships wm
-			JOIN role_permissions rp ON rp.role_id = wm.role_id
-			WHERE wm.workspace_id = $1 AND wm.user_id = $2 AND wm.status = 'active'
-			  AND (rp.permission_code = '*' OR rp.permission_code = ANY($3::text[]))`, subj.WorkspaceID, userID, requiredPerms).Scan(&allowed)
-		if err != nil {
+		var qErr error
+		if subj.SubjectType == "account" {
+			// Member must hold requiredPerms in an active workspace owned by this account owner
+			// (preferring the active X-Workspace-Id if it belongs to this owner).
+			qErr = h.service.pool.QueryRow(c.Request.Context(), `
+				SELECT EXISTS (
+					SELECT 1
+					FROM memberships wm
+					JOIN workspaces w ON w.id = wm.workspace_id
+					JOIN role_permissions rp ON rp.role_id = wm.role_id
+					WHERE w.owner_user_id = $1 AND w.status = 'active'
+					  AND wm.user_id = $2 AND wm.status = 'active'
+					  AND ($4::bigint <= 0 OR w.id = $4)
+					GROUP BY wm.id
+					HAVING COALESCE(bool_or(rp.permission_code = '*'), false)
+					    OR count(DISTINCT rp.permission_code) FILTER (WHERE rp.permission_code <> '*' AND rp.permission_code = ANY($3::text[])) = cardinality($3::text[])
+				)`, subj.OwnerUserID, userID, requiredPerms, wsCtx.WorkspaceID).Scan(&allowed)
+		} else {
+			qErr = h.service.pool.QueryRow(c.Request.Context(), `
+				SELECT COALESCE(bool_or(rp.permission_code = '*'), false)
+				    OR count(DISTINCT rp.permission_code) FILTER (WHERE rp.permission_code <> '*') = cardinality($3::text[])
+				FROM memberships wm
+				JOIN role_permissions rp ON rp.role_id = wm.role_id
+				WHERE wm.workspace_id = $1 AND wm.user_id = $2 AND wm.status = 'active'
+				  AND (rp.permission_code = '*' OR rp.permission_code = ANY($3::text[]))`, subj.WorkspaceID.Int64, userID, requiredPerms).Scan(&allowed)
+		}
+		if qErr != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "BILLING_ACCESS_UNAVAILABLE", "message": "Unable to verify billing access."}})
 			return 0, 0, false
 		}
@@ -236,7 +255,11 @@ func (h *Handler) getUsage(c *gin.Context) {
 	if !ok {
 		return
 	}
-	res, err := h.service.GetUsageSummary(c.Request.Context(), subjID)
+	var wsID int64
+	if wsCtx, err := GetWorkspaceContext(c); err == nil {
+		wsID = wsCtx.WorkspaceID
+	}
+	res, err := h.service.GetUsageSummaryForWorkspace(c.Request.Context(), subjID, wsID)
 	if err != nil {
 		writeBlueprint13Error(c, err)
 		return

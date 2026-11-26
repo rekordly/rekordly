@@ -259,22 +259,18 @@ func TestPlansCataloguePeriodsAndUnlimited(t *testing.T) {
 		popular  bool
 	}{
 		"free":                         {0, "free", 0, "monthly", false},
-		"personal_plus_monthly":        {150000, "personal_plus", 10, "monthly", false},
-		"personal_plus_quarterly":      {427500, "personal_plus", 10, "quarterly", false},
-		"personal_plus_half_yearly":    {810000, "personal_plus", 10, "half_yearly", false},
-		"personal_plus_yearly":         {1440000, "personal_plus", 10, "yearly", false},
-		"business_monthly":             {500000, "business_starter", 20, "monthly", false},
-		"business_starter_quarterly":   {1425000, "business_starter", 20, "quarterly", false},
-		"business_starter_half_yearly": {2700000, "business_starter", 20, "half_yearly", false},
-		"business_yearly":              {4800000, "business_starter", 20, "yearly", false},
-		"business_growth_monthly":      {1200000, "business_growth", 30, "monthly", true},
-		"business_growth_quarterly":    {3420000, "business_growth", 30, "quarterly", true},
-		"business_growth_half_yearly":  {6480000, "business_growth", 30, "half_yearly", true},
-		"business_growth_yearly":       {11520000, "business_growth", 30, "yearly", true},
-		"business_pro_monthly":         {2500000, "business_pro", 40, "monthly", false},
-		"business_pro_quarterly":       {7125000, "business_pro", 40, "quarterly", false},
-		"business_pro_half_yearly":     {13500000, "business_pro", 40, "half_yearly", false},
-		"business_pro_yearly":          {24000000, "business_pro", 40, "yearly", false},
+		"plus_monthly":                 {300000, "plus", 10, "monthly", false},
+		"plus_quarterly":               {855000, "plus", 10, "quarterly", false},
+		"plus_half_yearly":             {1620000, "plus", 10, "half_yearly", false},
+		"plus_yearly":                  {2880000, "plus", 10, "yearly", false},
+		"account_business_monthly":     {800000, "business", 20, "monthly", true},
+		"account_business_quarterly":   {2280000, "business", 20, "quarterly", true},
+		"account_business_half_yearly": {4320000, "business", 20, "half_yearly", true},
+		"account_business_yearly":      {7680000, "business", 20, "yearly", true},
+		"pro_monthly":                  {2000000, "pro", 30, "monthly", false},
+		"pro_quarterly":                {5700000, "pro", 30, "quarterly", false},
+		"pro_half_yearly":              {10800000, "pro", 30, "half_yearly", false},
+		"pro_yearly":                   {19200000, "pro", 30, "yearly", false},
 	}
 	for code, exp := range expected {
 		got, ok := byCode[code]
@@ -286,19 +282,18 @@ func TestPlansCataloguePeriodsAndUnlimited(t *testing.T) {
 		require.Equal(t, exp.popular, got.popular, "is_popular mismatch for %s", code)
 	}
 
-	// Verify limits and features are exposed on business tiers.
-	require.Equal(t, int64(2), byCode["business_monthly"].limits[string(finance.FeatBusinessStaffMax)])
-	require.Equal(t, int64(5), byCode["business_growth_monthly"].limits[string(finance.FeatBusinessStaffMax)])
-	require.Equal(t, int64(15), byCode["business_pro_monthly"].limits[string(finance.FeatBusinessStaffMax)])
-	require.Equal(t, int64(-1), byCode["business_pro_monthly"].limits[string(finance.FeatRecordsConfirmedMonthly)])
-	require.Equal(t, int64(1), byCode["business_growth_monthly"].limits["business.custom_domain.active.max"])
-	require.Equal(t, int64(3), byCode["business_pro_monthly"].limits["business.custom_domain.active.max"])
-	require.Equal(t, int64(3), byCode["business_pro_monthly"].limits["business.owned.max"])
-	require.True(t, byCode["business_growth_monthly"].features[string(finance.FeatBusinessInventory)])
-	require.True(t, byCode["business_pro_monthly"].features[string(finance.FeatBusinessStorefront)])
+	// Verify limits and features are exposed on account tiers.
+	require.Equal(t, int64(1), byCode["plus_monthly"].limits[string(finance.FeatBusinessStaffMax)])
+	require.Equal(t, int64(3), byCode["account_business_monthly"].limits[string(finance.FeatBusinessStaffMax)])
+	require.Equal(t, int64(10), byCode["pro_monthly"].limits[string(finance.FeatBusinessStaffMax)])
+	require.Equal(t, int64(-1), byCode["pro_monthly"].limits[string(finance.FeatRecordsConfirmedMonthly)])
+	require.Equal(t, int64(1), byCode["pro_monthly"].limits["business.custom_domain.active.max"])
+	require.Equal(t, int64(3), byCode["pro_monthly"].limits["business.owned.max"])
+	require.True(t, byCode["account_business_monthly"].features[string(finance.FeatBusinessInventory)])
+	require.True(t, byCode["pro_monthly"].features[string(finance.FeatBusinessStorefront)])
 
 	// 2. -1 unlimited passes CheckFeature and ReserveUsage.
-	_ = setWorkspacePlan(t, pool, svc, businessWS, "business_pro_monthly")
+	_ = setWorkspacePlan(t, pool, svc, businessWS, "pro_monthly")
 	dec, err := svc.CheckFeature(ctx, businessWS, finance.FeatRecordsConfirmedMonthly, 999999)
 	require.NoError(t, err)
 	require.True(t, dec.Allowed)
@@ -323,8 +318,8 @@ func TestCheckoutRenewalIntervalsAndPaystackSync(t *testing.T) {
 
 	// Checkout quarterly -> paid_through_at = +3 months.
 	var qPlanID, hPlanID int64
-	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'business_growth_quarterly' AND version = 1`).Scan(&qPlanID))
-	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'business_growth_half_yearly' AND version = 1`).Scan(&hPlanID))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'account_business_quarterly' AND version = 1`).Scan(&qPlanID))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM plan_versions WHERE plan_code = 'account_business_half_yearly' AND version = 1`).Scan(&hPlanID))
 
 	beforeQ := time.Now().UTC()
 	qIntent, err := svc.CreateCheckoutIntent(ctx, subj.ID, ownerID, "idemp-q-1", finance.CreateCheckoutInput{PlanVersionID: qPlanID})
@@ -361,11 +356,11 @@ func TestCheckoutRenewalIntervalsAndPaystackSync(t *testing.T) {
 	})
 	synced, err := svc.SyncPaystackRecurringPlans(ctx)
 	require.NoError(t, err)
-	require.GreaterOrEqual(t, synced, 16)
-	require.Equal(t, "biannually", stub.intervals["Business Growth (6 months)"])
-	require.Equal(t, "quarterly", stub.intervals["Business Growth (Quarterly)"])
-	require.Equal(t, "annually", stub.intervals["Business Growth (Yearly)"])
-	require.Equal(t, "monthly", stub.intervals["Business Growth (Monthly)"])
+	require.GreaterOrEqual(t, synced, 12)
+	require.Equal(t, "biannually", stub.intervals["Business (6 months)"])
+	require.Equal(t, "quarterly", stub.intervals["Business (Quarterly)"])
+	require.Equal(t, "annually", stub.intervals["Business (Yearly)"])
+	require.Equal(t, "monthly", stub.intervals["Business (Monthly)"])
 
 	// Re-running sync is idempotent (0 new plans).
 	syncedAgain, err := svc.SyncPaystackRecurringPlans(ctx)

@@ -31,6 +31,7 @@ func TestBlueprint15_OfflineCapabilitiesAndLaunchGate(t *testing.T) {
 	}
 
 	// Free plan receives read_only offline access.
+	setWorkspacePlan(t, pool, svc, personalWS, "free")
 	t.Setenv("REKORDLY_OFFLINE_MAX_MODE", "")
 	manifest, err := svc.GetOfflineCapabilities(ctx, wsCtx)
 	require.NoError(t, err)
@@ -41,14 +42,8 @@ func TestBlueprint15_OfflineCapabilitiesAndLaunchGate(t *testing.T) {
 	require.Equal(t, "online_only", manifest.Commands["billing.checkout"].Mode)
 	require.True(t, manifest.ExpiresAt.After(time.Now().UTC()))
 
-	// Upgrade to personal_plus_monthly: launch gate still caps at draft_only.
-	_, err = pool.Exec(ctx, `
-		UPDATE subscriptions s
-		SET plan_version_id = (SELECT id FROM plan_versions WHERE plan_code = 'personal_plus_monthly' LIMIT 1)
-		FROM billing_subjects bs
-		WHERE s.billing_subject_id = bs.id AND bs.workspace_id = $1
-	`, personalWS)
-	require.NoError(t, err)
+	// Upgrade to plus_monthly: launch gate still caps at draft_only.
+	setWorkspacePlan(t, pool, svc, personalWS, "plus_monthly")
 	manifestPlus, err := svc.GetOfflineCapabilities(ctx, wsCtx)
 	require.NoError(t, err)
 	require.Equal(t, finance.OfflineModeDraftOnly, manifestPlus.OfflineMode)

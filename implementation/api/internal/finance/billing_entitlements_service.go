@@ -131,25 +131,24 @@ type DowngradeImpactPreview struct {
 	PreservedGuarantee string                `json:"preserved_guarantee"`
 }
 
-// ResolveSubjectForWorkspace ensures a workspace has a billing_subject and an initial subscription.
-func (s *Service) ResolveSubjectForWorkspace(ctx context.Context, workspaceID int64) (db.BillingSubject, db.Subscription, error) {
-	subj, err := s.queries.GetBillingSubjectByWorkspace(ctx, workspaceID)
+// ModuleFeatureKey returns the entitlement key for a workspace module (e.g. "module.pos.enabled").
+func ModuleFeatureKey(key string) FeatureKey {
+	return FeatureKey("module." + strings.TrimSpace(key) + ".enabled")
+}
+
+// ResolveAccountSubjectForUser ensures an owner has exactly one account-level billing subject and subscription.
+func (s *Service) ResolveAccountSubjectForUser(ctx context.Context, ownerUserID int64) (db.BillingSubject, db.Subscription, error) {
+	subj, err := s.queries.GetAccountBillingSubjectByOwner(ctx, ownerUserID)
 	if isNoRows(err) {
-		var wsKind, wsName string
-		var ownerID int64
-		if qErr := s.pool.QueryRow(ctx, `SELECT kind, name, owner_user_id FROM workspaces WHERE id = $1`, workspaceID).Scan(&wsKind, &wsName, &ownerID); qErr != nil {
-			return db.BillingSubject{}, db.Subscription{}, qErr
+		var displayName, email string
+		_ = s.pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(display_name, ''), 'Account') FROM users WHERE id = $1`, ownerUserID).Scan(&displayName)
+		if displayName == "" {
+			displayName = "Account"
 		}
-		if wsKind != "personal" && wsKind != "business" {
-			wsKind = "personal"
-		}
-		var email string
-		_ = s.pool.QueryRow(ctx, `SELECT COALESCE(normalized_identifier, '') FROM auth_identities WHERE user_id = $1 AND provider = 'email' AND status = 'active' LIMIT 1`, ownerID).Scan(&email)
-		subj, err = s.queries.UpsertBillingSubject(ctx, db.UpsertBillingSubjectParams{
-			SubjectType:  wsKind,
-			WorkspaceID:  workspaceID,
-			OwnerUserID:  ownerID,
-			BillingName:  wsName,
+		_ = s.pool.QueryRow(ctx, `SELECT COALESCE(normalized_identifier, '') FROM auth_identities WHERE user_id = $1 AND provider = 'email' AND status = 'active' ORDER BY id ASC LIMIT 1`, ownerUserID).Scan(&email)
+		subj, err = s.queries.UpsertAccountBillingSubject(ctx, db.UpsertAccountBillingSubjectParams{
+			OwnerUserID:  ownerUserID,
+			BillingName:  displayName,
 			BillingEmail: email,
 		})
 		if err != nil {
@@ -166,8 +165,12 @@ func (s *Service) ResolveSubjectForWorkspace(ctx context.Context, workspaceID in
 			return db.BillingSubject{}, db.Subscription{}, modeErr
 		}
 		defaultCode := "free"
-		if subj.SubjectType == "business" && mode.Mode == "controlled_beta" {
-			defaultCode = "business_monthly"
+		if mode.Mode == "controlled_beta" {
+			var hasBusiness bool
+			_ = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM workspaces WHERE owner_user_id = $1 AND kind = 'business' AND status = 'active')`, ownerUserID).Scan(&hasBusiness)
+			if hasBusiness {
+				defaultCode = "account_business_monthly"
+			}
 		}
 		pv, pErr := s.queries.GetPlanVersionByCodeAndVersion(ctx, db.GetPlanVersionByCodeAndVersionParams{
 			PlanCode: defaultCode,
@@ -200,6 +203,16 @@ func (s *Service) ResolveSubjectForWorkspace(ctx context.Context, workspaceID in
 	return subj, sub, nil
 }
 
+// ResolveSubjectForWorkspace resolves the account-level billing subject of the workspace's owner.
+// Any workspace (personal or business, whether accessed by owner or staff) inherits its owner's account plan.
+func (s *Service) ResolveSubjectForWorkspace(ctx context.Context, workspaceID int64) (db.BillingSubject, db.Subscription, error) {
+	var ownerID int64
+	if err := s.pool.QueryRow(ctx, `SELECT owner_user_id FROM workspaces WHERE id = $1`, workspaceID).Scan(&ownerID); err != nil {
+		return db.BillingSubject{}, db.Subscription{}, err
+	}
+	return s.ResolveAccountSubjectForUser(ctx, ownerID)
+}
+
 func (s *Service) ResolveEntitlements(ctx context.Context, subjectID int64) (SubjectEntitlementSnapshot, error) {
 	subj, err := s.queries.GetBillingSubjectByID(ctx, subjectID)
 	if isNoRows(err) {
@@ -210,7 +223,11 @@ func (s *Service) ResolveEntitlements(ctx context.Context, subjectID int64) (Sub
 	}
 	sub, err := s.queries.GetSubscriptionBySubject(ctx, subj.ID)
 	if isNoRows(err) {
-		_, sub, err = s.ResolveSubjectForWorkspace(ctx, subj.WorkspaceID)
+		if subj.SubjectType == "account" {
+			_, sub, err = s.ResolveAccountSubjectForUser(ctx, subj.OwnerUserID)
+		} else if subj.WorkspaceID.Valid {
+			_, sub, err = s.ResolveSubjectForWorkspace(ctx, subj.WorkspaceID.Int64)
+		}
 	}
 	if err != nil {
 		return SubjectEntitlementSnapshot{}, err
@@ -632,6 +649,10 @@ func (s *Service) ReleaseExpiredUsageReservations(ctx context.Context) (int, err
 }
 
 func (s *Service) GetUsageSummary(ctx context.Context, subjectID int64) ([]UsageMeter, error) {
+	return s.GetUsageSummaryForWorkspace(ctx, subjectID, 0)
+}
+
+func (s *Service) GetUsageSummaryForWorkspace(ctx context.Context, subjectID, workspaceID int64) ([]UsageMeter, error) {
 	snap, err := s.ResolveEntitlements(ctx, subjectID)
 	if err != nil {
 		return nil, err
@@ -649,9 +670,18 @@ func (s *Service) GetUsageSummary(ctx context.Context, subjectID int64) ([]Usage
 	pStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	pEnd := pStart.AddDate(0, 1, 0).Add(-time.Second)
 
+	primaryWS := workspaceID
+	if primaryWS <= 0 && snap.Subject.WorkspaceID.Valid {
+		primaryWS = snap.Subject.WorkspaceID.Int64
+	}
+	if primaryWS <= 0 {
+		_ = s.pool.QueryRow(ctx, `SELECT id FROM workspaces WHERE owner_user_id = $1 AND status = 'active' ORDER BY (kind = 'business') DESC, id ASC LIMIT 1`, snap.Subject.OwnerUserID).Scan(&primaryWS)
+	}
+
 	metered := []FeatureKey{
 		FeatRecordsConfirmedMonthly, FeatAIDraftMonthly, FeatAccountsActiveMax,
-		FeatCategoriesCustomMax, FeatBudgetsActiveMax, FeatBusinessStaffMax, FeatBusinessOutletsMax,
+		FeatCategoriesCustomMax, FeatBudgetsActiveMax, FeatBusinessStaffMax,
+		FeatBusinessOutletsMax, FeatBusinessOwnedMax,
 	}
 	var out []UsageMeter
 	for _, fk := range metered {
@@ -663,49 +693,78 @@ func (s *Service) GetUsageSummary(ctx context.Context, subjectID int64) ([]Usage
 		used := c.Consumed + c.Reserved + c.ManualAdjustment
 		limit := def.IntValue
 		var purchased *int64
-		// For active-count resources, read real active counts from workspace
 		meterStart, meterEnd := pStart, pEnd
 		switch fk {
 		case FeatRecordsConfirmedMonthly:
-			profile, err := s.queries.GetWorkspaceProfile(ctx, snap.Subject.WorkspaceID)
-			if err != nil {
-				return nil, err
+			tz := "UTC"
+			if primaryWS > 0 {
+				if profile, pErr := s.queries.GetWorkspaceProfile(ctx, primaryWS); pErr == nil && profile.Timezone != "" {
+					tz = profile.Timezone
+				}
 			}
-			monthStart, monthEnd := recordUsageMonth(now, profile.Timezone)
+			monthStart, monthEnd := recordUsageMonth(now, tz)
 			meterStart, meterEnd = monthStart, monthEnd.Add(-time.Second)
-			used, err = countConfirmedRecords(ctx, s.pool, snap.Subject.WorkspaceID, monthStart, monthEnd)
+			used, err = countConfirmedRecordsForOwner(ctx, s.pool, snap.Subject.OwnerUserID, monthStart, monthEnd)
 			if err != nil {
 				return nil, err
 			}
 			c.Reserved, c.ManualAdjustment = 0, 0
 		case FeatAIDraftMonthly:
-			usage, err := s.GetAIUsage(ctx, snap.Subject.WorkspaceID, 0)
-			if err != nil {
-				return nil, err
+			if primaryWS > 0 {
+				usage, uErr := s.GetAIUsage(ctx, primaryWS, 0)
+				if uErr != nil {
+					return nil, uErr
+				}
+				c.Consumed, c.Reserved, c.ManualAdjustment = usage.RecurringUsed, usage.RecurringReserved, 0
+				used = c.Consumed + c.Reserved
+				limit = usage.RecurringLimit
+				purchased = &usage.PackRemaining
 			}
-			c.Consumed, c.Reserved, c.ManualAdjustment = usage.RecurringUsed, usage.RecurringReserved, 0
-			used = c.Consumed + c.Reserved
-			limit = usage.RecurringLimit
-			purchased = &usage.PackRemaining
 		case FeatAccountsActiveMax:
-			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM money_accounts WHERE workspace_id = $1 AND is_active = true`, snap.Subject.WorkspaceID).Scan(&used)
+			if primaryWS > 0 {
+				_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM money_accounts WHERE workspace_id = $1 AND is_active = true`, primaryWS).Scan(&used)
+			}
 		case FeatCategoriesCustomMax:
-			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM categories WHERE workspace_id = $1 AND is_active = true AND is_system = false`, snap.Subject.WorkspaceID).Scan(&used)
+			if primaryWS > 0 {
+				_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM categories WHERE workspace_id = $1 AND is_active = true AND is_system = false`, primaryWS).Scan(&used)
+			}
 		case FeatBudgetsActiveMax:
-			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM budgets WHERE workspace_id = $1 AND is_active = true`, snap.Subject.WorkspaceID).Scan(&used)
+			if primaryWS > 0 {
+				_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM budgets WHERE workspace_id = $1 AND is_active = true`, primaryWS).Scan(&used)
+			}
 		case FeatBusinessStaffMax:
-			// Login seats count active non-owner memberships plus pending invitations.
+			// Login seats pooled across all active business workspaces owned by this owner.
 			// Payroll staff_members never count as login seats.
 			_ = s.pool.QueryRow(ctx, `
 				SELECT (
 					SELECT COUNT(*) FROM memberships wm
-					WHERE wm.workspace_id = $1 AND wm.status = 'active' AND NOT wm.is_owner
+					JOIN workspaces w ON w.id = wm.workspace_id
+					WHERE w.owner_user_id = $1 AND w.kind = 'business' AND w.status = 'active'
+					  AND wm.status = 'active' AND NOT wm.is_owner
 				) + (
 					SELECT COUNT(*) FROM invitations inv
-					WHERE inv.workspace_id = $1 AND inv.status = 'pending' AND inv.expires_at > now()
-				)`, snap.Subject.WorkspaceID).Scan(&used)
+					JOIN workspaces w ON w.id = inv.workspace_id
+					WHERE w.owner_user_id = $1 AND w.kind = 'business' AND w.status = 'active'
+					  AND inv.status = 'pending' AND inv.expires_at > now()
+				)`, snap.Subject.OwnerUserID).Scan(&used)
 		case FeatBusinessOutletsMax:
-			_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM inventory_locations WHERE workspace_id = $1 AND is_active = true`, snap.Subject.WorkspaceID).Scan(&used)
+			if workspaceID > 0 {
+				_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM inventory_locations WHERE workspace_id = $1 AND is_active = true`, workspaceID).Scan(&used)
+			} else {
+				_ = s.pool.QueryRow(ctx, `
+					SELECT COALESCE(MAX(cnt), 0) FROM (
+						SELECT COUNT(*) AS cnt
+						FROM inventory_locations il
+						JOIN workspaces w ON w.id = il.workspace_id
+						WHERE w.owner_user_id = $1 AND w.kind = 'business' AND w.status = 'active' AND il.is_active = true
+						GROUP BY il.workspace_id
+					) t`, snap.Subject.OwnerUserID).Scan(&used)
+			}
+		case FeatBusinessOwnedMax:
+			_ = s.pool.QueryRow(ctx, `
+				SELECT COUNT(*) FROM workspaces
+				WHERE owner_user_id = $1 AND kind = 'business' AND status = 'active'`,
+				snap.Subject.OwnerUserID).Scan(&used)
 		}
 
 		pct := 0
@@ -821,28 +880,34 @@ func (s *Service) OwnershipTransferBillingSubject(ctx context.Context, subjectID
 	if err != nil {
 		return db.BillingSubject{}, err
 	}
+	var auditWS pgtype.Int8 = subj.WorkspaceID
+	if !auditWS.Valid {
+		var firstWS int64
+		if qErr := s.pool.QueryRow(ctx, `SELECT id FROM workspaces WHERE owner_user_id = $1 ORDER BY id ASC LIMIT 1`, newOwnerUserID).Scan(&firstWS); qErr == nil && firstWS > 0 {
+			auditWS = pgtype.Int8{Int64: firstWS, Valid: true}
+		}
+	}
 	_, _ = s.pool.Exec(ctx, `INSERT INTO audit_events (workspace_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, 'billing_ownership_transferred', 'billing_subject', $3, $4)`,
-		subj.WorkspaceID, newOwnerUserID, strconv.FormatInt(subj.ID, 10), fmt.Sprintf(`{"new_owner_user_id":%d}`, newOwnerUserID))
+		auditWS, newOwnerUserID, strconv.FormatInt(subj.ID, 10), fmt.Sprintf(`{"new_owner_user_id":%d}`, newOwnerUserID))
 	return updated, nil
 }
 
 func upgradeOptionsFor(feature FeatureKey) []string {
 	switch feature {
 	case FeatBusinessStaffMax:
-		return []string{"addon_staff"}
+		return []string{"account_addon_staff", "account_business_monthly", "pro_monthly"}
 	case FeatBusinessOutletsMax:
-		return []string{"addon_outlet"}
+		return []string{"account_addon_outlet", "account_business_monthly", "pro_monthly"}
+	case FeatBusinessOwnedMax:
+		return []string{"account_addon_business", "pro_monthly"}
 	case FeatBusinessCustomDomainMax:
-		return []string{"addon_custom_domain"}
+		return []string{"account_addon_custom_domain", "pro_monthly"}
 	case FeatAIDraftMonthly, FeatAIDraftPackBalance:
-		return []string{"addon_ai_pack", "personal_plus_monthly", "business_monthly"}
+		return []string{"account_addon_ai_pack", "plus_monthly", "account_business_monthly", "pro_monthly"}
 	case FeatAttachmentsStorageBytes:
-		return []string{"addon_storage_pack", "personal_plus_monthly", "business_monthly"}
+		return []string{"account_addon_storage_pack", "plus_monthly", "account_business_monthly", "pro_monthly"}
 	default:
-		if strings.HasPrefix(string(feature), "business.") {
-			return []string{"business_monthly", "business_yearly"}
-		}
-		return []string{"personal_plus_monthly", "personal_plus_yearly"}
+		return []string{"plus_monthly", "account_business_monthly", "pro_monthly"}
 	}
 }
 
@@ -910,21 +975,25 @@ func recordUsageMonth(now time.Time, timezone string) (time.Time, time.Time) {
 	return start.UTC(), start.AddDate(0, 1, 0).UTC()
 }
 
-func countConfirmedRecords(ctx context.Context, conn interface {
+func countConfirmedRecordsForOwner(ctx context.Context, conn interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, workspaceID int64, start, end time.Time) (int64, error) {
+}, ownerUserID int64, start, end time.Time) (int64, error) {
 	var count int64
 	err := conn.QueryRow(ctx, `
 		SELECT (
 			SELECT count(*) FROM money_records record
-			WHERE record.workspace_id = $1 AND record.confirmed_at >= $2 AND record.confirmed_at < $3
+			JOIN workspaces w ON w.id = record.workspace_id
+			WHERE w.owner_user_id = $1 AND w.status = 'active'
+			  AND record.confirmed_at >= $2 AND record.confirmed_at < $3
 		) + (
 			SELECT count(*) FROM money_transactions txn
-			WHERE txn.workspace_id = $1 AND txn.posted_at >= $2 AND txn.posted_at < $3
+			JOIN workspaces w ON w.id = txn.workspace_id
+			WHERE w.owner_user_id = $1 AND w.status = 'active'
+			  AND txn.posted_at >= $2 AND txn.posted_at < $3
 			  AND txn.reversal_of_id IS NULL
 			  AND NOT EXISTS (SELECT 1 FROM money_records record
 				WHERE record.workspace_id = txn.workspace_id AND record.transaction_id = txn.id)
-		)`, workspaceID, start, end).Scan(&count)
+		)`, ownerUserID, start, end).Scan(&count)
 	return count, err
 }
 
@@ -932,19 +1001,45 @@ func checkRecordCapacity(ctx context.Context, tx pgx.Tx, q *db.Queries, workspac
 	if limit < 0 {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID); err != nil {
-		return err
-	}
 	profile, err := q.GetWorkspaceProfile(ctx, workspaceID)
 	if err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, profile.OwnerUserID); err != nil {
+		return err
+	}
 	start, end := recordUsageMonth(time.Now(), profile.Timezone)
-	count, err := countConfirmedRecords(ctx, tx, workspaceID, start, end)
+	count, err := countConfirmedRecordsForOwner(ctx, tx, profile.OwnerUserID, start, end)
 	if err != nil {
 		return err
 	}
 	if count >= limit {
+		return ErrPlanLimitReached
+	}
+	return nil
+}
+
+// CheckCanCreateBusinessWorkspace enforces business.owned.max on the owner's account plan.
+func (s *Service) CheckCanCreateBusinessWorkspace(ctx context.Context, ownerUserID int64) error {
+	subj, _, err := s.ResolveAccountSubjectForUser(ctx, ownerUserID)
+	if err != nil {
+		return err
+	}
+	snap, err := s.ResolveEntitlements(ctx, subj.ID)
+	if err != nil {
+		return err
+	}
+	limit := snap.Features[FeatBusinessOwnedMax].IntValue
+	if limit < 0 {
+		return nil
+	}
+	var owned int64
+	if err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM workspaces
+		WHERE owner_user_id = $1 AND kind = 'business' AND status = 'active'`, ownerUserID).Scan(&owned); err != nil {
+		return err
+	}
+	if owned >= limit {
 		return ErrPlanLimitReached
 	}
 	return nil

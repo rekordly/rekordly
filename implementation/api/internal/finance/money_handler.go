@@ -24,6 +24,7 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	if h.authMiddleware != nil {
 		protected.Use(h.authMiddleware)
 	}
+	protected.Use(h.moduleWriteGuardMiddleware())
 
 	// Money accounts
 	protected.POST("/accounts", h.createAccount)

@@ -437,7 +437,7 @@ type BillingReconciliationRun struct {
 type BillingSubject struct {
 	ID                  int64              `json:"id"`
 	SubjectType         string             `json:"subject_type"`
-	WorkspaceID         int64              `json:"workspace_id"`
+	WorkspaceID         pgtype.Int8        `json:"workspace_id"`
 	OwnerUserID         int64              `json:"owner_user_id"`
 	BillingName         string             `json:"billing_name"`
 	BillingEmail        string             `json:"billing_email"`
@@ -4174,22 +4174,23 @@ type StorefrontThemePurchase struct {
 }
 
 type Subscription struct {
-	ID                  int64              `json:"id"`
-	BillingSubjectID    int64              `json:"billing_subject_id"`
-	PlanVersionID       int64              `json:"plan_version_id"`
-	State               string             `json:"state"`
-	BillingInterval     string             `json:"billing_interval"`
-	CurrentPeriodStart  pgtype.Timestamptz `json:"current_period_start"`
-	PaidThroughAt       pgtype.Timestamptz `json:"paid_through_at"`
-	GraceEndsAt         pgtype.Timestamptz `json:"grace_ends_at"`
-	CancelAtPeriodEnd   bool               `json:"cancel_at_period_end"`
-	CancelledAt         pgtype.Timestamptz `json:"cancelled_at"`
-	ProviderSubRef      pgtype.Text        `json:"provider_sub_ref"`
-	EntitlementRevision int64              `json:"entitlement_revision"`
-	StateReason         string             `json:"state_reason"`
-	LastEventAt         pgtype.Timestamptz `json:"last_event_at"`
-	CreatedAt           pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
+	ID                      int64              `json:"id"`
+	BillingSubjectID        int64              `json:"billing_subject_id"`
+	PlanVersionID           int64              `json:"plan_version_id"`
+	State                   string             `json:"state"`
+	BillingInterval         string             `json:"billing_interval"`
+	CurrentPeriodStart      pgtype.Timestamptz `json:"current_period_start"`
+	PaidThroughAt           pgtype.Timestamptz `json:"paid_through_at"`
+	GraceEndsAt             pgtype.Timestamptz `json:"grace_ends_at"`
+	CancelAtPeriodEnd       bool               `json:"cancel_at_period_end"`
+	CancelledAt             pgtype.Timestamptz `json:"cancelled_at"`
+	ProviderSubRef          pgtype.Text        `json:"provider_sub_ref"`
+	EntitlementRevision     int64              `json:"entitlement_revision"`
+	StateReason             string             `json:"state_reason"`
+	LastEventAt             pgtype.Timestamptz `json:"last_event_at"`
+	CreatedAt               pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt               pgtype.Timestamptz `json:"updated_at"`
+	GrandfatheredPriceMinor pgtype.Int8        `json:"grandfathered_price_minor"`
 }
 
 type SubscriptionChange struct {
