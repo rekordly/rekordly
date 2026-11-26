@@ -338,13 +338,9 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
     return detail.drafts.find((d) => d.status === "draft" || d.status === "needs_review") ?? null;
   }, [conversationDetail.data]);
 
+  // Open drafts ask their own questions inside the card, so only plain replies offer chips here.
   const quickReplyChips = useMemo(() => {
-    if (activeDraft && activeDraft.status !== "confirmed" && activeDraft.status !== "discarded") {
-      const chips: string[] = [];
-      if (activeDraft.status === "draft" && canConfirm && !activeDraft.route_to_manual_flow) chips.push("Confirm and record");
-      if (activeDraft.clarification_options.length > 0) chips.push(...activeDraft.clarification_options.slice(0, 3));
-      return chips.slice(0, 6);
-    }
+    if (activeDraft && activeDraft.status !== "confirmed" && activeDraft.status !== "discarded") return [];
     const msgs = conversationDetail.data?.messages ?? [];
     for (let i = msgs.length - 1; i >= 0; i--) {
       if (msgs[i].role === "assistant") {
@@ -352,7 +348,7 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
       }
     }
     return [];
-  }, [activeDraft, canConfirm, conversationDetail.data?.messages]);
+  }, [activeDraft, conversationDetail.data?.messages]);
 
   const sendMessageMutation = useMutation({
     mutationFn: async (text: string) => {
@@ -396,10 +392,8 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
   const updateDraftMutation = useMutation({
     mutationFn: ({ draftId, patch }: { draftId: number; patch: Parameters<typeof aiImportsApi.updateAIDraft>[2] }) =>
       aiImportsApi.updateAIDraft(workspaceId, draftId, patch),
-    onSuccess: () => {
-      toast.success("Draft updated");
-      refreshAIState(activeConvId);
-    },
+    // The card changes in place, so no toast.
+    onSuccess: () => refreshAIState(activeConvId),
     onError: (err) => toast.danger(err instanceof Error ? err.message : "Could not update the draft"),
   });
 
@@ -538,6 +532,14 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
               ) : null}
               {messages.map((msg, idx) => {
                 const linkedDraft = msg.ai_draft_id ? (draftsById.get(msg.ai_draft_id) ?? msg.draft) : msg.draft;
+                // One message can carry several drafts ("2 drafts from your message").
+                // Older messages have no draft_ids, so fall back to the drafts made by the same AI request.
+                const sameRequest = msg.role === "assistant" && msg.ai_request_id && msg.metadata?.action !== "draft_updated"
+                  ? (conversationDetail.data?.drafts ?? []).filter((draft) => draft.ai_request_id === msg.ai_request_id)
+                  : [];
+                const messageDrafts = (msg.metadata?.draft_ids?.length ?? 0) > 1
+                  ? msg.metadata!.draft_ids!.map((id) => draftsById.get(id)).filter((draft): draft is AIDraft => Boolean(draft))
+                  : sameRequest.length > 1 ? sameRequest : linkedDraft ? [linkedDraft] : [];
                 const receipt = msg.role === "assistant" && msg.metadata?.action === "draft_confirmed" && Boolean(msg.metadata?.confirmed_record_id);
                 const isErrorReply = msg.role === "assistant" && msg.metadata?.action === "error";
                 const msgTasks = msg.role === "assistant" ? msg.metadata?.tasks : undefined;
@@ -597,24 +599,24 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
                       ) : (
                         <>
                           <ClassificationTrace draft={linkedDraft} metadata={msg.metadata} />
-                          {linkedDraft ? (
+                          {messageDrafts.map((draft) => (
                             <DraftConfirmationCard
-                              key={`${linkedDraft.id}-r${linkedDraft.revision}`}
-                              draft={linkedDraft}
-                              currency={currency}
-                              workspaceKind={workspaceKind}
-                              accounts={accounts.data ?? []}
-                              categories={categories.data ?? []}
-                              canConfirm={canConfirm}
-                              isUpdating={updateDraftMutation.isPending}
-                              isConfirming={confirmDraftMutation.isPending}
-                              isDiscarding={discardDraftMutation.isPending}
-                              onUpdate={async (draftId, patch) => { await updateDraftMutation.mutateAsync({ draftId, patch }); }}
-                              onPreview={(draftId) => setPreviewDraftId(draftId)}
-                              onConfirm={(d) => confirmDraftMutation.mutate(d)}
-                              onDiscard={(draftId) => discardDraftMutation.mutate(draftId)}
-                            />
-                          ) : null}
+                                key={`${draft.id}-r${draft.revision}`}
+                                draft={draft}
+                                currency={currency}
+                                workspaceKind={workspaceKind}
+                                accounts={accounts.data ?? []}
+                                categories={categories.data ?? []}
+                                canConfirm={canConfirm}
+                                isUpdating={updateDraftMutation.isPending}
+                                isConfirming={confirmDraftMutation.isPending}
+                                isDiscarding={discardDraftMutation.isPending}
+                                onUpdate={async (draftId, patch) => { await updateDraftMutation.mutateAsync({ draftId, patch }); }}
+                                onPreview={(draftId) => setPreviewDraftId(draftId)}
+                                onConfirm={(d) => confirmDraftMutation.mutate(d)}
+                                onDiscard={(draftId) => discardDraftMutation.mutate(draftId)}
+                              />
+                          ))}
                         </>
                       )
                     ) : null}

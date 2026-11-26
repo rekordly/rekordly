@@ -134,6 +134,8 @@ type AIMessageMetadata struct {
 	Action               string      `json:"action,omitempty"` // draft_created, draft_updated, draft_confirmed, clarification_needed, greeting, error
 	ConfirmedRecordID    *int64      `json:"confirmed_record_id,omitempty"`
 	ConfirmedRecordRoute string      `json:"confirmed_record_route,omitempty"`
+	// DraftIDs lists every draft made from one message (the card shows each).
+	DraftIDs []int64 `json:"draft_ids,omitempty"`
 }
 
 type AIMessageDTO struct {
@@ -1216,7 +1218,10 @@ func (s *Service) SendAIChatMessage(
 		}
 		assistantContent = buildAssistantReply(*primaryDraft, *primaryDTO)
 		if len(draftDTOs) > 1 {
-			assistantContent = fmt.Sprintf("I prepared %d separate drafts from your message. Review each one below before confirming.", len(draftDTOs))
+			for _, d := range draftDTOs {
+				meta.DraftIDs = append(meta.DraftIDs, d.ID)
+			}
+			assistantContent = fmt.Sprintf("I made %d drafts from your message. Check each one below.", len(draftDTOs))
 		}
 	} else {
 		assistantContent = "I couldn't find a clear transaction to draft. Could you share the amount, what it was for, and whether money came in or went out?"

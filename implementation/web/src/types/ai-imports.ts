@@ -138,6 +138,8 @@ export interface AIMessageMetadata {
   action?: "draft_created" | "draft_updated" | "draft_confirmed" | "clarification_needed" | "greeting" | "guardrail" | "error";
   confirmed_record_id?: number;
   confirmed_record_route?: string;
+  /** Every draft made from this message, when there is more than one. */
+  draft_ids?: number[];
 }
 
 export interface AIMessage {
