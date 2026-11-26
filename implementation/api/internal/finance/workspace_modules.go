@@ -230,9 +230,10 @@ func (h *Handler) setWorkspaceModule(c *gin.Context) {
 	if errors.Is(err, ErrPlanFeatureLocked) {
 		lbl := ModuleLabel(c.Param("key"))
 		c.JSON(http.StatusPaymentRequired, gin.H{"error": gin.H{
-			"code":    "PLAN_FEATURE_LOCKED",
-			"message": "Upgrade to use " + lbl + ".",
-			"module":  strings.TrimSpace(c.Param("key")),
+			"code":        "PLAN_FEATURE_LOCKED",
+			"message":     "Upgrade to use " + lbl + ".",
+			"module":      strings.TrimSpace(c.Param("key")),
+			"upgrade_url": "/plans",
 		}})
 		return
 	}

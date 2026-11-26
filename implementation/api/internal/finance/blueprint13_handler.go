@@ -567,7 +567,11 @@ func writeBlueprint13Error(c *gin.Context, err error) {
 		} else if err == billing.ErrProviderUnavailable {
 			status = http.StatusServiceUnavailable
 		}
-		c.JSON(status, gin.H{"error": gin.H{"code": err.Error(), "message": err.Error()}})
+		payload := gin.H{"code": err.Error(), "message": err.Error()}
+		if err == ErrFeatureNotIncluded || err == ErrPlanLimitReached {
+			payload["upgrade_url"] = "/plans"
+		}
+		c.JSON(status, gin.H{"error": payload})
 	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "BAD_REQUEST", "message": err.Error()}})
 	}

@@ -618,7 +618,12 @@ func (handler *Handler) writeError(c *gin.Context, err error) {
 		if msg == "" || msg == ErrSeatLimitReached.Error() {
 			msg = "This workspace has no available seat for the invitation."
 		}
-		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "SEAT_LIMIT_REACHED", "message": msg}})
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{
+			"code":        "SEAT_LIMIT_REACHED",
+			"feature":     "business.staff.active.max",
+			"message":     msg,
+			"upgrade_url": "/plans",
+		}})
 	case errors.Is(err, ErrFinalLoginMethod):
 		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "FINAL_LOGIN_METHOD", "message": "Add another login or recovery method before disconnecting Google."}})
 	case errors.Is(err, ErrRefreshInProgress):

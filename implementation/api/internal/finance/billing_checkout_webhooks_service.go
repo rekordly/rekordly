@@ -1597,6 +1597,51 @@ func addBillingInterval(base time.Time, interval string) time.Time {
 	}
 }
 
+type PaystackRecurringPlanStatus struct {
+	PlanVersionID    int64  `json:"plan_version_id"`
+	PlanCode         string `json:"plan_code"`
+	DisplayName      string `json:"display_name"`
+	BillingInterval  string `json:"billing_interval"`
+	PaystackInterval string `json:"paystack_interval"`
+	PriceMinor       int64  `json:"price_minor"`
+	Currency         string `json:"currency"`
+	ProviderPlanCode string `json:"provider_plan_code"`
+}
+
+// ListPaystackRecurringPlanStatus lists every available paid recurring plan version
+// along with its Paystack interval and mapped provider_plan_code (if any).
+func (s *Service) ListPaystackRecurringPlanStatus(ctx context.Context) ([]PaystackRecurringPlanStatus, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT pv.id, pv.plan_code, pv.display_name, pv.billing_interval, pv.price_minor, pv.currency,
+		       COALESCE(pbp.provider_plan_code, '')
+		FROM plan_versions pv
+		LEFT JOIN paystack_billing_plans pbp ON pbp.plan_version_id = pv.id
+		WHERE pv.is_available = true
+		  AND pv.is_addon = false
+		  AND pv.price_minor > 0
+		  AND pv.billing_interval <> 'once'
+		ORDER BY pv.tier_rank ASC, pv.price_minor ASC, pv.id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]PaystackRecurringPlanStatus, 0)
+	for rows.Next() {
+		var item PaystackRecurringPlanStatus
+		if err := rows.Scan(
+			&item.PlanVersionID, &item.PlanCode, &item.DisplayName,
+			&item.BillingInterval, &item.PriceMinor, &item.Currency, &item.ProviderPlanCode,
+		); err != nil {
+			return nil, err
+		}
+		if psInt, ok := billing.PaystackInterval(item.BillingInterval); ok {
+			item.PaystackInterval = psInt
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
 // SyncPaystackRecurringPlans ensures every available paid recurring plan version has a
 // mapped Paystack recurring plan code in paystack_billing_plans.
 func (s *Service) SyncPaystackRecurringPlans(ctx context.Context) (int, error) {

@@ -97,9 +97,10 @@ func (h *Handler) moduleWriteGuardMiddleware() gin.HandlerFunc {
 			lbl := ModuleLabel(modKey)
 			c.AbortWithStatusJSON(http.StatusPaymentRequired, gin.H{
 				"error": gin.H{
-					"code":    "PLAN_FEATURE_LOCKED",
-					"message": "Upgrade to use " + lbl + ".",
-					"module":  modKey,
+					"code":        "PLAN_FEATURE_LOCKED",
+					"message":     "Upgrade to use " + lbl + ".",
+					"module":      modKey,
+					"upgrade_url": "/plans",
 				},
 			})
 			return
@@ -131,8 +132,10 @@ func (h *Handler) createBusinessWorkspace(c *gin.Context) {
 	if err := h.service.CheckCanCreateBusinessWorkspace(c.Request.Context(), wsCtx.UserID); err != nil {
 		if err == ErrPlanLimitReached {
 			c.JSON(http.StatusConflict, gin.H{"error": gin.H{
-				"code":    "PLAN_LIMIT_REACHED",
-				"message": "You have reached the maximum number of businesses on your plan. Upgrade or add an extra business.",
+				"code":        "PLAN_LIMIT_REACHED",
+				"feature":     string(FeatBusinessOwnedMax),
+				"message":     "You have reached the maximum number of businesses on your plan. Upgrade or add an extra business.",
+				"upgrade_url": "/plans",
 			}})
 			return
 		}
@@ -197,6 +200,10 @@ func (h *Handler) createBusinessWorkspace(c *gin.Context) {
 			"slug":          slug,
 			"base_currency": curr,
 			"timezone":      tz,
+			"business_type": strings.TrimSpace(in.BusinessType),
+			"country_code":  strings.TrimSpace(in.Country),
+			"role_code":     "owner",
+			"is_owner":      true,
 		},
 	}})
 }

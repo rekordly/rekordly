@@ -24,6 +24,8 @@ func (h *Handler) RegisterBlueprint17Routes(protected *gin.RouterGroup) {
 		ops.POST("/backups/rehearse", h.runAdminBackupRehearsal)
 		ops.GET("/beta-cohort", h.listAdminBetaCohort)
 		ops.POST("/beta-cohort", h.upsertAdminBetaCohort)
+		ops.GET("/billing/paystack-plans", h.listPaystackRecurringPlans)
+		ops.POST("/billing/sync-paystack-plans", h.syncPaystackRecurringPlans)
 	}
 }
 
@@ -50,6 +52,35 @@ func (h *Handler) getAdminOpsOverview(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": res})
+}
+
+func (h *Handler) listPaystackRecurringPlans(c *gin.Context) {
+	if _, ok := requireAdminOps(c); !ok {
+		return
+	}
+	plans, err := h.service.ListPaystackRecurringPlanStatus(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": err.Error()}})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"plans": plans}})
+}
+
+func (h *Handler) syncPaystackRecurringPlans(c *gin.Context) {
+	if _, ok := requireAdminOps(c); !ok {
+		return
+	}
+	synced, err := h.service.SyncPaystackRecurringPlans(c.Request.Context())
+	if err != nil {
+		writeBlueprint13Error(c, err)
+		return
+	}
+	plans, err := h.service.ListPaystackRecurringPlanStatus(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "INTERNAL_ERROR", "message": err.Error()}})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"synced_count": synced, "plans": plans}})
 }
 
 func (h *Handler) listAdminOutboxJobs(c *gin.Context) {

@@ -552,3 +552,113 @@ func TestAccountMigrationMergesLegacySubscriptionsAndGrandfathersPrice(t *testin
 	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM audit_events WHERE actor_user_id = $1 AND event_type = 'account_billing_migration_merged'`, ownerID).Scan(&auditCount))
 	require.Equal(t, int64(1), auditCount)
 }
+
+func TestPaystackAdminSyncAndFullCheckoutUpgradeDowngradeCycle(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	suffix := time.Now().UnixNano()
+
+	stub := &stubRecurringPaystack{}
+	svc := finance.NewService(pool, finance.WithPaymentProvider(stub))
+	authSvc, err := auth.NewService(pool, "test-secret-01234567890123456789012345678901", 24*time.Hour)
+	require.NoError(t, err)
+
+	ownerID, ownerSess := createTestAuthUserWithSession(t, pool, authSvc, "PS Owner", fmt.Sprintf("ps-owner-%d@example.com", suffix))
+	bizWS, _, _ := createBusinessWorkspaceWithOwner(t, pool, ownerID, "PS Biz", fmt.Sprintf("ps-biz-%d", suffix))
+
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM paystack_billing_plans`)
+		_, _ = pool.Exec(ctx, `UPDATE commercial_mode_config SET mode = 'controlled_beta' WHERE id = 1`)
+		_, _ = pool.Exec(ctx, `DELETE FROM billing_subjects WHERE owner_user_id = $1`, ownerID)
+		_, _ = pool.Exec(ctx, `DELETE FROM memberships WHERE workspace_id = $1`, bizWS)
+		_, _ = pool.Exec(ctx, `DELETE FROM workspaces WHERE id = $1`, bizWS)
+		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, ownerID)
+	})
+
+	_, err = svc.SetCommercialMode(ctx, "public_paid", ownerID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `DELETE FROM paystack_billing_plans`)
+	require.NoError(t, err)
+
+	router := newFullAccountRouter(pool, svc, authSvc)
+
+	// 1. Admin GET lists all 12 unmapped paid recurring account plans.
+	w := doJSONReq(router, http.MethodGet, "/api/v1/admin/ops/billing/paystack-plans", ownerID, bizWS, nil, &ownerSess)
+	require.Equal(t, http.StatusOK, w.Code)
+	var statusResp struct {
+		Data struct {
+			SyncedCount int `json:"synced_count"`
+			Plans       []struct {
+				PlanCode         string `json:"plan_code"`
+				PaystackInterval string `json:"paystack_interval"`
+				ProviderPlanCode string `json:"provider_plan_code"`
+			} `json:"plans"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &statusResp))
+	require.Len(t, statusResp.Data.Plans, 12)
+	for _, p := range statusResp.Data.Plans {
+		require.Empty(t, p.ProviderPlanCode)
+	}
+
+	// 2. Admin POST syncs all 12 paid recurring plans to Paystack.
+	w = doJSONReq(router, http.MethodPost, "/api/v1/admin/ops/billing/sync-paystack-plans", ownerID, bizWS, nil, &ownerSess)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &statusResp))
+	require.Equal(t, 12, statusResp.Data.SyncedCount)
+	for _, p := range statusResp.Data.Plans {
+		require.NotEmpty(t, p.ProviderPlanCode, "plan %s must have Paystack code", p.PlanCode)
+	}
+
+	// 3. GET /api/v1/plans now reports auto_renew_available = true for paid recurring account plans.
+	w = doJSONReq(router, http.MethodGet, "/api/v1/plans", ownerID, bizWS, nil, &ownerSess)
+	require.Equal(t, http.StatusOK, w.Code)
+	var plansResp struct {
+		Data []struct {
+			ID                 int64  `json:"id"`
+			PlanCode           string `json:"plan_code"`
+			AutoRenewAvailable bool   `json:"auto_renew_available"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &plansResp))
+	var bizMonthlyID, freeID int64
+	for _, p := range plansResp.Data {
+		if p.PlanCode == "account_business_monthly" {
+			require.True(t, p.AutoRenewAvailable)
+			bizMonthlyID = p.ID
+		}
+		if p.PlanCode == "free" {
+			freeID = p.ID
+		}
+	}
+	require.NotZero(t, bizMonthlyID)
+	require.NotZero(t, freeID)
+
+	// 4. Start on Free: POS write returns 402 PLAN_FEATURE_LOCKED with upgrade_url = "/plans".
+	subj, _, err := svc.ResolveSubjectForWorkspace(ctx, bizWS)
+	require.NoError(t, err)
+	w = doJSONReq(router, http.MethodPost, "/api/v1/pos/sessions/open", ownerID, bizWS, map[string]any{"opening_float_minor": 0}, &ownerSess)
+	require.Equal(t, http.StatusPaymentRequired, w.Code)
+	require.Contains(t, w.Body.String(), `"upgrade_url":"/plans"`)
+
+	// 5. Checkout Business Monthly -> verify -> subscription activates -> POS module allowed.
+	intent, err := svc.CreateCheckoutIntent(ctx, subj.ID, ownerID, fmt.Sprintf("ps-chk-%d", suffix), finance.CreateCheckoutInput{
+		PlanVersionID: bizMonthlyID,
+	})
+	require.NoError(t, err)
+	require.Equal(t, int64(800000), intent.AmountMinor)
+
+	_, err = svc.VerifyCheckoutIntent(ctx, intent.ID)
+	require.NoError(t, err)
+
+	allowed, err := svc.IsModuleAllowedByPlan(ctx, bizWS, "pos")
+	require.NoError(t, err)
+	require.True(t, allowed)
+
+	// 6. Schedule downgrade back to Free -> succeeds and preserves paid period.
+	_, err = svc.ChangePlan(ctx, subj.ID, ownerID, fmt.Sprintf("ps-down-%d", suffix), finance.ChangePlanInput{
+		TargetPlanVersionID: freeID,
+		AcceptDowngrade:     true,
+	})
+	require.NoError(t, err)
+}
