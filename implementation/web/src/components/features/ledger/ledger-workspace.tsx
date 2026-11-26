@@ -213,7 +213,7 @@ function LedgerContent({ workspaceId, currency }: WorkspaceInfo) {
               align: "right",
               render: (r) =>
                 !r.is_system && !r.is_control && r.is_active ? (
-                  <AppButton size="sm" variant="ghost" label="Archive" onPress={() => archiveAcc.mutate(r.id)} />
+                  <AppButton size="sm" variant="danger-soft" label="Archive" onPress={() => archiveAcc.mutate(r.id)} />
                 ) : null,
             },
           ]}

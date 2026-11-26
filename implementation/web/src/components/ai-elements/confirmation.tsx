@@ -257,7 +257,7 @@ export function DraftConfirmationCard({
           <div className="flex items-center">
             <AppButton size="sm" variant="ghost" startContent={<PencilSimple size={14} />} label="Edit" onPress={() => setEditing(true)} />
             <AppButton size="sm" variant="ghost" startContent={<Scales size={14} />} label="Preview" onPress={() => onPreview(draft.id)} />
-            <AppButton size="sm" variant="ghost" startContent={<Trash size={14} />} label="Discard" isLoading={isDiscarding} onPress={() => onDiscard(draft.id)} />
+            <AppButton size="sm" variant="danger-soft" startContent={<Trash size={14} />} label="Discard" isLoading={isDiscarding} onPress={() => onDiscard(draft.id)} />
           </div>
           {canConfirm && ready ? (
             <AppButton size="sm" startContent={<CheckCircle size={15} />} label="Confirm & record" isLoading={isConfirming} onPress={() => onConfirm(draft)} />

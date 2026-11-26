@@ -615,7 +615,7 @@ function CaptureForm({
                       type="button"
                       aria-label={`Remove ${item.item_name}`}
                       onClick={() => handleRemoveItem(index)}
-                      className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+                      className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-danger transition-colors hover:bg-danger-soft"
                     >
                       <Trash size={15} aria-hidden="true" />
                     </button>

@@ -12,7 +12,7 @@ import { AppButton } from "@/components/ui/app-button";
 import { CashFlowCard, CardCornerLink, CardFrame, CardHeader, KpiCard, SummaryRowsCard, type CashFlowPoint } from "@/components/ui/cards";
 import { DataView } from "@/components/ui/data-view";
 import { RecordCard } from "@/components/ui/record-card";
-import { AppSelect } from "@/components/ui/app-select";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
 import type { StorefrontOverview } from "@/types/finance";
@@ -22,7 +22,7 @@ const PERIOD_OPTIONS = [
   { key: "7d", label: "Last 7 days" },
   { key: "30d", label: "Last 30 days" },
   { key: "90d", label: "Last 90 days" },
-];
+] as const;
 
 function OverviewContent({ workspaceId }: { workspaceId: number }) {
   const client = useQueryClient();
@@ -108,7 +108,7 @@ function OverviewDashboard({ overview, period, setPeriod, link, copied, copyLink
         expenses={{ label: "Visitors", value: overview.visitors.toLocaleString() }}
         incomeIcon={Coins} expensesIcon={Users}
         data={chartData} independentScales height={210} empty="Sales activity will appear here when shoppers visit your store."
-        action={<AppSelect aria-label="Overview period" size="sm" className="w-36" triggerClassName="rounded-full" options={PERIOD_OPTIONS} selectedKey={period} onSelectionChange={(key) => setPeriod(key as OverviewPeriod)} />} />
+        action={<FilterDropdown label="Period" ariaLabel="Store overview period" options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />} />
       <SummaryRowsCard className="lg:col-span-4" tone="ink" title="Sales summary" subtitle={`${period.replace("d", " days")} · online store`} leading={<Coins size={20} />} headline={{
         label: peakDay ? `Peak sales · ${peakDay.date}` : "Peak sales day",
         value: peakDay ? money(peakDay.sales_minor) : money(0),

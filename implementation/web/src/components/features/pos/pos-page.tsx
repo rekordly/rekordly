@@ -158,7 +158,7 @@ function PosContent({ workspaceId, currency }: WorkspaceInfo) {
       </div>
       <ConfirmDialog isOpen={exiting} onOpenChange={setExiting}
         title="Leave point of sale?" description="Your till will stay open. Any unfinished cart will be cleared."
-        confirmLabel="Leave POS" isDanger={false} onConfirm={() => router.push("/sales")} />
+        confirmLabel="Leave POS" onConfirm={() => router.push("/sales")} />
       {closing ? (
         <CloseTillSheet
           key={closing.session.id}
@@ -693,7 +693,7 @@ function CartPanel(props: {
                       <p className="tabular text-[13px] text-muted">{money(line.unitMinor)}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
-                      <button type="button" aria-label={qty <= 1 ? `Remove ${line.name}` : `One less ${line.name}`} onClick={() => props.setQty(line.key, qty - 1)} className="grid size-8 cursor-pointer place-items-center rounded-lg border border-border text-muted hover:text-foreground">
+                      <button type="button" aria-label={qty <= 1 ? `Remove ${line.name}` : `One less ${line.name}`} onClick={() => props.setQty(line.key, qty - 1)} className={`grid size-8 cursor-pointer place-items-center rounded-lg border border-border ${qty <= 1 ? "text-danger hover:bg-danger-soft" : "text-muted hover:text-foreground"}`}>
                         {qty <= 1 ? <Trash size={14} aria-hidden="true" /> : <Minus size={14} aria-hidden="true" />}
                       </button>
                       <span className="tabular w-8 text-center text-[14px] font-semibold">{trimQuantity(line.quantity)}</span>
@@ -725,7 +725,7 @@ function CartPanel(props: {
           <div className="flex items-center gap-2">
             <DiscountInput baseMinor={orderBase} aria-label="Discount on the order" size="sm" containerClassName="flex-1" value={props.orderDiscount} onValueChange={props.setOrderDiscount} currency={currency} exponent={exp} placeholder="Discount on the order" autoFocus />
             <AppButton size="sm" label="Done" isDisabled={props.discountMinor > orderBase} onPress={() => { setOrderEditing(false); if (props.discountMinor <= BigInt(0)) props.setShowDiscount(false); }} />
-            <button type="button" aria-label="Remove discount" onClick={() => { props.setOrderDiscount(EMPTY_DISCOUNT); props.setShowDiscount(false); setOrderEditing(false); }} className="grid size-9 cursor-pointer place-items-center rounded-full text-muted hover:bg-surface-secondary">
+            <button type="button" aria-label="Remove discount" onClick={() => { props.setOrderDiscount(EMPTY_DISCOUNT); props.setShowDiscount(false); setOrderEditing(false); }} className="grid size-9 cursor-pointer place-items-center rounded-full text-danger hover:bg-danger-soft">
               <X size={14} aria-hidden="true" />
             </button>
           </div>
@@ -734,7 +734,7 @@ function CartPanel(props: {
             <span className="font-semibold">Order discount <span className="tabular">−{money(props.discountMinor)}</span></span>
             <span className="flex items-center gap-3">
               <button type="button" onClick={() => setOrderEditing(true)} className="cursor-pointer font-semibold hover:underline">Edit</button>
-              <button type="button" aria-label="Remove discount" onClick={() => { props.setOrderDiscount(EMPTY_DISCOUNT); props.setShowDiscount(false); }} className="grid size-7 cursor-pointer place-items-center rounded-full hover:bg-primary/10">
+              <button type="button" aria-label="Remove discount" onClick={() => { props.setOrderDiscount(EMPTY_DISCOUNT); props.setShowDiscount(false); }} className="grid size-7 cursor-pointer place-items-center rounded-full text-danger hover:bg-danger-soft">
                 <X size={13} aria-hidden="true" />
               </button>
             </span>

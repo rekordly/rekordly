@@ -61,7 +61,7 @@ function SaleDetailContent({ workspaceId, currency, id, openReturn }: WorkspaceI
   const lastPayment = payments.map(({ payment }) => payment.payment_date).sort().pop();
 
   const canRecordPayment = canPay && remaining > ZERO && !voided;
-  const returnButton = <AppButton startContent={<ArrowUUpLeft weight="duotone" />} label="Return items" onPress={() => setReturning(true)} />;
+  const returnButton = <AppButton variant="danger-soft" startContent={<ArrowUUpLeft weight="duotone" />} label="Return items" onPress={() => setReturning(true)} />;
   const payButton = <AppButton startContent={<HandCoins weight="duotone" />} label="Record payment" onPress={() => setPaying(true)} />;
 
   return (
@@ -74,8 +74,8 @@ function SaleDetailContent({ workspaceId, currency, id, openReturn }: WorkspaceI
         <DocumentActions
           primary={canRecordPayment ? payButton : canReturn ? returnButton : null}
           more={[
-            canRecordPayment && canReturn && { key: "return", label: "Return items", icon: <ArrowUUpLeft size={16} aria-hidden="true" />, onClick: () => setReturning(true) },
-            canSell && !voided && returnable && BigInt(returnable.refundable_minor) > ZERO && { key: "refund", label: "Refund payment", icon: <ArrowCounterClockwise size={16} aria-hidden="true" />, onClick: () => setAdjustment("refund") },
+            canRecordPayment && canReturn && { key: "return", label: "Return items", icon: <ArrowUUpLeft size={16} aria-hidden="true" />, danger: true, onClick: () => setReturning(true) },
+            canSell && !voided && returnable && BigInt(returnable.refundable_minor) > ZERO && { key: "refund", label: "Refund payment", icon: <ArrowCounterClockwise size={16} aria-hidden="true" />, danger: true, onClick: () => setAdjustment("refund") },
             canSell && !voided && Boolean(invoiceId) && { key: "credit-note", label: "Issue credit note", icon: <MinusCircle size={16} aria-hidden="true" />, onClick: () => setAdjustment("customer_credit") },
             canSell && !voided && Boolean(invoiceId) && { key: "debit-note", label: "Issue debit note", icon: <PlusCircle size={16} aria-hidden="true" />, onClick: () => setAdjustment("debit_note") },
             stockPending && canSell && !voided && { key: "fulfill", label: "Mark goods delivered", icon: <Truck size={16} aria-hidden="true" />, onClick: () => setFulfilling(true) },

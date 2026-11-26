@@ -207,8 +207,8 @@ function InvoiceRecord({ workspaceId, id, action }: { workspaceId: number; id: n
       issued && canConfirm && Boolean(saleId) && stockPending && { key: "fulfill", label: "Mark goods delivered", icon: <Truck size={16} />, onClick: () => setFulfilling(true) },
       issued && canEdit && { key: "credit-note", label: "Issue credit note", icon: <MinusCircle size={16} />, onClick: () => setAdjustment("customer_credit") },
       issued && canEdit && { key: "debit-note", label: "Issue debit note", icon: <PlusCircle size={16} />, onClick: () => setAdjustment("debit_note") },
-      issued && canConfirm && returnable.data?.lines.some((line) => Number(line.returnable_quantity) > 0) && { key: "return", label: "Return items", icon: <ArrowUUpLeft size={16} />, onClick: () => setReturning(true) },
-      issued && canConfirm && returnable.data && BigInt(returnable.data.refundable_minor ?? 0) > BigInt(0) && { key: "refund", label: "Refund payment", icon: <ArrowCounterClockwise size={16} />, onClick: () => setAdjustment("refund") },
+      issued && canConfirm && returnable.data?.lines.some((line) => Number(line.returnable_quantity) > 0) && { key: "return", label: "Return items", icon: <ArrowUUpLeft size={16} />, danger: true, onClick: () => setReturning(true) },
+      issued && canConfirm && returnable.data && BigInt(returnable.data.refundable_minor ?? 0) > BigInt(0) && { key: "refund", label: "Refund payment", icon: <ArrowCounterClockwise size={16} />, danger: true, onClick: () => setAdjustment("refund") },
     ]} />}
     kpis={<>
       <KpiCard tone="accent" icon={FileText} label="Total" value={money(invoice.total_amount_minor)} />

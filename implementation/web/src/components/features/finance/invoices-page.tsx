@@ -861,7 +861,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
                       Compound
                     </label>
                     <div className="pt-5">
-                      <AppButton isIconOnly size="sm" variant="ghost" aria-label="Remove tax line" onPress={() => invoiceTaxLines.remove(tidx)}>
+                      <AppButton isIconOnly size="sm" variant="danger-soft" aria-label="Remove tax line" onPress={() => invoiceTaxLines.remove(tidx)}>
                         <Trash size={15} className="text-danger" />
                       </AppButton>
                     </div>
@@ -1084,7 +1084,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
                           />
                           <AppButton
                             size="sm"
-                            variant="ghost"
+                            variant="danger-soft"
                             label="Reject"
                             onPress={async () => {
                               await financeApi.reviewPaymentEvidence(workspaceId, ev.id, "rejected", "Not found in statement");

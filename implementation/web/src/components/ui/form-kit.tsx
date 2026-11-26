@@ -340,7 +340,7 @@ export function EntityField({
             Change
           </button>
           {onClear ? (
-            <button type="button" aria-label={`Remove ${label.toLowerCase()}`} onClick={onClear} className="grid size-8 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-surface-secondary hover:text-foreground">
+            <button type="button" aria-label={`Remove ${label.toLowerCase()}`} onClick={onClear} className="grid size-8 cursor-pointer place-items-center rounded-lg text-danger transition-colors hover:bg-danger-soft">
               <X size={14} aria-hidden="true" />
             </button>
           ) : null}

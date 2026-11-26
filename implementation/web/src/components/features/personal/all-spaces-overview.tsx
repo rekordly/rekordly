@@ -67,11 +67,10 @@ export function AllSpacesOverview() {
         actions={
           <HeaderActions
             items={[
-              { key: "reports", label: "Summary reports", icon: <ChartLineUp />, href: "/reports" },
               { key: "records", label: "All records", icon: <Receipt />, href: "/transactions" },
               { key: "history", label: "Owner transfers", icon: <FileText />, href: "/owner-transfers" },
             ]}
-            primary={<Link href="/owner-transfers?new=1"><AppButton startContent={<ArrowsLeftRight weight="bold" />} label="Move money" /></Link>}
+            primary={<Link href="/owner-transfers/new"><AppButton startContent={<ArrowsLeftRight weight="bold" />} label="Move money" /></Link>}
           />
         }
       />

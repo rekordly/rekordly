@@ -106,15 +106,15 @@
   --disabled: var(--rk-gray-border-disabled);
   --disabled-foreground: var(--rk-gray-disabled-text);
 
-  /* App shell: neutral floating sidebar panels, grey active row, no brand colour. */
+  /* App shell: neutral panels with a soft brand cue for navigation state. */
   --sidebar: #ffffff;
   --sidebar-foreground: #171614;
   --sidebar-muted: #5f5f5a;
   --sidebar-label: #9a9a94;
-  --sidebar-hover: #f5f5f4;
+  --sidebar-hover: var(--primary-soft);
   --sidebar-border: #ececea;
-  --sidebar-active: #f1f1f0;
-  --sidebar-active-foreground: #171614;
+  --sidebar-active: var(--primary-soft);
+  --sidebar-active-foreground: var(--primary-soft-foreground);
   --brand-panel: var(--rk-primary-900);
   --brand-panel-foreground: #ffffff;
   --brand-panel-accent: var(--rk-secondary-500);
@@ -215,10 +215,10 @@
   --sidebar-foreground: #ffffff;
   --sidebar-muted: #e4e2de;
   --sidebar-label: #a9a69f;
-  --sidebar-hover: #23221f;
+  --sidebar-hover: var(--primary-soft);
   --sidebar-border: #23221f;
-  --sidebar-active: #ffffff;
-  --sidebar-active-foreground: #171614;
+  --sidebar-active: var(--primary-soft);
+  --sidebar-active-foreground: var(--primary-soft-foreground);
   --brand-panel: var(--rk-primary-900);
   --brand-panel-foreground: #ffffff;
   --brand-panel-accent: var(--rk-secondary-500);

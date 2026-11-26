@@ -30,10 +30,11 @@ import { useState } from "react";
 import { HeaderActions } from "@/components/ui/actions-menu";
 import { Alert } from "@/components/ui/alert";
 import { BarCompareCard, CardFrame, CardHeader, CardSkeleton, DonutCard, KpiCard, KpiRow, ProgressListCard, type Delta } from "@/components/ui/cards";
-import { Page, PageHeader, Segmented } from "@/components/ui/page";
+import { Page, PageHeader } from "@/components/ui/page";
 import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
 import { personalApi, personalKeys } from "@/lib/personal-finance";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 
 import { change, compareLabel } from "../finance/dashboard-parts";
 import { WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
@@ -199,7 +200,7 @@ function PersonalReportsContent({ workspaceId, currency, isBusiness }: Workspace
         description={`${formatDate(fromDate)} – ${formatDate(toDate)}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Segmented size="sm" aria-label="Report period" options={PERIODS} value={period} onChange={setPeriod} />
+            <FilterDropdown label="Period" ariaLabel="Personal report period" options={PERIODS} value={period} onChange={setPeriod} />
             <HeaderActions items={[{ key: "export", label: "Export CSV", icon: <DownloadSimple />, disabled: !d, onClick: exportCsv }]} />
           </div>
         }

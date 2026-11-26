@@ -15,6 +15,7 @@ import { Alert } from "@/components/ui/alert";
 import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { FormDrawer } from "@/components/ui/form-drawer";
 import { EmptyState, Page, PageHeader, Segmented, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
@@ -215,7 +216,7 @@ function TaxContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
         description="Review VAT and withholding tax from your recorded transactions."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Segmented size="sm" aria-label="Period" options={RANGES} value={range} onChange={setRange} />
+            <FilterDropdown label="Period" ariaLabel="Tax report period" options={RANGES} value={range} onChange={setRange} />
             <HeaderActions
               items={[
                 canManageTax && { key: "code", label: "New tax code", icon: <Plus />, onClick: () => setCodeDrawerOpen(true) },

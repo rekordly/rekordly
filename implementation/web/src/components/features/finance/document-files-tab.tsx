@@ -151,7 +151,7 @@ export function DocumentFilesTab({
                 aria-label={`Remove ${f.file_name}`}
                 disabled={deletingId === f.id}
                 onClick={() => void handleDelete(f.id)}
-                className="grid size-8 place-items-center rounded-full text-muted hover:bg-surface-secondary hover:text-danger cursor-pointer disabled:opacity-50"
+                className="grid size-8 place-items-center rounded-full text-danger hover:bg-danger-soft cursor-pointer disabled:opacity-50"
               >
                 <Trash size={15} />
               </button>
@@ -166,7 +166,7 @@ export function DocumentFilesTab({
               type="button"
               aria-label={`Remove ${f.file_name}`}
               onClick={() => void handleDelete(f.id)}
-              className="text-muted hover:text-danger"
+              className="text-danger hover:bg-danger-soft"
             >
               <Trash size={16} />
             </button>

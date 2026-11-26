@@ -111,7 +111,7 @@ function OrderContent({ workspaceId, id }: WorkspaceInfo & { id: number }) {
     order.payment_status !== "paid" && !["declined","cancelled"].includes(status) && {key:"mark_paid", icon: <CheckCircle size={16} />,label:"Mark paid",onClick:()=>{setSelectedAccountId("");setPaidNote("");setMarkPaidOpen(true);}},
     canConfirm && ["request_received", "needs_review", "quote_changes_requested"].includes(status) && {key:"revision", icon: <ChatCircleText size={16} />,label:"Request change",onClick:()=>setAction("revision")},
     canConfirm && ["request_received", "needs_review", "quote_changes_requested"].includes(status) && {key:"decline", icon: <Prohibit size={16} />,label:"Decline request",onClick:()=>setAction("decline")},
-    canFulfil && ["fulfilled","partially_fulfilled"].includes(order.fulfilment_status) && {key:"return", icon: <ArrowUUpLeft size={16} />,label:"Record return",onClick:()=>setAction("return")},
+    canFulfil && ["fulfilled","partially_fulfilled"].includes(order.fulfilment_status) && {key:"return", icon: <ArrowUUpLeft size={16} />,label:"Record return",danger:true,onClick:()=>setAction("return")},
     canCancel && !["fulfilled","partially_fulfilled"].includes(order.fulfilment_status) && !["declined","cancelled","completed"].includes(status) && {key:"cancel", icon: <XCircle size={16} />,label:"Cancel order",onClick:()=>setAction("cancel")},
     !order.linked_invoice_id && !["declined","cancelled"].includes(status) && {key:"invoice", icon: <FileText size={16} />,label:"Create draft invoice",onClick:()=>invoice.mutate(false)},
     !order.linked_invoice_id && !["declined","cancelled"].includes(status) && {key:"proforma", icon: <FileText size={16} />,label:"Create proforma",onClick:()=>invoice.mutate(true)},
@@ -172,7 +172,7 @@ function OrderContent({ workspaceId, id }: WorkspaceInfo & { id: number }) {
                 {canCancel ? (
                   <AppButton
                     size="sm"
-                    variant="secondary"
+                    variant="danger-soft"
                     label="Cancel with refund note"
                     onPress={() => setAction("refund_cancel")}
                   />
@@ -201,7 +201,7 @@ function OrderContent({ workspaceId, id }: WorkspaceInfo & { id: number }) {
       <AppInput label="Note (optional)" value={paidNote} onChange={(e) => setPaidNote(e.target.value)} placeholder="e.g. Bank transfer ref or cash receipt" maxLength={240} />
     </div>
   </SideSheet>
-  {action ? <OrderReasonModal key={action} title={action === "refund_cancel" ? "Cancel order with refund note" : action === "cancel" ? "Cancel order" : action === "decline" ? "Decline request" : action === "return" ? "Record return" : "Request order changes"} confirmLabel={action === "refund_cancel" ? "Cancel and record refund note" : action === "revision" ? "Send requested changes" : action === "return" ? "Record return" : action === "decline" ? "Decline request" : "Cancel order"} required danger={action === "cancel" || action === "decline" || action === "refund_cancel"} onClose={() => setAction(null)} onSubmit={async (reason) => {
+  {action ? <OrderReasonModal key={action} title={action === "refund_cancel" ? "Cancel order with refund note" : action === "cancel" ? "Cancel order" : action === "decline" ? "Decline request" : action === "return" ? "Record return" : "Request order changes"} confirmLabel={action === "refund_cancel" ? "Cancel and record refund note" : action === "revision" ? "Send requested changes" : action === "return" ? "Record return" : action === "decline" ? "Decline request" : "Cancel order"} required danger={action === "cancel" || action === "decline" || action === "refund_cancel" || action === "return"} onClose={() => setAction(null)} onSubmit={async (reason) => {
     if (action === "refund_cancel") await resolveAttention.mutateAsync({ action: "cancel_with_refund", note: reason });
     else if (action === "revision") await change.mutateAsync({ expected_version: order.version, change_summary: reason, requires_customer_ack: true });
     else if (action === "return") await recordReturn.mutateAsync({ reason });

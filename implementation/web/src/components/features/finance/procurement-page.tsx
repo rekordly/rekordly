@@ -292,9 +292,9 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
       items={[
         { key: "submit", label: "Submit for approval", icon: <PaperPlaneTilt size={16} weight="duotone" aria-hidden="true" />, disabled: request.status !== "draft" || submit.isPending, onClick: () => submit.mutate({ id: request.id, version: request.version }) },
         { key: "approve", label: "Approve request", icon: <CheckCircle size={16} weight="duotone" aria-hidden="true" />, disabled: request.status !== "submitted" || !canApproveRequest || approve.isPending, onClick: () => approve.mutate({ id: request.id, version: request.version }) },
-        { key: "reject", label: "Reject request", icon: <Trash size={16} weight="duotone" aria-hidden="true" />, disabled: request.status !== "submitted" || !canApproveRequest || reject.isPending, onClick: () => openDecision(request, "reject") },
+        { key: "reject", label: "Reject request", danger: true, icon: <Trash size={16} weight="duotone" aria-hidden="true" />, disabled: request.status !== "submitted" || !canApproveRequest || reject.isPending, onClick: () => openDecision(request, "reject") },
         { key: "request-changes", label: "Request changes", icon: <ClipboardText size={16} weight="duotone" aria-hidden="true" />, disabled: request.status !== "submitted" || !canApproveRequest || requestChanges.isPending, onClick: () => openDecision(request, "request_changes") },
-        { key: "cancel", label: "Cancel request", icon: <Trash size={16} weight="duotone" aria-hidden="true" />, disabled: !["draft", "submitted", "approved"].includes(request.status) || cancel.isPending, onClick: () => openDecision(request, "cancel") },
+        { key: "cancel", label: "Cancel request", danger: true, icon: <Trash size={16} weight="duotone" aria-hidden="true" />, disabled: !["draft", "submitted", "approved"].includes(request.status) || cancel.isPending, onClick: () => openDecision(request, "cancel") },
         { key: "create-order", label: "Create PO draft", icon: <Package size={16} weight="duotone" aria-hidden="true" />, disabled: request.status !== "approved" || !canCreatePO || createOrder.isPending, onClick: () => createOrder.mutate({ requestId: request.id }) },
       ]}
     />
@@ -312,8 +312,8 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
         { key: "issue", label: "Issue to supplier", icon: <PaperPlaneTilt size={16} weight="duotone" aria-hidden="true" />, disabled: order.status !== "approved" || !canIssuePO || advanceOrder.isPending, onClick: () => advanceOrder.mutate({ id: order.id, version: order.version, command: "issued" }) },
         { key: "share", label: "Share with supplier", icon: <LinkSimple size={16} weight="duotone" aria-hidden="true" />, disabled: !["issued", "acknowledged", "partially_received"].includes(order.status) || !canIssuePO || createShare.isPending, onClick: () => createShare.mutate({ id: order.id }) },
         { key: "receive", label: "Receive goods or service", icon: <Package size={16} weight="duotone" aria-hidden="true" />, disabled: !["issued", "acknowledged", "partially_received"].includes(order.status) || !canReceive, onClick: () => setReceiptDrawer({ order, unplanned: false }) },
-        { key: "cancel", label: "Cancel purchase order", icon: <Trash size={16} weight="duotone" aria-hidden="true" />, disabled: !["draft", "submitted", "approved"].includes(order.status) || !canClosePO || resolveOrder.isPending, onClick: () => openOrderResolution(order, "cancel") },
-        { key: "cancel-remainder", label: "Cancel unreceived remainder", icon: <Trash size={16} weight="duotone" aria-hidden="true" />, disabled: !["issued", "acknowledged", "partially_received"].includes(order.status) || !canClosePO || resolveOrder.isPending, onClick: () => openOrderResolution(order, "cancel_remainder") },
+        { key: "cancel", label: "Cancel purchase order", danger: true, icon: <Trash size={16} weight="duotone" aria-hidden="true" />, disabled: !["draft", "submitted", "approved"].includes(order.status) || !canClosePO || resolveOrder.isPending, onClick: () => openOrderResolution(order, "cancel") },
+        { key: "cancel-remainder", label: "Cancel unreceived remainder", danger: true, icon: <Trash size={16} weight="duotone" aria-hidden="true" />, disabled: !["issued", "acknowledged", "partially_received"].includes(order.status) || !canClosePO || resolveOrder.isPending, onClick: () => openOrderResolution(order, "cancel_remainder") },
         { key: "close", label: "Close purchase order", icon: <CheckCircle size={16} weight="duotone" aria-hidden="true" />, disabled: !["fully_received", "partially_cancelled"].includes(order.status) || !canClosePO || resolveOrder.isPending, onClick: () => openOrderResolution(order, "close") },
       ]}
     />
@@ -430,7 +430,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
                     ariaLabel="Receipt actions"
                     items={[
                       { key: "bill", label: "Create supplier bill", icon: <ClipboardText size={16} weight="duotone" />, disabled: !canCreateBill, onClick: () => setBillReceipt(receipt) },
-                      { key: "return", label: "Return stock", icon: <ArrowUUpLeft size={16} weight="duotone" />, disabled: !canReturn, onClick: () => setReturnReceipt(receipt) },
+                      { key: "return", label: "Return stock", icon: <ArrowUUpLeft size={16} weight="duotone" />, danger: true, disabled: !canReturn, onClick: () => setReturnReceipt(receipt) },
                     ]}
                   />
                 </div>
@@ -450,7 +450,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
                   items={[
                     { key: "details", icon: <Eye size={16} />, label: "View receipt", onClick: () => setReceiptDetailId(receipt.id) },
                     { key: "bill", icon: <Receipt size={16} />, label: "Create supplier bill", disabled: !canCreateBill, onClick: () => setBillReceipt(receipt) },
-                    { key: "return", icon: <ArrowUUpLeft size={16} />, label: "Return stock", disabled: !canReturn, onClick: () => setReturnReceipt(receipt) },
+                    { key: "return", icon: <ArrowUUpLeft size={16} />, label: "Return stock", danger: true, disabled: !canReturn, onClick: () => setReturnReceipt(receipt) },
                   ]}
                 />
               }
@@ -507,7 +507,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
                       },
                       { key: "apply-credit", label: "Apply supplier credit", icon: <CheckCircle size={16} weight="duotone" />, disabled: !["approved", "partially_paid"].includes(bill.status) || (!canPaySupplier && !canApproveBill), onClick: () => setBillActionTarget({ bill, mode: "apply_credit" }) },
                       { key: "dispute", label: "Dispute bill", icon: <Warning size={16} weight="duotone" />, disabled: !["draft", "approved"].includes(bill.status) || !canApproveBill, onClick: () => setBillActionTarget({ bill, mode: "dispute" }) },
-                      { key: "reject", label: "Reject bill", icon: <Trash size={16} weight="duotone" />, disabled: !["draft", "disputed"].includes(bill.status) || !canApproveBill, onClick: () => setBillActionTarget({ bill, mode: "reject" }) },
+                      { key: "reject", label: "Reject bill", danger: true, icon: <Trash size={16} weight="duotone" />, disabled: !["draft", "disputed"].includes(bill.status) || !canApproveBill, onClick: () => setBillActionTarget({ bill, mode: "reject" }) },
                       { key: "reverse", label: "Reverse posted bill", icon: <ArrowUUpLeft size={16} weight="duotone" />, disabled: bill.status !== "approved" || bill.outstanding_minor !== bill.total_minor || !canApproveBill, onClick: () => setBillActionTarget({ bill, mode: "reverse" }) },
                       { key: "pay", label: "Pay supplier bill", icon: <PaperPlaneTilt size={16} weight="duotone" />, disabled: (bill.status !== "approved" && bill.status !== "partially_paid") || !canPaySupplier, onClick: () => setPaymentBill(bill) },
                     ]}
@@ -614,7 +614,7 @@ function ProcurementContent({ workspaceId, currency }: WorkspaceInfo) {
           <div key={line.id} className="space-y-3 rounded-2xl bg-default p-4">
             <div className="flex items-center justify-between">
               <p className="text-[13px] font-semibold text-foreground">Line {index + 1}</p>
-              {lines.fields.length > 1 ? <AppButton isIconOnly size="sm" variant="ghost" aria-label={`Remove line ${index + 1}`} onPress={() => lines.remove(index)} startContent={<Trash />} /> : null}
+              {lines.fields.length > 1 ? <AppButton isIconOnly size="sm" variant="danger-soft" aria-label={`Remove line ${index + 1}`} onPress={() => lines.remove(index)} startContent={<Trash />} /> : null}
             </div>
             <SelectField control={form.control} name={`lines.${index}.product_id`} label="Product or service" placeholder="Optional catalogue item" options={(products.data ?? []).map((product) => ({ key: String(product.id), label: product.name }))} />
             <TextInputField control={form.control} name={`lines.${index}.description`} label="Description" placeholder="A4 printing paper" isRequired />

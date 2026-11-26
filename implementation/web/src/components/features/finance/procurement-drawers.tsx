@@ -206,7 +206,7 @@ function PurchaseOrderEditorInner({
           <div className="flex items-center justify-between">
             <p className="text-[12px] font-semibold text-foreground">Line {idx + 1}</p>
             {lines.length > 1 ? (
-              <AppButton isIconOnly size="sm" variant="ghost" aria-label={`Remove line ${idx + 1}`} startContent={<Trash />} onPress={() => setLines((cur) => cur.filter((_, i) => i !== idx))} />
+              <AppButton isIconOnly size="sm" variant="danger-soft" aria-label={`Remove line ${idx + 1}`} startContent={<Trash />} onPress={() => setLines((cur) => cur.filter((_, i) => i !== idx))} />
             ) : null}
           </div>
           <AppSelect

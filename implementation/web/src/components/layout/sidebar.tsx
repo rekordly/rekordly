@@ -108,7 +108,7 @@ function NavRow({
         type="button"
         aria-expanded={expanded}
         onClick={() => setOpen(!expanded)}
-        className={`${ROW} gap-2.5 px-2.5 ${childActive ? "font-semibold text-sidebar-foreground hover:bg-sidebar-hover" : ROW_IDLE}`}
+        className={`${ROW} gap-2.5 px-2.5 ${childActive ? "font-semibold text-primary hover:bg-sidebar-hover" : ROW_IDLE}`}
       >
         <ItemIcon size={18} weight={childActive ? "fill" : "regular"} className="shrink-0" aria-hidden="true" />
         <span className="flex-1 truncate text-left">{item.label}</span>
@@ -154,7 +154,7 @@ function SidebarContent({ collapsed, onNavigate, onClose }: { collapsed: boolean
   const setCommandMenuOpen = useUIStore((state) => state.setCommandMenuOpen);
   const { groups, scope, accountLinks, addActions } = useNavigation();
   // The quick-record card opens the AI chat when this space can use it, else the record picker.
-  const aiAvailable = addActions.some((action) => action.key === "capture");
+  const aiAvailable = scope.mode === "all" || addActions.some((action) => action.key === "capture");
   const startRecord = () => (aiAvailable ? router.push("/capture") : openRecordPicker());
   const workspaceId = scope.active?.id ?? 0;
   const pendingOrders = useQuery({
@@ -355,7 +355,7 @@ function SidebarContent({ collapsed, onNavigate, onClose }: { collapsed: boolean
                     {isDark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
                     {isDark ? "Light mode" : "Dark mode"}
                   </Dropdown.Item>,
-                  <Dropdown.Item key="signout" id="signout" textValue="Sign out" className="rounded-lg px-3 py-2 text-[13px] text-danger">
+                  <Dropdown.Item key="signout" id="signout" textValue="Sign out" className="rounded-lg px-3 py-2 text-[13px] text-danger hover:bg-danger-soft focus:bg-danger-soft">
                     <SignOut size={16} aria-hidden="true" />
                     Sign out
                   </Dropdown.Item>,

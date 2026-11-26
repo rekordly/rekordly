@@ -760,7 +760,7 @@ function GoodsReceiptDetailContent({ workspaceId, currency, id }: WorkspaceInfo 
             receipt.bill_id
               ? { key: "bill", label: "View bill", icon: <Receipt size={16} />, onClick: () => router.push(`/bills/${receipt.bill_id}`) }
               : { key: "bill", label: "Create bill", icon: <Receipt size={16} />, onClick: () => router.push(`/bills/new?receiptId=${receipt.id}`) },
-            lines.length > 0 && { key: "return", label: "Return goods", icon: <ArrowUUpLeft size={16} />, onClick: () => openReturn() },
+            lines.length > 0 && { key: "return", label: "Return goods", icon: <ArrowUUpLeft size={16} />, danger: true, onClick: () => openReturn() },
           ]}
         />
       }

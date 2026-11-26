@@ -172,7 +172,7 @@ function AssetEditor({ workspaceId, currency, isBusiness }: WorkspaceInfo) {
             {receipt && (
               <div className="flex items-center justify-between gap-2">
                 <span className="min-w-0 break-all">{receipt.original_file_name}</span>
-                <AppButton size="sm" variant="ghost" label="Remove" isDisabled={upload.isPending || submit.isPending} onPress={() => setReceipt(null)} />
+                <AppButton size="sm" variant="danger-soft" label="Remove" isDisabled={upload.isPending || submit.isPending} onPress={() => setReceipt(null)} />
               </div>
             )}
           </div>

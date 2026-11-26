@@ -62,7 +62,7 @@ export function CreditsContext({ usage }: { usage?: AIUsageSummary }) {
         <Ring used={used} />
         <span className="tabular">{percent}%</span>
       </Popover.Trigger>
-      <Popover.Content placement="top end" offset={8} className="w-64 rounded-xl border border-border bg-overlay p-3 shadow-lg">
+      <Popover.Content placement="top end" offset={8} className="w-64 rounded-xl border border-border bg-overlay p-0 shadow-lg">
         <Popover.Dialog className="flex flex-col gap-3 text-[13px] outline-none">
           <div className="flex items-center justify-between gap-3">
             <span className="font-medium">AI credits</span>
@@ -79,7 +79,7 @@ export function CreditsContext({ usage }: { usage?: AIUsageSummary }) {
             {tokens > 0 ? <Row label="Tokens" value={compact(tokens)} /> : null}
             {usage.reset_at ? <Row label="Resets" value={formatDate(usage.reset_at)} /> : null}
           </div>
-          <Link href="/billing" className="-mx-1 -mb-1 rounded-lg px-1 py-1 text-center text-[12px] font-semibold text-primary hover:bg-primary-soft">
+          <Link href="/billing" className="-mx-1 -mb-1 rounded-lg px-1 py-1 text-center text-[12px] font-semibold bg-primary text-white hover:text-primary hover:bg-primary-soft">
             {usage.can_buy_pack ? "Add credits" : "Billing & plans"}
           </Link>
         </Popover.Dialog>

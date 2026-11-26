@@ -11,6 +11,7 @@ import { Alert } from "@/components/ui/alert";
 import { DashboardCard } from "@/components/ui/dashboard-card";
 import { Page, PageHeader, SectionHeader, Segmented } from "@/components/ui/page";
 import { KpiCard } from "@/components/ui/cards";
+import { FilterDropdown } from "@/components/ui/filter-dropdown";
 
 import { KpiRow } from "./dashboard-parts";
 import { formatDate } from "@/lib/format";
@@ -20,7 +21,8 @@ import type { AuthorizedWorkspace } from "@/types/auth";
 import type { MoneyTransaction } from "@/types/finance";
 
 import { money, StatusBadge } from "./shared";
-import { AllOwnerSummaryView, PersonalHome } from "../personal/personal-home";
+import { AllSpacesOverview } from "../personal/all-spaces-overview";
+import { PersonalHome } from "../personal/personal-home";
 
 const PERIODS = [
   { key: "1", label: "This month" },
@@ -210,17 +212,17 @@ export function FinanceOverview({ title, description, showRecent }: { title: str
   const fromDate = format(startOfMonth(subMonths(new Date(), Number(period) - 1)), "yyyy-MM-dd");
   const toDate = format(new Date(), "yyyy-MM-dd");
 
+  // All spaces has one overview: the dashboard.
+  if (mode === "all") return <AllSpacesOverview />;
+
   return (
     <Page>
       <PageHeader
-        title={mode === "all" ? "All spaces summary" : title}
+        title={title}
         description={description}
-        actions={<Segmented size="sm" aria-label="Period" options={PERIODS} value={period} onChange={setPeriod} />}
+        actions={<FilterDropdown label="Period" ariaLabel="Dashboard period" options={PERIODS} value={period} onChange={setPeriod} />}
       />
-      {mode === "all" && inScope[0] ? (
-        <AllOwnerSummaryView anchorWorkspaceId={inScope[0].id} fromDate={fromDate} toDate={toDate} />
-      ) : (
-        <>
+      <>
           {inScope.length > 1 ? (
             <Segmented
               aria-label="Space"
@@ -236,8 +238,7 @@ export function FinanceOverview({ title, description, showRecent }: { title: str
               <WorkspaceOverview key={shown.id} workspace={shown} months={Number(period)} showRecent={showRecent} />
             )
           ) : null}
-        </>
-      )}
+      </>
     </Page>
   );
 }

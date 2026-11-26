@@ -87,7 +87,7 @@ export function ImageUploader({
               type="button"
               aria-label={`Remove image ${index + 1}`}
               onClick={() => remove(index)}
-              className="absolute top-1.5 right-1.5 grid size-7 cursor-pointer place-items-center rounded-full bg-black/55 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+              className="absolute top-1.5 right-1.5 grid size-7 cursor-pointer place-items-center rounded-full bg-danger text-danger-foreground opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
             >
               <X size={13} aria-hidden="true" />
             </button>

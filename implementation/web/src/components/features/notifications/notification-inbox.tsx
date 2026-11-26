@@ -164,7 +164,7 @@ export function NotificationInboxPage() {
                 ) : (
                   <AppButton size="sm" variant="ghost" label="Mark read" onPress={() => markRead.mutate(n.id)} />
                 )}
-                <AppButton size="sm" variant="ghost" startContent={<Archive size={14} />} label="Archive" onPress={() => archiveMut.mutate(n.id)} />
+                <AppButton size="sm" variant="danger-soft" startContent={<Archive size={14} />} label="Archive" onPress={() => archiveMut.mutate(n.id)} />
               </div>
             ),
           },

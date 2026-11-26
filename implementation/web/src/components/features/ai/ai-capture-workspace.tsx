@@ -29,7 +29,7 @@ import {
 } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
   AIAvatar,
@@ -691,5 +691,13 @@ function AICaptureContent({ workspaceId, currency, isBusiness }: WorkspaceInfo) 
 }
 
 export function AICaptureWorkspace() {
+  const { mode, workspaces, selectWorkspace } = useActiveWorkspace();
+  // From "All spaces", the chat opens in your personal space (or first business); the pill switches it.
+  useEffect(() => {
+    if (mode !== "all") return;
+    const target = workspaces.find((workspace) => workspace.kind === "personal" && workspace.is_owner) ?? workspaces[0];
+    if (target) selectWorkspace(target.id);
+  }, [mode, workspaces, selectWorkspace]);
+  if (mode === "all") return null;
   return <WorkspaceGate>{(ws) => <AICaptureContent key={ws.workspaceId} {...ws} />}</WorkspaceGate>;
 }

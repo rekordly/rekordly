@@ -229,7 +229,7 @@ function DocumentsSharingContent({ workspaceId }: WorkspaceInfo) {
                 key: "act",
                 label: "",
                 align: "right",
-                render: (g) => (!g.revoked_at ? <AppButton size="sm" variant="ghost" label="Revoke" onPress={() => revokeMut.mutate(g.id)} /> : null),
+                render: (g) => (!g.revoked_at ? <AppButton size="sm" variant="danger-soft" label="Revoke" onPress={() => revokeMut.mutate(g.id)} /> : null),
               },
             ]}
             renderCard={(g) => (
@@ -347,7 +347,7 @@ function DocumentsSharingContent({ workspaceId }: WorkspaceInfo) {
                         }}
                       />
                     ) : null}
-                    <AppButton size="sm" variant="ghost" startContent={<Trash size={14} />} label="Delete" onPress={() => deleteFileMut.mutate(f.id)} />
+                    <AppButton size="sm" variant="danger-soft" startContent={<Trash size={14} />} label="Delete" onPress={() => deleteFileMut.mutate(f.id)} />
                   </div>
                 ),
               },

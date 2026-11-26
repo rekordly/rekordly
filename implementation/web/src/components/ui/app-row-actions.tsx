@@ -55,10 +55,11 @@ export function AppRowActions({
           className="outline-none space-y-0.5"
         >
           {visibleItems.map((item) => {
+            const danger = item.danger ?? /delete|remove|archive|revoke|void|reject|discard|return|refund|disable|deactivate|terminate/i.test(item.label);
             const content = (
               <div className="flex items-center gap-2">
-                <span className="grid size-4 shrink-0 place-items-center [&>svg]:size-4" aria-hidden="true">{item.icon}</span>
-                <span className={item.danger ? 'text-danger font-medium' : ''}>{item.label}</span>
+                <span className={`grid size-4 shrink-0 place-items-center [&>svg]:size-4 ${danger ? "text-danger" : ""}`} aria-hidden="true">{item.icon}</span>
+                <span className={danger ? 'text-danger font-medium' : ''}>{item.label}</span>
               </div>
             );
 
@@ -68,7 +69,7 @@ export function AppRowActions({
                   key={item.key}
                   id={item.key}
                   textValue={item.label}
-                  className="rounded-xl px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors hover:bg-surface focus:bg-surface outline-none"
+                  className={`rounded-xl px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors outline-none ${danger ? "text-danger hover:bg-danger-soft focus:bg-danger-soft" : "hover:bg-surface focus:bg-surface"}`}
                 >
                   <Link href={item.href} className="flex size-full items-center">
                     {content}
@@ -83,7 +84,7 @@ export function AppRowActions({
                 id={item.key}
                 textValue={item.label}
                 className={`rounded-xl px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors hover:bg-surface focus:bg-surface outline-none ${
-                  item.danger ? 'text-danger hover:bg-danger-soft focus:bg-danger-soft' : 'text-foreground'
+                  danger ? 'text-danger hover:bg-danger-soft focus:bg-danger-soft' : 'text-foreground'
                 }`}
               >
                 {content}

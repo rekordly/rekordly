@@ -271,7 +271,7 @@ export function ProductStockPanel({ workspaceId, detail }: { workspaceId: number
 
   const stockActions: ActionMenuItem[] = [
     { key: "add", label: "Add stock", icon: <Plus size={15} weight="bold" />, onClick: () => open("add") },
-    { key: "remove", label: "Remove stock", icon: <Minus size={15} weight="bold" />, onClick: () => open("remove"), disabled: totalQty <= 0 },
+    { key: "remove", label: "Remove stock", icon: <Minus size={15} weight="bold" />, danger: true, onClick: () => open("remove"), disabled: totalQty <= 0 },
     { key: "move", label: "Move between outlets", icon: <ArrowsLeftRight size={15} />, onClick: () => open("move"), disabled: totalQty <= 0 || activeOutlets.length < 2 },
     { key: "count", label: "Count stock", icon: <ClipboardText size={15} />, onClick: () => open("count") },
   ];

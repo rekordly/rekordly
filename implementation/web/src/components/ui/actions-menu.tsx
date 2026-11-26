@@ -47,7 +47,7 @@ export function ActionsMenu({ items, label = "Actions" }: { items: MaybeItem[]; 
               textValue={item.label}
               className={`flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] outline-none ${item.danger ? "text-danger hover:bg-danger-soft focus:bg-danger-soft" : ""}`}
             >
-              <span className="grid size-4 shrink-0 place-items-center [&>svg]:size-4" aria-hidden="true">{item.icon}</span>
+              <span className={`grid size-4 shrink-0 place-items-center [&>svg]:size-4 ${item.danger ? "text-danger" : ""}`} aria-hidden="true">{item.icon}</span>
               {item.label}
             </Dropdown.Item>
           ))}

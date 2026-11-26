@@ -452,7 +452,7 @@ function MerchantOrderDetailInner({
             <div className="rounded-xl border border-default p-3 space-y-2">
               <AppInput label="Decline / Cancel reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Customer unresponsive or out of stock" />
               <div className="flex gap-2">
-                <AppButton size="sm" variant="secondary" startContent={<Trash />} label="Cancel & release stock" onPress={() => cancelAct.mutate("cancel")} />
+                <AppButton size="sm" variant="danger" startContent={<Trash />} label="Cancel & release stock" onPress={() => cancelAct.mutate("cancel")} />
                 <AppButton size="sm" variant="tertiary" startContent={<Trash />} label="Decline request" onPress={() => cancelAct.mutate("decline")} />
               </div>
             </div>

@@ -92,7 +92,7 @@ export function ProductCollections({ workspaceId, onView }: { workspaceId: numbe
             <AppRowActions ariaLabel={`Actions for ${collection.name}`} items={[
               { key: "view", label: "View products", icon: <FolderSimple size={16} />, onClick: () => onView(collection) },
               { key: "rename", label: "Rename", icon: <PencilSimple size={16} />, onClick: () => open(collection) },
-              { key: "delete", label: "Delete", icon: <Trash size={16} />, onClick: () => setDeleting(collection) },
+              { key: "delete", label: "Delete", danger: true, icon: <Trash size={16} />, onClick: () => setDeleting(collection) },
             ]} /> },
         ]}
       />

@@ -321,7 +321,7 @@ function ItemForm({
                     errorMessage={errors.discount}
                   />
                   <div className="flex gap-2">
-                    <AppButton size="sm" variant="ghost" label="Remove" onPress={() => { setDiscount({ mode: "fixed", amount: "" }); setShowDiscount(false); setDiscountEditing(false); }} />
+                    <AppButton size="sm" variant="danger-soft" label="Remove" onPress={() => { setDiscount({ mode: "fixed", amount: "" }); setShowDiscount(false); setDiscountEditing(false); }} />
                     <AppButton size="sm" label="Done" isDisabled={discountMinor > grossMinor} onPress={() => { setDiscountEditing(false); setShowDiscount(discountMinor > BigInt(0)); }} />
                   </div>
                 </div>

@@ -62,7 +62,7 @@ export function StoreBrandFields({ brand, onChange }: { brand: BrandSettings; on
                   </ColorSlider>
                 </ColorPicker.Popover>
               </ColorPicker>
-              <AppButton size="sm" isIconOnly variant="ghost" aria-label={`Remove ${COLOR_NAMES[index].toLowerCase()} colour`} startContent={<X />} onPress={() => setColors(colors.filter((_, at) => at !== index))} />
+              <AppButton size="sm" isIconOnly variant="danger-soft" aria-label={`Remove ${COLOR_NAMES[index].toLowerCase()} colour`} startContent={<X />} onPress={() => setColors(colors.filter((_, at) => at !== index))} />
             </div>
           ))}
           {colors.length < 3 ? (

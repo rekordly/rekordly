@@ -22,9 +22,7 @@ export function RecordStatus({ record }: { record: RecordStatusFields & { status
     <span className="inline-flex flex-wrap items-center gap-1">
       <StatusBadge status={main} />
       {record.status_tags?.filter((tag) => tag !== main && !(tag === "unpaid" && main === "sent")).map((tag) => (
-        <span key={tag} className="rounded-full bg-default px-2 py-1 text-xs text-muted">
-          {labels[tag] ?? tag[0].toUpperCase() + tag.slice(1)}
-        </span>
+        <StatusBadge key={tag} status={tag} />
       ))}
     </span>
   );

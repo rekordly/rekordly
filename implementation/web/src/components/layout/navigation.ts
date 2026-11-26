@@ -244,10 +244,10 @@ const NAVIGATION: Readonly<Record<ShellMode, NavGroup[]>> = {
     {
       title: "All spaces",
       items: [
-        { label: "All summary", href: "/dashboard", icon: House },
+        { label: "Overview", href: "/dashboard", icon: House },
+        { label: "Rekordly AI", href: "/capture", icon: Sparkle },
         { label: "Records", href: "/transactions", icon: Receipt },
-        { label: "Summary reports", href: "/reports", icon: ChartLineUp },
-        { label: "Owner transfer", href: "/owner-transfers", icon: ArrowsLeftRight },
+        { label: "Owner transfers", href: "/owner-transfers", icon: ArrowsLeftRight },
       ],
     },
   ],

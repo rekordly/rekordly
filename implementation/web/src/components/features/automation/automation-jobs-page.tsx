@@ -213,7 +213,7 @@ function AutomationJobsContent({ workspaceId }: WorkspaceInfo) {
                 canRetryJobs && j.status === "open" ? (
                   <div className="flex justify-end gap-1.5">
                     <AppButton size="sm" startContent={<ArrowsClockwise size={14} />} label="Retry" onPress={() => retryJob.mutate(j.job_id)} />
-                    <AppButton size="sm" variant="ghost" startContent={<XCircle size={14} />} label="Cancel" onPress={() => cancelJob.mutate(j.job_id)} />
+                    <AppButton size="sm" variant="danger-soft" startContent={<XCircle size={14} />} label="Cancel" onPress={() => cancelJob.mutate(j.job_id)} />
                   </div>
                 ) : (
                   <StatusPill tone="neutral">{j.status}</StatusPill>

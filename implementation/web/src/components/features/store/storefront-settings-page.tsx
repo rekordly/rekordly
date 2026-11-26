@@ -719,7 +719,7 @@ function SettingsContent({ workspaceId }: WorkspaceInfo) {
                   />
                 )}
                 <AppInput label="Delivery note" value={area.description} onChange={(e) => set("delivery_areas", (draft.delivery_areas as DeliveryAreaDraft[]).map((item, i) => i === index ? { ...item, description: e.target.value } : item))} />
-                <AppButton size="sm" variant="tertiary" label="Remove area" onPress={() => set("delivery_areas", (draft.delivery_areas as DeliveryAreaDraft[]).filter((_, i) => i !== index))} />
+                <AppButton size="sm" variant="danger-soft" label="Remove area" onPress={() => set("delivery_areas", (draft.delivery_areas as DeliveryAreaDraft[]).filter((_, i) => i !== index))} />
               </div>
             ))}
             <AppButton size="sm" variant="secondary" label="Add delivery area" onPress={() => set("delivery_areas", [...(draft.delivery_areas as DeliveryAreaDraft[] ?? []), { id: 0, name: "", fee: "0", description: "", state: "", estimate_text: "", outlet_id: "" }])} />

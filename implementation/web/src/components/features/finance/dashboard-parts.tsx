@@ -9,7 +9,6 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
-import { AppSelect } from "@/components/ui/app-select";
 import { CardCornerLink, CardFrame, CardHeader, CardSkeleton, ChartStatCard, SplitBarCard, type CardTone } from "@/components/ui/cards";
 import { DataView } from "@/components/ui/data-view";
 import { formatDate } from "@/lib/format";
@@ -33,16 +32,7 @@ export const DASHBOARD_PERIODS = [
 export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number]["key"];
 
 export function PeriodSelect({ value, onChange }: { value: DashboardPeriod; onChange: (value: DashboardPeriod) => void }) {
-  return (
-    <AppSelect
-      aria-label="Period"
-      size="sm"
-      className="w-40"
-      options={DASHBOARD_PERIODS.map((option) => ({ key: option.key, label: option.label }))}
-      selectedKey={value}
-      onSelectionChange={(key) => onChange(String(key) as DashboardPeriod)}
-    />
-  );
+  return <FilterDropdown label="Period" ariaLabel="Dashboard period" options={DASHBOARD_PERIODS} value={value} onChange={onChange} />;
 }
 
 export function compareLabel(months: number) {
