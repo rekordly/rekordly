@@ -121,6 +121,21 @@ function normaliseUrl(raw: string): string | null {
   }
 }
 
+function richTextKit() {
+  return StarterKit.configure({
+    heading: { levels: [2, 3] },
+    code: false,
+    codeBlock: false,
+    link: {
+      openOnClick: true,
+      autolink: true,
+      protocols: ["https", "http", "mailto"],
+      isAllowedUri: (href) => /^(https?:|mailto:)/i.test(href) && normaliseUrl(href) !== null,
+      HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" },
+    },
+  });
+}
+
 export function RichTextEditor({
   label,
   value,
@@ -141,14 +156,7 @@ export function RichTextEditor({
 
   const editor = useEditor({
     immediatelyRender: false,
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [2, 3] },
-        code: false,
-        codeBlock: false,
-        link: { openOnClick: false, autolink: true, protocols: ["https", "http", "mailto"], HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" } },
-      }),
-    ],
+    extensions: [richTextKit().configure({ link: { openOnClick: false } })],
     content: value,
     editorProps: {
       attributes: {
@@ -229,8 +237,20 @@ export function RichTextEditor({
   );
 }
 
-/** Shows saved rich text. The API has already cleaned the HTML; plain text from before keeps its line breaks. */
+function RichTextDocument({ html, className }: { html: string; className: string }) {
+  const editor = useEditor({
+    immediatelyRender: false,
+    editable: false,
+    extensions: [richTextKit()],
+    content: html,
+    editorProps: { attributes: { class: "rich-text", tabindex: "-1" } },
+  }, [html]);
+
+  return <EditorContent editor={editor} className={`text-[14px] ${className}`} />;
+}
+
+/** Render supported rich text through the editor schema, which drops unknown tags and attributes. */
 export function RichText({ html, className = "" }: { html: string; className?: string }) {
   if (!/<[a-z][\s\S]*>/i.test(html)) return <p className={`text-[14px] whitespace-pre-line ${className}`}>{html}</p>;
-  return <div className={`rich-text text-[14px] ${className}`} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <RichTextDocument html={html} className={className} />;
 }

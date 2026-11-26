@@ -245,6 +245,8 @@ describe("Rekordly V2 Password Authentication Frontend Suite", () => {
     // Also verify external return_to is rejected while allowlisted internal return_to is honored after onboarding completion
     assert.equal(sanitizeReturnToPath("https://evil.example/phish"), null);
     assert.equal(sanitizeReturnToPath("//evil.example/phish"), null);
+    assert.equal(sanitizeReturnToPath("/dashboard/%2e%2e//evil.example"), null);
+    assert.equal(sanitizeReturnToPath("/dashboard/../login"), null);
     assert.equal(
       resolvePostAuthDestination("activated", "https://evil.example"),
       PROTECTED_APP_ENTRY_ROUTE,

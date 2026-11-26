@@ -3,7 +3,6 @@ import Link from "next/link";
 
 import { PublicStorefrontClient } from "@/components/features/store/public-storefront-client";
 import { API_BASE_URL } from "@/lib/api";
-import { formatMinorAmount } from "@/lib/money";
 
 type PublicProductPayload = {
   product: {

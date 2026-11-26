@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Buildings, CheckCircle, Warning, Envelope, ArrowRight } from "@phosphor-icons/react";
+import { Buildings, CheckCircle, Envelope, ArrowRight } from "@phosphor-icons/react";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { Alert } from "@/components/ui/alert";

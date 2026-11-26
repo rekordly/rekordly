@@ -4,7 +4,6 @@
 // decimal string. It is never parsed into a JavaScript number; the API converts
 // it to minor units using the currency's metadata.
 
-import React from 'react';
 import { AppInput, type AppInputProps } from './app-input';
 import { moneyInputPattern } from '@/lib/money';
 

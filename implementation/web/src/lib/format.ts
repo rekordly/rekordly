@@ -20,3 +20,8 @@ export function capitalise(value: string | null | undefined): string {
   if (!value) return "—";
   return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
 }
+
+/** Default ISO currency precision when the API has not supplied an exponent. */
+export function currencyExponent(currency: string): number {
+  return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { minorToMajorString } from "@/lib/charge-math";
 import { PaymentFields } from "@/components/ui/payment-fields";
 
 import { toast } from "@heroui/react";
@@ -56,17 +57,9 @@ function itemTotalMinor(item: Pick<NonStockItem, "item_name" | "quantity" | "uni
   );
 }
 
-function minorToMajorString(minor: bigint, exponent: number): string {
-  if (minor <= BigInt(0)) return "";
-  const base = BigInt(10 ** exponent);
-  const whole = minor / base;
-  const fraction = (minor % base).toString().padStart(exponent, "0");
-  return exponent > 0 ? `${whole}.${fraction}` : `${whole}`;
-}
-
 function computeItemsTotalMajor(rows: NonStockItem[], exponent: number): string {
   const totalMinor = rows.reduce((sum, row) => sum + itemTotalMinor(row, exponent), BigInt(0));
-  return minorToMajorString(totalMinor, exponent);
+  return totalMinor > BigInt(0) ? minorToMajorString(totalMinor, exponent) : "";
 }
 
 function today() {

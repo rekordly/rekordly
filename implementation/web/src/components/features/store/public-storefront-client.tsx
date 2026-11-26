@@ -1,5 +1,6 @@
 "use client";
 
+import { safeWebUrl } from "@/lib/safe-url";
 import { CheckCircle, CreditCard, Bank, Money, MagnifyingGlass, ShoppingBag, Trash, Warning, Storefront, Truck, Handshake } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import Image from "next/image";
@@ -264,8 +265,9 @@ export function PublicStorefrontClient({ slug, page = "home", collectionSlug, pr
       if (typeof window !== "undefined") {
         window.localStorage.removeItem(`rekordly_cart:${slug}`);
       }
-      if (res.card_checkout_url) {
-        window.location.href = res.card_checkout_url;
+      const checkoutUrl = safeWebUrl(res.card_checkout_url);
+      if (checkoutUrl) {
+        window.location.assign(checkoutUrl);
         return;
       }
       if (res.status_token) {

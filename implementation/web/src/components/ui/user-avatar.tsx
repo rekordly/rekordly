@@ -4,7 +4,7 @@
 // Reusable profile avatar component for drivers, riders, and staff.
 // Displays image DP with smooth fallback to styled initials on missing URL or load error.
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { User as UserIcon } from '@phosphor-icons/react';
 
 export interface UserAvatarProps {

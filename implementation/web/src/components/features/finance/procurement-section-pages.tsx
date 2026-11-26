@@ -4,7 +4,6 @@
 // Each row opens its document page (see procurement-detail-pages.tsx).
 
 import { ClipboardText, Eye, HandCoins, Package, Plus, Receipt, ShoppingCart, Warning } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -14,7 +13,7 @@ import { DataView } from "@/components/ui/data-view";
 import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { formatDate } from "@/lib/format";
-import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
+import { formatMinorAmount } from "@/lib/money";
 import type { GoodsReceipt, PurchaseOrder, PurchaseRequest, SupplierBill } from "@/types/finance";
 
 import { DocumentActions as DetailActions, minorToInput as formatMinorToMajor } from "./document-page";

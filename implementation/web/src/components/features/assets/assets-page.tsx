@@ -1,9 +1,10 @@
 "use client";
 
+import { keepPreviousInScope } from "@/lib/query-placeholder";
 import { HeaderActions } from "@/components/ui/actions-menu";
 
 import { Armchair, ChartLineDown, Coins, HandCoins, Plus } from "@phosphor-icons/react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useState } from "react";
@@ -42,7 +43,7 @@ function AssetsContent({ workspaceId, isBusiness }: WorkspaceInfo) {
   const assets = useQuery({
     queryKey: assetsKeys.list(workspaceId, status, before, deferredSearch),
     queryFn: () => assetsApi.list(workspaceId, status, before, deferredSearch),
-    placeholderData: keepPreviousData,
+    placeholderData: keepPreviousInScope(assetsKeys.all(workspaceId)),
   });
 
   const totals = assets.data?.totals;

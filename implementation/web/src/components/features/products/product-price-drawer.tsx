@@ -29,7 +29,6 @@ import {
   ruleReady,
   toMajorUnits,
   toMinorUnits,
-  type NewPrice,
   type PriceRule,
 } from "@/lib/price-change";
 import { productsApi } from "@/lib/products";

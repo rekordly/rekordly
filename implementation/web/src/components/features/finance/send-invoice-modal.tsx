@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
-import { AppModal } from "@/components/ui/app-modal";
+import { SideSheet } from "@/components/ui/side-sheet";
 import { docsSharingApi } from "@/lib/docs-sharing";
 import { financeApi, moneyKeys } from "@/lib/money";
 import type { Invoice } from "@/types/finance";
@@ -53,8 +53,8 @@ export function SendInvoiceModal({ workspaceId, invoice, onClose }: {
     await navigator.clipboard.writeText(new URL(share.share_url, window.location.origin).href);
   }, { success: "Invoice link copied", onDone: onClose });
 
-  return <AppModal isOpen title="Send invoice" description={invoice.invoice_number}
-    onOpenChange={(open) => { if (!open && !send.isPending && !copyLink.isPending) onClose(); }}
+  return <SideSheet isOpen title="Send invoice" description={invoice.invoice_number}
+    onClose={() => { if (!send.isPending && !copyLink.isPending) onClose(); }}
     onSubmit={(event) => { event.preventDefault(); if (recipient && !send.isPending && !copyLink.isPending) send.mutate(recipient); }}
     footer={<>
       <AppButton type="button" label="Copy share link" variant="secondary" isLoading={copyLink.isPending} isDisabled={send.isPending}
@@ -63,5 +63,5 @@ export function SendInvoiceModal({ workspaceId, invoice, onClose }: {
     </>}>
     <AppInput type="email" label="Customer email" value={email ?? customer.data?.email ?? ""}
       onChange={(event) => setEmail(event.target.value)} isRequired />
-  </AppModal>;
+  </SideSheet>;
 }

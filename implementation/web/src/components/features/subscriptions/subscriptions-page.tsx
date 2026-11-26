@@ -1,11 +1,12 @@
 "use client";
 
+import { keepPreviousInScope } from "@/lib/query-placeholder";
 import { AppRowActions } from "@/components/ui/app-row-actions";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { HeaderActions } from "@/components/ui/actions-menu";
 
 import { CalendarDots, CheckCircle, Clock, Plus, Receipt, WarningCircle, Eye, HandCoins } from "@phosphor-icons/react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -37,7 +38,7 @@ function SubscriptionsContent({ payMode, ...workspace }: WorkspaceInfo & { payMo
   const bills = useQuery({
     queryKey: subscriptionsKeys.list(workspaceId, before),
     queryFn: () => subscriptionsApi.list(workspaceId, before),
-    placeholderData: keepPreviousData,
+    placeholderData: keepPreviousInScope(subscriptionsKeys.all(workspaceId)),
   });
   const data = bills.data;
   const next = data?.next_before_id;

@@ -3,8 +3,9 @@
 // Customer wallets: every customer's prepaid balance at a glance. Deposits are
 // recorded from the customer's own page, so the money is always tied to a person.
 
+import { keepPreviousInScope } from "@/lib/query-placeholder";
 import { ArrowDownLeft, ArrowUpRight, UsersThree, Wallet } from "@phosphor-icons/react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useState } from "react";
@@ -28,7 +29,7 @@ function WalletsContent({ workspaceId, currency }: WorkspaceInfo) {
   const wallets = useQuery({
     queryKey: [...moneyKeys.workspace(workspaceId), "customer-wallets", deferredSearch, offset],
     queryFn: () => financeApi.listCustomerWallets(workspaceId, { search: deferredSearch, offset }),
-    placeholderData: keepPreviousData,
+    placeholderData: keepPreviousInScope([...moneyKeys.workspace(workspaceId), "customer-wallets"]),
   });
 
   const totals = wallets.data?.totals.find((total) => total.currency === currency) ?? wallets.data?.totals[0];

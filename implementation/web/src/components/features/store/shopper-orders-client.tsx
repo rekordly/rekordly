@@ -1,5 +1,6 @@
 "use client";
 
+import { safeWebUrl } from "@/lib/safe-url";
 import { ArrowRight, CheckCircle, EnvelopeSimple, Receipt, ShoppingBag, SignOut } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -12,6 +13,7 @@ import { StatusPill } from "@/components/ui/page";
 import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount } from "@/lib/money";
 import { orderLabel } from "@/lib/store-order-display";
+import type { ShopperVerification } from "@/types/shopper";
 
 function statusTone(status: string): "success" | "warning" | "danger" | "neutral" {
   if (status === "completed" || status === "paid" || status === "fulfilled") return "success";
@@ -55,7 +57,7 @@ export function ShopperOrdersClient({ storeSlug, storeName }: { storeSlug?: stri
   });
 
   const verifyMutation = useMutation({
-    mutationFn: (payload: { email?: string; code?: string; token?: string }) => financeApi.verifyShopperLogin(payload, storeSlug),
+    mutationFn: (payload: ShopperVerification) => financeApi.verifyShopperLogin(payload, storeSlug),
     onSuccess: async () => {
       setErrorMsg("");
       setCode("");
@@ -246,7 +248,7 @@ export function ShopperOrdersClient({ storeSlug, storeName }: { storeSlug?: stri
                       <p className="text-base font-bold tabular-nums">
                         {formatMinorAmount(ord.total_minor, ord.currency, ord.currency_exponent)}
                       </p>
-                      {ord.order_url ? (
+                      {ord.order_url && safeWebUrl(ord.order_url, "https://rekordly.invalid") ? (
                         <Link
                           href={ord.order_url}
                           className="inline-flex items-center gap-1.5 rounded-full border border-black/15 px-3.5 py-1.5 text-xs font-medium hover:bg-black/5"

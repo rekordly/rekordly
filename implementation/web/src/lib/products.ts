@@ -157,7 +157,7 @@ export async function uploadProductImage(workspaceId: number, file: File): Promi
   form.append("folder", auth.folder);
   form.append("public_id", auth.public_id);
   form.append("type", auth.type);
-  const response = await fetch(auth.upload_url, { method: "POST", body: form });
+  const response = await fetch(auth.upload_url, { method: "POST", credentials: "omit", body: form });
   if (!response.ok) throw new Error("The image could not be uploaded. Try again.");
   const body = (await response.json()) as { secure_url?: string };
   if (!body.secure_url) throw new Error("The image host did not return a link.");

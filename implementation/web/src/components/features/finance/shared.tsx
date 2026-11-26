@@ -1,7 +1,8 @@
 "use client";
 
+import { keepPreviousInScope } from "@/lib/query-placeholder";
 import { toast } from "@heroui/react";
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Alert } from "@/components/ui/alert";
@@ -80,11 +81,11 @@ export function useRecords<T extends { id: number }>(resource: RecordResource, w
       listRecords<T>(workspaceId, resource, { ...filters, limit: pageSize, search: submittedSearch || undefined, before_id: pageParam }),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (lastPage) => (lastPage.length === pageSize ? lastPage[lastPage.length - 1]?.id : undefined),
-    placeholderData: keepPreviousData,
+    placeholderData: keepPreviousInScope([...moneyKeys.workspace(workspaceId), resource]),
   });
 
   // A new search or page size starts again at page one.
-  const listIdentity = JSON.stringify([submittedSearch, pageSize, filters]);
+  const listIdentity = JSON.stringify([workspaceId, resource, submittedSearch, pageSize, filters]);
   const [position, setPosition] = useState({ listIdentity, index: 0 });
   const pageIndex = position.listIdentity === listIdentity ? position.index : 0;
   const pages = query.data?.pages ?? [];
@@ -115,10 +116,10 @@ export function useRecords<T extends { id: number }>(resource: RecordResource, w
 }
 
 /** A workspace write: one idempotency key per attempt, then fresh figures everywhere. */
-export function useFinanceAction<TVariables>(
+export function useFinanceAction<TVariables, TResult = unknown>(
   workspaceId: number,
-  run: (variables: TVariables, idempotencyKey: string) => Promise<unknown>,
-  options: { success: string; onDone?: (data: unknown) => void; keepKeyOnError?: boolean },
+  run: (variables: TVariables, idempotencyKey: string) => Promise<TResult>,
+  options: { success: string; onDone?: (data: TResult) => void; keepKeyOnError?: boolean },
 ) {
   const queryClient = useQueryClient();
   const idempotencyKey = useRef(createIdempotencyKey());

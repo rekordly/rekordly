@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
-import { AppModal } from "@/components/ui/app-modal";
+import { SideSheet } from "@/components/ui/side-sheet";
 import { availablePaymentAccounts, PaymentMethodAccount } from "@/components/pickers/payment-account-picker";
 import { MoneyInput } from "@/components/ui/money-input";
 import { financeApi, formatMinorAmount } from "@/lib/money";
@@ -33,7 +33,7 @@ export function SaleAdjustmentModal({ mode, workspaceId, saleId, invoiceId, curr
   const refund = mode === "refund" || deferred;
   const title = refund ? "Refund payment" : mode === "customer_credit" ? "Issue credit note" : "Issue debit note";
 
-  const save = useFinanceAction(workspaceId, (_: void, key) => {
+  const save = useFinanceAction(workspaceId, async (_: void, key) => {
     if (mode === "debit_note") {
       return financeApi.createDebitNote(workspaceId, {
         invoice_id: invoiceId,
@@ -55,7 +55,7 @@ export function SaleAdjustmentModal({ mode, workspaceId, saleId, invoiceId, curr
     }, key);
   }, { success: refund ? "Refund recorded" : mode === "debit_note" ? "Debit note issued" : "Credit note issued", onDone: onClose });
 
-  return <AppModal isOpen onOpenChange={(open) => { if (!open && !save.isPending) onClose(); }} title={title}
+  return <SideSheet isOpen onClose={() => { if (!save.isPending) onClose(); }} title={title}
     description={mode === "refund" && returnable ? `Available to refund: ${formatMinorAmount(returnable.refundable_minor, currency, exponent)}` : undefined}
     footer={<>
       <AppButton label="Cancel" variant="ghost" isDisabled={save.isPending} onPress={onClose} />
@@ -67,5 +67,5 @@ export function SaleAdjustmentModal({ mode, workspaceId, saleId, invoiceId, curr
     <AppInput label="Date" type="date" value={date} onChange={(event) => setDate(event.target.value)} isRequired />
     {refund && <PaymentMethodAccount accounts={accounts.data} currency={currency} method={method} accountId={selectedAccount}
       onChange={(next, id) => { setMethod(next); setAccount(id); }} label="Refund from" isRequired />}
-  </AppModal>;
+  </SideSheet>;
 }

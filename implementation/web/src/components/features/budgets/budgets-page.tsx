@@ -1,5 +1,6 @@
 "use client";
 
+import { keepPreviousInScope } from "@/lib/query-placeholder";
 import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { HeaderActions } from "@/components/ui/actions-menu";
 
@@ -7,7 +8,7 @@ import { HeaderActions } from "@/components/ui/actions-menu";
 // phones; tap a plan to see each line's limit, spending and what's left.
 
 import { ChartBar, CheckCircle, Coins, Plus, Wallet, WarningCircle } from "@phosphor-icons/react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -120,7 +121,7 @@ function BudgetsContent({ workspaceId, currency }: WorkspaceInfo) {
   const plans = useQuery({
     queryKey: budgetKeys.list(workspaceId, before),
     queryFn: () => budgetPlansApi.list(workspaceId, before),
-    placeholderData: keepPreviousData,
+    placeholderData: keepPreviousInScope(budgetKeys.all(workspaceId)),
   });
   const rows = plans.data?.plans ?? [];
   const next = plans.data?.next_before_id;

@@ -25,7 +25,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { today, WorkspaceGate } from "@/components/features/finance/shared";
-import { formatDate } from "@/lib/format";
+import { currencyExponent, formatDate } from "@/lib/format";
 import { formatDraftAmount, formatMinorAmount, moneyKeys } from "@/lib/money";
 import { peopleApi, peopleKeys, type PayItem, type PaySetup, type SalarySlip } from "@/lib/people";
 import { majorToMinorBigInt } from "@/lib/documents-editor";
@@ -199,7 +199,7 @@ function SalaryEntry({ workspaceId, currency, setupOnly, saved, employerPicker, 
   const [saveSetup, setSaveSetup] = useState(false);
   const [adjusting, setAdjusting] = useState(!saved);
 
-  const exp = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  const exp = currencyExponent(currency);
   const parse = (value: string) => majorToMinorBigInt(value, exp);
   const money = (amount: bigint) => formatMinorAmount(amount.toString(), currency, exp);
   const gross = parse(base) + sumPayItems(items, "earning", exp);

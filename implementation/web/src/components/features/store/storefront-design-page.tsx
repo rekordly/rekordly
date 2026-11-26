@@ -3,6 +3,7 @@
 // Store → Templates (the gallery) and Templates → Customise (a short step form).
 // Customising edits a private draft; the last step previews it before Publish.
 
+import { safeWebUrl } from "@/lib/safe-url";
 import { ArrowLeft, ArrowRight, ImageSquare, PaintBrush, PencilSimple, UploadSimple } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
@@ -167,7 +168,7 @@ function Content({ workspaceId, template }: { workspaceId: number; template?: Se
     async () => {
       const banner = draft?.sections.find((item) => item.type === "hero");
       if (theme === "simple" && banner?.enabled && !banner.content.image && !preview.data?.storefront.banner_url) throw new Error("Upload a banner image, or turn the banner off.");
-      const saved = (await save.mutateAsync(undefined)) as StorefrontDesign;
+      const saved = await save.mutateAsync(undefined);
       const published = await financeApi.publishStorefrontDesign(workspaceId, { expected_version: saved.version, idempotency_key: crypto.randomUUID() });
       client.setQueryData(key, published);
       setEdited(draftFrom(published, theme));
@@ -179,8 +180,9 @@ function Content({ workspaceId, template }: { workspaceId: number; template?: Se
   const purchase = useFinanceAction(workspaceId, async () => {
     await save.mutateAsync(undefined);
     const intent = await financeApi.createStorefrontThemeCheckout(workspaceId, theme, crypto.randomUUID());
-    if (!intent.authorization_url) throw new Error("Payment checkout is unavailable.");
-    window.location.assign(intent.authorization_url);
+    const checkoutUrl = safeWebUrl(intent.authorization_url);
+    if (!checkoutUrl) throw new Error("Payment checkout is unavailable.");
+    window.location.assign(checkoutUrl);
   }, { success: "Opening template checkout" });
 
   const update = (change: (base: Draft) => Draft) => setEdited((current) => (current ?? draft ? change((current ?? draft)!) : current));

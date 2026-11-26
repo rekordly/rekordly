@@ -76,7 +76,7 @@ export async function uploadVerifiedEvidence(
   fields.set("folder", authorization.upload.folder);
   fields.set("public_id", authorization.upload.public_id);
   fields.set("type", authorization.upload.type);
-  const response = await fetch(authorization.upload.upload_url, { method: "POST", body: fields });
+  const response = await fetch(authorization.upload.upload_url, { method: "POST", credentials: "omit", body: fields });
   if (!response.ok) throw new Error("Private evidence upload failed. Please try again.");
   const uploaded = (await response.json()) as { public_id?: string };
   if (!uploaded.public_id) throw new Error("The evidence provider did not return an asset ID.");

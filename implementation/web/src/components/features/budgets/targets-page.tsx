@@ -3,8 +3,9 @@
 // Targets: goals for sales, profit, customers or collections, on their own page.
 // A table on large screens, compact cards on phones.
 
+import { keepPreviousInScope } from "@/lib/query-placeholder";
 import { Archive, CalendarDots, ChartLineUp, CheckCircle, PencilSimple, Plus, Target } from "@phosphor-icons/react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { usePermission } from "@/components/auth/can";
@@ -39,7 +40,7 @@ function TargetsContent({ workspaceId, currency }: WorkspaceInfo) {
   const targets = useQuery({
     queryKey: targetKeys.list(workspaceId, before),
     queryFn: () => targetsApi.list(workspaceId, before),
-    placeholderData: keepPreviousData,
+    placeholderData: keepPreviousInScope(targetKeys.all(workspaceId)),
   });
   const action = useFinanceAction(workspaceId, (target: BusinessTarget, key) => targetsApi.archive(workspaceId, target.id, target.version, key), {
     success: "Target archived", keepKeyOnError: true, onDone: () => setArchive(null),

@@ -10,7 +10,7 @@
 
 import { Drawer } from "@heroui/react";
 import { ArrowLeft, X } from "@phosphor-icons/react";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore, type FormEventHandler, type ReactNode } from "react";
 
 const wideQuery = "(min-width: 768px)";
 function subscribeWide(callback: () => void) {
@@ -33,19 +33,27 @@ export function SideSheet({
   children,
   width = "max-w-[520px]",
   onBack,
+  onSubmit,
 }: {
   isOpen: boolean;
   onClose: () => void;
   title: string;
   description?: ReactNode;
   footer?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
+  onSubmit?: FormEventHandler<HTMLFormElement>;
   width?: string;
   /** Shows a back arrow before the title, for a form opened from a list inside the sheet. */
   onBack?: () => void;
 }) {
   const wide = useIsWide();
   if (!isOpen) return null;
+  const content = (
+    <>
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-5 py-5">{children}</div>
+      {footer ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-separator px-5 py-4">{footer}</div> : null}
+    </>
+  );
   return (
     <Drawer>
       <Drawer.Backdrop isOpen onOpenChange={(open) => !open && onClose()} variant="blur">
@@ -68,8 +76,9 @@ export function SideSheet({
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
-            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-5 py-5">{children}</div>
-            {footer ? <div className="flex shrink-0 items-center justify-end gap-2 border-t border-separator px-5 py-4">{footer}</div> : null}
+            {onSubmit ? (
+              <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">{content}</form>
+            ) : content}
           </Drawer.Dialog>
         </Drawer.Content>
       </Drawer.Backdrop>

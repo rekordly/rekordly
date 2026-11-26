@@ -252,3 +252,40 @@ test("shopper proxy POST routes enforce CSRF Origin check and reject foreign or 
   assert.equal(missingRes.status, 403);
   assert.equal(calls.length, 0);
 });
+
+test("shopper proxy rejects a different scheme and ignores a spoofed forwarded host", async () => {
+  const { fetchImpl, calls } = createFakeUpstreamFetch();
+  const headersList: HeadersInit[] = [
+    { Origin: "http://shop.example.com" },
+    { Origin: "https://other.example.com", "X-Forwarded-Host": "other.example.com" },
+  ];
+  for (const headers of headersList) {
+    const request = new Request("https://shop.example.com/orders/api/logout", { method: "POST", headers });
+    const response = await handleShopperProxyRequest(request, {
+      pathSegments: ["logout"],
+      fetchImpl,
+      apiBaseUrl: "http://api.internal:8080",
+    });
+    assert.equal(response.status, 403);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("shopper proxy discards a malformed cookie and caller-provided forwarding headers", async () => {
+  const { fetchImpl, calls } = createFakeUpstreamFetch();
+  const request = new Request("https://shop.example.com/orders/api/me", {
+    headers: {
+      Cookie: `${SHOPPER_COOKIE_NAME}=%XX`,
+      "X-Forwarded-For": "192.0.2.1",
+      "X-Shopper-Session-Token": "untrusted",
+    },
+  });
+  await handleShopperProxyRequest(request, {
+    pathSegments: ["me"],
+    fetchImpl,
+    apiBaseUrl: "http://api.internal:8080",
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].headers.get("x-forwarded-for"), null);
+  assert.equal(calls[0].headers.get(SHOPPER_HEADER_NAME), null);
+});
