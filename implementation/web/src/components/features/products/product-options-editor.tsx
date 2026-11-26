@@ -273,7 +273,7 @@ function OptionForm({ formId, initial, otherNames, onDone }: { formId: string; i
                   type="button"
                   aria-label={`Remove ${value.value}`}
                   onClick={() => setOption({ ...option, values: option.values.filter((item) => item.key !== value.key) })}
-                  className="grid size-4 cursor-pointer place-items-center rounded-full hover:bg-primary/15"
+                  className="grid size-4 cursor-pointer place-items-center rounded-full text-danger hover:bg-danger/10"
                 >
                   <X size={10} weight="bold" aria-hidden="true" />
                 </button>

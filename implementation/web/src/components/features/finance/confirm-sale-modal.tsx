@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
-import { AppModal } from "@/components/ui/app-modal";
+import { SideSheet } from "@/components/ui/side-sheet";
 import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
 import { MoneyInput } from "@/components/ui/money-input";
 import { PaymentStatusField, type PaymentStatus } from "@/components/ui/payment-status-field";
@@ -35,8 +35,8 @@ export function ConfirmSaleModal({ invoice, reduction, workspaceId, onClose, pay
     }] : [],
   }, key), { keepKeyOnError: true, success: paymentOnly ? "Payment recorded and sale linked" : "Sale confirmed", onDone: onClose });
 
-  return <AppModal isOpen onOpenChange={(open) => { if (!open && !confirm.isPending) onClose(); }}
-    title={paymentOnly ? "Make a payment" : "Convert to sale"} description={invoice.invoice_number} size="lg"
+  return <SideSheet isOpen onClose={() => { if (!confirm.isPending) onClose(); }}
+    title={paymentOnly ? "Make a payment" : "Convert to sale"} description={invoice.invoice_number} width="max-w-[560px]"
     footer={<>
       <AppButton label="Cancel" variant="ghost" isDisabled={confirm.isPending} onPress={onClose} />
       <AppButton label={paymentOnly ? "Record payment and create sale" : "Convert to sale"} isLoading={confirm.isPending}
@@ -58,5 +58,5 @@ export function ConfirmSaleModal({ invoice, reduction, workspaceId, onClose, pay
         <dd className="tabular text-[24px] font-bold tracking-[-0.02em]">{money(remaining)}</dd>
       </div>
     </dl>
-  </AppModal>;
+  </SideSheet>;
 }

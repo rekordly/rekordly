@@ -26,7 +26,7 @@ import {
   type EditorLineDraft,
 } from "@/lib/documents-editor";
 import { jobsApi, jobsKeys } from "@/lib/jobs";
-import { formatDate } from "@/lib/format";
+import { currencyExponent, formatDate } from "@/lib/format";
 import { formatMinorAmount, moneyKeys } from "@/lib/money";
 import { createIdempotencyKey } from "@/lib/utils";
 import { useWorkspaceModules } from "@/lib/workspace-modules";
@@ -127,8 +127,7 @@ function DocumentEditorContent({
   const savedHeader = savedDocument && ("invoice" in savedDocument ? savedDocument.invoice : savedDocument.estimate);
   const currency = savedHeader?.currency ?? workspaceCurrency;
   const exponent = savedHeader?.currency_exponent
-    ?? new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits
-    ?? 2;
+    ?? currencyExponent(currency);
 
   // Fill the editor once from the loaded document.
   if (isEdit && !hydrated && existingQuery.data) {

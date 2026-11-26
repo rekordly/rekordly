@@ -1,6 +1,5 @@
 "use client";
 
-import { AppSelect } from "@/components/ui/app-select";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, ArrowsClockwise, ChatCircleDots, CheckCircle, ClockCounterClockwise, Copy, CreditCard, Envelope, Eye, FilePlus, FileText, HandCoins, PaperPlaneTilt, PencilSimple, Plus, Prohibit, ShareNetwork, Trash, Wallet, WhatsappLogo, XCircle } from "@phosphor-icons/react";

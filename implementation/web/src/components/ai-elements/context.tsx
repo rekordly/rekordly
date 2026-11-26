@@ -53,7 +53,7 @@ export function CreditsContext({ usage }: { usage?: AIUsageSummary }) {
   const limit = (usage.recurring_limit ?? usage.monthly_credit_limit) + (usage.pack_limit ?? 0);
   const usedCredits = Math.max(limit - remaining, 0);
   const used = limit > 0 ? usedCredits / limit : 0;
-  const percent = Math.round(used * 100);
+  const percent = Math.min(100, Math.round(used * 100));
   const tokens = usage.period_total_tokens ?? 0;
 
   return (
@@ -63,13 +63,13 @@ export function CreditsContext({ usage }: { usage?: AIUsageSummary }) {
         <span className="tabular">{percent}%</span>
       </Popover.Trigger>
       <Popover.Content placement="top end" offset={8} className="w-64 rounded-xl border border-border bg-overlay p-3 shadow-lg">
-        <Popover.Dialog className="flex flex-col gap-3 text-[13px] outline-none">
+        <Popover.Dialog aria-label="AI credits" className="flex flex-col gap-3 text-[13px] outline-none">
           <div className="flex items-center justify-between gap-3">
             <span className="font-medium">AI credits</span>
             <span className="text-muted tabular">{compact(usedCredits)} / {compact(limit)}</span>
           </div>
           <div className="h-1 overflow-hidden rounded-full bg-surface-tertiary" role="progressbar" aria-label="Credits used" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full rounded-full" style={{ width: `${Math.min(percent, 100)}%`, background: toneFor(used) }} />
+            <div className="h-full rounded-full" style={{ width: `${percent}%`, background: toneFor(used) }} />
           </div>
           <div className="flex flex-col gap-1">
             <Row label="Left" value={remaining.toLocaleString()} />

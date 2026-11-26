@@ -288,12 +288,6 @@ function PurchaseOrderDetailContent({ workspaceId, id }: WorkspaceInfo & { id: n
     billed.set(line.id, Number(line.billed_quantity || 0));
   }
 
-  const ensureIssued = async (po: PurchaseOrder): Promise<PurchaseOrder> => {
-    if (po.status === "issued" || po.status === "partially_received" || po.status === "fully_received" || po.status === "closed") return po;
-    const res = await financeApi.issuePurchaseOrder(workspaceId, id, {}, `${crypto.randomUUID()}-issue`);
-    return res.order;
-  };
-
   const advance = useFinanceAction(workspaceId, ({ version, command }: { version: number; command: "submitted" | "approved" | "issued" }, key) => financeApi.advancePurchaseOrder(workspaceId, id, version, command, key), {
     success: "Purchase order updated",
     onDone: () => void orderQuery.refetch(),
@@ -305,9 +299,8 @@ function PurchaseOrderDetailContent({ workspaceId, id }: WorkspaceInfo & { id: n
     },
     {
       success: "Order sent. Share the link below.",
-      onDone: (res) => {
-        const r = res as { share?: { token: string }; stopped_at?: string; message?: string };
-        if (r.share?.token) setShareToken(r.share.token);
+      onDone: ({ share }) => {
+        if (share?.token) setShareToken(share.token);
         void orderQuery.refetch();
       },
     },

@@ -1,3 +1,4 @@
+import { safeWebUrl } from "./safe-url.ts";
 import { apiClient, getCsrfToken, setCsrfToken, type RekordlyApiClient } from "./api.ts";
 import { ApiClientError } from "./errors.ts";
 import { currentUserSchema } from "./schemas/auth.schemas.ts";
@@ -100,12 +101,16 @@ export function sanitizeReturnToPath(candidate: string | null | undefined): stri
     return null;
   }
 
-  const pathOnly = trimmed.split("?")[0]?.split("#")[0] ?? "";
+  const base = "https://rekordly.invalid";
+  const target = new URL(trimmed, base);
+  if (target.origin !== base || target.pathname.startsWith("//")) return null;
+
+  const pathOnly = target.pathname;
   const isAllowlisted = ALLOWLISTED_RETURN_PREFIXES.some(
     (prefix) => pathOnly === prefix || pathOnly.startsWith(`${prefix}/`),
   );
 
-  return isAllowlisted ? trimmed : null;
+  return isAllowlisted ? `${pathOnly}${target.search}${target.hash}` : null;
 }
 
 export function resolveOnboardingRoute(status: OnboardingStatus): string {
@@ -284,7 +289,9 @@ export function createAuthApi(client: RekordlyApiClient = apiClient) {
       const result = await client.get<{ authorization_url: string }>(
         `${AUTH_ENDPOINTS.GOOGLE_START}?return_to=${encodeURIComponent(returnTo)}`,
       );
-      return result.authorization_url;
+      const url = safeWebUrl(result.authorization_url);
+      if (!url) throw new Error("Google sign-in is unavailable.");
+      return url;
     },
 
     async completeGoogle(code: string, state: string): Promise<GoogleCallbackResult> {

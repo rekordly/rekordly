@@ -1,6 +1,8 @@
 // Money stays a string in the browser. The Go API is the only place that does
 // arithmetic; this file only moves decimal strings and formats minor units.
 
+import type { ShopperOrders, ShopperSession, ShopperVerification } from "@/types/shopper";
+import { currencyExponent } from "./format.ts";
 import { API_BASE_URL, apiClient, workspaceHeaders } from "./api.ts";
 import { buildQueryString } from "./utils.ts";
 import type {
@@ -109,7 +111,7 @@ export function formatMinorAmount(amount: number | string, currency: string, exp
 
 /** Render an unfinished major-unit field in a form preview. */
 export function formatDraftAmount(value: string, currency: string, exponent?: number): string {
-  const digits = exponent ?? new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  const digits = exponent ?? currencyExponent(currency);
   const match = /^(\d+)(?:\.(\d*))?$/.exec(value.trim().replace(/,/g, ""));
   if (!match) return "—";
   const fraction = (match[2] ?? "").slice(0, digits).padEnd(digits, "0");
@@ -384,17 +386,17 @@ export async function listRecords<T>(
   resource: RecordResource,
   params: QueryParams = {},
 ): Promise<T[]> {
-  const result = await scopedGet<Record<string, T[]>>(workspaceId, `/api/v1/${resource}`, {
+  const result = await scopedGet<Partial<Record<RecordResource | "items" | "requests" | "orders" | "receipts" | "bills", T[]>>>(workspaceId, `/api/v1/${resource}`, {
     limit: RECORD_PAGE_SIZE,
     ...params,
   });
   return (
     result[resource] ??
     result.items ??
-    (result as Record<string, T[]>).requests ??
-    (result as Record<string, T[]>).orders ??
-    (result as Record<string, T[]>).receipts ??
-    (result as Record<string, T[]>).bills ??
+    result.requests ??
+    result.orders ??
+    result.receipts ??
+    result.bills ??
     []
   );
 }
@@ -411,7 +413,7 @@ export const financeApi = {
     return result[kind] ?? [];
   },
   getContact: (workspaceId: number, kind: "customers" | "suppliers", id: number) =>
-    scopedGet<{ customer?: Contact; supplier?: Contact; wallet?: CustomerWallet; invoices?: Invoice[]; sales?: unknown[]; purchases?: unknown[] }>(
+    scopedGet<{ customer?: Contact; supplier?: Contact }>(
       workspaceId,
       `/api/v1/${kind}/${id}`,
     ).then((r) => r.customer || r.supplier || null),
@@ -422,7 +424,7 @@ export const financeApi = {
       wallet: CustomerWallet | null;
       credit: CustomerCredit | null;
       invoices: Invoice[];
-      sales: import("@/types/finance").Sale[];
+      sales: Sale[];
     }>(workspaceId, `/api/v1/customers/${id}`),
   getSupplierDetail: (workspaceId: number, id: number) =>
     scopedGet<{
@@ -1130,14 +1132,14 @@ export const financeApi = {
       `${shopperProxyBasePath(storeSlug)}/code`,
       { email, store_slug: inferStoreSlugFromLocation(storeSlug) },
     ),
-  verifyShopperLogin: (body: { email?: string; code?: string; token?: string }, storeSlug?: string) =>
-    sameOriginShopperRequest<{ shopper: import("@/types/finance").ShopperProfileView }>(
+  verifyShopperLogin: (body: ShopperVerification, storeSlug?: string) =>
+    sameOriginShopperRequest<ShopperSession>(
       "POST",
       `${shopperProxyBasePath(storeSlug)}/verify`,
       body,
     ).then((r) => r.shopper),
   getShopperMe: (storeSlug?: string) =>
-    sameOriginShopperRequest<{ shopper: import("@/types/finance").ShopperProfileView }>(
+    sameOriginShopperRequest<ShopperSession>(
       "GET",
       `${shopperProxyBasePath(storeSlug)}/me`,
     ).then((r) => r.shopper),
@@ -1145,7 +1147,7 @@ export const financeApi = {
     const resolvedSlug = inferStoreSlugFromLocation(storeSlug);
     const base = shopperProxyBasePath(resolvedSlug);
     const url = storeSlug ? `${base}/orders?store=${encodeURIComponent(storeSlug)}` : `${base}/orders`;
-    return sameOriginShopperRequest<{ orders: import("@/types/finance").ShopperOrderSummaryView[] }>("GET", url).then(
+    return sameOriginShopperRequest<ShopperOrders>("GET", url).then(
       (r) => r.orders ?? [],
     );
   },

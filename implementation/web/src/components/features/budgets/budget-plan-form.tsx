@@ -1,5 +1,6 @@
 "use client";
 
+import { currencyExponent } from "@/lib/format";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
@@ -61,10 +62,6 @@ type PlanValues = z.infer<typeof planSchema>;
 
 function lineIdentity(line: LineValues) {
   return line.type === "category" ? `category:${line.category}` : line.type === "group" ? `group:${line.group}` : "everything_else";
-}
-
-function currencyExponent(currency: string): number {
-  return new Intl.NumberFormat("en-NG", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
 }
 
 function limitMinor(limit: string, exponent: number): bigint {

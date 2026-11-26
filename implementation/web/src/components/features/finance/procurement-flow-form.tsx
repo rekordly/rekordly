@@ -164,7 +164,7 @@ function OtherCostsEditor({
                 type="button"
                 aria-label={`Remove ${cost.description}`}
                 onClick={() => onChange(costs.filter((_, i) => i !== index))}
-                className="grid size-8 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-surface-secondary hover:text-foreground"
+                className="grid size-8 cursor-pointer place-items-center rounded-lg transition-colors text-danger hover:bg-danger/10"
               >
                 <X size={14} aria-hidden="true" />
               </button>

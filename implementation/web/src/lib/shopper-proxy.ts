@@ -1,4 +1,5 @@
 import { resolveApiBaseUrl } from "./api.ts";
+import { isRecord } from "./errors.ts";
 
 export const SHOPPER_COOKIE_NAME = "rekordly_shopper_session";
 export const SHOPPER_HEADER_NAME = "X-Shopper-Session-Token";
@@ -23,46 +24,32 @@ function parseCookieHeader(cookieHeader: string | null, name: string): string {
     if (eqIdx <= 0) continue;
     const key = trimmed.slice(0, eqIdx).trim();
     if (key === name) {
-      return decodeURIComponent(trimmed.slice(eqIdx + 1).trim());
+      try {
+        const token = decodeURIComponent(trimmed.slice(eqIdx + 1).trim());
+        return /^[\x21-\x7e]+$/.test(token) ? token : "";
+      } catch {
+        return "";
+      }
     }
   }
   return "";
 }
 
-function getEffectiveHost(request: Request): string {
-  const fwdHost = request.headers.get("x-forwarded-host");
-  if (fwdHost) {
-    const first = fwdHost.split(",")[0]?.trim().toLowerCase();
-    if (first) return first;
-  }
-  const host = request.headers.get("host")?.trim().toLowerCase();
-  if (host) return host;
-  try {
-    return new URL(request.url).host.toLowerCase();
-  } catch {
-    return "";
-  }
+function requestProtocol(request: Request): string {
+  // Next may receive HTTP from the TLS-terminating proxy.
+  const forwarded = request.headers.get("x-forwarded-proto");
+  return forwarded === "https" || forwarded === "http"
+    ? `${forwarded}:`
+    : new URL(request.url).protocol;
 }
 
-function isOriginSameHost(request: Request): boolean {
-  const originHeader = request.headers.get("origin")?.trim();
-  if (!originHeader) return false;
-  let originHost = "";
-  try {
-    originHost = new URL(originHeader).host.toLowerCase();
-  } catch {
-    return false;
-  }
-  const effectiveHost = getEffectiveHost(request);
-  return Boolean(originHost && effectiveHost && originHost === effectiveHost);
-}
+function hasSameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin || ["cross-site", "same-site"].includes(request.headers.get("sec-fetch-site") ?? "")) return false;
 
-function shouldUseSecureCookie(request: Request): boolean {
-  if (process.env.NODE_ENV === "production") return true;
-  const fwdProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
-  if (fwdProto === "https") return true;
+  const host = request.headers.get("host") ?? new URL(request.url).host;
   try {
-    return new URL(request.url).protocol === "https:";
+    return origin === new URL(`${requestProtocol(request)}//${host}`).origin;
   } catch {
     return false;
   }
@@ -82,19 +69,26 @@ function buildHostOnlyShopperCookie(token: string, maxAge: number, secure: boole
   return parts.join("; ");
 }
 
+function unavailableResponse(): Response {
+  return Response.json(
+    { error: { code: "UPSTREAM_UNAVAILABLE", message: "Shopper service is unavailable" } },
+    { status: 502, headers: { "Cache-Control": "no-store" } },
+  );
+}
+
 export async function handleShopperProxyRequest(
   request: Request,
   options: ShopperProxyOptions,
 ): Promise<Response> {
   const method = request.method.toUpperCase();
-  const action = (options.pathSegments[0] ?? "").toLowerCase();
+  const action = options.pathSegments.length === 1 ? options.pathSegments[0] : "";
   const storeSlug = options.storeSlug?.trim();
   const fetchFn = options.fetchImpl ?? fetch;
   const apiBase = (options.apiBaseUrl ?? resolveApiBaseUrl()).replace(/\/+$/, "");
 
-  // CSRF check on POST: Origin header must match the current storefront / app host
+  // Only same-origin browser requests may mutate a shopper session.
   if (method === "POST") {
-    if (!isOriginSameHost(request)) {
+    if (!hasSameOrigin(request)) {
       return Response.json(
         {
           error: {
@@ -117,10 +111,6 @@ export async function handleShopperProxyRequest(
   if (idempKey) {
     upstreamHeaders.set("Idempotency-Key", idempKey);
   }
-  const fwdFor = request.headers.get("x-forwarded-for");
-  if (fwdFor) {
-    upstreamHeaders.set("X-Forwarded-For", fwdFor);
-  }
 
   let upstreamPath = "";
   let upstreamBody: string | undefined;
@@ -138,7 +128,8 @@ export async function handleShopperProxyRequest(
     upstreamHeaders.set("Content-Type", "application/json");
     let payload: Record<string, unknown> = {};
     try {
-      payload = (await request.json()) as Record<string, unknown>;
+      const input: unknown = await request.json();
+      if (isRecord(input)) payload = input;
     } catch {
       payload = {};
     }
@@ -165,41 +156,44 @@ export async function handleShopperProxyRequest(
     );
   }
 
-  const upstreamRes = await fetchFn(`${apiBase}${upstreamPath}`, {
-    method,
-    headers: upstreamHeaders,
-    body: method === "POST" ? upstreamBody : undefined,
-    cache: "no-store",
-  });
+  let upstreamRes: Response;
+  try {
+    upstreamRes = await fetchFn(`${apiBase}${upstreamPath}`, {
+      method,
+      headers: upstreamHeaders,
+      body: method === "POST" ? upstreamBody : undefined,
+      cache: "no-store",
+      redirect: "error",
+    });
+  } catch {
+    return unavailableResponse();
+  }
 
   const rawText = await upstreamRes.text();
   const responseHeaders = new Headers({
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
   });
-  const secureCookie = shouldUseSecureCookie(request);
+  const secureCookie = process.env.NODE_ENV === "production" || requestProtocol(request) === "https:";
 
   if (action === "verify" && upstreamRes.ok) {
     try {
-      const parsed = JSON.parse(rawText) as {
-        data?: { shopper?: unknown; session_token?: string };
-      };
-      const newToken = parsed.data?.session_token?.trim() ?? "";
+      const parsed: unknown = JSON.parse(rawText);
+      if (!isRecord(parsed) || !isRecord(parsed.data)) return unavailableResponse();
+      const { session_token, shopper } = parsed.data;
+      const newToken = typeof session_token === "string" ? session_token.trim() : "";
       if (newToken) {
         responseHeaders.set(
           "Set-Cookie",
           buildHostOnlyShopperCookie(newToken, SHOPPER_COOKIE_MAX_AGE, secureCookie),
         );
       }
-      if (parsed.data && "session_token" in parsed.data) {
-        delete parsed.data.session_token;
-      }
-      return new Response(JSON.stringify(parsed), {
+      return Response.json({ data: { shopper } }, {
         status: upstreamRes.status,
         headers: responseHeaders,
       });
     } catch {
-      // fall through if response is not JSON
+      return unavailableResponse();
     }
   }
 

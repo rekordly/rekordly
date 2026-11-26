@@ -31,7 +31,6 @@ export default function PublicInvoicePage({ params }: PageProps) {
   const [evDate, setEvDate] = useState(new Date().toISOString().slice(0, 10));
   const [evMethod, setEvMethod] = useState("bank_transfer");
   const [evRef, setEvRef] = useState("");
-  const [evNotes, setEvNotes] = useState("");
   const [evSubmitting, setEvSubmitting] = useState(false);
   const [evDone, setEvDone] = useState(false);
 
@@ -78,7 +77,6 @@ export default function PublicInvoicePage({ params }: PageProps) {
         payment_date: evDate,
         payment_method: evMethod,
         reference: evRef.trim() || undefined,
-        notes: evNotes.trim() || undefined,
       });
       setEvDone(true);
       setShowEvidenceForm(false);

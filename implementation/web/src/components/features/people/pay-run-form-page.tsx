@@ -1,5 +1,6 @@
 "use client";
 
+import { currencyExponent } from "@/lib/format";
 import { Check, DownloadSimple } from "@phosphor-icons/react";
 import { PaymentAccountPicker } from "@/components/pickers/payment-account-picker";
 
@@ -86,7 +87,7 @@ function PayRunFormContent({
     enabled: isExisting && Boolean(payRunId),
   });
 
-  const exponent = existingQuery.data?.pay_run.currency_exponent ?? new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  const exponent = existingQuery.data?.pay_run.currency_exponent ?? currencyExponent(currency);
   const input = (value: string | number | bigint) => minorToMajorInput(value.toString(), exponent);
 
   // Fill the form once from the loaded pay run, or from active staff for a new one.

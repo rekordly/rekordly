@@ -21,9 +21,8 @@ import { EmptyState } from "@/components/ui/page";
 import { stockNumber, toMinor, useOutlets } from "@/components/pickers";
 import { useFinanceAction } from "@/components/features/finance/shared";
 import { formatDate } from "@/lib/format";
-import { financeApi, formatMinorAmount } from "@/lib/money";
+import { formatMinorAmount } from "@/lib/money";
 import { productKeys, productsApi } from "@/lib/products";
-import type { StockTransfer } from "@/types/finance";
 import type { ProductDetail, ProductStockChange, StockAddReason, StockRemoveReason } from "@/types/products";
 
 type Action = "add" | "remove" | "move" | "count" | null;

@@ -1,6 +1,7 @@
 "use client";
 
-import { Kbd, Modal } from "@heroui/react";
+import { Kbd } from "@heroui/react";
+import { SideSheet } from "@/components/ui/side-sheet";
 import { ArrowUpRight, MagnifyingGlass, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -84,63 +85,55 @@ export function CommandMenu() {
   };
 
   return (
-    <>
-      <Modal isOpen={open} onOpenChange={setOpen}>
-        <Modal.Backdrop variant="blur">
-          <Modal.Container placement="center" size="lg">
-            <Modal.Dialog aria-label="Search" className="overflow-hidden rounded-3xl bg-overlay p-0">
-              <div className="flex items-center gap-3 border-b border-separator px-5">
-                <MagnifyingGlass size={20} className="text-muted" aria-hidden="true" />
-                <input
-                  autoFocus
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && visible[0]) choose(visible[0]);
-                  }}
-                  placeholder="Search pages and actions…"
-                  aria-label="Search pages and actions"
-                  className="h-14 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-field-placeholder"
-                />
-                <Kbd className="text-[11px]">
-                  <Kbd.Content>Esc</Kbd.Content>
-                </Kbd>
-              </div>
+    <SideSheet isOpen={open} onClose={() => setOpen(false)} title="Search">
+      <div className="flex items-center gap-3 border-b border-separator px-2">
+        <MagnifyingGlass size={20} className="text-muted" aria-hidden="true" />
+        <input
+          autoFocus
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && visible[0]) choose(visible[0]);
+          }}
+          placeholder="Search pages and actions…"
+          aria-label="Search pages and actions"
+          className="h-14 min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-field-placeholder"
+        />
+        <Kbd className="text-[11px]">
+          <Kbd.Content>Esc</Kbd.Content>
+        </Kbd>
+      </div>
 
-              <div className="max-h-[420px] overflow-y-auto p-2">
-                {visible.length ? (
-                  visible.map((item) => {
-                    const ItemIcon = item.icon;
-                    return (
-                      <button
-                        type="button"
-                        key={item.key}
-                        onClick={() => choose(item)}
-                        className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface-secondary"
-                      >
-                        <span className="grid size-10 place-items-center rounded-xl bg-default text-foreground">
-                          <ItemIcon size={20} aria-hidden="true" />
-                        </span>
-                        <span className="flex-1">
-                          <span className="block text-[14px] font-medium text-foreground">{item.label}</span>
-                          <span className="block text-xs text-muted">{item.description}</span>
-                        </span>
-                        <ArrowUpRight
-                          size={16}
-                          className="text-muted opacity-0 transition-opacity group-hover:opacity-100"
-                          aria-hidden="true"
-                        />
-                      </button>
-                    );
-                  })
-                ) : (
-                  <p className="px-3 py-10 text-center text-[13px] text-muted">Nothing matches that search.</p>
-                )}
-              </div>
-            </Modal.Dialog>
-          </Modal.Container>
-        </Modal.Backdrop>
-      </Modal>
-    </>
+      <div className="max-h-[420px] overflow-y-auto p-2">
+        {visible.length ? (
+          visible.map((item) => {
+            const ItemIcon = item.icon;
+            return (
+              <button
+                type="button"
+                key={item.key}
+                onClick={() => choose(item)}
+                className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface-secondary"
+              >
+                <span className="grid size-10 place-items-center rounded-xl bg-default text-foreground">
+                  <ItemIcon size={20} aria-hidden="true" />
+                </span>
+                <span className="flex-1">
+                  <span className="block text-[14px] font-medium text-foreground">{item.label}</span>
+                  <span className="block text-xs text-muted">{item.description}</span>
+                </span>
+                <ArrowUpRight
+                  size={16}
+                  className="text-muted opacity-0 transition-opacity group-hover:opacity-100"
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })
+        ) : (
+          <p className="px-3 py-10 text-center text-[13px] text-muted">Nothing matches that search.</p>
+        )}
+      </div>
+    </SideSheet>
   );
 }

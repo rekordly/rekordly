@@ -1,7 +1,7 @@
 "use client";
 
 import { CaretDown, CaretRight, Cpu, FolderOpen } from "@phosphor-icons/react";
-import React, { useState } from "react";
+import { useState } from "react";
 
 import type { AIDraft, AIMessageMetadata } from "@/types/ai-imports";
 

@@ -17,7 +17,7 @@ import { FilterDropdown } from "@/components/ui/filter-dropdown";
 import { DataView } from "@/components/ui/data-view";
 import { EmptyState, Page, PageHeader } from "@/components/ui/page";
 import { StatusBadge, useRecords, WorkspaceGate } from "@/components/features/finance/shared";
-import { formatDate } from "@/lib/format";
+import { currencyExponent, formatDate } from "@/lib/format";
 import { jobsApi, jobsKeys, type ServiceJob } from "@/lib/jobs";
 
 const STATUS_OPTIONS: Array<{ key: string; label: string }> = [
@@ -44,7 +44,7 @@ function JobsListContent({ workspaceId, currency }: { workspaceId: number; curre
     ] : []),
   ]} />;
   const amount = (minor?: string) => minor === undefined ? "—" : formatMinorAmount(minor, currency,
-    new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2);
+    currencyExponent(currency));
 
   return (
     <Page>

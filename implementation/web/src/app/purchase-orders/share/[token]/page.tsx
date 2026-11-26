@@ -1,5 +1,6 @@
 "use client";
 
+import { minorToMajorString } from "@/lib/charge-math";
 import {
   CheckCircle,
   Handshake,
@@ -19,7 +20,6 @@ import { toMinor } from "@/components/pickers";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
-import { AppModal } from "@/components/ui/app-modal";
 import { AppTextarea } from "@/components/ui/app-textarea";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Page, PageHeader } from "@/components/ui/page";
@@ -40,15 +40,6 @@ interface EditableLine {
   originalUnitCostMinor: string;
   quantity: string;
   unitCostMajor: string;
-}
-
-function minorToMajorString(minor: string | number, exponent = 2): string {
-  const val = BigInt(minor || 0);
-  if (val <= BigInt(0)) return "0.00";
-  const factor = BigInt(10 ** exponent);
-  const whole = val / factor;
-  const frac = (val % factor).toString().padStart(exponent, "0");
-  return exponent > 0 ? `${whole}.${frac}` : `${whole}`;
 }
 
 function lineMinorTotal(qtyStr: string, unitMajor: string): bigint {
@@ -130,7 +121,7 @@ export default function PublicPurchaseOrderPage({ params }: PageProps) {
         originalQty: String(Number(l.quantity)),
         originalUnitCostMinor: l.expected_unit_cost_minor,
         quantity: String(Number(l.quantity)),
-        unitCostMajor: minorToMajorString(l.expected_unit_cost_minor, exp),
+        unitCostMajor: minorToMajorString(BigInt(l.expected_unit_cost_minor || 0), exp),
       })),
     );
     if (s.supplier_name && !senderName) {
@@ -637,10 +628,10 @@ export default function PublicPurchaseOrderPage({ params }: PageProps) {
           </SideSheet>
         ) : null}
 
-        {/* Action Confirmation Modal (Asks for Note/Reason before submission) */}
-        <AppModal
+        {/* Supplier response */}
+        <SideSheet
           isOpen={actionModal.isOpen}
-          onOpenChange={(open) => !open && setActionModal((prev) => ({ ...prev, isOpen: false }))}
+          onClose={() => { if (!submitting) setActionModal((prev) => ({ ...prev, isOpen: false })); }}
           title={
             actionModal.action === "acknowledged"
               ? "Acknowledge purchase order"
@@ -706,7 +697,7 @@ export default function PublicPurchaseOrderPage({ params }: PageProps) {
               isRequired={actionModal.action === "declined"}
             />
           </div>
-        </AppModal>
+        </SideSheet>
       </Page>
     </div>
   );
