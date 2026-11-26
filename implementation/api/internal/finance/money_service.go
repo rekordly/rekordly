@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rekordly/rekordly-api/internal/ai"
 	"github.com/rekordly/rekordly-api/internal/billing"
+	"github.com/rekordly/rekordly-api/internal/cache"
 	"github.com/rekordly/rekordly-api/internal/crypto"
 	"github.com/rekordly/rekordly-api/internal/db"
 	"github.com/rekordly/rekordly-api/internal/notify"
@@ -48,9 +49,45 @@ type Service struct {
 	beforeMarkPaidCommitHook   func(ctx context.Context, orderID int64) error
 	dataEncryptionKey          string
 	publicAPIBaseURL           string
+	cacheStore                 cache.Store
+	adminOpsToken              string
 }
 
 type ServiceOption func(*Service)
+
+func WithCacheStore(store cache.Store) ServiceOption {
+	return func(service *Service) {
+		service.cacheStore = store
+	}
+}
+
+func WithAdminOpsToken(token string) ServiceOption {
+	return func(service *Service) {
+		service.adminOpsToken = strings.TrimSpace(token)
+	}
+}
+
+// InvalidateSubjectCache clears cached entitlements for a billing subject.
+func (s *Service) InvalidateSubjectCache(subjectID int64) {
+	if s.cacheStore != nil && subjectID > 0 {
+		s.cacheStore.Delete(fmt.Sprintf("ent:%d", subjectID))
+	}
+}
+
+// InvalidateAllEntitlementCaches clears all cached entitlements and commercial mode.
+func (s *Service) InvalidateAllEntitlementCaches() {
+	if s.cacheStore != nil {
+		s.cacheStore.DeletePrefix("ent:")
+		s.cacheStore.Delete("commercial_mode")
+	}
+}
+
+// InvalidatePlanCatalogueCache clears cached plan catalogue entries.
+func (s *Service) InvalidatePlanCatalogueCache() {
+	if s.cacheStore != nil {
+		s.cacheStore.DeletePrefix("plans:")
+	}
+}
 
 func WithDataEncryptionKey(key string) ServiceOption {
 	return func(service *Service) {

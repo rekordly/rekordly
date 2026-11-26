@@ -69,6 +69,13 @@ type RequestRefundInput struct {
 }
 
 func (s *Service) GetCommercialMode(ctx context.Context) (CommercialModeStatus, error) {
+	if s.cacheStore != nil {
+		if cached, ok := s.cacheStore.Get("commercial_mode"); ok {
+			if status, ok2 := cached.(CommercialModeStatus); ok2 {
+				return status, nil
+			}
+		}
+	}
 	cfg, err := s.queries.GetCommercialModeConfig(ctx)
 	if err != nil {
 		return CommercialModeStatus{}, err
@@ -81,7 +88,7 @@ func (s *Service) GetCommercialMode(ctx context.Context) (CommercialModeStatus, 
 	if checkoutEnabled {
 		actions = append(actions, "checkout", "change_plan", "purchase_addon", "cancel_resume")
 	}
-	return CommercialModeStatus{
+	status := CommercialModeStatus{
 		Mode:              cfg.Mode,
 		CheckoutEnabled:   checkoutEnabled,
 		PlanIntentEnabled: cfg.Mode == "controlled_beta" || cfg.Mode == "pricing_intent",
@@ -89,7 +96,11 @@ func (s *Service) GetCommercialMode(ctx context.Context) (CommercialModeStatus, 
 		PastDueDays:       cfg.PastDueDays,
 		GraceDays:         cfg.GraceDays,
 		AllowedActions:    actions,
-	}, nil
+	}
+	if s.cacheStore != nil {
+		s.cacheStore.Set("commercial_mode", status, 60*time.Second)
+	}
+	return status, nil
 }
 
 func (s *Service) SetCommercialMode(ctx context.Context, mode string, actorUserID int64) (CommercialModeStatus, error) {
@@ -100,10 +111,23 @@ func (s *Service) SetCommercialMode(ctx context.Context, mode string, actorUserI
 	}); err != nil {
 		return CommercialModeStatus{}, err
 	}
+	s.InvalidateAllEntitlementCaches()
 	return s.GetCommercialMode(ctx)
 }
 
 func (s *Service) ListPlans(ctx context.Context, subjectType string, isAddon *bool) ([]db.PlanVersion, error) {
+	addonTag := "any"
+	if isAddon != nil {
+		addonTag = strconv.FormatBool(*isAddon)
+	}
+	cacheKey := fmt.Sprintf("plans:%s:%s", strings.TrimSpace(subjectType), addonTag)
+	if s.cacheStore != nil {
+		if cached, ok := s.cacheStore.Get(cacheKey); ok {
+			if plans, ok2 := cached.([]db.PlanVersion); ok2 {
+				return plans, nil
+			}
+		}
+	}
 	var st pgtype.Text
 	if strings.TrimSpace(subjectType) != "" {
 		st = pgtype.Text{String: strings.TrimSpace(subjectType), Valid: true}
@@ -127,6 +151,9 @@ func (s *Service) ListPlans(ctx context.Context, subjectType string, isAddon *bo
 			continue
 		}
 		available = append(available, plan)
+	}
+	if s.cacheStore != nil {
+		s.cacheStore.Set(cacheKey, available, 5*time.Minute)
 	}
 	return available, nil
 }
@@ -667,6 +694,7 @@ func (s *Service) reconcileWebhookCheckout(ctx context.Context, intentID int64) 
 }
 
 func (s *Service) activateCheckoutIntent(ctx context.Context, intent db.CheckoutIntent, providerRef string, occurredAt time.Time) (db.CheckoutIntent, error) {
+	defer s.InvalidateSubjectCache(intent.BillingSubjectID)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return db.CheckoutIntent{}, err
@@ -914,6 +942,7 @@ func (s *Service) GetSubscriptionChangeQuote(ctx context.Context, subjectID, tar
 }
 
 func (s *Service) ChangePlan(ctx context.Context, subjectID, actorUserID int64, idempKey string, in ChangePlanInput) (db.Subscription, error) {
+	defer s.InvalidateSubjectCache(subjectID)
 	target, err := s.queries.GetPlanVersionByID(ctx, in.TargetPlanVersionID)
 	if isNoRows(err) {
 		return db.Subscription{}, ErrPlanVersionUnavailable
@@ -1017,6 +1046,7 @@ func (s *Service) ChangePlan(ctx context.Context, subjectID, actorUserID int64, 
 }
 
 func (s *Service) CancelSubscription(ctx context.Context, subjectID int64, reason string) (db.Subscription, error) {
+	defer s.InvalidateSubjectCache(subjectID)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return db.Subscription{}, err
@@ -1066,6 +1096,7 @@ func (s *Service) CancelSubscription(ctx context.Context, subjectID int64, reaso
 }
 
 func (s *Service) ResumeSubscription(ctx context.Context, subjectID int64) (db.Subscription, error) {
+	defer s.InvalidateSubjectCache(subjectID)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return db.Subscription{}, err
@@ -1520,7 +1551,11 @@ func (s *Service) applyPaystackRenewal(ctx context.Context, code, reference, cur
 	}); err != nil {
 		return "", err
 	}
-	return "renewal_processed", tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	s.InvalidateSubjectCache(subjectID)
+	return "renewal_processed", nil
 }
 
 func (s *Service) linkPaystackRecurringCheckout(ctx context.Context, subscriptionCode, customerCode, reference, currency string, amount int64, paidAt time.Time) (bool, error) {
@@ -1697,6 +1732,9 @@ func (s *Service) SyncPaystackRecurringPlans(ctx context.Context) (int, error) {
 			return synced, err
 		}
 		synced++
+	}
+	if synced > 0 {
+		s.InvalidatePlanCatalogueCache()
 	}
 	return synced, nil
 }

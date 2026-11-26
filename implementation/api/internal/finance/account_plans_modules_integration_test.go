@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -559,7 +560,8 @@ func TestPaystackAdminSyncAndFullCheckoutUpgradeDowngradeCycle(t *testing.T) {
 	suffix := time.Now().UnixNano()
 
 	stub := &stubRecurringPaystack{}
-	svc := finance.NewService(pool, finance.WithPaymentProvider(stub))
+	const testAdminToken = "test-admin-ops-secret-token"
+	svc := finance.NewService(pool, finance.WithPaymentProvider(stub), finance.WithAdminOpsToken(testAdminToken))
 	authSvc, err := auth.NewService(pool, "test-secret-01234567890123456789012345678901", 24*time.Hour)
 	require.NoError(t, err)
 
@@ -582,8 +584,25 @@ func TestPaystackAdminSyncAndFullCheckoutUpgradeDowngradeCycle(t *testing.T) {
 
 	router := newFullAccountRouter(pool, svc, authSvc)
 
-	// 1. Admin GET lists all 12 unmapped paid recurring account plans.
+	// 0. Regular workspace owner WITHOUT X-Admin-Ops-Token is rejected with 403 FORBIDDEN!
 	w := doJSONReq(router, http.MethodGet, "/api/v1/admin/ops/billing/paystack-plans", ownerID, bizWS, nil, &ownerSess)
+	require.Equal(t, http.StatusForbidden, w.Code)
+
+	doAdminReq := func(method, path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Workspace-Id", fmt.Sprintf("%d", bizWS))
+		req.Header.Set("X-Admin-Ops-Token", testAdminToken)
+		req.AddCookie(&http.Cookie{Name: "rekordly_session", Value: ownerSess.Token})
+		req.AddCookie(&http.Cookie{Name: "rekordly_csrf", Value: ownerSess.CSRFToken})
+		req.Header.Set("X-CSRF-Token", ownerSess.CSRFToken)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 1. Admin GET lists all 12 unmapped paid recurring account plans.
+	w = doAdminReq(http.MethodGet, "/api/v1/admin/ops/billing/paystack-plans")
 	require.Equal(t, http.StatusOK, w.Code)
 	var statusResp struct {
 		Data struct {
@@ -602,7 +621,7 @@ func TestPaystackAdminSyncAndFullCheckoutUpgradeDowngradeCycle(t *testing.T) {
 	}
 
 	// 2. Admin POST syncs all 12 paid recurring plans to Paystack.
-	w = doJSONReq(router, http.MethodPost, "/api/v1/admin/ops/billing/sync-paystack-plans", ownerID, bizWS, nil, &ownerSess)
+	w = doAdminReq(http.MethodPost, "/api/v1/admin/ops/billing/sync-paystack-plans")
 	require.Equal(t, http.StatusOK, w.Code)
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &statusResp))
 	require.Equal(t, 12, statusResp.Data.SyncedCount)

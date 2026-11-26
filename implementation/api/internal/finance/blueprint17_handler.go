@@ -1,8 +1,10 @@
 package finance
 
 import (
+	"crypto/subtle"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
@@ -29,21 +31,32 @@ func (h *Handler) RegisterBlueprint17Routes(protected *gin.RouterGroup) {
 	}
 }
 
-func requireAdminOps(c *gin.Context) (WorkspaceContext, bool) {
+func (h *Handler) requireAdminOps(c *gin.Context) (WorkspaceContext, bool) {
 	wsCtx, err := GetWorkspaceContext(c)
 	if err != nil || wsCtx.UserID == 0 {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": gin.H{"code": "UNAUTHORIZED", "message": "authentication required"}})
 		return WorkspaceContext{}, false
 	}
-	if !wsCtx.HasPermission("admin.recovery") && !wsCtx.IsOwner {
-		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "admin operations permission required"}})
-		return WorkspaceContext{}, false
+	// Platform-level admin operations MUST NOT be granted to arbitrary workspace owners.
+	// Require either a valid X-Admin-Ops-Token matching ADMIN_OPS_TOKEN (constant-time)
+	// or an explicit non-wildcard "admin.recovery" permission.
+	if h.service != nil && h.service.adminOpsToken != "" {
+		provided := strings.TrimSpace(c.GetHeader("X-Admin-Ops-Token"))
+		if subtle.ConstantTimeCompare([]byte(provided), []byte(h.service.adminOpsToken)) == 1 {
+			return wsCtx, true
+		}
 	}
-	return wsCtx, true
+	for _, p := range wsCtx.Permissions {
+		if p == "admin.recovery" {
+			return wsCtx, true
+		}
+	}
+	c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "FORBIDDEN", "message": "platform admin operations permission required"}})
+	return WorkspaceContext{}, false
 }
 
 func (h *Handler) getAdminOpsOverview(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	res, err := h.service.GetAdminOpsOverview(c.Request.Context())
@@ -55,7 +68,7 @@ func (h *Handler) getAdminOpsOverview(c *gin.Context) {
 }
 
 func (h *Handler) listPaystackRecurringPlans(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	plans, err := h.service.ListPaystackRecurringPlanStatus(c.Request.Context())
@@ -67,7 +80,7 @@ func (h *Handler) listPaystackRecurringPlans(c *gin.Context) {
 }
 
 func (h *Handler) syncPaystackRecurringPlans(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	synced, err := h.service.SyncPaystackRecurringPlans(c.Request.Context())
@@ -84,7 +97,7 @@ func (h *Handler) syncPaystackRecurringPlans(c *gin.Context) {
 }
 
 func (h *Handler) listAdminOutboxJobs(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	limit64, _ := strconv.ParseInt(c.Query("limit"), 10, 32)
@@ -97,7 +110,7 @@ func (h *Handler) listAdminOutboxJobs(c *gin.Context) {
 }
 
 func (h *Handler) retryAdminOutboxJob(c *gin.Context) {
-	wsCtx, ok := requireAdminOps(c)
+	wsCtx, ok := h.requireAdminOps(c)
 	if !ok {
 		return
 	}
@@ -118,7 +131,7 @@ func (h *Handler) retryAdminOutboxJob(c *gin.Context) {
 }
 
 func (h *Handler) listAdminFeatureFlags(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	flags, err := h.service.ListFeatureFlags(c.Request.Context())
@@ -130,7 +143,7 @@ func (h *Handler) listAdminFeatureFlags(c *gin.Context) {
 }
 
 func (h *Handler) updateAdminFeatureFlag(c *gin.Context) {
-	wsCtx, ok := requireAdminOps(c)
+	wsCtx, ok := h.requireAdminOps(c)
 	if !ok {
 		return
 	}
@@ -152,7 +165,7 @@ func (h *Handler) updateAdminFeatureFlag(c *gin.Context) {
 }
 
 func (h *Handler) getAdminMaintenanceMode(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	mm, err := h.service.GetMaintenanceMode(c.Request.Context())
@@ -164,7 +177,7 @@ func (h *Handler) getAdminMaintenanceMode(c *gin.Context) {
 }
 
 func (h *Handler) updateAdminMaintenanceMode(c *gin.Context) {
-	wsCtx, ok := requireAdminOps(c)
+	wsCtx, ok := h.requireAdminOps(c)
 	if !ok {
 		return
 	}
@@ -187,7 +200,7 @@ func (h *Handler) updateAdminMaintenanceMode(c *gin.Context) {
 }
 
 func (h *Handler) runAdminReconciliation(c *gin.Context) {
-	wsCtx, ok := requireAdminOps(c)
+	wsCtx, ok := h.requireAdminOps(c)
 	if !ok {
 		return
 	}
@@ -208,7 +221,7 @@ func (h *Handler) runAdminReconciliation(c *gin.Context) {
 }
 
 func (h *Handler) listAdminDeployments(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	items, err := h.service.queries.ListDeploymentRecords(c.Request.Context(), 25)
@@ -220,7 +233,7 @@ func (h *Handler) listAdminDeployments(c *gin.Context) {
 }
 
 func (h *Handler) createAdminDeployment(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	var in struct {
@@ -244,7 +257,7 @@ func (h *Handler) createAdminDeployment(c *gin.Context) {
 }
 
 func (h *Handler) listAdminBackupRehearsals(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	items, err := h.service.queries.ListBackupRehearsalRecords(c.Request.Context(), 25)
@@ -256,7 +269,7 @@ func (h *Handler) listAdminBackupRehearsals(c *gin.Context) {
 }
 
 func (h *Handler) runAdminBackupRehearsal(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	var in struct {
@@ -281,7 +294,7 @@ func (h *Handler) runAdminBackupRehearsal(c *gin.Context) {
 }
 
 func (h *Handler) listAdminBetaCohort(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	items, err := h.service.queries.ListBetaCohortEntries(c.Request.Context(), 100)
@@ -293,7 +306,7 @@ func (h *Handler) listAdminBetaCohort(c *gin.Context) {
 }
 
 func (h *Handler) upsertAdminBetaCohort(c *gin.Context) {
-	if _, ok := requireAdminOps(c); !ok {
+	if _, ok := h.requireAdminOps(c); !ok {
 		return
 	}
 	var in struct {
