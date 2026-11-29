@@ -62,7 +62,7 @@ export function CreditsContext({ usage }: { usage?: AIUsageSummary }) {
         <Ring used={used} />
         <span className="tabular">{percent}%</span>
       </Popover.Trigger>
-      <Popover.Content placement="top end" offset={8} className="w-64 rounded-xl border border-border bg-overlay p-3 shadow-lg">
+      <Popover.Content placement="top end" offset={8} className="w-64 rounded-xl border border-border bg-overlay shadow-lg">
         <Popover.Dialog aria-label="AI credits" className="flex flex-col gap-3 text-[13px] outline-none">
           <div className="flex items-center justify-between gap-3">
             <span className="font-medium">AI credits</span>
