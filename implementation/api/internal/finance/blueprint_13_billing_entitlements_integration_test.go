@@ -121,7 +121,10 @@ func TestBlueprint13_ControlledBetaEntitlementsAndConcurrency(t *testing.T) {
 	require.NoError(t, err)
 	released, err := svc.ReleaseExpiredUsageReservations(ctx)
 	require.NoError(t, err)
-	require.Equal(t, 3, released)
+	require.GreaterOrEqual(t, released, 3)
+	var stillReserved int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM usage_reservations WHERE billing_subject_id = $1 AND status = 'reserved'`, pSubj.ID).Scan(&stillReserved))
+	require.Zero(t, stillReserved)
 }
 
 func TestBlueprint13_CheckoutWebhooksDowngradeAndRefunds(t *testing.T) {
