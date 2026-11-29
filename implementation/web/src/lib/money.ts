@@ -10,8 +10,6 @@ import type {
   BankReconDetail,
   BankReconciliation,
   BankReconciliationMatch,
-  Budget,
-  BudgetStatus,
   Contact,
   CatalogueItem,
   InventoryBalance,
@@ -458,11 +456,11 @@ export const financeApi = {
     scopedGet<{ matches: Contact[] }>(workspaceId, "/api/v1/counterparties/check-duplicates", params).then((r) => r.matches ?? []),
 
   async listCatalogueItems(workspaceId: number, params: QueryParams = {}) {
-    const result = await scopedGet<{ items: CatalogueItem[] }>(workspaceId, "/api/v1/catalogue/items", { limit: 50, ...params });
-    return result.items ?? [];
+    const result = await scopedGet<{ products: Omit<CatalogueItem, "workspace_id">[] }>(
+      workspaceId, "/api/v1/catalogue/products", { limit: 50, ...params },
+    );
+    return result.products.map((product) => ({ ...product, workspace_id: workspaceId }));
   },
-  createCatalogueItem: (workspaceId: number, body: unknown, key: string) =>
-    scopedPost(workspaceId, "/api/v1/catalogue/items", body, key),
   async listInventoryBalances(workspaceId: number) {
     const result = await scopedGet<{ balances: InventoryBalance[] }>(workspaceId, "/api/v1/inventory/balances");
     return result.balances ?? [];
@@ -483,19 +481,19 @@ export const financeApi = {
     scopedPatch<{ location: InventoryOutlet }>(workspaceId, `/api/v1/inventory/locations/${id}`, body),
 
   async listProductOptions(workspaceId: number, productId: number) {
-    const result = await scopedGet<{ options: ProductOption[] }>(workspaceId, `/api/v1/catalogue/items/${productId}/options`);
+    const result = await scopedGet<{ options: ProductOption[] }>(workspaceId, `/api/v1/catalogue/products/${productId}/options`);
     return result.options ?? [];
   },
   createProductOption: (workspaceId: number, productId: number, body: unknown) =>
-    scopedPost<{ option: ProductOption }>(workspaceId, `/api/v1/catalogue/items/${productId}/options`, body),
+    scopedPost<{ option: ProductOption }>(workspaceId, `/api/v1/catalogue/products/${productId}/options`, body),
   async listProductVariants(workspaceId: number, productId: number) {
-    const result = await scopedGet<{ variants: ProductVariant[] }>(workspaceId, `/api/v1/catalogue/items/${productId}/variants`);
+    const result = await scopedGet<{ variants: ProductVariant[] }>(workspaceId, `/api/v1/catalogue/products/${productId}/variants`);
     return result.variants ?? [];
   },
   createProductVariant: (workspaceId: number, productId: number, body: unknown) =>
-    scopedPost<{ variant: ProductVariant }>(workspaceId, `/api/v1/catalogue/items/${productId}/variants`, body),
+    scopedPost<{ variant: ProductVariant }>(workspaceId, `/api/v1/catalogue/products/${productId}/variants`, body),
   updateProductVariant: (workspaceId: number, productId: number, variantId: number, body: unknown) =>
-    scopedPatch<{ variant: ProductVariant }>(workspaceId, `/api/v1/catalogue/items/${productId}/variants/${variantId}`, body),
+    scopedPatch<{ variant: ProductVariant }>(workspaceId, `/api/v1/catalogue/products/${productId}/variants/${variantId}`, body),
 
   async listStockReservations(workspaceId: number, params: QueryParams = {}) {
     const result = await scopedGet<{ reservations: StockReservation[] }>(workspaceId, "/api/v1/inventory/reservations", params);
@@ -804,14 +802,6 @@ export const financeApi = {
     }),
   depositToWallet: (workspaceId: number, customerId: number, body: unknown, key: string) =>
     scopedPost(workspaceId, `/api/v1/customers/${customerId}/wallet/deposits`, body, key),
-
-  listBudgets: (workspaceId: number) => scopedGet<Budget[]>(workspaceId, "/api/v1/budgets", { limit: 50 }),
-  budgetStatus: (workspaceId: number, id: number) =>
-    scopedGet<BudgetStatus>(workspaceId, `/api/v1/budgets/${id}/status`),
-  createBudget: (workspaceId: number, body: unknown, key: string) =>
-    scopedPost(workspaceId, "/api/v1/budgets", body, key),
-  deleteBudget: (workspaceId: number, id: number) =>
-    apiClient.delete(`/api/v1/budgets/${id}`, { headers: workspaceHeaders(workspaceId) }),
 
   taxReport: (workspaceId: number, params: QueryParams) =>
     scopedGet<TaxReadinessReport>(workspaceId, "/api/v1/reports/tax-readiness", params),

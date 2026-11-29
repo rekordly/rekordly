@@ -174,12 +174,12 @@ function ItemForm({
       setSaving(true);
       try {
         const price = line.unit_price.replace(/,/g, "");
-        const result = (await financeApi.createCatalogueItem(
+        const { product: created } = await productsApi.create(
           workspaceId,
           { name: line.description.trim(), kind, status: "active", selling_price: price, currency },
           createIdempotencyKey("catalogue"),
-        )) as { item?: { id?: number } } | undefined;
-        productId = result?.item?.id;
+        );
+        productId = created.id;
       } catch (cause) {
         setSaving(false);
         setErrors({ save: cause instanceof Error ? cause.message : "Could not save to your products" });

@@ -5,11 +5,9 @@ import type {
   Product,
   ProductCollection,
   ProductDetail,
-  ProductEvent,
   ProductHistoryItem,
   ProductImportBatch,
   ProductKind,
-  ProductPriceChange,
   ProductStockChange,
   ProductStockMovement,
   SaveProductPayload,
@@ -81,14 +79,7 @@ export const productsApi = {
     apiClient.put<unknown, ProductDetail>(`/api/v1/catalogue/products/${id}/options`, { ...body, idempotency_key: key }, headers(workspaceId, key)),
   archive: (workspaceId: number, id: number) => apiClient.post<unknown, ProductDetail>(`/api/v1/catalogue/products/${id}/archive`, {}, headers(workspaceId)),
   restore: (workspaceId: number, id: number) => apiClient.post<unknown, ProductDetail>(`/api/v1/catalogue/products/${id}/restore`, {}, headers(workspaceId)),
-  async priceHistory(workspaceId: number, id: number) {
-    const result = await apiClient.get<{ history: ProductPriceChange[] }>(`/api/v1/catalogue/products/${id}/price-history`, headers(workspaceId));
-    return result.history ?? [];
-  },
-  async events(workspaceId: number, id: number) {
-    const result = await apiClient.get<{ events: ProductEvent[] }>(`/api/v1/catalogue/products/${id}/events`, headers(workspaceId));
-    return result.events ?? [];
-  },
+  // Combined history currently includes price changes and events only.
   async stockMovements(workspaceId: number, id: number) {
     const result = await apiClient.get<{ movements: ProductStockMovement[] }>(`/api/v1/catalogue/products/${id}/stock-movements?limit=100`, headers(workspaceId));
     return result.movements ?? [];
@@ -169,8 +160,6 @@ export const productKeys = {
   all: (workspaceId: number) => [...moneyKeys.workspace(workspaceId), "products"] as const,
   list: (workspaceId: number, filter: ProductFilter) => [...moneyKeys.workspace(workspaceId), "products", "list", filter] as const,
   detail: (workspaceId: number, id: number) => [...moneyKeys.workspace(workspaceId), "products", "detail", id] as const,
-  priceHistory: (workspaceId: number, id: number) => [...moneyKeys.workspace(workspaceId), "products", "price-history", id] as const,
-  events: (workspaceId: number, id: number) => [...moneyKeys.workspace(workspaceId), "products", "events", id] as const,
   stock: (workspaceId: number, id: number) => [...moneyKeys.workspace(workspaceId), "products", "stock", id] as const,
   collections: (workspaceId: number) => [...moneyKeys.workspace(workspaceId), "products", "collections"] as const,
   imports: (workspaceId: number) => [...moneyKeys.workspace(workspaceId), "products", "imports"] as const,

@@ -24,13 +24,12 @@ import {
   ShieldWarning,
   ShoppingCart,
   Storefront,
-  Target,
   TrendUp,
   UsersThree,
   Warning,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth } from "date-fns";
 
 import { KpiCard } from "@/components/ui/cards";
@@ -38,9 +37,8 @@ import { aiImportsApi, aiImportsKeys } from "@/lib/ai-imports";
 import { docsSharingApi, docsSharingKeys } from "@/lib/docs-sharing";
 import { ledgerApi, ledgerKeys } from "@/lib/ledger";
 import { financeApi, formatMinorAmount, moneyKeys } from "@/lib/money";
-import type { Budget } from "@/types/finance";
 
-import { KpiRow, ratio, sumMinor } from "./dashboard-parts";
+import { KpiRow, sumMinor } from "./dashboard-parts";
 import { useContacts } from "./shared";
 
 /** Formats minor amounts with the exponent the server reports for this workspace. */
@@ -170,34 +168,6 @@ export function SupplierBillStats({ workspaceId, currency }: { workspaceId: numb
       <KpiCard loading={bills.isPending} icon={Clock} label="Overdue" value={show(sumMinor(overdue.map((bill) => bill.outstanding_minor)))} hint={plural(overdue.length, "bill")} />
       <KpiCard loading={bills.isPending} icon={FileText} label="To approve" value={String(drafts)} hint="Draft bills" />
       <KpiCard loading={bills.isPending} icon={HandCoins} label="Paid" value={show(sumMinor(paid.map((bill) => bill.total_minor)))} hint={plural(paid.length, "bill")} />
-    </Row>
-  );
-}
-
-/* Budgets ------------------------------------------------------------------ */
-
-export function BudgetStats({ workspaceId, currency, budgets }: { workspaceId: number; currency: string; budgets: Budget[] }) {
-  const { show } = useMoney(workspaceId, currency);
-  const active = budgets.filter((budget) => budget.is_active);
-  const statuses = useQueries({
-    queries: active.map((budget) => ({
-      queryKey: [...moneyKeys.workspace(workspaceId), "budget-status", budget.id],
-      queryFn: () => financeApi.budgetStatus(workspaceId, budget.id),
-    })),
-  });
-  const loaded = statuses.map((status) => status.data).filter((status) => status !== undefined);
-  const loading = statuses.some((status) => status.isPending);
-  const budgeted = sumMinor(active.map((budget) => budget.amount_minor));
-  const spent = sumMinor(loaded.map((status) => status.actual_spending_minor));
-  const remaining = sumMinor(loaded.map((status) => status.remaining_minor));
-  const over = loaded.filter((status) => status.is_over_budget).length;
-  const used = Math.round(ratio(spent, budgeted) * 100);
-  return (
-    <Row>
-      <KpiCard tone="accent" icon={Target} label="Budgeted" value={show(budgeted)} hint={plural(active.length, "active budget")} />
-      <KpiCard loading={loading} icon={TrendUp} label="Spent" value={show(spent)} hint={active.length ? `${used}% of what you budgeted` : "No budgets yet"} />
-      <KpiCard loading={loading} icon={CheckCircle} label="Left to spend" value={show(remaining)} hint="Across active budgets" />
-      <KpiCard loading={loading} icon={Warning} label="Over budget" value={String(over)} hint={over ? "Budgets past their limit" : "All within limits"} />
     </Row>
   );
 }

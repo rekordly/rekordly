@@ -4,9 +4,11 @@
 
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiClient, workspaceHeaders } from "./api";
+import { ApiClientError } from "./errors";
+import type { WorkspaceProfileSettings } from "@/types/finance";
 
 export type ModuleKey =
   | "pos"
@@ -87,7 +89,17 @@ export function businessTypeLabel(key: string | null | undefined): string {
 
 export const workspaceModulesKey = (workspaceId: number) => ["workspace-modules", workspaceId] as const;
 
+type WorkspaceBootstrap = {
+  workspace: WorkspaceProfileSettings;
+  modules: WorkspaceModules;
+};
+
 export const workspaceModulesApi = {
+  bootstrap: (workspaceId: number, signal: AbortSignal) =>
+    apiClient.get<WorkspaceBootstrap>("/api/v1/workspace/bootstrap", {
+      headers: workspaceHeaders(workspaceId),
+      signal,
+    }),
   get: (workspaceId: number) =>
     apiClient.get<WorkspaceModules>("/api/v1/settings/modules", { headers: workspaceHeaders(workspaceId) }),
   set: (workspaceId: number, key: ModuleKey, enabled: boolean) =>
@@ -99,9 +111,26 @@ export const workspaceModulesApi = {
  * fails, every feature counts as on, so nobody loses a page they can open.
  */
 export function useWorkspaceModules(workspaceId: number | null) {
+  const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: workspaceModulesKey(workspaceId ?? 0),
-    queryFn: () => workspaceModulesApi.get(workspaceId!),
+    queryFn: async ({ signal }) => {
+      if (workspaceId === null) throw new Error("Choose a workspace first.");
+      try {
+        const bootstrap = await workspaceModulesApi.bootstrap(workspaceId, signal);
+        const profileKey = ["settings-profile", workspaceId];
+        // The profile has the same shape as the settings endpoint. Existing
+        // reads and writes keep ownership of their cache once it exists.
+        if (!signal.aborted && !queryClient.getQueryState(profileKey)) {
+          queryClient.setQueryData(profileKey, bootstrap.workspace);
+        }
+        return bootstrap.modules;
+      } catch (error) {
+        // Older API deployments do not have bootstrap yet.
+        if (error instanceof ApiClientError && error.status === 404) return workspaceModulesApi.get(workspaceId);
+        throw error;
+      }
+    },
     enabled: workspaceId !== null,
     staleTime: 5 * 60_000,
   });
