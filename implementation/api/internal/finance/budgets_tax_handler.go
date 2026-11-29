@@ -9,13 +9,14 @@ import (
 )
 
 func (h *Handler) RegisterBudgetsTaxRoutes(group *gin.RouterGroup) {
-	// Budgets
-	group.POST("/budgets", h.createBudget)
-	group.GET("/budgets", h.listBudgets)
-	group.GET("/budgets/:id", h.getBudget)
-	group.PATCH("/budgets/:id", h.updateBudget)
-	group.DELETE("/budgets/:id", h.deleteBudget)
-	group.GET("/budgets/:id/status", h.getBudgetStatus)
+	// Legacy budgets (superseded by /api/v1/budgets/plans)
+	depBudgets := deprecatedRoute("/api/v1/budgets/plans")
+	group.POST("/budgets", depBudgets, h.createBudget)
+	group.GET("/budgets", depBudgets, h.listBudgets)
+	group.GET("/budgets/:id", depBudgets, h.getBudget)
+	group.PATCH("/budgets/:id", depBudgets, h.updateBudget)
+	group.DELETE("/budgets/:id", depBudgets, h.deleteBudget)
+	group.GET("/budgets/:id/status", depBudgets, h.getBudgetStatus)
 
 	// Tax-Readiness Reports
 	group.GET("/reports/tax-readiness", h.getTaxReadinessReport)

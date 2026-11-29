@@ -12,6 +12,17 @@ import (
 	"github.com/rekordly/rekordly-api/internal/notify"
 )
 
+// deprecatedRoute marks a legacy endpoint with standard RFC 8594 Deprecation + Link headers
+// while keeping it functional during frontend migration to its canonical V2 successor.
+func deprecatedRoute(successor string) gin.HandlerFunc {
+	link := "<" + successor + `>; rel="successor-version"`
+	return func(c *gin.Context) {
+		c.Header("Deprecation", "true")
+		c.Header("Link", link)
+		c.Next()
+	}
+}
+
 // EnqueueTransactionalEmail writes a tracked send_transactional_email job into outbox_jobs
 // so rekordly-worker delivers it asynchronously with exponential backoff retries (1m -> 5m -> 15m).
 func (s *Service) EnqueueTransactionalEmail(ctx context.Context, workspaceID int64, aggregateType, aggregateID string, req notify.SendEmailRequest) error {

@@ -117,3 +117,47 @@ func TestDeliverOrQueueEmailFallsBackToOutbox(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, count)
 }
+
+func TestLegacyDeprecationHeadersAndProductV2OptionVariantParity(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	suffix := time.Now().UnixNano()
+
+	svc := finance.NewService(pool)
+	authSvc, err := auth.NewService(pool, "test-secret-01234567890123456789012345678901", 24*time.Hour)
+	require.NoError(t, err)
+	ownerID, ownerSess := createTestAuthUserWithSession(t, pool, authSvc, "Dep Owner", fmt.Sprintf("dep-owner-%d@example.com", suffix))
+	bizWS, _, _ := createBusinessWorkspaceWithOwner(t, pool, ownerID, "Dep Biz", fmt.Sprintf("dep-biz-%d", suffix))
+
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM billing_subjects WHERE owner_user_id = $1`, ownerID)
+		_, _ = pool.Exec(ctx, `DELETE FROM workspaces WHERE id = $1`, bizWS)
+		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, ownerID)
+	})
+
+	router := newFullAccountRouter(pool, svc, authSvc)
+
+	// Legacy routes must keep working while emitting RFC 8594 Deprecation + Link headers.
+	for _, tc := range []struct {
+		path      string
+		successor string
+	}{
+		{"/api/v1/catalogue/items", "/api/v1/catalogue/products"},
+		{"/api/v1/budgets", "/api/v1/budgets/plans"},
+		{"/api/v1/transactions", "/api/v1/money-records"},
+	} {
+		w := doJSONReq(router, http.MethodGet, tc.path, ownerID, bizWS, nil, &ownerSess)
+		require.Equal(t, http.StatusOK, w.Code, tc.path)
+		require.Equal(t, "true", w.Header().Get("Deprecation"), tc.path)
+		require.Contains(t, w.Header().Get("Link"), tc.successor, tc.path)
+	}
+
+	// V2 product options/variants aliases must route cleanly (404 for unknown product) without Deprecation header.
+	wOpt := doJSONReq(router, http.MethodGet, "/api/v1/catalogue/products/999999/options", ownerID, bizWS, nil, &ownerSess)
+	require.Equal(t, http.StatusNotFound, wOpt.Code, wOpt.Body.String())
+	require.Empty(t, wOpt.Header().Get("Deprecation"))
+
+	wVar := doJSONReq(router, http.MethodGet, "/api/v1/catalogue/products/999999/variants", ownerID, bizWS, nil, &ownerSess)
+	require.Equal(t, http.StatusNotFound, wVar.Code, wVar.Body.String())
+	require.Empty(t, wVar.Header().Get("Deprecation"))
+}
