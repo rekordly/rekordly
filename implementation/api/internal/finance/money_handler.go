@@ -34,12 +34,11 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	protected.POST("/categories", h.createCategory)
 	protected.GET("/categories", h.listCategories)
 
-	// Legacy transactions (superseded by /api/v1/money-records and /api/v1/money-activity)
-	depTx := deprecatedRoute("/api/v1/money-records")
-	protected.POST("/transactions", depTx, h.createTransaction)
-	protected.GET("/transactions", depTx, h.listTransactions)
-	protected.GET("/transactions/:id", depTx, h.getTransaction)
-	protected.POST("/transactions/:id/void", depTx, h.voidTransaction)
+	// Transactions & unified expenses/income feed
+	protected.POST("/transactions", h.createTransaction)
+	protected.GET("/transactions", h.listTransactions)
+	protected.GET("/transactions/:id", h.getTransaction)
+	protected.POST("/transactions/:id/void", h.voidTransaction)
 	protected.GET("/money-activity", h.listMoneyActivity)
 
 	// Blueprint 03 money capture drafts, previews and confirmation commands.

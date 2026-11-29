@@ -8,15 +8,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (h *Handler) RegisterCatalogueRoutes(protected *gin.RouterGroup) {
-	dep := deprecatedRoute("/api/v1/catalogue/products")
-	protected.POST("/catalogue/items", dep, h.createCatalogueItem)
-	protected.GET("/catalogue/items", dep, h.listCatalogueItems)
-	protected.POST("/catalogue/items/:id/options", dep, h.createProductOption)
-	protected.GET("/catalogue/items/:id/options", dep, h.listProductOptions)
-	protected.POST("/catalogue/items/:id/variants", dep, h.createProductVariant)
-	protected.GET("/catalogue/items/:id/variants", dep, h.listProductVariants)
-	protected.PATCH("/catalogue/items/:id/variants/:var_id", dep, h.updateProductVariant)
+func (h *Handler) RegisterCatalogueRoutes(_ *gin.RouterGroup) {
+	// Legacy /catalogue/items* routes retired; V2 /catalogue/products* handles all items, options, and variants.
 }
 
 func (h *Handler) createCatalogueItem(c *gin.Context) {

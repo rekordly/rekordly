@@ -118,7 +118,7 @@ func TestDeliverOrQueueEmailFallsBackToOutbox(t *testing.T) {
 	require.Equal(t, 2, count)
 }
 
-func TestLegacyDeprecationHeadersAndProductV2OptionVariantParity(t *testing.T) {
+func TestRetiredLegacyRoutesReturn404AndV2RoutesWork(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
 	suffix := time.Now().UnixNano()
@@ -137,27 +137,26 @@ func TestLegacyDeprecationHeadersAndProductV2OptionVariantParity(t *testing.T) {
 
 	router := newFullAccountRouter(pool, svc, authSvc)
 
-	// Legacy routes must keep working while emitting RFC 8594 Deprecation + Link headers.
-	for _, tc := range []struct {
-		path      string
-		successor string
-	}{
-		{"/api/v1/catalogue/items", "/api/v1/catalogue/products"},
-		{"/api/v1/budgets", "/api/v1/budgets/plans"},
-		{"/api/v1/transactions", "/api/v1/money-records"},
+	// Retired legacy routes must return 404.
+	for _, path := range []string{
+		"/api/v1/catalogue/items",
+		"/api/v1/budgets",
+		"/api/v1/catalogue/products/999999/price-history",
+		"/api/v1/catalogue/products/999999/events",
 	} {
-		w := doJSONReq(router, http.MethodGet, tc.path, ownerID, bizWS, nil, &ownerSess)
-		require.Equal(t, http.StatusOK, w.Code, tc.path)
-		require.Equal(t, "true", w.Header().Get("Deprecation"), tc.path)
-		require.Contains(t, w.Header().Get("Link"), tc.successor, tc.path)
+		w := doJSONReq(router, http.MethodGet, path, ownerID, bizWS, nil, &ownerSess)
+		require.Equal(t, http.StatusNotFound, w.Code, path)
 	}
 
-	// V2 product options/variants aliases must route cleanly (404 for unknown product) without Deprecation header.
+	// Active canonical routes & V2 product option/variant parity routes must keep working.
+	wTx := doJSONReq(router, http.MethodGet, "/api/v1/transactions", ownerID, bizWS, nil, &ownerSess)
+	require.Equal(t, http.StatusOK, wTx.Code, wTx.Body.String())
+
 	wOpt := doJSONReq(router, http.MethodGet, "/api/v1/catalogue/products/999999/options", ownerID, bizWS, nil, &ownerSess)
 	require.Equal(t, http.StatusNotFound, wOpt.Code, wOpt.Body.String())
-	require.Empty(t, wOpt.Header().Get("Deprecation"))
+	require.Contains(t, wOpt.Body.String(), "Product not found")
 
 	wVar := doJSONReq(router, http.MethodGet, "/api/v1/catalogue/products/999999/variants", ownerID, bizWS, nil, &ownerSess)
 	require.Equal(t, http.StatusNotFound, wVar.Code, wVar.Body.String())
-	require.Empty(t, wVar.Header().Get("Deprecation"))
+	require.Contains(t, wVar.Body.String(), "Product not found")
 }
