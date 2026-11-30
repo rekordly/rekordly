@@ -28,7 +28,11 @@ func (h *Handler) RegisterBlueprint14Routes(publicV1, protected *gin.RouterGroup
 		me.POST("/notifications/commands/mark-read-bulk", h.markMeNotificationsReadBulk)
 		me.GET("/notification-preferences", h.listMeNotificationPrefs)
 		me.PUT("/notification-preferences", h.upsertMeNotificationPref)
+		me.POST("/push-endpoints", h.registerPushEndpoint)
+		me.GET("/push-endpoints", h.listPushEndpoints)
+		me.DELETE("/push-endpoints/:id", h.deletePushEndpoint)
 	}
+	protected.GET("/notifications/channels", h.getNotificationChannelsStatus)
 
 	// Workspace-scoped Documents, Artifacts, Shares, Deliveries & Files
 	ws := protected.Group("/workspaces/:id")

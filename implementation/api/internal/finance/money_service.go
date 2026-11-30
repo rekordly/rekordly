@@ -51,9 +51,16 @@ type Service struct {
 	publicAPIBaseURL           string
 	cacheStore                 cache.Store
 	adminOpsToken              string
+	notifyRegistry             *notify.Registry
 }
 
 type ServiceOption func(*Service)
+
+func WithNotificationRegistry(reg *notify.Registry) ServiceOption {
+	return func(service *Service) {
+		service.notifyRegistry = reg
+	}
+}
 
 func WithCacheStore(store cache.Store) ServiceOption {
 	return func(service *Service) {

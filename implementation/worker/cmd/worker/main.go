@@ -112,7 +112,12 @@ func main() {
 			runner.runBlueprint12Jobs(ctx, id)
 		}(workerID)
 	}
-	logger.Info("worker started", "environment", cfg.Environment, "concurrency", 5)
+	wait.Add(1)
+	go func() {
+		defer wait.Done()
+		runner.runNotificationDispatcher(ctx)
+	}()
+	logger.Info("worker started", "environment", cfg.Environment, "concurrency", 6)
 	<-ctx.Done()
 	wait.Wait()
 	logger.Info("worker stopped")

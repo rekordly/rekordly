@@ -86,6 +86,11 @@ func main() {
 
 	paystack := billing.NewPaystackProvider(cfg.PaystackSecretKey, cfg.PaystackWebhookSecret, cfg.PaystackBaseURL, 15*time.Second)
 	resend := notify.NewResendEmailProvider(cfg.ResendAPIKey, cfg.ResendBaseURL, cfg.EmailFrom, cfg.EmailWebhookSecret, 15*time.Second)
+	notifyRegistry := notify.NewRegistry(
+		notify.NewEmailChannelPlugin(resend),
+		notify.NewWhatsAppCloudPlugin(os.Getenv("WHATSAPP_ACCESS_TOKEN"), os.Getenv("WHATSAPP_PHONE_NUMBER_ID"), os.Getenv("WHATSAPP_API_BASE_URL"), 15*time.Second),
+		notify.NewPushChannelPlugin(os.Getenv("FCM_PROJECT_ID"), os.Getenv("FCM_ACCESS_TOKEN"), os.Getenv("FCM_API_BASE_URL"), 10*time.Second),
+	)
 
 	serviceOpts := []finance.ServiceOption{
 		finance.WithCloudinaryEvidence(finance.CloudinaryEvidenceConfig{
@@ -96,6 +101,7 @@ func main() {
 		finance.WithAIOrchestrator(aiOrch),
 		finance.WithPaymentProvider(paystack),
 		finance.WithEmailProvider(resend, cfg.GuestShareBaseURL),
+		finance.WithNotificationRegistry(notifyRegistry),
 		finance.WithPlatformCommissionPercent(cfg.PlatformCommissionPercent),
 		finance.WithDataEncryptionKey(cfg.DataEncryptionKey),
 		finance.WithPublicAPIBaseURL(cfg.PublicAPIBaseURL),
