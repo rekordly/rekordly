@@ -186,6 +186,25 @@ func defaultSyncCommandRegistry() *SyncCommandRegistry {
 			"sale", strconv.FormatInt(sale.Sale.ID, 10), "1", mappings, resBytes)
 	})
 
+	reg.Register("pos.sale.create", func(ctx context.Context, s *Service, ec SyncCommandExecContext) SyncCommandResult {
+		var in CreatePosSaleInput
+		if err := json.Unmarshal(ec.Payload, &in); err != nil {
+			return s.finalizeReceiptConflict(ctx, ec.WorkspaceCtx, ec.Receipt, ec.InstallID, ec.Started,
+				"failed_permanent", "INVALID_PAYLOAD", "Invalid POS sale payload.", nil, []string{"save_draft", "discard_local_intent"}, nil, 400)
+		}
+		if in.IdempotencyKey == "" {
+			in.IdempotencyKey = ec.IdempotencyKey
+		}
+		res, err := s.CreatePosSale(ctx, ec.WorkspaceCtx.WorkspaceID, ec.WorkspaceCtx.UserID, in)
+		if err != nil {
+			return s.mapDomainErrorToReceipt(ctx, ec.WorkspaceCtx, ec.Receipt, ec.InstallID, ec.Started, err)
+		}
+		resBytes, _ := json.Marshal(res)
+		mappings := map[string]string{ec.ClientCommandID: strconv.FormatInt(res.Sale.Sale.ID, 10)}
+		return s.finalizeReceiptConfirmed(ctx, ec.WorkspaceCtx, ec.Receipt, ec.InstallID, ec.Started,
+			"pos_sale", strconv.FormatInt(res.Sale.Sale.ID, 10), "1", mappings, resBytes)
+	})
+
 	reg.Register("invoice.create", func(ctx context.Context, s *Service, ec SyncCommandExecContext) SyncCommandResult {
 		var in CreateInvoiceInput
 		if err := json.Unmarshal(ec.Payload, &in); err != nil {

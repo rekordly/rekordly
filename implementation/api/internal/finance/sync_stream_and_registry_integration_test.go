@@ -174,4 +174,19 @@ func TestSyncCommandRegistry_OfflineProductCounterpartyAndTransactionBatch(t *te
 	delta, err := svc.ListWorkspaceChanges(ctx, bizWS, 0, 50)
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(delta.Events), 3)
+
+	// Verify pos.sale.create is exposed in GET /api/v1/offline/capabilities
+	wCap := doJSONReq(router, http.MethodGet, "/api/v1/offline/capabilities", ownerID, bizWS, nil, &ownerSess)
+	require.Equal(t, http.StatusOK, wCap.Code, wCap.Body.String())
+	require.Contains(t, wCap.Body.String(), `"pos.sale.create"`)
+
+	// Verify an ordinary online CreateSale also emits sale + stock change events for live SSE!
+	beforeSeq := delta.LatestSeq
+	_, err = svc.CreateSale(ctx, bizWS, ownerID, finance.CreateSaleInput{
+		SaleDate: "2026-11-30", Currency: "NGN", TotalAmount: "5000", IdempotencyKey: fmt.Sprintf("online-sale-%d", suffix),
+	})
+	require.NoError(t, err)
+	afterOnline, err := svc.ListWorkspaceChanges(ctx, bizWS, beforeSeq, 20)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(afterOnline.Events), 2, "Online CreateSale must emit sale + stock events")
 }

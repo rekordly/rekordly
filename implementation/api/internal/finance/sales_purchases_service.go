@@ -368,6 +368,8 @@ func (s *Service) CreateSale(ctx context.Context, workspaceID, userID int64, in 
 	if err := tx.Commit(ctx); err != nil {
 		return SaleDetail{}, fmt.Errorf("commit sale: %w", err)
 	}
+	_, _ = s.RecordWorkspaceChange(ctx, workspaceID, "sale", saleRecord.ID, "created", nil)
+	_, _ = s.RecordWorkspaceChange(ctx, workspaceID, "stock", saleRecord.ID, "stock_changed", nil)
 
 	return SaleDetail{
 		Sale:     saleRecord,

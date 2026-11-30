@@ -938,6 +938,8 @@ func (s *Service) CreatePosSale(ctx context.Context, workspaceID, userID int64, 
 		}
 		return PosSaleResult{}, fmt.Errorf("commit counter sale: %w", err)
 	}
+	_, _ = s.RecordWorkspaceChange(ctx, workspaceID, "sale", sale.ID, "created", map[string]any{"source": "pos", "pos_session_id": session.ID})
+	_, _ = s.RecordWorkspaceChange(ctx, workspaceID, "stock", sale.ID, "stock_changed", map[string]any{"source": "pos"})
 	return s.posSaleResult(ctx, workspaceID, sale.ID)
 }
 

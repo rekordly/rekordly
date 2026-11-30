@@ -876,6 +876,8 @@ func (s *Service) markStorefrontOrderPaidInternal(
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
+	_, _ = s.RecordWorkspaceChange(ctx, attempt.WorkspaceID, "storefront_order", order.ID, "paid", map[string]any{"order_reference": order.OrderReference})
+	_, _ = s.RecordWorkspaceChange(ctx, attempt.WorkspaceID, "stock", order.ID, "stock_changed", map[string]any{"source": "storefront"})
 
 	// Book Shipbubble shipment after payment commits; failure leaves order paid with retry flag.
 	if order.DeliveryMethod == "courier" && (!order.CourierTrackingNumber.Valid || strings.TrimSpace(order.CourierTrackingNumber.String) == "") {

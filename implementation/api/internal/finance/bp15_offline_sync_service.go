@@ -278,6 +278,12 @@ func (s *Service) GetOfflineCapabilities(ctx context.Context, wsCtx WorkspaceCon
 			MaxAgeHours:        72,
 			RequiredPermission: "sales.create",
 		},
+		"pos.sale.create": {
+			Mode:               confirmMode,
+			SchemaVersions:     []int32{1},
+			MaxAgeHours:        72,
+			RequiredPermission: "sales.create",
+		},
 		"invoice.create": {
 			Mode:               confirmMode,
 			SchemaVersions:     []int32{1},

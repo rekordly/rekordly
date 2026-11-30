@@ -816,6 +816,8 @@ func (s *Service) ConfirmStorefrontOrder(ctx context.Context, ws, user, orderID 
 	if err := tx.Commit(ctx); err != nil {
 		return MerchantOrderView{}, err
 	}
+	_, _ = s.RecordWorkspaceChange(ctx, ws, "storefront_order", updated.ID, "confirmed", map[string]any{"order_reference": o.OrderReference})
+	_, _ = s.RecordWorkspaceChange(ctx, ws, "stock", updated.ID, "stock_changed", map[string]any{"source": "storefront"})
 	invalidateStorefrontCache("")
 	s.notifyStorefrontWorkspace(ctx, ws, fmt.Sprintf("Order %s confirmed", o.OrderReference), "Order confirmed and stock reserved")
 	return s.buildMerchantOrderDetail(ctx, updated)
@@ -1089,6 +1091,8 @@ func (s *Service) FulfilStorefrontOrder(ctx context.Context, ws, user, orderID i
 	if err := tx.Commit(ctx); err != nil {
 		return MerchantOrderView{}, err
 	}
+	_, _ = s.RecordWorkspaceChange(ctx, ws, "storefront_order", updated.ID, "fulfilled", map[string]any{"order_reference": o.OrderReference})
+	_, _ = s.RecordWorkspaceChange(ctx, ws, "stock", updated.ID, "stock_changed", map[string]any{"source": "storefront"})
 	invalidateStorefrontCache("")
 	s.notifyStorefrontWorkspace(ctx, ws, fmt.Sprintf("Order %s fulfilled", o.OrderReference), "Stock issued and fulfilment recorded")
 	return s.buildMerchantOrderDetail(ctx, updated)
@@ -1208,6 +1212,8 @@ func (s *Service) DeclineOrCancelStorefrontOrder(ctx context.Context, ws, user, 
 	if err := tx.Commit(ctx); err != nil {
 		return MerchantOrderView{}, err
 	}
+	_, _ = s.RecordWorkspaceChange(ctx, ws, "storefront_order", updated.ID, nextStatus, map[string]any{"order_reference": o.OrderReference})
+	_, _ = s.RecordWorkspaceChange(ctx, ws, "stock", updated.ID, "stock_changed", map[string]any{"source": "storefront"})
 	invalidateStorefrontCache("")
 	s.notifyStorefrontWorkspace(ctx, ws, fmt.Sprintf("Order %s %s", o.OrderReference, nextStatus), cleanReason)
 	return s.buildMerchantOrderDetail(ctx, updated)
@@ -1533,6 +1539,8 @@ func (s *Service) ReturnStorefrontOrder(ctx context.Context, ws, user, orderID i
 	if err := tx.Commit(ctx); err != nil {
 		return MerchantOrderView{}, err
 	}
+	_, _ = s.RecordWorkspaceChange(ctx, ws, "storefront_order", updated.ID, "returned", map[string]any{"order_reference": o.OrderReference})
+	_, _ = s.RecordWorkspaceChange(ctx, ws, "stock", updated.ID, "stock_changed", map[string]any{"source": "storefront"})
 	invalidateStorefrontCache("")
 	s.notifyStorefrontWorkspace(ctx, ws, fmt.Sprintf("Return recorded for %s", o.OrderReference), cleanReason)
 	return s.buildMerchantOrderDetail(ctx, updated)
