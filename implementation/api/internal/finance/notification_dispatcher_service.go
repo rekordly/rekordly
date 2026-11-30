@@ -565,3 +565,7 @@ func (h *Handler) deletePushEndpoint(c *gin.Context) {
 func (h *Handler) getNotificationChannelsStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": h.service.GetNotificationChannelsStatus()})
 }
+
+func (h *Handler) getSystemProvidersStatus(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"data": h.service.GetSystemProvidersStatus()})
+}

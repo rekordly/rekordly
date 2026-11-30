@@ -21,6 +21,7 @@ import (
 	"github.com/rekordly/rekordly-api/internal/notify"
 	"github.com/rekordly/rekordly-api/internal/payments"
 	"github.com/rekordly/rekordly-api/internal/server"
+	"github.com/rekordly/rekordly-api/internal/shipping"
 )
 
 func main() {
@@ -85,6 +86,27 @@ func main() {
 		})
 
 	paystack := billing.NewPaystackProvider(cfg.PaystackSecretKey, cfg.PaystackWebhookSecret, cfg.PaystackBaseURL, 15*time.Second)
+	billingRegistry := billing.NewRegistry()
+	billingRegistry.Register("paystack", paystack, "NGN", "GHS", "ZAR", "KES", "USD")
+
+	paymentRegistry := payments.NewRegistry()
+	if cfg.PaystackSecretKey != "" {
+		paymentRegistry.Register(
+			payments.NewPaystackProvider(cfg.PaystackSecretKey, cfg.PaystackWebhookSecret, cfg.PaystackBaseURL, 15*time.Second),
+			"NGN", "GHS", "ZAR", "KES", "USD",
+		)
+	}
+	if cfg.SquadSecretKey != "" {
+		paymentRegistry.Register(
+			payments.NewSquadProvider(cfg.SquadSecretKey, cfg.SquadWebhookSecret, cfg.SquadBaseURL, 15*time.Second, payments.WithSquadDynamicVA(cfg.SquadDynamicVAEnabled)),
+			"NGN", "USD",
+		)
+	}
+
+	shippingRegistry := shipping.NewRegistry()
+	shippingRegistry.Register("shipbubble", shipping.NewShipbubbleClient("", 15*time.Second))
+	shippingRegistry.Register("manual", shipping.NewManualClient())
+
 	resend := notify.NewResendEmailProvider(cfg.ResendAPIKey, cfg.ResendBaseURL, cfg.EmailFrom, cfg.EmailWebhookSecret, 15*time.Second)
 	notifyRegistry := notify.NewRegistry(
 		notify.NewEmailChannelPlugin(resend),
@@ -100,6 +122,9 @@ func main() {
 		}),
 		finance.WithAIOrchestrator(aiOrch),
 		finance.WithPaymentProvider(paystack),
+		finance.WithBillingRegistry(billingRegistry),
+		finance.WithPaymentRegistry(paymentRegistry),
+		finance.WithShippingRegistry(shippingRegistry),
 		finance.WithEmailProvider(resend, cfg.GuestShareBaseURL),
 		finance.WithNotificationRegistry(notifyRegistry),
 		finance.WithPlatformCommissionPercent(cfg.PlatformCommissionPercent),
@@ -107,16 +132,6 @@ func main() {
 		finance.WithPublicAPIBaseURL(cfg.PublicAPIBaseURL),
 		finance.WithCacheStore(cache.NewMemoryStore(20000)),
 		finance.WithAdminOpsToken(cfg.AdminOpsToken),
-	}
-	if cfg.PaystackSecretKey != "" {
-		serviceOpts = append(serviceOpts, finance.WithStorefrontPaymentProvider(
-			payments.NewPaystackProvider(cfg.PaystackSecretKey, cfg.PaystackWebhookSecret, cfg.PaystackBaseURL, 15*time.Second),
-		))
-	}
-	if cfg.SquadSecretKey != "" {
-		serviceOpts = append(serviceOpts, finance.WithStorefrontPaymentProvider(
-			payments.NewSquadProvider(cfg.SquadSecretKey, cfg.SquadWebhookSecret, cfg.SquadBaseURL, 15*time.Second, payments.WithSquadDynamicVA(cfg.SquadDynamicVAEnabled)),
-		))
 	}
 
 	financeService := finance.NewService(pool, serviceOpts...)

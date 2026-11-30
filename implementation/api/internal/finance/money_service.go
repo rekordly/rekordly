@@ -52,6 +52,9 @@ type Service struct {
 	cacheStore                 cache.Store
 	adminOpsToken              string
 	notifyRegistry             *notify.Registry
+	billingRegistry            *billing.Registry
+	paymentRegistry            *payments.Registry
+	shippingRegistry           *shipping.Registry
 }
 
 type ServiceOption func(*Service)
@@ -59,6 +62,64 @@ type ServiceOption func(*Service)
 func WithNotificationRegistry(reg *notify.Registry) ServiceOption {
 	return func(service *Service) {
 		service.notifyRegistry = reg
+	}
+}
+
+func WithBillingRegistry(reg *billing.Registry) ServiceOption {
+	return func(service *Service) {
+		service.billingRegistry = reg
+		if reg != nil && service.paymentProvider == nil {
+			if _, p, err := reg.Default(); err == nil {
+				service.paymentProvider = p
+			}
+		}
+	}
+}
+
+func WithPaymentRegistry(reg *payments.Registry) ServiceOption {
+	return func(service *Service) {
+		service.paymentRegistry = reg
+		if reg != nil {
+			if service.storefrontPaymentProviders == nil {
+				service.storefrontPaymentProviders = make(map[string]payments.Provider)
+			}
+			for k, p := range reg.All() {
+				service.storefrontPaymentProviders[k] = p
+			}
+		}
+	}
+}
+
+func WithShippingRegistry(reg *shipping.Registry) ServiceOption {
+	return func(service *Service) {
+		service.shippingRegistry = reg
+		if reg != nil && service.shippingClient == nil {
+			if _, c, err := reg.Default(); err == nil {
+				service.shippingClient = c
+			}
+		}
+	}
+}
+
+// GetSystemProvidersStatus returns active plugin status across all pluggable backend registries.
+func (s *Service) GetSystemProvidersStatus() map[string]any {
+	var billingStatuses []billing.GatewayStatus
+	if s.billingRegistry != nil {
+		billingStatuses = s.billingRegistry.Statuses()
+	}
+	var paymentStatuses []payments.ProviderStatus
+	if s.paymentRegistry != nil {
+		paymentStatuses = s.paymentRegistry.Statuses()
+	}
+	var shippingStatuses []shipping.ProviderStatus
+	if s.shippingRegistry != nil {
+		shippingStatuses = s.shippingRegistry.Statuses()
+	}
+	return map[string]any{
+		"notifications":       s.GetNotificationChannelsStatus(),
+		"billing_gateways":    billingStatuses,
+		"storefront_payments": paymentStatuses,
+		"shipping_couriers":   shippingStatuses,
 	}
 }
 

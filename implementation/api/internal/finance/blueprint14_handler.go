@@ -33,6 +33,7 @@ func (h *Handler) RegisterBlueprint14Routes(publicV1, protected *gin.RouterGroup
 		me.DELETE("/push-endpoints/:id", h.deletePushEndpoint)
 	}
 	protected.GET("/notifications/channels", h.getNotificationChannelsStatus)
+	protected.GET("/system/providers", h.getSystemProvidersStatus)
 
 	// Workspace-scoped Documents, Artifacts, Shares, Deliveries & Files
 	ws := protected.Group("/workspaces/:id")
