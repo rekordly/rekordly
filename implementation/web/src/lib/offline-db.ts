@@ -2,6 +2,7 @@ import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 
 export const OFFLINE_LOCAL_SCHEMA_VERSION = 1;
 export const OFFLINE_DB_NAME = "rekordly-offline-v2";
+const OFFLINE_DB_VERSION = 2;
 
 export type OfflineCommandState =
   | "local_draft"
@@ -75,6 +76,8 @@ export interface QueuedCommandRecord {
   permission_revision: string;
   entitlement_revision: string;
   dependencies: string[];
+  /** JSON object/array path to the server ID produced by a prerequisite. */
+  references?: OfflineCommandReference[];
   payload_hash: string;
   payload_bytes: number;
   payload: Record<string, unknown>;
@@ -88,6 +91,12 @@ export interface QueuedCommandRecord {
   current_snapshot?: unknown;
   server_resource_type?: string;
   server_resource_id?: string;
+}
+
+export interface OfflineCommandReference {
+  path: (string | number)[];
+  depends_on_client_command_id: string;
+  resource?: "default_variant";
 }
 
 export interface CachedProjectionRecord {
@@ -141,6 +150,10 @@ export interface SyncLeaderLeaseRecord {
 }
 
 interface OfflineV2DB extends DBSchema {
+  change_cursors: {
+    key: string;
+    value: { partition_key: string; last_seq: number };
+  };
   local_drafts: {
     key: string;
     value: LocalDraftRecord;
@@ -193,8 +206,11 @@ let dbPromise: Promise<IDBPDatabase<OfflineV2DB>> | null = null;
 
 export function getOfflineDB(): Promise<IDBPDatabase<OfflineV2DB>> {
   if (!dbPromise) {
-    dbPromise = openDB<OfflineV2DB>(OFFLINE_DB_NAME, OFFLINE_LOCAL_SCHEMA_VERSION, {
+    dbPromise = openDB<OfflineV2DB>(OFFLINE_DB_NAME, OFFLINE_DB_VERSION, {
       upgrade(db) {
+        if (!db.objectStoreNames.contains("change_cursors")) {
+          db.createObjectStore("change_cursors", { keyPath: "partition_key" });
+        }
         if (!db.objectStoreNames.contains("local_drafts")) {
           const drafts = db.createObjectStore("local_drafts", { keyPath: "local_draft_id" });
           drafts.createIndex("by-partition", "partition_key");
@@ -224,9 +240,45 @@ export function getOfflineDB(): Promise<IDBPDatabase<OfflineV2DB>> {
           db.createObjectStore("leader_leases", { keyPath: "installation_id" });
         }
       },
+      blocking(_currentVersion, _newVersion, event) {
+        if (event.target instanceof IDBDatabase) event.target.close();
+        dbPromise = null;
+      },
+      terminated() {
+        dbPromise = null;
+      },
     });
+    void dbPromise.catch(() => { dbPromise = null; });
   }
   return dbPromise;
+}
+
+export async function getChangeCursor(partitionKey: string): Promise<number> {
+  const db = await getOfflineDB();
+  return (await db.get("change_cursors", partitionKey))?.last_seq ?? 0;
+}
+
+export async function advanceChangeCursor(partitionKey: string, lastSeq: number): Promise<void> {
+  const db = await getOfflineDB();
+  const tx = db.transaction("change_cursors", "readwrite");
+  const previous = await tx.store.get(partitionKey);
+  if (lastSeq > (previous?.last_seq ?? 0)) {
+    await tx.store.put({ partition_key: partitionKey, last_seq: lastSeq });
+  }
+  await tx.done;
+}
+
+export async function getPartitionMappings(partitionKey: string): Promise<IdMappingRecord[]> {
+  const db = await getOfflineDB();
+  return db.getAllFromIndex("id_mappings", "by-partition", partitionKey);
+}
+
+export async function putSyncResult(record: QueuedCommandRecord, mappings: IdMappingRecord[]): Promise<void> {
+  const db = await getOfflineDB();
+  const tx = db.transaction(["queued_commands", "id_mappings"], "readwrite");
+  await tx.objectStore("queued_commands").put(record);
+  for (const mapping of mappings) await tx.objectStore("id_mappings").put(mapping);
+  await tx.done;
 }
 
 export async function listPartitionCommands(partitionKey: string): Promise<QueuedCommandRecord[]> {
@@ -243,6 +295,18 @@ export async function putQueuedCommand(record: QueuedCommandRecord): Promise<voi
   const db = await getOfflineDB();
   const tx = db.transaction("queued_commands", "readwrite");
   await tx.store.put(record);
+  await tx.done;
+}
+
+export async function insertQueuedCommand(
+  record: QueuedCommandRecord,
+  validate: (existing: QueuedCommandRecord[]) => void,
+): Promise<void> {
+  const db = await getOfflineDB();
+  const tx = db.transaction("queued_commands", "readwrite");
+  const existing = await tx.store.index("by-partition").getAll(record.partition_key);
+  validate(existing);
+  await tx.store.add(record);
   await tx.done;
 }
 
@@ -270,6 +334,11 @@ export async function getCachedManifest(partitionKey: string): Promise<ManifestC
   return db.get("offline_capability_manifest", partitionKey);
 }
 
+export async function removeCachedManifest(partitionKey: string): Promise<void> {
+  const db = await getOfflineDB();
+  await db.delete("offline_capability_manifest", partitionKey);
+}
+
 export async function clearReFetchableCache(partitionKey: string): Promise<void> {
   const db = await getOfflineDB();
   const tx = db.transaction(["cached_projections", "offline_capability_manifest"], "readwrite");
@@ -281,31 +350,13 @@ export async function clearReFetchableCache(partitionKey: string): Promise<void>
   await tx.done;
 }
 
-/**
- * Purges all offline partitions belonging to a user on logout or identity switch,
- * ensuring the next user on a shared device cannot see prior cached projections,
- * drafts, or staged files.
- */
+/** Clear read caches on logout without deleting unsent work or its prerequisites. */
 export async function purgeUserOfflinePartitions(userId: number): Promise<void> {
   const db = await getOfflineDB();
-  const stores = ["local_drafts", "queued_commands", "id_mappings", "cached_projections", "staged_files"] as const;
-  const tx = db.transaction([...stores, "offline_capability_manifest"], "readwrite");
-
-  for (const storeName of stores) {
-    const all = await tx.objectStore(storeName).getAll();
-    for (const row of all) {
-      if (isPartitionOwnedByUser(row.partition_key, userId)) {
-        const key =
-          storeName === "local_drafts"
-            ? (row as LocalDraftRecord).local_draft_id
-            : storeName === "queued_commands"
-              ? (row as QueuedCommandRecord).client_command_id
-              : storeName === "staged_files"
-                ? (row as StagedFileRecord).id
-                : (row as CachedProjectionRecord | IdMappingRecord).key;
-        await tx.objectStore(storeName).delete(key);
-      }
-    }
+  const tx = db.transaction(["cached_projections", "offline_capability_manifest"], "readwrite");
+  const projections = tx.objectStore("cached_projections");
+  for (const row of await projections.getAll()) {
+    if (isPartitionOwnedByUser(row.partition_key, userId)) await projections.delete(row.key);
   }
   const manifests = await tx.objectStore("offline_capability_manifest").getAll();
   for (const m of manifests) {

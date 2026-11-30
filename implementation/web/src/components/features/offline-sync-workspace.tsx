@@ -41,8 +41,8 @@ const OFFLINE_DRAFT_QUERY = (userId: number) => ["offline-money-drafts", userId]
 const SYNC_COMMANDS_QUERY = (userId: number, workspaceId: number) => ["offline-sync-commands", userId, workspaceId] as const;
 
 const STATUS: Record<OfflineDraftState, { label: string; tone: "success" | "warning" | "danger" | "accent" | "neutral" }> = {
-  queued: { label: "Queued", tone: "warning" },
-  syncing: { label: "Syncing", tone: "accent" },
+  queued: { label: "Pending sync", tone: "warning" },
+  syncing: { label: "Pending sync", tone: "accent" },
   needs_review: { label: "Needs review", tone: "danger" },
   failed_permanent: { label: "Could not sync", tone: "danger" },
   synced: { label: "Saved to Rekordly", tone: "success" },
@@ -53,8 +53,8 @@ const COMMAND_STATUS: Record<
   { label: string; tone: "success" | "warning" | "danger" | "accent" | "neutral" }
 > = {
   local_draft: { label: "Local draft", tone: "neutral" },
-  queued: { label: "Queued", tone: "warning" },
-  syncing: { label: "Syncing", tone: "accent" },
+  queued: { label: "Pending sync", tone: "warning" },
+  syncing: { label: "Pending sync", tone: "accent" },
   confirmed: { label: "Synced", tone: "success" },
   needs_review: { label: "Needs review", tone: "danger" },
   failed_permanent: { label: "Failed", tone: "danger" },
@@ -114,9 +114,9 @@ function CommandRow({
         <p className="mt-0.5 text-[12px] text-muted">
           Created {new Date(cmd.created_at_local).toLocaleString()} · attempts: {cmd.attempt_count}
         </p>
-        {cmd.conflict_code ? (
+        {cmd.conflict_code || cmd.last_safe_error ? (
           <p className="mt-1 text-[12px] font-medium text-danger">
-            {cmd.conflict_code}: {cmd.last_safe_error || "Review required before resubmitting."}
+            {cmd.conflict_code ? `${cmd.conflict_code}: ` : ""}{cmd.last_safe_error || "Review required before resubmitting."}
           </p>
         ) : null}
       </div>
@@ -146,18 +146,21 @@ export function OfflineSyncWorkspace() {
     queryKey: userId ? OFFLINE_DRAFT_QUERY(userId) : ["offline-money-drafts", "none"],
     queryFn: () => listOfflineMoneyDrafts(userId!),
     enabled: userId !== undefined,
+    networkMode: "always",
   });
 
   const commandsQuery = useQuery({
     queryKey: userId && workspaceId ? SYNC_COMMANDS_QUERY(userId, workspaceId) : ["offline-sync-commands", "none"],
     queryFn: () => listPartitionCommands(buildPartitionKey(userId!, workspaceId!)),
     enabled: userId !== undefined && workspaceId !== undefined,
+    networkMode: "always",
   });
 
   const draftsQuery = useQuery({
     queryKey: userId && workspaceId ? ["offline-local-drafts", userId, workspaceId] : ["offline-local-drafts", "none"],
     queryFn: () => listPartitionDrafts(buildPartitionKey(userId!, workspaceId!)),
     enabled: userId !== undefined && workspaceId !== undefined,
+    networkMode: "always",
   });
 
   const manifestQuery = useQuery({
@@ -222,7 +225,7 @@ export function OfflineSyncWorkspace() {
     const syncWhenOnline = () => {
       setIsOnline(true);
       refresh();
-      void sync.mutateAsync();
+      sync.mutate();
     };
     const setOffline = () => setIsOnline(false);
     window.addEventListener("online", syncWhenOnline);
