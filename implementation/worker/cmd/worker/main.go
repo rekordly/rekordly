@@ -46,10 +46,11 @@ type transactionalEmailJob struct {
 }
 
 type worker struct {
-	pool   *pgxpool.Pool
-	cfg    config.Config
-	mailer *mail.Client
-	logger *slog.Logger
+	pool     *pgxpool.Pool
+	cfg      config.Config
+	mailer   *mail.Client
+	logger   *slog.Logger
+	registry *JobRegistry
 }
 
 func main() {
@@ -96,6 +97,8 @@ func main() {
 		os.Exit(1)
 	}
 	runner := &worker{pool: pool, cfg: cfg, mailer: mailer, logger: logger}
+	runner.registry = registerDefaultJobHandlers(runner)
+	outboxExact, outboxPrefix, bp12Count := runner.registry.Counts()
 	var wait sync.WaitGroup
 	for range 3 {
 		wait.Add(1)
@@ -117,7 +120,7 @@ func main() {
 		defer wait.Done()
 		runner.runNotificationDispatcher(ctx)
 	}()
-	logger.Info("worker started", "environment", cfg.Environment, "concurrency", 6)
+	logger.Info("worker started", "environment", cfg.Environment, "concurrency", 6, "outbox_handlers", outboxExact, "outbox_prefixes", outboxPrefix, "bp12_handlers", bp12Count)
 	<-ctx.Done()
 	wait.Wait()
 	logger.Info("worker stopped")
@@ -171,29 +174,12 @@ func (worker *worker) claim(ctx context.Context) (job, error) {
 }
 
 func (worker *worker) process(ctx context.Context, claimed job) error {
-	switch claimed.JobType {
-	case "send_auth_otp":
-		return worker.sendOTP(ctx, claimed)
-	case "send_auth_magic_link", "prepare_password_reset":
-		return worker.sendMagicLink(ctx, claimed)
-	case "security_session_replay", "security_sessions_revoked":
-		return worker.sendSecurityNotice(ctx, claimed)
-	case "onboarding_welcome":
-		return worker.sendOnboardingWelcome(ctx, claimed)
-	case "send_transactional_email":
-		return worker.sendTransactionalEmail(ctx, claimed)
-	default:
-		// Domain projection/audit events (e.g. money_record_*, mixed_money_group_*)
-		// are acknowledged as completed rather than dead-lettered as unsupported.
-		if strings.HasPrefix(claimed.JobType, "money_record_") ||
-			strings.HasPrefix(claimed.JobType, "mixed_money_group_") ||
-			strings.HasPrefix(claimed.JobType, "workspace_") {
-			_, err := worker.pool.Exec(ctx, `UPDATE outbox_jobs SET status = 'completed', completed_at = now(), locked_at = NULL, locked_by = NULL, updated_at = now() WHERE id = $1`, claimed.ID)
-			return err
-		}
-		_, err := worker.pool.Exec(ctx, `UPDATE outbox_jobs SET status = 'failed', attempts = 3, locked_at = NULL, locked_by = NULL, last_error_class = 'unsupported_job', updated_at = now() WHERE id = $1`, claimed.ID)
-		return err
+	err := worker.registry.DispatchOutbox(ctx, claimed)
+	if errors.Is(err, ErrUnsupportedOutboxJob) {
+		_, execErr := worker.pool.Exec(ctx, `UPDATE outbox_jobs SET status = 'failed', attempts = 3, locked_at = NULL, locked_by = NULL, last_error_class = 'unsupported_job', updated_at = now() WHERE id = $1`, claimed.ID)
+		return execErr
 	}
+	return err
 }
 
 func (worker *worker) sendTransactionalEmail(ctx context.Context, claimed job) error {
@@ -507,37 +493,7 @@ func (w *worker) claimBlueprint12Job(ctx context.Context, workerID string) (bp12
 }
 
 func (w *worker) processBlueprint12Job(ctx context.Context, j bp12Job) error {
-	switch j.JobType {
-	case "automation_evaluate", "document_delivery_retry", "domain_verification_poll", "reconciliation_run", "report_export":
-		return nil
-	case "billing_release_expired_reservations":
-		_, err := w.pool.Exec(ctx, `
-			WITH exp AS (
-				UPDATE usage_reservations
-				SET status = 'expired', settled_at = now(), terminal_reason = 'expired'
-				WHERE status = 'reserved' AND expires_at < now()
-				RETURNING usage_counter_id, units
-			)
-			UPDATE usage_counters uc
-			SET reserved = GREATEST(uc.reserved - exp.units, 0), updated_at = now()
-			FROM exp WHERE uc.id = exp.usage_counter_id`)
-		return err
-	case "billing_expire_beta_grants", "billing_reconcile_subscriptions", "billing_storefront_grace_check":
-		return nil
-	case "bp14_expire_shares":
-		_, err := w.pool.Exec(ctx, `UPDATE share_grants SET revoked_at = now() WHERE revoked_at IS NULL AND expires_at < now()`)
-		return err
-	case "bp14_send_email":
-		var payload transactionalEmailJob
-		if err := json.Unmarshal(j.Payload, &payload); err == nil && strings.TrimSpace(payload.To) != "" && strings.TrimSpace(payload.Subject) != "" {
-			return w.sendRich(ctx, strings.TrimSpace(payload.To), strings.TrimSpace(payload.Subject), payload.TextBody, payload.HTMLBody)
-		}
-		return nil
-	case "bp14_project_outbox", "bp14_render_pdf", "bp14_delete_asset", "bp14_storage_reconcile":
-		return nil
-	default:
-		return fmt.Errorf("job_type %s requires api-context execution", j.JobType)
-	}
+	return w.registry.DispatchBP12(ctx, j)
 }
 
 func (w *worker) finishBlueprint12Job(_ context.Context, workerID string, j bp12Job, execErr error) {
