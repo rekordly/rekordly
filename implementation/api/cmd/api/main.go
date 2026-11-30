@@ -17,11 +17,13 @@ import (
 	"github.com/rekordly/rekordly-api/internal/config"
 	"github.com/rekordly/rekordly-api/internal/crypto"
 	"github.com/rekordly/rekordly-api/internal/database"
+	"github.com/rekordly/rekordly-api/internal/exports"
 	"github.com/rekordly/rekordly-api/internal/finance"
 	"github.com/rekordly/rekordly-api/internal/notify"
 	"github.com/rekordly/rekordly-api/internal/payments"
 	"github.com/rekordly/rekordly-api/internal/server"
 	"github.com/rekordly/rekordly-api/internal/shipping"
+	"github.com/rekordly/rekordly-api/internal/storage"
 )
 
 func main() {
@@ -67,6 +69,12 @@ func main() {
 	deepseekProvider := ai.NewDeepSeekProvider(cfg.DeepSeekAPIKey, cfg.DeepSeekModel, aiTimeout)
 	zaiProvider := ai.NewZAIProvider(cfg.ZAIAPIKey, cfg.ZAIModel, aiTimeout)
 	openaiProvider := ai.NewOpenAIProvider(cfg.OpenAIAPIKey, cfg.OpenAIModel, aiTimeout)
+	aiRegistry := ai.NewProviderRegistry()
+	aiRegistry.Register("gemini", geminiProvider)
+	aiRegistry.Register("deepseek", deepseekProvider)
+	aiRegistry.Register("zai", zaiProvider)
+	aiRegistry.Register("openai", openaiProvider)
+
 	var primaryAI, fallbackAI ai.MoneyDraftProvider = geminiProvider, deepseekProvider
 	if cfg.AIDefaultProvider == "deepseek" {
 		primaryAI, fallbackAI = deepseekProvider, geminiProvider
@@ -77,13 +85,19 @@ func main() {
 	}
 	aiOrch := ai.NewOrchestrator(primaryAI, fallbackAI, aiTimeout, cfg.AIMaxInputChars, cfg.AIMaxOutputTokens).
 		WithRoutes(map[string][]ai.MoneyDraftProvider{
-			"fast":     {zaiProvider, deepseekProvider, openaiProvider, geminiProvider},
-			"smart":    {geminiProvider, openaiProvider, deepseekProvider, zaiProvider},
-			"zai":      {zaiProvider, geminiProvider},
-			"deepseek": {deepseekProvider, geminiProvider},
-			"openai":   {openaiProvider, geminiProvider},
-			"gemini":   {geminiProvider, zaiProvider},
+			"fast":     aiRegistry.Chain("zai", "deepseek", "openai", "gemini"),
+			"smart":    aiRegistry.Chain("gemini", "openai", "deepseek", "zai"),
+			"zai":      aiRegistry.Chain("zai", "gemini"),
+			"deepseek": aiRegistry.Chain("deepseek", "gemini"),
+			"openai":   aiRegistry.Chain("openai", "gemini"),
+			"gemini":   aiRegistry.Chain("gemini", "zai"),
 		})
+
+	storageRegistry := storage.NewRegistry()
+	storageRegistry.Register("r2", storage.NewS3ConfigStore("cloudflare_r2", os.Getenv("R2_ENDPOINT"), os.Getenv("R2_BUCKET"), os.Getenv("R2_ACCESS_KEY_ID")))
+	storageRegistry.Register("local", storage.NewLocalStore("/tmp/rekordly-uploads", cfg.PublicAPIBaseURL+"/uploads"))
+
+	exporterRegistry := exports.NewRegistry(exports.NewCSVExporter(), exports.NewJSONExporter())
 
 	paystack := billing.NewPaystackProvider(cfg.PaystackSecretKey, cfg.PaystackWebhookSecret, cfg.PaystackBaseURL, 15*time.Second)
 	billingRegistry := billing.NewRegistry()
@@ -121,6 +135,9 @@ func main() {
 			APISecret: cfg.CloudinaryAPISecret,
 		}),
 		finance.WithAIOrchestrator(aiOrch),
+		finance.WithAIRegistry(aiRegistry),
+		finance.WithStorageRegistry(storageRegistry),
+		finance.WithExporterRegistry(exporterRegistry),
 		finance.WithPaymentProvider(paystack),
 		finance.WithBillingRegistry(billingRegistry),
 		finance.WithPaymentRegistry(paymentRegistry),

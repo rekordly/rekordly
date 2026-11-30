@@ -12,10 +12,12 @@ import (
 )
 
 func (h *Handler) RegisterBlueprint14Routes(publicV1, protected *gin.RouterGroup) {
-	// Public Guest Portal & Email Webhook
+	// Public Guest Portal & Email/WhatsApp Webhooks
 	publicV1.GET("/s/:opaqueToken", h.getGuestSharePortal)
 	publicV1.POST("/s/:opaqueToken/commands/create-download", h.downloadGuestSharedArtifact)
 	publicV1.POST("/webhooks/resend", h.resendEmailWebhook)
+	publicV1.GET("/webhooks/whatsapp", h.verifyWhatsAppWebhook)
+	publicV1.POST("/webhooks/whatsapp", h.handleWhatsAppWebhook)
 
 	// User Notifications & Preferences
 	me := protected.Group("/me")
@@ -31,6 +33,7 @@ func (h *Handler) RegisterBlueprint14Routes(publicV1, protected *gin.RouterGroup
 		me.POST("/push-endpoints", h.registerPushEndpoint)
 		me.GET("/push-endpoints", h.listPushEndpoints)
 		me.DELETE("/push-endpoints/:id", h.deletePushEndpoint)
+		me.POST("/whatsapp/link-code", h.createWhatsAppLinkCode)
 	}
 	protected.GET("/notifications/channels", h.getNotificationChannelsStatus)
 	protected.GET("/system/providers", h.getSystemProvidersStatus)

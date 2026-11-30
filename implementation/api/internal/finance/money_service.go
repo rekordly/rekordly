@@ -15,9 +15,11 @@ import (
 	"github.com/rekordly/rekordly-api/internal/cache"
 	"github.com/rekordly/rekordly-api/internal/crypto"
 	"github.com/rekordly/rekordly-api/internal/db"
+	"github.com/rekordly/rekordly-api/internal/exports"
 	"github.com/rekordly/rekordly-api/internal/notify"
 	"github.com/rekordly/rekordly-api/internal/payments"
 	"github.com/rekordly/rekordly-api/internal/shipping"
+	"github.com/rekordly/rekordly-api/internal/storage"
 )
 
 var (
@@ -55,6 +57,9 @@ type Service struct {
 	billingRegistry            *billing.Registry
 	paymentRegistry            *payments.Registry
 	shippingRegistry           *shipping.Registry
+	aiRegistry                 *ai.ProviderRegistry
+	storageRegistry            *storage.Registry
+	exporterRegistry           *exports.Registry
 }
 
 type ServiceOption func(*Service)
@@ -101,6 +106,18 @@ func WithShippingRegistry(reg *shipping.Registry) ServiceOption {
 	}
 }
 
+func WithAIRegistry(reg *ai.ProviderRegistry) ServiceOption {
+	return func(service *Service) { service.aiRegistry = reg }
+}
+
+func WithStorageRegistry(reg *storage.Registry) ServiceOption {
+	return func(service *Service) { service.storageRegistry = reg }
+}
+
+func WithExporterRegistry(reg *exports.Registry) ServiceOption {
+	return func(service *Service) { service.exporterRegistry = reg }
+}
+
 // GetSystemProvidersStatus returns active plugin status across all pluggable backend registries.
 func (s *Service) GetSystemProvidersStatus() map[string]any {
 	var billingStatuses []billing.GatewayStatus
@@ -115,11 +132,26 @@ func (s *Service) GetSystemProvidersStatus() map[string]any {
 	if s.shippingRegistry != nil {
 		shippingStatuses = s.shippingRegistry.Statuses()
 	}
+	var aiStatuses []ai.ProviderStatus
+	if s.aiRegistry != nil {
+		aiStatuses = s.aiRegistry.Statuses()
+	}
+	var storageStatuses []storage.StoreStatus
+	if s.storageRegistry != nil {
+		storageStatuses = s.storageRegistry.Statuses()
+	}
+	var exportStatuses []exports.FormatStatus
+	if s.exporterRegistry != nil {
+		exportStatuses = s.exporterRegistry.Statuses()
+	}
 	return map[string]any{
 		"notifications":       s.GetNotificationChannelsStatus(),
 		"billing_gateways":    billingStatuses,
 		"storefront_payments": paymentStatuses,
 		"shipping_couriers":   shippingStatuses,
+		"ai_providers":        aiStatuses,
+		"object_storage":      storageStatuses,
+		"report_exporters":    exportStatuses,
 	}
 }
 
