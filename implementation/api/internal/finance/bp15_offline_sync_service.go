@@ -254,6 +254,36 @@ func (s *Service) GetOfflineCapabilities(ctx context.Context, wsCtx WorkspaceCon
 			SchemaVersions: []int32{1},
 			MaxAgeHours:    168,
 		},
+		"transaction.create": {
+			Mode:               confirmMode,
+			SchemaVersions:     []int32{1},
+			MaxAgeHours:        72,
+			RequiredPermission: "money.create",
+		},
+		"catalogue.product.create": {
+			Mode:               confirmMode,
+			SchemaVersions:     []int32{1},
+			MaxAgeHours:        168,
+			RequiredPermission: "inventory.manage",
+		},
+		"counterparty.create": {
+			Mode:               confirmMode,
+			SchemaVersions:     []int32{1},
+			MaxAgeHours:        168,
+			RequiredPermission: "money.create",
+		},
+		"sale.create": {
+			Mode:               confirmMode,
+			SchemaVersions:     []int32{1},
+			MaxAgeHours:        72,
+			RequiredPermission: "sales.create",
+		},
+		"invoice.create": {
+			Mode:               confirmMode,
+			SchemaVersions:     []int32{1},
+			MaxAgeHours:        72,
+			RequiredPermission: "sales.create",
+		},
 		"payment.allocate": {
 			Mode:           "draft_review_only",
 			SchemaVersions: []int32{1},
@@ -643,64 +673,22 @@ func (s *Service) processSingleSyncCommand(
 			nil, []string{"export_intent", "discard_local_intent"}, nil, 403)
 	}
 
-	// 7. Execute allowlisted domain command.
-	switch cmdType {
-	case "money_draft.create":
-		var in MoneyRecordDraftInput
-		if err := json.Unmarshal(cmd.Payload, &in); err != nil {
-			return s.finalizeReceiptConflict(ctx, wsCtx, receipt, installID, started,
-				"failed_permanent", "INVALID_PAYLOAD",
-				"Invalid money draft payload.", nil, []string{"save_draft", "discard_local_intent"}, nil, 400)
-		}
-		in.ClientCommandID = clientCmdID
-		in.EntryMethod = "offline"
-		draft, err := s.CreateMoneyRecordDraft(ctx, wsCtx.WorkspaceID, wsCtx.UserID, wsCtx.Kind, in)
-		if err != nil {
-			return s.mapDomainErrorToReceipt(ctx, wsCtx, receipt, installID, started, err)
-		}
-		resBytes, _ := json.Marshal(draft)
-		mappings := map[string]string{clientCmdID: strconv.FormatInt(draft.ID, 10)}
-		return s.finalizeReceiptConfirmed(ctx, wsCtx, receipt, installID, started,
-			"money_record_draft", strconv.FormatInt(draft.ID, 10), strconv.FormatInt(int64(draft.Version), 10), mappings, resBytes)
-
-	case "money_entry.confirm":
-		var in ConfirmMoneyRecordInput
-		if err := json.Unmarshal(cmd.Payload, &in); err != nil {
-			return s.finalizeReceiptConflict(ctx, wsCtx, receipt, installID, started,
-				"failed_permanent", "INVALID_PAYLOAD",
-				"Invalid money entry confirmation payload.", nil, []string{"save_draft", "discard_local_intent"}, nil, 400)
-		}
-		confirmed, err := s.ConfirmMoneyRecord(ctx, wsCtx.WorkspaceID, wsCtx.UserID, wsCtx.Kind, idempKey, in)
-		if err != nil {
-			return s.mapDomainErrorToReceipt(ctx, wsCtx, receipt, installID, started, err)
-		}
-		resBytes, _ := json.Marshal(confirmed)
-		mappings := map[string]string{clientCmdID: strconv.FormatInt(confirmed.Record.ID, 10)}
-		return s.finalizeReceiptConfirmed(ctx, wsCtx, receipt, installID, started,
-			"money_record", strconv.FormatInt(confirmed.Record.ID, 10), strconv.FormatInt(confirmed.Record.SyncVersion, 10), mappings, resBytes)
-
-	case "notification.mark_read":
-		var in struct {
-			NotificationID int64 `json:"notification_id"`
-		}
-		if err := json.Unmarshal(cmd.Payload, &in); err != nil || in.NotificationID <= 0 {
-			return s.finalizeReceiptConflict(ctx, wsCtx, receipt, installID, started,
-				"failed_permanent", "INVALID_PAYLOAD",
-				"notification_id is required.", nil, []string{"discard_local_intent"}, nil, 400)
-		}
-		n, err := s.MarkMeNotificationRead(ctx, wsCtx.UserID, in.NotificationID)
-		if err != nil {
-			return s.mapDomainErrorToReceipt(ctx, wsCtx, receipt, installID, started, err)
-		}
-		resBytes, _ := json.Marshal(n)
-		return s.finalizeReceiptConfirmed(ctx, wsCtx, receipt, installID, started,
-			"notification", strconv.FormatInt(n.ID, 10), "1", nil, resBytes)
-
-	default:
+	// 7. Execute allowlisted domain command via pluggable SyncCommandRegistry.
+	handler, ok := s.effectiveSyncCommandRegistry().Get(cmdType)
+	if !ok {
 		return s.finalizeReceiptConflict(ctx, wsCtx, receipt, installID, started,
 			"needs_review", "OFFLINE_COMMAND_NOT_ALLOWED",
 			"Unsupported offline command type.", nil, []string{"export_intent", "discard_local_intent"}, nil, 400)
 	}
+	return handler(ctx, s, SyncCommandExecContext{
+		WorkspaceCtx:    wsCtx,
+		Receipt:         receipt,
+		InstallID:       installID,
+		ClientCommandID: clientCmdID,
+		IdempotencyKey:  idempKey,
+		Started:         started,
+		Payload:         cmd.Payload,
+	})
 }
 
 func (s *Service) mapDomainErrorToReceipt(

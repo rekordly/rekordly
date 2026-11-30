@@ -60,6 +60,8 @@ type Service struct {
 	aiRegistry                 *ai.ProviderRegistry
 	storageRegistry            *storage.Registry
 	exporterRegistry           *exports.Registry
+	changeBroker               *changeBroker
+	syncCommandRegistry        *SyncCommandRegistry
 }
 
 type ServiceOption func(*Service)

@@ -13,6 +13,8 @@ func (h *Handler) RegisterBlueprint15Routes(protected *gin.RouterGroup) {
 	protected.POST("/sync/sessions/:sessionId/commands/complete", h.completeSyncSession)
 	protected.POST("/sync/commands:batch", h.processSyncCommandBatch)
 	protected.GET("/sync/commands/:clientCommandId", h.getSyncCommandStatus)
+	protected.GET("/sync/changes", h.listWorkspaceChanges)
+	protected.GET("/sync/stream", h.streamWorkspaceChanges)
 	protected.GET("/idempotency/:key", h.getIdempotencyRecord)
 }
 
