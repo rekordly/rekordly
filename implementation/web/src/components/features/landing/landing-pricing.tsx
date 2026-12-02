@@ -28,13 +28,15 @@ function points(plan: PlanVersion) {
   ].filter((item): item is string => Boolean(item)).slice(0, 4);
 }
 
-export function LandingPricing() {
+export function LandingPricing({ initialPlans = [] }: { initialPlans?: PlanVersion[] }) {
   const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
   const catalogue = useQuery({
     queryKey: [...billingKeys.plans("account"), "landing"],
     queryFn: () => billingApi.listPlans(catalogueFilter),
     staleTime: 5 * 60_000,
     retry: false,
+    // Server-fetched plans render immediately; the browser refresh is optional.
+    initialData: initialPlans.length > 0 ? initialPlans : undefined,
   });
   const all = (catalogue.data ?? []).filter((plan) => plan.is_available !== false);
   const monthlyByTier = new Map(all.filter((plan) => plan.billing_interval === "monthly").map((plan) => [tierOf(plan), plan]));
@@ -62,12 +64,12 @@ export function LandingPricing() {
         </div>
       </div>
 
-      {catalogue.isPending ? (
+      {catalogue.isPending && initialPlans.length === 0 ? (
         <div role="status" aria-label="Loading plans" className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[0, 1, 2, 3].map((item) => <div key={item} className="h-80 animate-pulse rounded-3xl bg-surface-secondary" />)}
         </div>
       ) : null}
-      {catalogue.isError || (catalogue.isSuccess && plans.length === 0) ? (
+      {plans.length === 0 && (catalogue.isError || catalogue.isSuccess) ? (
         <p className="mt-10 text-center text-muted">Pricing is loading slowly. <Link href="/login" className="font-semibold text-primary underline">Start free</Link> and choose a plan inside.</p>
       ) : null}
 
@@ -78,12 +80,12 @@ export function LandingPricing() {
           return (
             <article
               key={plan.id}
-              className={`relative flex flex-col overflow-hidden rounded-2xl p-7 transition-transform hover:-translate-y-1 ${popular ? "dark bg-[#0e131d] text-foreground ring-1 ring-white/10" : "border border-border bg-surface"}`}
+              className={`relative flex flex-col overflow-hidden rounded-2xl p-7 transition-transform hover:-translate-y-1 ${popular ? "dark bg-[#06150b] text-foreground ring-1 ring-white/10" : "border border-border bg-surface"}`}
             >
-              {popular ? <div aria-hidden="true" className="absolute -top-24 left-1/2 h-48 w-64 -translate-x-1/2 rounded-full bg-[#2d4f86]/50 blur-3xl" /> : null}
+              {popular ? <div aria-hidden="true" className="absolute -top-24 left-1/2 h-48 w-64 -translate-x-1/2 rounded-full bg-primary/35 blur-3xl" /> : null}
               <div className="relative flex items-center justify-between gap-2">
                 <h3 className={`text-[18px] font-medium ${popular ? "text-white" : ""}`}>{planName(plan)}</h3>
-                {popular ? <span className="rounded-md bg-white px-2 py-0.5 text-[10.5px] font-semibold tracking-[0.06em] text-[#0b1220]">POPULAR</span> : null}
+                {popular ? <span className="rounded-md bg-secondary px-2 py-0.5 text-[10.5px] font-semibold tracking-[0.06em] text-white">POPULAR</span> : null}
               </div>
               <p className={`relative mt-5 flex items-baseline gap-1 ${popular ? "text-white" : ""}`}>
                 <span className="text-[44px] leading-none font-medium tracking-[-0.04em] tabular-nums">{formatMinorAmount(plan.price_minor, plan.currency, 0)}</span>
@@ -96,7 +98,7 @@ export function LandingPricing() {
               <ul className="relative mt-5 space-y-2.5">
                 {points(plan).map((point) => (
                   <li key={point} className={`flex items-start gap-2.5 text-[13.5px] ${popular ? "text-white/85" : ""}`}>
-                    <Check size={15} className={`mt-0.5 shrink-0 ${popular ? "text-white" : "text-primary"}`} weight="bold" />
+                    <Check size={15} className="mt-0.5 shrink-0 text-primary" weight="bold" />
                     {point}
                   </li>
                 ))}
@@ -104,7 +106,7 @@ export function LandingPricing() {
               <div className="relative mt-auto pt-7">
                 <Link
                   href="/login"
-                  className={`flex h-11 items-center justify-center gap-1.5 rounded-[10px] text-[14px] font-medium transition-colors ${popular ? "bg-white text-[#0b1220] hover:bg-white/90" : "bg-foreground text-background hover:opacity-90"}`}
+                  className={`flex h-11 items-center justify-center gap-1.5 rounded-[10px] text-[14px] font-medium transition-colors ${popular ? "bg-primary text-white hover:bg-primary-hover" : "bg-foreground text-background hover:opacity-90"}`}
                 >
                   {free ? "Start free" : "Get started"} <ArrowUpRight size={15} weight="bold" />
                 </Link>

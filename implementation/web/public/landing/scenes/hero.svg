@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
 <defs>
-<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d4f86"/><stop offset="0.7" stop-color="#14223f"/><stop offset="1" stop-color="#0a1120"/></linearGradient>
-<radialGradient id="glow" cx="0.55" cy="0.64" r="0.35"><stop offset="0" stop-color="#e8743b" stop-opacity="0.85"/><stop offset="0.5" stop-color="#e8743b" stop-opacity="0.25"/><stop offset="1" stop-color="#e8743b" stop-opacity="0"/></radialGradient>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f6a22"/><stop offset="0.65" stop-color="#063d18"/><stop offset="1" stop-color="#03160a"/></linearGradient>
+<radialGradient id="glow" cx="0.55" cy="0.64" r="0.36"><stop offset="0" stop-color="#fa8901" stop-opacity="0.9"/><stop offset="0.45" stop-color="#fa8901" stop-opacity="0.28"/><stop offset="1" stop-color="#fa8901" stop-opacity="0"/></radialGradient>
 <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.06 0"/></filter>
 </defs>
 <rect width="1600" height="900" fill="url(#sky)"/>
 <rect width="1600" height="900" fill="url(#glow)"/>
-<polygon points="0,900 0,468 200,489 400,523 600,521 800,485 1000,468 1200,495 1400,526 1600,516 1600,900" fill="#1b2f57" opacity="0.9"/>
-<polygon points="0,900 0,580 200,613 400,580 600,529 800,535 1000,589 1200,612 1400,570 1600,525 1600,900" fill="#132341" opacity="0.95"/>
-<polygon points="0,900 0,671 200,629 400,615 600,650 800,682 1000,665 1200,623 1400,618 1600,657 1600,900" fill="#0b1528" opacity="1"/>
+<polygon points="0,900 0,468 200,489 400,523 600,521 800,485 1000,468 1200,495 1400,526 1600,516 1600,900" fill="#0a4a18" opacity="0.9"/>
+<polygon points="0,900 0,580 200,613 400,580 600,529 800,535 1000,589 1200,612 1400,570 1600,525 1600,900" fill="#063414" opacity="0.95"/>
+<polygon points="0,900 0,671 200,629 400,615 600,650 800,682 1000,665 1200,623 1400,618 1600,657 1600,900" fill="#03200c" opacity="1"/>
 <rect width="1600" height="900" filter="url(#grain)"/>
 </svg>

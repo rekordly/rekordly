@@ -28,7 +28,7 @@ export function Scene({ src, alt = "", className = "", children, priority = fals
   );
 }
 
-const glass = "rounded-[22px] border border-white/12 bg-[#0c1426]/55 text-white shadow-[0_24px_60px_-20px_rgba(0,0,0,0.6)] backdrop-blur-xl";
+const glass = "rounded-[22px] border border-white/12 bg-[#04170b]/55 text-white shadow-[0_24px_60px_-20px_rgba(0,0,0,0.6)] backdrop-blur-xl";
 
 /* ---------------------------- small feature widgets --------------------------- */
 
@@ -97,7 +97,7 @@ export function WeekSalesWidget() {
       </div>
       <div className="mt-4 grid grid-cols-4 gap-1 rounded-xl bg-white/10 p-1 text-center text-[12px]">
         {["1W", "1M", "3M", "1Y"].map((period, index) => (
-          <span key={period} className={`rounded-lg py-1.5 ${index === 0 ? "bg-white text-[#0c1426]" : "text-white/70"}`}>{period}</span>
+          <span key={period} className={`rounded-lg py-1.5 ${index === 0 ? "bg-white text-[#04170b]" : "text-white/70"}`}>{period}</span>
         ))}
       </div>
       <p className="mt-5 text-[12px] text-white/60">This week</p>
@@ -129,8 +129,8 @@ export function DocumentFlowWidget() {
       <p className="mt-1 text-[36px] leading-none font-medium tracking-[-0.03em]">₦450,000</p>
       <div className="mt-6 space-y-2">
         {steps.map(([kind, number, status], index) => (
-          <div key={kind} className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] ${index === 2 ? "bg-white text-[#0c1426]" : "bg-white/10"}`}>
-            <span className="font-medium">{kind} <span className={index === 2 ? "text-[#0c1426]/55" : "text-white/50"}>{number}</span></span>
+          <div key={kind} className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13px] ${index === 2 ? "bg-white text-[#04170b]" : "bg-white/10"}`}>
+            <span className="font-medium">{kind} <span className={index === 2 ? "text-[#04170b]/55" : "text-white/50"}>{number}</span></span>
             <span className="text-[12px]">{status}</span>
           </div>
         ))}

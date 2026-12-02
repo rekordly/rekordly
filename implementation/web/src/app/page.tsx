@@ -17,6 +17,7 @@ import {
   WeekSalesWidget,
 } from "@/components/features/landing/scenes";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import type { PlanVersion } from "@/types/billing";
 
 export const metadata: Metadata = {
   title: "Rekordly | Know where your money goes",
@@ -54,9 +55,9 @@ const testimonials = [
 ];
 
 const stats = [
-  { value: 100, suffix: "", lead: "Free records every month,", tail: "so you can start today and only pay when you outgrow it." },
-  { value: 60, suffix: "s", lead: "To set up your space.", tail: "Tell us what you do and Rekordly switches on only what you need." },
-  { value: 4, suffix: "", lead: "Ways to record:", tail: "type it to AI, ring it up at the till, fill a form, or import a file." },
+  { value: 100, suffix: "", text: "Free records every month on the Free plan, with no card needed.", emphasis: "Start today, pay only when you outgrow it." },
+  { value: 60, suffix: "s", text: "Tell us what you do and Rekordly switches on", emphasis: "only the features your business needs." },
+  { value: 4, suffix: "", text: "Type it to AI, ring it up at the till, fill a form, or import a file.", emphasis: "Record it whichever way is fastest." },
 ];
 
 const shifts = [
@@ -127,7 +128,7 @@ function QuoteCard({ quote, name, role }: (typeof testimonials)[number]) {
       <blockquote className="text-[15.5px] leading-relaxed">“{quote}”</blockquote>
       <figcaption className="mt-6 flex items-center gap-3">
         {/* Placeholder avatar: replace with the customer's photo (square, 160×160). */}
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#2d4f86] to-[#e8743b] text-[13px] font-medium text-white" aria-hidden="true">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#0f6a22] to-[#fa8901] text-[13px] font-medium text-white" aria-hidden="true">
           {role.charAt(0)}
         </span>
         <span>
@@ -139,7 +140,24 @@ function QuoteCard({ quote, name, role }: (typeof testimonials)[number]) {
   );
 }
 
-export default function HomePage() {
+/**
+ * Plans are fetched on the server so pricing shows even when the browser can't
+ * reach the API directly (e.g. a dev server on another port, or CORS). Cached 5 minutes.
+ */
+async function loadPlans(): Promise<PlanVersion[]> {
+  const base = (process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
+  try {
+    const response = await fetch(`${base}/api/v1/plans?subject_type=account&is_addon=false`, { next: { revalidate: 300 } });
+    if (!response.ok) return [];
+    const body = (await response.json()) as { data?: PlanVersion[] };
+    return body.data ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export default async function HomePage() {
+  const plans = await loadPlans();
   const showTestimonials = TESTIMONIALS_READY || process.env.NODE_ENV !== "production";
   const columns = [testimonials.slice(0, 3), testimonials.slice(3, 6), testimonials.slice(6, 9)];
 
@@ -176,7 +194,7 @@ export default function HomePage() {
               </p>
             </Reveal>
             <Reveal delay={800}>
-              <Link href="/login" className={`${button} mt-8 bg-white text-[#0b1220] shadow-lg hover:bg-white/90`}>Start for free</Link>
+              <Link href="/login" className={`${button} mt-8 bg-primary text-white shadow-[0_8px_30px_-6px_rgba(0,158,16,0.6)] hover:bg-primary-hover`}>Start for free</Link>
             </Reveal>
           </div>
           <a href="#benefits" className="absolute bottom-6 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 text-[13px] text-white/70 transition-colors hover:text-white">
@@ -189,18 +207,19 @@ export default function HomePage() {
         {/* --------------------------------- Stats --------------------------------- */}
         <section id="benefits" aria-labelledby="stats-heading" className={`${wrap} ${section} scroll-mt-4`}>
           <Reveal>
-            <h2 id="stats-heading" className={heading}>
-              The way Nigerian businesses keep records is changing.
-              <span className="block text-muted">Most are still writing in notebooks.</span>
+            <h2 id="stats-heading" className={`mx-auto max-w-3xl text-center ${heading}`}>
+              The way Nigerian businesses keep records is changing. <span className="text-muted">Most are still writing in notebooks.</span>
             </h2>
           </Reveal>
-          <div className="mt-16 grid gap-12 sm:grid-cols-3 sm:gap-8">
+          <div className="mx-auto mt-16 grid max-w-5xl items-start gap-5 md:grid-cols-3">
             {stats.map((stat, index) => (
-              <Reveal key={stat.lead} delay={index * 120} className="border-t border-border pt-8">
-                <p className="text-[56px] leading-none font-medium tracking-[-0.04em]"><CountUp value={stat.value} suffix={stat.suffix} /></p>
-                <p className="mt-6 max-w-xs text-[16px] leading-relaxed text-muted">
-                  <span className="text-foreground">{stat.lead}</span> {stat.tail}
-                </p>
+              <Reveal key={stat.emphasis} delay={index * 120} className={index === 1 ? "md:mt-16" : ""}>
+                <article className="flex min-h-[340px] flex-col justify-between rounded-2xl border border-border bg-surface p-8 sm:min-h-[400px]">
+                  <p className="text-[48px] leading-none font-normal tracking-[-0.03em] sm:text-[56px]"><CountUp value={stat.value} suffix={stat.suffix} /></p>
+                  <p className="mt-10 text-[16px] leading-relaxed text-muted">
+                    {stat.text} <span className="text-foreground">{stat.emphasis}</span>
+                  </p>
+                </article>
               </Reveal>
             ))}
           </div>
@@ -226,18 +245,22 @@ export default function HomePage() {
           <div className={`${wrap} ${section}`}>
             <h2 id="showcase-heading" className="sr-only">Built for every part of the day</h2>
             <Head label="Built for every part of the day" lines={["One app that handles", "everything your business records."]} />
-            <div className="mt-16 space-y-20 sm:space-y-28">
+            {/* Cards stick and stack on top of each other as you scroll. */}
+            <div className="mt-16 space-y-6 pb-8">
               {showcase.map((item, index) => (
-                <div key={item.title} className="grid items-center gap-10 md:grid-cols-2 md:gap-16">
-                  <Reveal className={index % 2 === 1 ? "md:order-last" : ""}>
-                    <Scene src={item.scene} className="grid aspect-square place-items-center rounded-2xl">{item.widget}</Scene>
-                  </Reveal>
-                  <Reveal delay={120}>
-                    <h3 className="max-w-md text-[30px] leading-[1.12] font-medium tracking-[-0.03em] sm:text-[36px]">{item.title}</h3>
-                    <p className="mt-5 max-w-md text-[16.5px] leading-relaxed text-muted">{item.text}</p>
-                    <Link href="/login" className={`${button} mt-8 bg-foreground text-background hover:opacity-90`}>Get started</Link>
-                  </Reveal>
-                </div>
+                <article
+                  key={item.title}
+                  className="sticky grid items-center gap-6 rounded-[24px] border border-border bg-surface p-4 shadow-[0_-12px_40px_-24px_rgba(0,0,0,0.35)] sm:p-5 md:grid-cols-2 md:gap-10"
+                  style={{ top: `${88 + index * 28}px` }}
+                >
+                  <Scene src={item.scene} className={`grid aspect-[5/4] place-items-center rounded-[18px] md:aspect-square md:max-h-[440px] ${index % 2 === 1 ? "md:order-last" : ""}`}>{item.widget}</Scene>
+                  <div className="px-2 pb-4 md:px-6 md:pb-0">
+                    <p className="text-[14px] font-medium text-primary">0{index + 1}</p>
+                    <h3 className="mt-3 max-w-md text-[28px] leading-[1.12] font-medium tracking-[-0.03em] sm:text-[34px]">{item.title}</h3>
+                    <p className="mt-4 max-w-md text-[16px] leading-relaxed text-muted">{item.text}</p>
+                    <Link href="/login" className={`${button} mt-7 bg-primary text-white hover:bg-primary-hover`}>Get started</Link>
+                  </div>
+                </article>
               ))}
             </div>
           </div>
@@ -251,7 +274,7 @@ export default function HomePage() {
               <Scene src={SCENES.team} className="flex aspect-[3/4] flex-col justify-end rounded-2xl p-7 text-white lg:sticky lg:top-8">
                 <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-black/60 via-transparent" />
                 <p className="text-[26px] leading-tight font-medium tracking-[-0.03em]">Your whole business.<br />One app.</p>
-                <Link href="/login" className={`${button} mt-6 w-fit bg-white text-[#0b1220] hover:bg-white/90`}>Get started free</Link>
+                <Link href="/login" className={`${button} mt-6 w-fit bg-primary text-white hover:bg-primary-hover`}>Get started free</Link>
               </Scene>
             </Reveal>
             <div>
@@ -291,7 +314,7 @@ export default function HomePage() {
                   <ul className="mt-7 space-y-4">
                     {comparison.rekordly.map((line) => (
                       <li key={line} className="flex items-start gap-3 text-[15px]">
-                        <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-white text-[#0b1220]"><Check size={10} weight="bold" /></span>{line}
+                        <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-white text-[#06150b]"><Check size={10} weight="bold" /></span>{line}
                       </li>
                     ))}
                   </ul>
@@ -324,7 +347,7 @@ export default function HomePage() {
           <div className={`${wrap} ${section}`}>
             <h2 id="pricing-heading" className="sr-only">Pricing</h2>
             <Head center label="Pricing" lines={["Start free,", "grow when ready."]} />
-            <LandingPricing />
+            <LandingPricing initialPlans={plans} />
             <p className="mt-10 text-center text-[14px] text-muted">One plan covers your personal money and your business.</p>
           </div>
         </section>
@@ -361,7 +384,7 @@ export default function HomePage() {
               <p className="mx-auto mt-5 max-w-md text-[16.5px] leading-relaxed text-white/80">From your first sale to your whole team&apos;s day, Rekordly grows with you.</p>
             </Reveal>
             <Reveal delay={650}>
-              <Link href="/login" className={`${button} mt-8 bg-white text-[#0b1220] hover:bg-white/90`}>Get started free <ArrowRight size={15} /></Link>
+              <Link href="/login" className={`${button} mt-8 bg-primary text-white shadow-[0_8px_30px_-6px_rgba(0,158,16,0.6)] hover:bg-primary-hover`}>Get started free <ArrowRight size={15} /></Link>
             </Reveal>
           </Scene>
         </section>
