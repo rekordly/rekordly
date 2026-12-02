@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { adminRouting, isAdminHost } from "../src/lib/admin-host.ts";
+import { adminRouting, isAdminHost, isAdminPublicPath } from "../src/lib/admin-host.ts";
 
 test("admin host maps paths under /admin", () => {
   assert.deepEqual(adminRouting("admin.rekordly.com", "/"), { kind: "rewrite", path: "/admin" });
@@ -10,8 +10,15 @@ test("admin host maps paths under /admin", () => {
   assert.deepEqual(adminRouting("admin.localhost:3000", "/beta"), { kind: "rewrite", path: "/admin/beta" });
 });
 
-test("admin host leaves sign-in, API, assets and /admin alone", () => {
-  for (const path of ["/login", "/login/password", "/api/v1/x", "/_next/static/a.js", "/admin", "/admin/users", "/auth/magic", "/logo.png"]) {
+test("admin host serves its own sign-in page at /login", () => {
+  assert.deepEqual(adminRouting("admin.rekordly.com", "/login"), { kind: "rewrite", path: "/admin/login" });
+  assert.equal(isAdminPublicPath("/admin/login"), true);
+  assert.equal(isAdminPublicPath("/admin"), false);
+  assert.equal(isAdminPublicPath("/admin/users"), false);
+});
+
+test("admin host leaves API, auth callbacks, assets and /admin alone", () => {
+  for (const path of ["/forgot-password", "/api/v1/x", "/_next/static/a.js", "/admin", "/admin/users", "/auth/magic", "/logo.png"]) {
     assert.deepEqual(adminRouting("admin.rekordly.com", path), { kind: "none" }, path);
   }
   assert.deepEqual(adminRouting("admin.rekordly.com", "/administrator"), { kind: "rewrite", path: "/admin/administrator" });

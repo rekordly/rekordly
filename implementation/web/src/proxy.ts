@@ -2,7 +2,7 @@
 // cookies here are just presence hints, and the Go API authorises every request.
 import { NextResponse, type NextRequest } from "next/server";
 
-import { adminRouting } from "@/lib/admin-host";
+import { ADMIN_LOGIN_PATH, adminRouting, isAdminPublicPath } from "@/lib/admin-host";
 import { resolveApiBaseUrl } from "@/lib/api";
 
 const SESSION_MARKER_COOKIE = "rekordly_signed_in";
@@ -62,14 +62,22 @@ export async function proxy(request: NextRequest) {
   if (admin.kind === "block") {
     return NextResponse.rewrite(new URL("/_admin-not-found", request.url), { status: 404 });
   }
+  const hasAdminSession = request.cookies.has(SESSION_MARKER_COOKIE) || request.cookies.has("rekordly_session");
   if (admin.kind === "rewrite") {
-    const hasSession = request.cookies.has(SESSION_MARKER_COOKIE) || request.cookies.has("rekordly_session");
-    if (!hasSession) {
-      const loginUrl = new URL(LOGIN_ROUTE, request.url);
-      loginUrl.searchParams.set("return_to", "/admin");
+    if (!hasAdminSession && !isAdminPublicPath(admin.path)) {
+      // "/login" on the admin host is the admin sign-in page.
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("return_to", admin.path);
       return NextResponse.redirect(loginUrl);
     }
     return NextResponse.rewrite(new URL(`${admin.path}${search}`, request.url));
+  }
+  // /admin on localhost and previews: signed-out visitors go to the admin sign-in.
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    if (isAdminPublicPath(pathname) || hasAdminSession) return NextResponse.next();
+    const loginUrl = new URL(ADMIN_LOGIN_PATH, request.url);
+    loginUrl.searchParams.set("return_to", `${pathname}${search}`);
+    return NextResponse.redirect(loginUrl);
   }
 
   if (pathname === "/" || pathname === "/orders" || /^\/(shop|about|cart|policies|delivery|privacy|returns|terms|collections|products)(\/|$)/.test(pathname)) {
