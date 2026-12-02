@@ -18,6 +18,8 @@ func (h *Handler) RegisterBlueprint14Routes(publicV1, protected *gin.RouterGroup
 	publicV1.POST("/webhooks/resend", h.resendEmailWebhook)
 	publicV1.GET("/webhooks/whatsapp", h.verifyWhatsAppWebhook)
 	publicV1.POST("/webhooks/whatsapp", h.handleWhatsAppWebhook)
+	publicV1.POST("/public/beta-waitlist", h.submitPublicBetaWaitlist)
+	publicV1.GET("/public/contact-details", h.getPublicContactDetails)
 
 	// User Notifications & Preferences
 	me := protected.Group("/me")

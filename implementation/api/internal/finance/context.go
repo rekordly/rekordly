@@ -170,6 +170,18 @@ func AuthAndWorkspaceMiddleware(pool *pgxpool.Pool, authValidator AuthSessionVal
 			return
 		}
 
+		var isDisabled bool
+		_ = pool.QueryRow(c.Request.Context(), `SELECT disabled_at IS NOT NULL FROM users WHERE id = $1`, user.ID).Scan(&isDisabled)
+		if isDisabled {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{
+				"error": gin.H{
+					"code":    "ACCOUNT_DISABLED",
+					"message": "This account has been disabled. Contact support for assistance.",
+				},
+			})
+			return
+		}
+
 		// Browsers attach cookies on their own, so a cookie-authenticated write
 		// must also prove it came from our app. Bearer tokens are sent deliberately.
 		if viaCookie && isUnsafeMethod(c.Request.Method) {
