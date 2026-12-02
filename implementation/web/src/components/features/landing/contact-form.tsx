@@ -21,7 +21,10 @@ export function ContactForm({ email }: { email: string }) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    // full_name/source match the admin inquiries contract; name stays for the current endpoint.
     const body = {
+      full_name: String(data.get("name") ?? ""),
+      source: "contact_page",
       name: String(data.get("name") ?? ""),
       email: String(data.get("email") ?? ""),
       message: String(data.get("message") ?? ""),

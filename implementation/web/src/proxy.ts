@@ -2,6 +2,7 @@
 // cookies here are just presence hints, and the Go API authorises every request.
 import { NextResponse, type NextRequest } from "next/server";
 
+import { adminRouting } from "@/lib/admin-host";
 import { resolveApiBaseUrl } from "@/lib/api";
 
 const SESSION_MARKER_COOKIE = "rekordly_signed_in";
@@ -10,6 +11,7 @@ const PUBLIC_ROUTES = new Set([
   "/",
   "/contact",
   "/pricing",
+  "/beta",
   LOGIN_ROUTE,
   "/login/password",
   "/forgot-password",
@@ -54,6 +56,21 @@ async function resolveStorefrontSlugFromHost(hostHeader: string | null): Promise
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+
+  // Platform admin portal: admin.<domain> serves /admin; public hosts hide it.
+  const admin = adminRouting(request.headers.get("host"), pathname);
+  if (admin.kind === "block") {
+    return NextResponse.rewrite(new URL("/_admin-not-found", request.url), { status: 404 });
+  }
+  if (admin.kind === "rewrite") {
+    const hasSession = request.cookies.has(SESSION_MARKER_COOKIE) || request.cookies.has("rekordly_session");
+    if (!hasSession) {
+      const loginUrl = new URL(LOGIN_ROUTE, request.url);
+      loginUrl.searchParams.set("return_to", "/admin");
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.rewrite(new URL(`${admin.path}${search}`, request.url));
+  }
 
   if (pathname === "/" || pathname === "/orders" || /^\/(shop|about|cart|policies|delivery|privacy|returns|terms|collections|products)(\/|$)/.test(pathname)) {
     const slug = await resolveStorefrontSlugFromHost(request.headers.get("host"));

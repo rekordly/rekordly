@@ -6,10 +6,19 @@ import Link from "next/link";
 
 import { wrap } from "./landing-styles";
 
-export const SUPPORT_PHONE = "+234 000 000 0000"; // Replace with your real support line.
-export const SUPPORT_EMAIL = "hello@rekordly.app"; // Replace with your real inbox.
+import { FALLBACK_CONTACT, loadContactDetails } from "@/lib/landing-contact";
 
-export function LandingFooter({ current = "home" }: { current?: "home" | "contact" | "pricing" }) {
+/** Defaults; admins can change the live values in Admin → Contact Details. */
+export const SUPPORT_PHONE = FALLBACK_CONTACT.support_phone;
+export const SUPPORT_EMAIL = FALLBACK_CONTACT.support_email;
+
+export async function LandingFooter({ current = "home" }: { current?: "home" | "contact" | "pricing" }) {
+  const contact = await loadContactDetails();
+  const socials = [
+    ["LinkedIn", contact.linkedin_url],
+    ["Instagram", contact.instagram_url],
+    ["X", contact.twitter_url],
+  ].filter(([, url]) => url);
   const item = (active: boolean) => `block ${active ? "text-[#fa8901]" : "text-white/85 hover:text-white"}`;
   return (
     <footer data-nav="dark" className="dark bg-[#063d18] text-foreground">
@@ -17,8 +26,8 @@ export function LandingFooter({ current = "home" }: { current?: "home" | "contac
         <div>
           <span className="inline-flex items-center gap-2 text-[26px] font-semibold tracking-[-0.03em] text-white"><Image src="/logo.png" alt="" width={30} height={30} className="rounded-md" />Rekordly</span>
           <p className="mt-6 text-[22px] tracking-[-0.02em] text-white">The money app for your business</p>
-          <p className="mt-6 flex items-center gap-2 text-[14px] text-white/80"><Phone size={16} />{SUPPORT_PHONE}</p>
-          <p className="mt-3 flex items-center gap-2 text-[14px] text-white/80"><EnvelopeSimple size={16} />{SUPPORT_EMAIL}</p>
+          <p className="mt-6 flex items-center gap-2 text-[14px] text-white/80"><Phone size={16} />{contact.support_phone}</p>
+          <p className="mt-3 flex items-center gap-2 text-[14px] text-white/80"><EnvelopeSimple size={16} />{contact.support_email}</p>
         </div>
         <nav aria-label="Pages" className="space-y-3 text-[14px]">
           <p className="text-white/50">Pages</p>
@@ -36,8 +45,9 @@ export function LandingFooter({ current = "home" }: { current?: "home" | "contac
       </div>
       <div className={`${wrap} flex flex-wrap items-center justify-between gap-4 border-t border-white/10 py-7 text-[13.5px] text-white/70`}>
         <p>© {new Date().getFullYear()} Rekordly. All rights reserved.</p>
-        {/* Replace with your real profile links. */}
-        <div className="flex gap-6"><a href="#" className="hover:text-white">LinkedIn</a><a href="#" className="hover:text-white">Instagram</a><a href="#" className="hover:text-white">X</a><a href="#" className="hover:text-white">TikTok</a></div>
+        {socials.length > 0 ? (
+          <div className="flex gap-6">{socials.map(([label, url]) => <a key={label} href={url} target="_blank" rel="noopener noreferrer" className="hover:text-white">{label}</a>)}</div>
+        ) : null}
       </div>
     </footer>
   );
