@@ -28,6 +28,25 @@ func (h *Handler) RegisterBlueprint17Routes(protected *gin.RouterGroup) {
 		ops.POST("/beta-cohort", h.upsertAdminBetaCohort)
 		ops.GET("/billing/paystack-plans", h.listPaystackRecurringPlans)
 		ops.POST("/billing/sync-paystack-plans", h.syncPaystackRecurringPlans)
+
+		// Platform Super-Admin Portal (admin.rekordly.com)
+		ops.GET("/me", h.getPlatformAdminMe)
+		ops.GET("/platform-overview", h.getPlatformOverview)
+		ops.GET("/users", h.listPlatformUsers)
+		ops.POST("/users/:userId/disable", h.disablePlatformUser)
+		ops.POST("/users/:userId/enable", h.enablePlatformUser)
+		ops.GET("/billing/subscriptions", h.listPlatformSubscriptions)
+		ops.POST("/billing/subscriptions/:subjectId/resolve", h.resolvePlatformSubscription)
+		ops.GET("/resources", h.getPlatformResources)
+		ops.GET("/beta-waitlist", h.listBetaWaitlist)
+		ops.PATCH("/beta-waitlist/:id", h.updateBetaWaitlistEntry)
+		ops.GET("/contacts/details", h.getAdminContactDetails)
+		ops.PUT("/contacts/details", h.updateAdminContactDetails)
+		ops.GET("/contacts/inquiries", h.listContactInquiries)
+		ops.PATCH("/contacts/inquiries/:id", h.updateContactInquiry)
+		ops.GET("/queues/failed", h.listFailedPlatformQueues)
+		ops.POST("/queues/retry", h.retryPlatformQueueItem)
+		ops.GET("/audit-logs", h.listPlatformAdminAuditLogs)
 	}
 }
 
@@ -38,11 +57,17 @@ func (h *Handler) requireAdminOps(c *gin.Context) (WorkspaceContext, bool) {
 		return WorkspaceContext{}, false
 	}
 	// Platform-level admin operations MUST NOT be granted to arbitrary workspace owners.
-	// Require either a valid X-Admin-Ops-Token matching ADMIN_OPS_TOKEN (constant-time)
-	// or an explicit non-wildcard "admin.recovery" permission.
+	// Require either a valid X-Admin-Ops-Token matching ADMIN_OPS_TOKEN (constant-time),
+	// users.is_platform_admin = true in Postgres, or an explicit "admin.recovery" permission.
 	if h.service != nil && h.service.adminOpsToken != "" {
 		provided := strings.TrimSpace(c.GetHeader("X-Admin-Ops-Token"))
 		if subtle.ConstantTimeCompare([]byte(provided), []byte(h.service.adminOpsToken)) == 1 {
+			return wsCtx, true
+		}
+	}
+	if h.service != nil && h.service.pool != nil {
+		var isPlatformAdmin bool
+		if h.service.pool.QueryRow(c.Request.Context(), `SELECT is_platform_admin FROM users WHERE id = $1 AND disabled_at IS NULL`, wsCtx.UserID).Scan(&isPlatformAdmin) == nil && isPlatformAdmin {
 			return wsCtx, true
 		}
 	}

@@ -16,9 +16,14 @@ import (
 )
 
 type ContactMessageInput struct {
-	Name    string `json:"name"`
-	Email   string `json:"email"`
-	Message string `json:"message"`
+	Name     string `json:"name"`
+	FullName string `json:"full_name"`
+	Email    string `json:"email"`
+	Phone    string `json:"phone"`
+	Company  string `json:"company"`
+	Subject  string `json:"subject"`
+	Message  string `json:"message"`
+	Source   string `json:"source"`
 	// Website is a honeypot: hidden from people, often filled in by bots.
 	Website string `json:"website"`
 }
@@ -36,6 +41,9 @@ func (e contactValidationError) Error() string { return e.message }
 func (e contactValidationError) Unwrap() error { return errContactInvalid }
 
 func cleanContactInput(in ContactMessageInput) (ContactMessageInput, error) {
+	if strings.TrimSpace(in.Name) == "" && strings.TrimSpace(in.FullName) != "" {
+		in.Name = in.FullName
+	}
 	in.Name = strings.TrimSpace(in.Name)
 	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
 	in.Message = strings.TrimSpace(in.Message)
@@ -76,6 +84,16 @@ func (s *Service) SubmitContactMessage(ctx context.Context, in ContactMessageInp
 		VALUES ($1, $2, $3, $4)
 		RETURNING id, created_at
 	`, clean.Name, clean.Email, clean.Message, userAgent).Scan(&out.ID, &out.CreatedAt)
+	if err == nil {
+		source := strings.TrimSpace(in.Source)
+		if source == "" {
+			source = "website"
+		}
+		_, _ = s.pool.Exec(ctx, `
+			INSERT INTO contact_inquiries (full_name, email, phone, company, subject, message, source)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			clean.Name, clean.Email, strings.TrimSpace(in.Phone), strings.TrimSpace(in.Company), strings.TrimSpace(in.Subject), clean.Message, source)
+	}
 	return out, err
 }
 
