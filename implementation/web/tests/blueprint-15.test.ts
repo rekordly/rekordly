@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { apiClient } from "../src/lib/api.ts";
+import { ApiClientError } from "../src/lib/errors.ts";
 import { buildPartitionKey, isPartitionOwnedByUser, type OfflineCapabilityManifest, type QueuedCommandRecord } from "../src/lib/offline-db.ts";
 import {
   buildRedactedSyncDiagnostic,
@@ -10,6 +11,8 @@ import {
   canQueueOfflineCommand,
   computeBackoffMs,
   idMappingsFromSyncResult,
+  isCashOnlyPosPayload,
+  isConnectivityError,
   parseWorkspaceChange,
   resolveOfflineReferences,
   selectReadyOfflineCommands,
@@ -181,6 +184,7 @@ test("offline writes follow the server's plan, launch gate, role, expiry, and sc
     commands: {
       "sale.create": { mode: "queue", schema_versions: [1], max_age_hours: 24, required_permission: "sales.create" },
       "invoice.create": { mode: "queue", schema_versions: [2], max_age_hours: 24, required_permission: "sales.create" },
+      "pos.sale.create": { mode: "queue", schema_versions: [1], max_age_hours: 72, required_permission: "sales.create" },
     },
   };
   const now = Date.parse(manifest.server_time);
@@ -190,6 +194,24 @@ test("offline writes follow the server's plan, launch gate, role, expiry, and sc
   assert.equal(canQueueOfflineCommand(manifest, "sale.create", workspace, Date.parse(manifest.expires_at)), false);
   assert.equal(canQueueOfflineCommand(manifest, "invoice.create", workspace, now), false);
   assert.equal(canQueueOfflineCommand(manifest, "transaction.create", workspace, now), false);
+  assert.equal(canQueueOfflineCommand(manifest, "pos.sale.create", workspace, now), true);
+  assert.equal(canQueueOfflineCommand(manifest, "pos.sale.create", { ...workspace, permissions: [] }, now), false);
+});
+
+test("only cash POS sales can wait offline", () => {
+  assert.equal(isCashOnlyPosPayload({ payments: [{ method: "cash", money_account_id: 1, amount: "500" }] }), true);
+  assert.equal(isCashOnlyPosPayload({ payments: [{ method: "cash", amount: "300" }, { method: "transfer", amount: "200" }] }), false);
+  assert.equal(isCashOnlyPosPayload({ payments: [{ method: "card", amount: "500" }] }), false);
+  assert.equal(isCashOnlyPosPayload({ payments: [] }), false);
+  assert.equal(isCashOnlyPosPayload({}), false);
+});
+
+test("offline fallback triggers on unreachable server, not on server refusals", () => {
+  assert.equal(isConnectivityError(new ApiClientError({ code: "NETWORK_ERROR", message: "offline" })), true);
+  assert.equal(isConnectivityError(new ApiClientError({ code: "TIMEOUT_ERROR", message: "slow" })), true);
+  assert.equal(isConnectivityError(new ApiClientError({ code: "VALIDATION_ERROR", message: "bad", status: 422 })), false);
+  assert.equal(isConnectivityError(new TypeError("Failed to fetch")), true);
+  assert.equal(isConnectivityError(new Error("Something else")), false);
 });
 
 test("workspace stream catches up across pages, resumes from the cursor and closes when hidden", async (t) => {

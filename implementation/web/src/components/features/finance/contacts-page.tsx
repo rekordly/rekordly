@@ -14,8 +14,12 @@ import { AppRowActions } from "@/components/ui/app-row-actions";
 import { DataView } from "@/components/ui/data-view";
 import { FormDrawer } from "@/components/ui/form-drawer";
 import { EmptyState, Page, PageHeader, Segmented } from "@/components/ui/page";
+import { PendingSyncBadge } from "@/components/ui/pending-sync-badge";
 import { RecordCard } from "@/components/ui/record-card";
 import { financeApi, formatMinorAmount } from "@/lib/money";
+import { submitOrQueue } from "@/lib/offline-submit";
+import { useAuthStore } from "@/stores/auth-store";
+import { useActiveWorkspace } from "@/stores/workspace-store";
 import { contactSchema, type ContactValues } from "@/lib/schemas/finance.schemas";
 import type { Contact } from "@/types/finance";
 
@@ -89,19 +93,25 @@ function ContactsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
     });
     setIsOpen(true);
   };
+  const userId = useAuthStore((state) => state.user?.id);
+  const { active: activeWorkspace } = useActiveWorkspace();
   const save = useFinanceAction(
     workspaceId,
-    (values: ContactValues) => {
+    async (values: ContactValues) => {
       const payload = {
         ...values,
         opening_balance: values.opening_balance || undefined,
         party_type: editing ? editing.party_type || singular : singular,
       };
-      return editing
-        ? financeApi.updateContact(workspaceId, kind, editing.id, payload)
-        : financeApi.createContact(workspaceId, kind, payload);
+      if (editing) return financeApi.updateContact(workspaceId, kind, editing.id, payload);
+      const outcome = await submitOrQueue({
+        userId, workspace: activeWorkspace, command: "counterparty.create",
+        payload: JSON.parse(JSON.stringify(payload)) as Record<string, unknown>,
+        online: () => financeApi.createContact(workspaceId, kind, payload),
+      });
+      return outcome.queued ? null : outcome.result;
     },
-    { success: editing ? "Contact updated" : "Contact added", onDone: close },
+    { success: (data) => (data ? (editing ? "Contact updated" : "Contact added") : null), onDone: close },
   );
 
   const mergeAction = useFinanceAction(
@@ -156,7 +166,7 @@ function ContactsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
       <PageHeader
         title="Contacts"
         description="The customers you sell to and the suppliers you buy from."
-        actions={<AppButton startContent={<Plus weight="bold" />} label={`Add ${singular}`} onPress={() => setIsOpen(true)} />}
+        actions={<div className="flex items-center gap-2"><PendingSyncBadge commands={["counterparty.create"]} noun={["contact", "contacts"]} /><AppButton startContent={<Plus weight="bold" />} label={`Add ${singular}`} onPress={() => setIsOpen(true)} /></div>}
       />
       <ContactStats workspaceId={workspaceId} currency={currency} />
       <Segmented aria-label="Contact type" options={KIND_OPTIONS} value={kind} onChange={setKind} />

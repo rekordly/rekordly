@@ -27,7 +27,9 @@ import { Segmented } from "@/components/ui/page";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { formatDraftAmount, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
 import { moneyCaptureSchema, type MoneyCaptureValues } from "@/lib/schemas/money.schemas";
+import { submitOrQueue } from "@/lib/offline-submit";
 import { createIdempotencyKey } from "@/lib/utils";
+import { useAuthStore } from "@/stores/auth-store";
 import { useActiveWorkspace } from "@/stores/workspace-store";
 import type { MoneyCategory } from "@/types/finance";
 
@@ -287,6 +289,8 @@ function CaptureForm({
   initialDirection: CaptureDirection;
 }) {
   const router = useRouter();
+  const { active } = useActiveWorkspace();
+  const userId = useAuthStore((state) => state.user?.id);
   const jobCost = useJobCost(workspaceId, initialJobId, businessExpense);
   const overview = initialDirection === "money_in"
     ? { href: "/income", label: "Income" }
@@ -423,9 +427,7 @@ function CaptureForm({
         form.setValue("category_id", categoryId);
         setCategoryEntry(null);
       }
-      const created = await moneyApi.createTransaction({
-        workspaceId,
-        idempotencyKey: idempotencyKey.current,
+      const body = {
         direction: values.direction,
         amount: values.amount,
         currency,
@@ -441,13 +443,20 @@ function CaptureForm({
         notes: values.notes || undefined,
         items: cleanedItems.length > 0 ? cleanedItems : undefined,
         charges: chargesForSubmit(charges),
+      };
+      const outcome = await submitOrQueue({
+        userId, workspace: active, command: "transaction.create",
+        payload: JSON.parse(JSON.stringify({ ...body, idempotency_key: idempotencyKey.current })) as Record<string, unknown>,
+        online: () => moneyApi.createTransaction({ workspaceId, idempotencyKey: idempotencyKey.current, ...body }),
       });
-      return values.direction === "money_out" ? jobCost.finish("money_transaction", created.transaction.id) : undefined;
+      if (outcome.queued) return { queued: true as const };
+      const created = outcome.result;
+      return { queued: false as const, jobHref: values.direction === "money_out" ? await jobCost.finish("money_transaction", created.transaction.id) : undefined };
     },
-    onSuccess: (jobHref) => {
+    onSuccess: ({ queued, jobHref }) => {
       idempotencyKey.current = createIdempotencyKey();
       setError(null);
-      toast.success("Record saved");
+      if (!queued) toast.success("Record saved");
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
       onCreated?.();
       if (recordPage) router.push(jobHref ?? overview.href);

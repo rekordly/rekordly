@@ -119,7 +119,8 @@ export function useRecords<T extends { id: number }>(resource: RecordResource, w
 export function useFinanceAction<TVariables, TResult = unknown>(
   workspaceId: number,
   run: (variables: TVariables, idempotencyKey: string) => Promise<TResult>,
-  options: { success: string; onDone?: (data: TResult) => void; keepKeyOnError?: boolean },
+  /** `success` can depend on the result (return null for no toast, e.g. when the action was queued offline). */
+  options: { success: string | ((data: TResult) => string | null); onDone?: (data: TResult) => void; keepKeyOnError?: boolean },
 ) {
   const queryClient = useQueryClient();
   const idempotencyKey = useRef(createIdempotencyKey());
@@ -127,7 +128,8 @@ export function useFinanceAction<TVariables, TResult = unknown>(
     mutationFn: (variables: TVariables) => run(variables, idempotencyKey.current),
     onSuccess: (data) => {
       idempotencyKey.current = createIdempotencyKey();
-      if (options.success) toast.success(options.success);
+      const message = typeof options.success === "function" ? options.success(data) : options.success;
+      if (message) toast.success(message);
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
       options.onDone?.(data);
     },

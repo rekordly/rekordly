@@ -290,7 +290,7 @@ export function checkQueueCapacity(
 
 const offlineCommands = [
   "money_draft.create", "money_entry.confirm", "notification.mark_read", "transaction.create",
-  "catalogue.product.create", "counterparty.create", "sale.create", "invoice.create",
+  "catalogue.product.create", "counterparty.create", "sale.create", "pos.sale.create", "invoice.create",
 ] as const;
 export type OfflineCommandType = (typeof offlineCommands)[number];
 const schemaVersion = 1;
@@ -378,6 +378,9 @@ export async function enqueueOfflineCommand({
       throw new Error("Only cash sales can be saved offline. Connect to verify card or transfer payments.");
     }
   }
+  if (command === "pos.sale.create" && !isCashOnlyPosPayload(payload)) {
+    throw new Error("Only cash sales can be saved offline. Connect to verify card or transfer payments.");
+  }
   for (const reference of references) referenceSlot(payload, reference.path);
   const serialized = JSON.stringify(payload);
   const id = crypto.randomUUID();
@@ -408,6 +411,19 @@ export async function enqueueOfflineCommand({
   });
   if (typeof window !== "undefined") window.dispatchEvent(new Event("rekordly:offline-queued"));
   return record;
+}
+
+/** A POS sale can wait offline only when every payment is cash (card and transfer need verifying online). */
+export function isCashOnlyPosPayload(payload: Record<string, unknown>): boolean {
+  const payments = payload.payments;
+  return Array.isArray(payments) && payments.length > 0
+    && payments.every((payment) => isRecord(payment) && payment.method === "cash");
+}
+
+/** True when a request failed because the server could not be reached (not because it said no). */
+export function isConnectivityError(error: unknown): boolean {
+  if (error instanceof ApiClientError) return error.code === "NETWORK_ERROR" || error.code === "TIMEOUT_ERROR";
+  return error instanceof TypeError && /fetch|network/i.test(error.message);
 }
 
 export function buildUnpostedIntentExport(cmd: QueuedCommandRecord): string {

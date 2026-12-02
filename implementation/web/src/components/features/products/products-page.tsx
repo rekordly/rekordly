@@ -4,6 +4,7 @@
 // Tiles, a Products / Collections switch, status filters, and Actions
 // (import, export, import history). Rows open the product page.
 
+import { PendingSyncBadge } from "@/components/ui/pending-sync-badge";
 import { Dropdown } from "@heroui/react";
 import { CaretDown, ClockCounterClockwise, Cube, DownloadSimple, FileArrowUp, FolderSimple, ImageSquare, Package, Plus, Tag, WarningCircle } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
@@ -122,6 +123,7 @@ function ProductsContent({ workspaceId, currency }: WorkspaceInfo) {
         description="Everything you sell, with prices, stock and collections."
         actions={
           <>
+            <PendingSyncBadge commands={["catalogue.product.create"]} noun={["product", "products"]} />
             <Dropdown>
               <Dropdown.Trigger className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-4 text-[14px] font-medium outline-none transition-colors hover:bg-surface-secondary">
                 Actions

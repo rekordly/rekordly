@@ -1,5 +1,6 @@
 "use client";
 
+import { PendingSyncBadge } from "@/components/ui/pending-sync-badge";
 import { HeaderActions } from "@/components/ui/actions-menu";
 
 import { ArrowDownLeft, ArrowUpRight, Briefcase, CalendarDots, ChartPieSlice, Eye, HandCoins, Plus, Receipt, Scales } from "@phosphor-icons/react";
@@ -121,6 +122,8 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
               : "Everyday spending and bills."
         }
         actions={
+          <div className="flex items-center gap-2">
+          <PendingSyncBadge commands={["transaction.create"]} noun={["record", "records"]} />
           <HeaderActions
             items={income && !isBusiness ? [
               isOn("salary") && { key: "salary", label: "Salary", icon: <HandCoins />, href: "/salary" },
@@ -136,6 +139,7 @@ function MoneyOverview({ workspaceId, currency, isBusiness, income }: WorkspaceI
               ) : undefined
             }
           />
+          </div>
         }
       />
 

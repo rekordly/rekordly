@@ -99,6 +99,8 @@ export interface PosReceipt {
   payments: { method: PosPaymentMethod; account_name: string; amount_minor: string }[];
   cash_tendered_minor: string;
   change_due_minor: string;
+  /** Set on a receipt made offline: the sale is queued and not yet in Rekordly. */
+  pending_sync?: boolean;
 }
 
 export interface PosSaleBody {

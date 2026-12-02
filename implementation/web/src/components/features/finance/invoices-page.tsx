@@ -1,5 +1,9 @@
 "use client";
 
+import { PendingSyncBadge } from "@/components/ui/pending-sync-badge";
+import { submitOrQueue } from "@/lib/offline-submit";
+import { useAuthStore } from "@/stores/auth-store";
+import { useActiveWorkspace } from "@/stores/workspace-store";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { TradeDocumentShare } from "./finance-document-share";
 import { useQuery } from "@tanstack/react-query";
@@ -209,6 +213,8 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
   };
 
   // Actions
+  const userId = useAuthStore((state) => state.user?.id);
+  const { active: activeWorkspace } = useActiveWorkspace();
   const createInvoiceAction = useFinanceAction(
     workspaceId,
     async (values: InvoiceValues, key: string) => {
@@ -238,9 +244,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
         }
       }
 
-      return financeApi.createInvoice(
-        workspaceId,
-        {
+      const invoiceBody = {
           customer_id: Number(resolvedCustomerId) || undefined,
           customer_name: resolvedCustomerName,
           document_kind: "invoice",
@@ -270,11 +274,15 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
             product_id: item.product_id || undefined,
             variant_id: item.variant_id || undefined,
           })),
-        },
-        key,
-      );
+        };
+      const outcome = await submitOrQueue({
+        userId, workspace: activeWorkspace, command: "invoice.create",
+        payload: JSON.parse(JSON.stringify({ ...invoiceBody, idempotency_key: key })) as Record<string, unknown>,
+        online: () => financeApi.createInvoice(workspaceId, invoiceBody, key),
+      });
+      return outcome.queued ? null : outcome.result;
     },
-    { success: "Invoice saved as draft", onDone: closeInvoiceDrawer },
+    { success: (data) => (data ? "Invoice saved as draft" : null), onDone: closeInvoiceDrawer },
   );
 
   const convertEstimateAction = useFinanceAction(
@@ -535,6 +543,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
         description={quotations ? "Send price quotes and convert accepted quotes into invoices." : "Issue invoices and track customer payments and adjustments."}
         actions={
           <div className="flex items-center gap-2">
+            {!quotations ? <PendingSyncBadge commands={["invoice.create"]} noun={["invoice", "invoices"]} /> : null}
             {activeTab === "estimates" ? (
               <AppButton startContent={<Plus weight="bold" />} label="New quotation" onPress={() => router.push("/quotes/new")} />
             ) : (

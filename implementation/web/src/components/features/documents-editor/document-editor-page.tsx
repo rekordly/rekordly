@@ -28,7 +28,10 @@ import {
 import { jobsApi, jobsKeys } from "@/lib/jobs";
 import { currencyExponent, formatDate } from "@/lib/format";
 import { formatMinorAmount, moneyKeys } from "@/lib/money";
+import { submitOrQueue } from "@/lib/offline-submit";
 import { createIdempotencyKey } from "@/lib/utils";
+import { useAuthStore } from "@/stores/auth-store";
+import { useActiveWorkspace } from "@/stores/workspace-store";
 import { useWorkspaceModules } from "@/lib/workspace-modules";
 import type { CustomerViewMode, DocumentSection, EstimateDetail, InvoiceDetail } from "@/types/finance";
 import { CustomerViewPreview } from "./customer-view-preview";
@@ -275,6 +278,8 @@ function DocumentEditorContent({
     return !message;
   });
 
+  const userId = useAuthStore((state) => state.user?.id);
+  const { active: activeWorkspace } = useActiveWorkspace();
   const saveAction = useMutation({
     mutationFn: async (targetStatus: "draft" | "sent") => {
       if (jobIdParam > 0 && !isEdit && !jobQuery.data) throw new Error("Could not load the job. Try again.");
@@ -354,26 +359,34 @@ function DocumentEditorContent({
             items: itemsPayload,
           });
         }
-        return documentEditorApi.createInvoice(
-          workspaceId,
-          {
-            customer_id: Number(customer.id),
-            customer_name: customer.name,
-            issue_date: issueDate,
-            due_date: secondDate,
-            currency,
-            status: "draft",
-            document_kind: "invoice",
-            defer_stock_issue: true,
-            ...commonOptions,
-            items: itemsPayload,
-          },
-          createIdempotencyKey(),
-        );
+        const invoiceBody = {
+          customer_id: Number(customer.id),
+          customer_name: customer.name,
+          issue_date: issueDate,
+          due_date: secondDate,
+          currency,
+          status: "draft",
+          document_kind: "invoice",
+          defer_stock_issue: true,
+          ...commonOptions,
+          items: itemsPayload,
+        };
+        const invoiceKey = createIdempotencyKey();
+        const outcome = await submitOrQueue({
+          userId, workspace: activeWorkspace, command: "invoice.create",
+          payload: JSON.parse(JSON.stringify({ ...invoiceBody, idempotency_key: invoiceKey })) as Record<string, unknown>,
+          online: () => documentEditorApi.createInvoice(workspaceId, invoiceBody, invoiceKey),
+        });
+        return outcome.queued ? { queued: true as const } : outcome.result;
       }
     },
     onSuccess: (data, targetStatus) => {
       void queryClient.invalidateQueries({ queryKey: moneyKeys.workspace(workspaceId) });
+      if ("queued" in data) {
+        // Saved offline: the toast already said so; the list shows it as pending sync.
+        router.push("/invoices");
+        return;
+      }
       if (kind === "invoice" && "invoice" in data) {
         toast.success("Invoice draft saved");
         if (jobIdParam > 0) void queryClient.invalidateQueries({ queryKey: jobsKeys.all(workspaceId) });

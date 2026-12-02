@@ -30,7 +30,10 @@ import {
 } from "@/components/pickers";
 import { useFinanceAction, WorkspaceGate, type WorkspaceInfo } from "@/components/features/finance/shared";
 import { financeApi, formatMinorAmount } from "@/lib/money";
+import { submitOrQueue } from "@/lib/offline-submit";
 import { productKeys, productsApi } from "@/lib/products";
+import { useAuthStore } from "@/stores/auth-store";
+import { useActiveWorkspace } from "@/stores/workspace-store";
 import type { ProductDetail, ProductKind, SaveProductPayload } from "@/types/products";
 import { initialOptions, optionMatrix, optionsPayload, ProductOptionsEditor, type OptionDraft, type VariantDraft } from "./product-options-editor";
 
@@ -233,6 +236,9 @@ function ProductForm({ workspaceId, currency, detail }: WorkspaceInfo & { detail
     show_on_store: form.showOnStore ?? undefined,
   });
 
+  const userId = useAuthStore((state) => state.user?.id);
+  const { active: activeWorkspace } = useActiveWorkspace();
+
   const save = useFinanceAction(
     workspaceId,
     async (status: "active" | "draft", key: string) => {
@@ -267,13 +273,18 @@ function ProductForm({ workspaceId, currency, detail }: WorkspaceInfo & { detail
         opening_outlet_id: form.outletIds[0],
       };
 
-      return detail
-        ? productsApi.update(workspaceId, detail.product.id, fullPayload)
-        : productsApi.create(workspaceId, fullPayload, key);
+      if (detail) return productsApi.update(workspaceId, detail.product.id, fullPayload);
+      const outcome = await submitOrQueue({
+        userId, workspace: activeWorkspace, command: "catalogue.product.create",
+        payload: offlineProductPayload(fullPayload, key),
+        offlineBlocked: needsServer(fullPayload) ? "Options, opening stock and photos need an internet connection. Remove them to save offline, or try again when you're back online." : undefined,
+        online: () => productsApi.create(workspaceId, fullPayload, key),
+      });
+      return outcome.queued ? null : outcome.result;
     },
     {
-      success: isEdit ? "Product updated" : "Product added",
-      onDone: (data) => router.push(`/products/${(data as ProductDetail).product.id}`),
+      success: (data) => (data ? (isEdit ? "Product updated" : "Product added") : null),
+      onDone: (data) => router.push(data ? `/products/${(data as ProductDetail).product.id}` : "/products"),
     },
   );
 
@@ -475,4 +486,23 @@ export function ProductFormPage({ productId }: { productId?: number }) {
       {(workspace) => (productId ? <EditLoader {...workspace} productId={productId} /> : <ProductForm {...workspace} />)}
     </WorkspaceGate>
   );
+}
+
+/**
+ * The offline queue accepts the compact product (name, kind, unit, price, codes).
+ * Options, opening stock and photos need the server, so a product that has them
+ * can't be saved offline rather than quietly losing them.
+ */
+function needsServer(product: SaveProductPayload): boolean {
+  return Boolean(product.variants?.length || product.options?.length || product.opening_stock || product.image_urls?.length);
+}
+
+function offlineProductPayload(product: SaveProductPayload, key: string): Record<string, unknown> {
+  return {
+    name: product.name, kind: product.kind, status: product.status, unit_name: product.unit_name,
+    selling_price: product.selling_price, currency: product.currency,
+    ...(product.sku ? { sku: product.sku } : {}), ...(product.barcode ? { barcode: product.barcode } : {}),
+    ...(product.short_description ? { description: product.short_description } : {}),
+    idempotency_key: key,
+  };
 }

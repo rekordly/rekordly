@@ -20,10 +20,12 @@ import { DiscountInput } from "@/components/ui/discount-input";
 import { discountInMinor, EMPTY_DISCOUNT, type DiscountValue } from "@/lib/discount";
 import { SideSheet } from "@/components/ui/side-sheet";
 import { financeApi, formatMinorAmount, moneyApi, moneyKeys } from "@/lib/money";
-import { lineMinor, minorToMajor, posApi, posKeys, type PosCatalogueItem, type PosCatalogueVariant, type PosReceipt, type PosSaleBody, type PosSessionSummary } from "@/lib/pos";
+import { lineMinor, majorToMinor, minorToMajor, posApi, posKeys, type PosCatalogueItem, type PosCatalogueVariant, type PosReceipt, type PosSaleBody, type PosSessionSummary } from "@/lib/pos";
 import { productsApi } from "@/lib/products";
 import { createIdempotencyKey } from "@/lib/utils";
+import { submitOrQueue } from "@/lib/offline-submit";
 import { useAuthStore } from "@/stores/auth-store";
+import { useActiveWorkspace } from "@/stores/workspace-store";
 import type { MoneyAccount } from "@/types/finance";
 
 import { useContacts, WorkspaceGate, type WorkspaceInfo } from "../finance/shared";
@@ -351,10 +353,39 @@ function Counter({ workspaceId, summary, accounts, onSold }: { workspaceId: numb
     setSaleNumber((n) => n + 1);
   };
 
+  const user = useAuthStore((s) => s.user);
+  const { active: workspace } = useActiveWorkspace();
+
+  // A cash sale made offline gets a local receipt marked "Pending sync"; the
+  // queued sale posts with the same idempotency key once the device is back online.
+  const localReceipt = (body: PosSaleBody, tenderedMajor?: string): PosReceipt => {
+    const tendered = tenderedMajor ? majorToMinor(tenderedMajor, exp) : BigInt(0);
+    return {
+      sale_id: 0, session_id: session.id, receipt_number: "Pending sync", sale_status: "pending_sync", pending_sync: true,
+      business_name: workspace?.name ?? "", business_address: "", business_phone: "", logo_url: "",
+      outlet_name: session.outlet_name ?? "", outlet_address: "", outlet_phone: "",
+      cashier_name: user?.display_name ?? "", customer_name: body.customer_name ?? customerOptions.find((o) => o.key === customerKey)?.label ?? "",
+      currency: session.currency, currency_exponent: exp, issued_at: new Date().toISOString(),
+      lines: cart.map((line) => ({
+        description: line.variantName ? `${line.name} (${line.variantName})` : line.name,
+        quantity: line.quantity, unit_price_minor: line.unitMinor,
+        amount_minor: lineMinor(line.quantity, BigInt(line.unitMinor)).toString(),
+      })),
+      subtotal_minor: subtotal.toString(), line_discount_minor: lineDiscounts.toString(),
+      order_discount_minor: discountMinor.toString(), total_minor: total.toString(),
+      payments: body.payments.map((payment) => ({
+        method: payment.method, account_name: accounts.find((account) => account.id === payment.money_account_id)?.name ?? "Cash",
+        amount_minor: majorToMinor(payment.amount, exp).toString(),
+      })),
+      cash_tendered_minor: tendered.toString(),
+      change_due_minor: (tendered > total ? tendered - total : BigInt(0)).toString(),
+    };
+  };
+
   const sell = useMutation({
-    mutationFn: ({ payments, tendered }: { payments: PosSaleBody["payments"]; tendered?: string }) => {
+    mutationFn: async ({ payments, tendered }: { payments: PosSaleBody["payments"]; tendered?: string }) => {
       const customerId = customerKey ? Number(customerKey) : undefined;
-      return posApi.createSale(workspaceId, {
+      const body: PosSaleBody = {
         session_id: session.id,
         lines: cart.map((l) => ({ product_id: l.productId, variant_id: l.variantId, quantity: l.quantity, discount: l.discount.amount ? minorToMajor(cartLineDiscount(l), exp) : undefined })),
         discount: orderDiscount.amount ? minorToMajor(discountMinor, exp) : undefined,
@@ -363,7 +394,13 @@ function Counter({ workspaceId, summary, accounts, onSold }: { workspaceId: numb
         payments,
         cash_tendered: tendered,
         idempotency_key: saleKey.current,
+      };
+      const outcome = await submitOrQueue({
+        userId: user?.id, workspace, command: "pos.sale.create",
+        payload: JSON.parse(JSON.stringify(body)) as Record<string, unknown>,
+        online: () => posApi.createSale(workspaceId, body),
       });
+      return outcome.queued ? { receipt: localReceipt(body, tendered) } : outcome.result;
     },
     onSuccess: (result) => {
       resetSale();

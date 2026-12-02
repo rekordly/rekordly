@@ -7,6 +7,7 @@ import { CheckCircle, Plus, Printer, ShareNetwork } from "@phosphor-icons/react"
 
 import { useState } from "react";
 import { DocumentShareSheet } from "@/components/ui/document-share-sheet";
+import { PendingSyncChip } from "@/components/ui/pending-sync-badge";
 import { AppButton } from "@/components/ui/app-button";
 import { formatMinorAmount } from "@/lib/money";
 import { PAYMENT_METHOD_LABELS, type PosReceipt } from "@/lib/pos";
@@ -160,9 +161,11 @@ export function ReceiptScreen({ receipt, onNewSale }: { receipt: PosReceipt; onN
           <CheckCircle size={24} weight="fill" aria-hidden="true" />
         </span>
         <div>
-          <p className="text-[19px] font-bold tracking-[-0.02em]">Sale complete</p>
-          <p className="text-[14px] text-muted">{money(receipt.total_minor)} · {receipt.receipt_number}</p>
+          <p className="text-[19px] font-bold tracking-[-0.02em]">{receipt.pending_sync ? "Sale saved offline" : "Sale complete"}</p>
+          <p className="text-[14px] text-muted">{money(receipt.total_minor)}{receipt.pending_sync ? "" : ` · ${receipt.receipt_number}`}</p>
+          {receipt.pending_sync ? <div className="mt-2 flex justify-center"><PendingSyncChip /></div> : null}
         </div>
+        {receipt.pending_sync ? <p className="text-[12.5px] text-muted">It gets a receipt number when it syncs. You can print this copy for the customer now.</p> : null}
         {change > BigInt(0) ? (
           <div className="flex w-full items-center justify-between gap-2 rounded-xl bg-warning-soft px-3 py-2.5">
             <p className="text-[13px] text-muted">Change to give</p>
