@@ -318,6 +318,8 @@ func (s *Service) CreateSalesReturn(ctx context.Context, workspaceID, userID int
 	if err := tx.Commit(ctx); err != nil {
 		return SalesReturnDetail{}, err
 	}
+	_, _ = s.RecordWorkspaceChange(ctx, workspaceID, "sale", ret.ID, "returned", nil)
+	s.notifySalesReturnCreated(ctx, workspaceID, userID, ret)
 
 	return SalesReturnDetail{
 		SalesReturn: ret,

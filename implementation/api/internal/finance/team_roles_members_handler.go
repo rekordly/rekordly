@@ -475,6 +475,10 @@ func (h *Handler) updateMemberRole(c *gin.Context) {
 	}
 	for _, m := range members {
 		if m.ID == memberID {
+			h.service.notifyTeamMemberEvent(c.Request.Context(), wsCtx.WorkspaceID, m.UserID, "team.role_changed",
+				"Your workspace role was updated",
+				"Your role has been changed to "+m.RoleName+".",
+				"team_role:"+strconv.FormatInt(memberID, 10)+":"+strconv.FormatInt(in.RoleID, 10))
 			c.JSON(http.StatusOK, gin.H{"data": gin.H{"member": formatWorkspaceMember(m)}})
 			return
 		}
@@ -562,5 +566,9 @@ func (h *Handler) removeWorkspaceMember(c *gin.Context) {
 	h.writeTeamAudit(c.Request.Context(), wsCtx.WorkspaceID, wsCtx.UserID, "member_removed", "membership", strconv.FormatInt(memberID, 10), map[string]any{
 		"removed_user_id": targetUserID,
 	})
+	h.service.notifyTeamMemberEvent(c.Request.Context(), wsCtx.WorkspaceID, targetUserID, "team.member_removed",
+		"Workspace access removed",
+		"Your access to this workspace has been revoked by an administrator.",
+		"team_removed:"+strconv.FormatInt(memberID, 10))
 	c.Status(http.StatusNoContent)
 }

@@ -940,6 +940,7 @@ func (s *Service) CreatePosSale(ctx context.Context, workspaceID, userID int64, 
 	}
 	_, _ = s.RecordWorkspaceChange(ctx, workspaceID, "sale", sale.ID, "created", map[string]any{"source": "pos", "pos_session_id": session.ID})
 	_, _ = s.RecordWorkspaceChange(ctx, workspaceID, "stock", sale.ID, "stock_changed", map[string]any{"source": "pos"})
+	s.notifyLowStockAfterSale(ctx, workspaceID)
 	return s.posSaleResult(ctx, workspaceID, sale.ID)
 }
 
