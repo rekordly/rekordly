@@ -9,7 +9,7 @@ import { wrap } from "./landing-styles";
 export const SUPPORT_PHONE = "+234 000 000 0000"; // Replace with your real support line.
 export const SUPPORT_EMAIL = "hello@rekordly.app"; // Replace with your real inbox.
 
-export function LandingFooter({ current = "home" }: { current?: "home" | "contact" }) {
+export function LandingFooter({ current = "home" }: { current?: "home" | "contact" | "pricing" }) {
   const item = (active: boolean) => `block ${active ? "text-[#fa8901]" : "text-white/85 hover:text-white"}`;
   return (
     <footer data-nav="dark" className="dark bg-[#063d18] text-foreground">
@@ -24,7 +24,7 @@ export function LandingFooter({ current = "home" }: { current?: "home" | "contac
           <p className="text-white/50">Pages</p>
           <Link href="/" className={item(current === "home")}>Home</Link>
           <Link href="/#product" className={item(false)}>Product</Link>
-          <Link href="/#pricing" className={item(false)}>Pricing</Link>
+          <Link href="/pricing" className={item(current === "pricing")}>Pricing</Link>
           <Link href="/#faq" className={item(false)}>FAQ</Link>
         </nav>
         <nav aria-label="Information" className="space-y-3 text-[14px]">

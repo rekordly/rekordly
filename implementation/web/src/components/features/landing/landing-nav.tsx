@@ -13,7 +13,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 const LINKS = [
   ["/#product", "Product"],
-  ["/#pricing", "Pricing"],
+  ["/pricing", "Pricing"],
   ["/#faq", "FAQ"],
   ["/contact", "Contact"],
 ] as const;

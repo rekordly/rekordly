@@ -9,7 +9,6 @@ import {
   CurrencyNgn,
   EnvelopeSimple,
   Package,
-  Plus,
   Receipt,
   ShoppingCart,
   Sparkle,
@@ -22,12 +21,13 @@ import { FeatureCarousel, FeatureShowcase } from "@/components/features/landing/
 import { LandingNav } from "@/components/features/landing/landing-nav";
 import { LandingPricing } from "@/components/features/landing/landing-pricing";
 import { HeroShots } from "@/components/features/landing/hero-shots";
+import { LandingFaq } from "@/components/features/landing/landing-faq";
 import { LandingFooter } from "@/components/features/landing/landing-footer";
 import { fade, fadeWhite, h40, h60, lead, pillDark, pillLight, wrap } from "@/components/features/landing/landing-styles";
 import { TiltOnScroll } from "@/components/features/landing/tilt-on-scroll";
 import { LANDING_IMAGES } from "@/lib/landing-images";
 import { Reveal } from "@/components/features/landing/motion";
-import type { PlanVersion } from "@/types/billing";
+import { loadPlans } from "@/lib/landing-plans";
 
 export const metadata: Metadata = {
   title: "Rekordly | Run your business like a pro",
@@ -73,13 +73,6 @@ const integrations = [
 // Where each tile sits around the centre (percent of the card), left and right arcs.
 const orbit = [[6, 18], [17, 8], [27, 20], [5, 44], [16, 34], [8, 70], [19, 62], [28, 82], [94, 18], [83, 8], [73, 20], [95, 44]];
 
-const faqs = [
-  { q: "What is Rekordly?", a: "Rekordly is one app for your sales, stock, invoices, expenses, payroll and personal money. It keeps the books correct in the background so you don't need to know accounting." },
-  { q: "Can I try Rekordly for free?", a: "Yes. The Free plan has 100 records a month with no card needed. Upgrade only when you need more records, staff logins or features like POS and stock." },
-  { q: "Can I have personal and business spaces?", a: "Yes. Each space keeps its own accounts and records, and one plan covers your personal money and your businesses." },
-  { q: "Which payments do you support?", a: "Cash, transfer, card and POS at the till, plus online payment through Paystack on your store and invoices." },
-  { q: "Is my customers' card information stored?", a: "No. Card payments are handled by the payment provider. Rekordly only records that a payment was made." },
-];
 
 function TryLink({ dark = false }: { dark?: boolean }) {
   return (
@@ -92,19 +85,6 @@ function TryLink({ dark = false }: { dark?: boolean }) {
 
 function Tag({ children, dark = false }: { children: React.ReactNode; dark?: boolean }) {
   return <span className={`inline-flex rounded-full border px-3 py-1 text-[12.5px] ${dark ? "border-white/15 text-white/75" : "border-border text-muted"}`}>{children}</span>;
-}
-
-/** Plans come from the server so pricing shows even when the browser can't reach the API. */
-async function loadPlans(): Promise<PlanVersion[]> {
-  const base = (process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
-  try {
-    const response = await fetch(`${base}/api/v1/plans?subject_type=account&is_addon=false`, { next: { revalidate: 300 } });
-    if (!response.ok) return [];
-    const body = (await response.json()) as { data?: PlanVersion[] };
-    return body.data ?? [];
-  } catch {
-    return [];
-  }
 }
 
 export default async function HomePage() {
@@ -307,7 +287,7 @@ export default async function HomePage() {
                 <Tag dark>Pricing</Tag>
                 <h2 id="pricing-heading" className={`mt-4 max-w-md ${h40} ${fadeWhite}`}>Start free, grow when you&apos;re ready</h2>
               </div>
-              <Link href="/plans" className="group inline-flex items-center gap-2 text-[14px] font-medium text-white">
+              <Link href="/pricing" className="group inline-flex items-center gap-2 text-[14px] font-medium text-white">
                 Compare all plans <span className="grid size-5 place-items-center rounded-full bg-[#fa8901] text-white"><CaretRight size={10} weight="bold" /></span>
               </Link>
             </Reveal>
@@ -315,27 +295,7 @@ export default async function HomePage() {
           </div>
         </section>
 
-        {/* ----------------------------------- FAQ ----------------------------------- */}
-        <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20 bg-gradient-to-b from-surface to-surface-secondary py-28">
-          <div className="mx-auto w-full max-w-[680px] px-5">
-            <Reveal className="text-center">
-              <Tag>FAQ&apos;s</Tag>
-              <h2 id="faq-heading" className={`mx-auto mt-4 max-w-md ${h40} ${fade}`}>Common questions, simple answers</h2>
-              <div className="mt-5"><TryLink /></div>
-            </Reveal>
-            <Reveal delay={120} className="mt-12 divide-y divide-border border-y border-border">
-              {faqs.map(({ q, a }) => (
-                <details key={q} className="group py-5">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-[16px] focus-visible:outline-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
-                    {q}
-                    <Plus size={18} className="shrink-0 transition-transform duration-300 group-open:rotate-45 motion-reduce:transition-none" />
-                  </summary>
-                  <p className="mt-3 max-w-prose text-[15px] leading-[1.6] text-muted">{a}</p>
-                </details>
-              ))}
-            </Reveal>
-          </div>
-        </section>
+        <LandingFaq />
 
         {/* -------------------------------- Final CTA -------------------------------- */}
         <section aria-labelledby="start-heading" className="py-28 text-center">

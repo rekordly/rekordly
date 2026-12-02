@@ -9,6 +9,7 @@ const LOGIN_ROUTE = "/login";
 const PUBLIC_ROUTES = new Set([
   "/",
   "/contact",
+  "/pricing",
   LOGIN_ROUTE,
   "/login/password",
   "/forgot-password",
