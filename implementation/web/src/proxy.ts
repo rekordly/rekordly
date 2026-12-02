@@ -8,6 +8,7 @@ const SESSION_MARKER_COOKIE = "rekordly_signed_in";
 const LOGIN_ROUTE = "/login";
 const PUBLIC_ROUTES = new Set([
   "/",
+  "/contact",
   LOGIN_ROUTE,
   "/login/password",
   "/forgot-password",

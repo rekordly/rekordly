@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 /* eslint-disable @next/next/no-img-element -- remote placeholder images, swapped for local files later */
 import Link from "next/link";
 import {
@@ -10,7 +9,6 @@ import {
   CurrencyNgn,
   EnvelopeSimple,
   Package,
-  Phone,
   Plus,
   Receipt,
   ShoppingCart,
@@ -24,6 +22,9 @@ import { FeatureCarousel, FeatureShowcase } from "@/components/features/landing/
 import { LandingNav } from "@/components/features/landing/landing-nav";
 import { LandingPricing } from "@/components/features/landing/landing-pricing";
 import { HeroShots } from "@/components/features/landing/hero-shots";
+import { LandingFooter } from "@/components/features/landing/landing-footer";
+import { fade, fadeWhite, h40, h60, lead, pillDark, pillLight, wrap } from "@/components/features/landing/landing-styles";
+import { TiltOnScroll } from "@/components/features/landing/tilt-on-scroll";
 import { LANDING_IMAGES } from "@/lib/landing-images";
 import { Reveal } from "@/components/features/landing/motion";
 import type { PlanVersion } from "@/types/billing";
@@ -38,15 +39,6 @@ export const metadata: Metadata = {
 // nav → hero shots → business marquee → feature: sales → feature: money →
 // dark "built for" + laptop → features carousel → testimonials → integrations →
 // dark pricing → FAQ → final CTA → dark footer.
-
-const wrap = "mx-auto w-full max-w-[1200px] px-5 sm:px-8";
-// Reference type scale: 60px / 40px headings, medium weight, -1.3px tracking, slate.
-const h60 = "text-[42px] leading-[1.1] font-semibold tracking-[-1.3px] sm:text-[60px]";
-const h40 = "text-[32px] leading-[1.1] font-semibold tracking-[-1.3px] sm:text-[40px]";
-const fade = "bg-gradient-to-b from-foreground to-foreground/55 bg-clip-text text-transparent";
-const pillDark = "inline-flex h-10 items-center gap-1 rounded-full bg-primary px-4 text-[14px] font-medium text-white transition-all hover:-translate-y-px hover:bg-primary-hover";
-const pillLight = "inline-flex h-10 items-center gap-1 rounded-full border border-border bg-surface px-4 text-[14px] font-medium text-foreground transition-transform hover:-translate-y-px";
-const pillGreen = "inline-flex h-10 items-center gap-1 rounded-full bg-primary px-4 text-[14px] font-medium text-white transition-transform hover:-translate-y-px";
 
 /** Sample quotes; shown only outside production until real ones are added. */
 const TESTIMONIALS_READY = false;
@@ -166,7 +158,7 @@ export default async function HomePage() {
           <Reveal className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-xl">
               <h2 id="sales-heading" className={h40}>Keep every sale moving forward</h2>
-              <p className="mt-4 text-[18px] leading-[1.5] text-muted"><span className="font-semibold text-foreground">Sell, track and restock</span> from one place. With a till, live stock and real-time totals, you stay organised and customers stay confident.</p>
+              <p className={`mt-4 ${lead}`}><span className="font-semibold text-foreground">Sell, track and restock</span> from one place. With a till, live stock and real-time totals, you stay organised and customers stay confident.</p>
               <div className="mt-6"><TryLink /></div>
             </div>
             <Tag>Sales & stock</Tag>
@@ -188,7 +180,7 @@ export default async function HomePage() {
           <Reveal className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-xl">
               <h2 id="money-heading" className={h40}>Track income, get paid, stress less</h2>
-              <p className="mt-4 text-[18px] leading-[1.5] text-muted"><span className="font-semibold text-foreground">Send branded invoices</span>, record expenses and keep tabs on what you earn. Whether you sell by the item or by the job, the totals are worked out for you.</p>
+              <p className={`mt-4 ${lead}`}><span className="font-semibold text-foreground">Send branded invoices</span>, record expenses and keep tabs on what you earn. Whether you sell by the item or by the job, the totals are worked out for you.</p>
               <div className="mt-6"><TryLink /></div>
             </div>
             <Tag>Money management</Tag>
@@ -209,9 +201,9 @@ export default async function HomePage() {
         <section data-nav="dark" aria-labelledby="built-heading" className="dark overflow-hidden bg-[#063d18] pt-24 text-white">
           <div className={`${wrap} text-center`}>
             <Reveal>
-              <h2 id="built-heading" className={`mx-auto max-w-xl ${h40} bg-gradient-to-b from-white to-white/60 bg-clip-text text-transparent`}>Built for business owners, powered by simplicity</h2>
-              <p className="mx-auto mt-4 max-w-md text-[18px] leading-[1.4] text-white/70">From the first sale to the last payment, your whole day in one app.</p>
-              <Link href="/login" className={`${pillGreen} mt-7 hover:bg-primary-hover`}>Try Rekordly free <CaretRight size={13} weight="bold" /></Link>
+              <h2 id="built-heading" className={`mx-auto max-w-xl ${h40} ${fadeWhite}`}>Built for business owners, powered by simplicity</h2>
+              <p className="mx-auto mt-4 max-w-md text-[18px] leading-[1.5] font-normal text-white/65">From the first sale to the last payment, your whole day in one app.</p>
+              <Link href="/login" className={`${pillDark} mt-7`}>Try Rekordly free <CaretRight size={13} weight="bold" /></Link>
             </Reveal>
             <Reveal delay={120} className="mx-auto mt-14 grid max-w-4xl grid-cols-2 gap-8 md:grid-cols-4">
               {[[UsersThree, "Your team", "Staff logins with their own roles"], [CurrencyNgn, "Naira first", "Built for how Nigerians sell"], [CloudCheck, "Works offline", "Keeps selling when data drops"], [Sparkle, "Rekordly AI", "Say it and it's recorded"]].map(([Icon, title, text]) => {
@@ -225,7 +217,7 @@ export default async function HomePage() {
                 );
               })}
             </Reveal>
-            <Reveal delay={200} className="mt-16"><img src={LANDING_IMAGES.tablet} alt="Rekordly dashboard on a tablet" className="mx-auto -mb-1 w-full max-w-[1080px]" /></Reveal>
+            <TiltOnScroll className="mt-16"><img src={LANDING_IMAGES.tablet} alt="Rekordly dashboard on a tablet" className="mx-auto -mb-1 w-full max-w-[1080px]" /></TiltOnScroll>
           </div>
         </section>
 
@@ -313,7 +305,7 @@ export default async function HomePage() {
             <Reveal className="flex flex-wrap items-end justify-between gap-6">
               <div>
                 <Tag dark>Pricing</Tag>
-                <h2 id="pricing-heading" className={`mt-4 max-w-md ${h40} bg-gradient-to-b from-white to-white/60 bg-clip-text text-transparent`}>Start free, grow when you&apos;re ready</h2>
+                <h2 id="pricing-heading" className={`mt-4 max-w-md ${h40} ${fadeWhite}`}>Start free, grow when you&apos;re ready</h2>
               </div>
               <Link href="/plans" className="group inline-flex items-center gap-2 text-[14px] font-medium text-white">
                 Compare all plans <span className="grid size-5 place-items-center rounded-full bg-[#fa8901] text-white"><CaretRight size={10} weight="bold" /></span>
@@ -358,36 +350,7 @@ export default async function HomePage() {
         </section>
       </main>
 
-      {/* --------------------------------- Footer --------------------------------- */}
-      <footer data-nav="dark" className="dark bg-[#063d18] text-foreground">
-        <div className={`${wrap} grid gap-12 pt-20 pb-14 md:grid-cols-[1.4fr_auto_auto] md:gap-24`}>
-          <div>
-            <span className="inline-flex items-center gap-2 text-[26px] font-semibold tracking-[-0.03em] text-white"><Image src="/logo.png" alt="" width={30} height={30} className="rounded-md" />Rekordly</span>
-            <p className="mt-6 text-[22px] tracking-[-0.02em] text-white">The money app for your business</p>
-            {/* Replace with your real support line and inbox. */}
-            <p className="mt-6 flex items-center gap-2 text-[14px] text-white/80"><Phone size={16} />+234 000 000 0000</p>
-            <p className="mt-3 flex items-center gap-2 text-[14px] text-white/80"><EnvelopeSimple size={16} />hello@rekordly.app</p>
-          </div>
-          <nav aria-label="Pages" className="space-y-3 text-[14px]">
-            <p className="text-white/50">Pages</p>
-            <Link href="/" className="block text-[#fa8901]">Home</Link>
-            <a href="#product" className="block text-white/85 hover:text-white">Product</a>
-            <a href="#pricing" className="block text-white/85 hover:text-white">Pricing</a>
-            <a href="#faq" className="block text-white/85 hover:text-white">FAQ</a>
-          </nav>
-          <nav aria-label="Information" className="space-y-3 text-[14px]">
-            <p className="text-white/50">Information</p>
-            <Link href="/support" className="block text-white/85 hover:text-white">Contact</Link>
-            <Link href="/privacy" className="block text-white/85 hover:text-white">Privacy policy</Link>
-            <Link href="/login" className="block text-white/85 hover:text-white">Sign in</Link>
-          </nav>
-        </div>
-        <div className={`${wrap} flex flex-wrap items-center justify-between gap-4 border-t border-white/10 py-7 text-[13.5px] text-white/70`}>
-          <p>© {new Date().getFullYear()} Rekordly. All rights reserved.</p>
-          {/* Replace with your real profile links. */}
-          <div className="flex gap-6"><a href="#" className="hover:text-white">LinkedIn</a><a href="#" className="hover:text-white">Instagram</a><a href="#" className="hover:text-white">X</a><a href="#" className="hover:text-white">TikTok</a></div>
-        </div>
-      </footer>
+      <LandingFooter />
     </div>
   );
 }

@@ -3,10 +3,10 @@
 // Landing pricing: the live account plans as cards. The popular plan is a dark
 // card with a glow (it stays dark in both themes); the rest follow the theme.
 
-import { ArrowUpRight, Check } from "@phosphor-icons/react";
+import { ArrowUpRight, CaretLeft, CaretRight, Check } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { billingApi, billingKeys } from "@/lib/billing";
 import { isFree, monthlyEquivalentMinor, planName, savingPercent, tierOf } from "@/lib/billing-plans";
@@ -30,6 +30,8 @@ function points(plan: PlanVersion) {
 
 export function LandingPricing({ initialPlans = [] }: { initialPlans?: PlanVersion[] }) {
   const [interval, setInterval] = useState<"monthly" | "yearly">("monthly");
+  const track = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ start: true, end: true });
   const catalogue = useQuery({
     queryKey: [...billingKeys.plans("account"), "landing"],
     queryFn: () => billingApi.listPlans(catalogueFilter),
@@ -44,6 +46,28 @@ export function LandingPricing({ initialPlans = [] }: { initialPlans?: PlanVersi
     .filter((plan) => isFree(plan) || plan.billing_interval === interval)
     .sort((left, right) => (left.tier_rank ?? 0) - (right.tier_rank ?? 0) || left.id - right.id);
   const yearlySaving = Math.max(0, ...all.filter((plan) => plan.billing_interval === "yearly").map((plan) => savingPercent(plan, monthlyByTier.get(tierOf(plan)))));
+
+  // Cards sit in one row; when they don't all fit, the row scrolls sideways
+  // and the arrows show which way there is more.
+  useEffect(() => {
+    const element = track.current;
+    if (!element) return;
+    const measure = () => setEdges({ start: element.scrollLeft <= 4, end: element.scrollLeft + element.clientWidth >= element.scrollWidth - 4 });
+    measure();
+    element.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      element.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [plans.length, interval]);
+  const scrollBy = (direction: 1 | -1) => {
+    const element = track.current;
+    const card = element?.querySelector<HTMLElement>("article");
+    element?.scrollBy({ left: direction * ((card?.offsetWidth ?? 300) + 16), behavior: "smooth" });
+  };
+  const scrollable = !(edges.start && edges.end);
+  const arrow = "grid size-10 cursor-pointer place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 disabled:cursor-default disabled:opacity-35";
 
   return (
     <>
@@ -73,14 +97,14 @@ export function LandingPricing({ initialPlans = [] }: { initialPlans?: PlanVersi
         <p className="mt-10 text-center text-muted">Pricing is loading slowly. <Link href="/login" className="font-semibold text-primary underline">Start free</Link> and choose a plan inside.</p>
       ) : null}
 
-      <div className="mt-10 grid gap-4 text-left sm:grid-cols-2 lg:grid-cols-4">
+      <div ref={track} className="-mx-5 mt-10 flex snap-x snap-mandatory scroll-px-5 gap-4 overflow-x-auto px-5 pb-2 text-left [scrollbar-width:none] sm:-mx-8 sm:scroll-px-8 sm:px-8 [&::-webkit-scrollbar]:hidden">
         {plans.map((plan) => {
           const free = isFree(plan);
           const popular = Boolean(plan.is_popular);
           return (
             <article
               key={plan.id}
-              className={`relative flex flex-col overflow-hidden rounded-2xl p-7 transition-transform hover:-translate-y-1 ${popular ? "dark bg-[#06150b] text-foreground ring-1 ring-white/10" : "border border-border bg-surface"}`}
+              className={`relative flex w-[82%] max-w-[320px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl p-7 sm:w-[300px] lg:w-[calc((100%-48px)/4)] lg:max-w-none ${popular ? "dark bg-[#06150b] text-foreground ring-1 ring-white/10" : "border border-border bg-surface"}`}
             >
               {popular ? <div aria-hidden="true" className="absolute -top-24 left-1/2 h-48 w-64 -translate-x-1/2 rounded-full bg-primary/35 blur-3xl" /> : null}
               <div className="relative flex items-center justify-between gap-2">
@@ -115,6 +139,12 @@ export function LandingPricing({ initialPlans = [] }: { initialPlans?: PlanVersi
           );
         })}
       </div>
+      {scrollable ? (
+        <div className="mt-6 flex gap-2">
+          <button type="button" aria-label="Previous plans" disabled={edges.start} onClick={() => scrollBy(-1)} className={arrow}><CaretLeft size={16} /></button>
+          <button type="button" aria-label="More plans" disabled={edges.end} onClick={() => scrollBy(1)} className={arrow}><CaretRight size={16} /></button>
+        </div>
+      ) : null}
     </>
   );
 }

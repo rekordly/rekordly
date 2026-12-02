@@ -12,10 +12,10 @@ import { useEffect, useState } from "react";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 const LINKS = [
-  ["#product", "Product"],
-  ["#pricing", "Pricing"],
-  ["#faq", "FAQ"],
-  ["/support", "Contact"],
+  ["/#product", "Product"],
+  ["/#pricing", "Pricing"],
+  ["/#faq", "FAQ"],
+  ["/contact", "Contact"],
 ] as const;
 
 export function LandingNav() {

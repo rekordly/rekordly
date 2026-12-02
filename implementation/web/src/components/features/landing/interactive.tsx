@@ -98,7 +98,7 @@ export function FeatureCarousel({ cards }: { cards: CarouselCard[] }) {
   };
   return (
     <div>
-      <div ref={track} className="-mx-5 flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth px-5 pb-2 [scrollbar-width:none] sm:-mx-8 sm:px-8 [&::-webkit-scrollbar]:hidden">
+      <div ref={track} className="-mx-5 flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth scroll-px-5 px-5 pb-2 [scrollbar-width:none] sm:-mx-8 sm:scroll-px-8 sm:px-8 [&::-webkit-scrollbar]:hidden">
         {cards.map((card) => (
           <article key={card.title} data-card className="w-[300px] shrink-0 snap-start sm:w-[340px]">
             <div className="flex h-[260px] items-end justify-center overflow-hidden rounded-[18px] bg-surface-tertiary">{card.ui}</div>
