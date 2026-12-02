@@ -4,11 +4,15 @@ import type {
   DeliveryRecord,
   DocumentArtifact,
   GuestPortalDocument,
+  NotificationChannel,
+  NotificationChannelStatus,
   NotificationPreference,
+  PushEndpoint,
   ShareGrant,
   ShareGrantCreated,
   UserNotification,
   WhatsAppHandoffResult,
+  WhatsAppLinkCode,
   WorkspaceFile,
 } from "../types/docs-sharing.ts";
 
@@ -16,6 +20,8 @@ export const docsSharingKeys = {
   notifications: (category = "") => ["bp14", "notifications", category] as const,
   unreadCount: () => ["bp14", "notifications-unread"] as const,
   prefs: () => ["bp14", "notification-prefs"] as const,
+  channels: () => ["bp14", "notification-channels"] as const,
+  pushEndpoints: () => ["bp14", "push-endpoints"] as const,
   files: (workspaceId: number) => ["bp14", workspaceId, "files"] as const,
   shares: (workspaceId: number, docType: string, docId: number) => ["bp14", workspaceId, "shares", docType, docId] as const,
   deliveries: (workspaceId: number, docType: string, docId: number) => ["bp14", workspaceId, "deliveries", docType, docId] as const,
@@ -40,8 +46,16 @@ export const docsSharingApi = {
   markAllRead: () => apiClient.post<object, unknown>("/api/v1/me/notifications/commands/mark-read-bulk", {}),
 
   listPreferences: () => apiClient.get<NotificationPreference[]>("/api/v1/me/notification-preferences"),
-  updatePreference: (payload: { workspace_id?: number; category: string; channel: string; enabled: boolean }) =>
+  updatePreference: (payload: { workspace_id?: number; category: string; channel: NotificationChannel; enabled: boolean }) =>
     apiClient.put<typeof payload, NotificationPreference>("/api/v1/me/notification-preferences", payload),
+  /** Which delivery channels the server has a provider for. */
+  listChannels: () => apiClient.get<NotificationChannelStatus[]>("/api/v1/notifications/channels"),
+  /** A short code the user texts to Rekordly on WhatsApp ("LINK <CODE>") to connect their number. */
+  createWhatsAppLinkCode: () => apiClient.post<object, WhatsAppLinkCode>("/api/v1/me/whatsapp/link-code", {}),
+  listPushEndpoints: () => apiClient.get<PushEndpoint[]>("/api/v1/me/push-endpoints"),
+  registerPushEndpoint: (payload: { platform: "web" | "android" | "ios"; provider?: string; endpoint_or_token: string; p256dh_key?: string; auth_secret?: string; device_label?: string }) =>
+    apiClient.post<typeof payload, PushEndpoint>("/api/v1/me/push-endpoints", payload),
+  deletePushEndpoint: (id: number) => apiClient.delete<unknown>(`/api/v1/me/push-endpoints/${id}`),
 
   // Artifacts & Sharing
   renderDocument: (workspaceId: number, docType: string, docId: number, idempKey: string) =>

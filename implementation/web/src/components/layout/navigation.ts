@@ -271,6 +271,7 @@ const SETTINGS_NAV: { title: string; items: SettingsNavItem[] }[] = [
     items: [
       { label: "Profile", href: "/settings/account", icon: UserCircle },
       { label: "Security", href: "/settings/security", icon: ShieldCheck },
+      { label: "Notifications", href: "/settings/notifications", icon: Bell },
       { label: "Privacy & data", href: "/settings/privacy", icon: LockKey },
     ],
   },
