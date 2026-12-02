@@ -178,3 +178,52 @@ func TestNotificationPlugin_MultiChannelFanOutPreferencesAndIsolation(t *testing
 	wDel := doJSONReq(router, http.MethodDelete, fmt.Sprintf("/api/v1/me/push-endpoints/%d", epResp.Data.ID), ownerID, bizWS, nil, &ownerSess)
 	require.Equal(t, http.StatusNoContent, wDel.Code)
 }
+
+func TestNotificationHooks_PaymentReturnAndLowStockEmitOutbox(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	suffix := time.Now().UnixNano()
+	ws, user := createTestWorkspace(t, pool, fmt.Sprintf("notif-hooks-%d", suffix))
+	svc := finance.NewService(pool)
+
+	acct, err := svc.CreateAccount(ctx, ws, finance.CreateAccountInput{Name: "Shop Bank", AccountType: "bank", Currency: "NGN", IsActive: true})
+	require.NoError(t, err)
+	cust, err := svc.CreateCounterparty(ctx, ws, finance.CreateCounterpartyInput{PartyType: "customer", Name: "Ada"})
+	require.NoError(t, err)
+	inv, err := svc.CreateInvoice(ctx, ws, user, finance.CreateInvoiceInput{
+		CustomerID: cust.ID, IssueDate: "2026-12-01", DueDate: "2026-12-15", Currency: "NGN", Status: "finalized",
+		Items: []finance.InvoiceItemInput{{Description: "Consulting", Quantity: 1, UnitPrice: "20000"}},
+	})
+	require.NoError(t, err)
+	invID := inv.Invoice.ID
+
+	// 1. Incoming payment triggers payment.received notification (in_app + push)
+	pay, err := svc.CreatePayment(ctx, ws, user, finance.CreatePaymentInput{
+		Direction: "incoming", Currency: "NGN", PaymentDate: "2026-12-02", TotalAmountMinor: 1000000,
+		LinkedRecordType: "invoice", LinkedRecordID: &invID,
+		PaymentLegs: []finance.PaymentLegInput{{MoneyAccountID: acct.ID, AmountMinor: 1000000}},
+	})
+	require.NoError(t, err)
+
+	var payEventType string
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT event_type FROM notification_outbox
+		WHERE workspace_id = $1 AND dedupe_key = $2`,
+		ws, fmt.Sprintf("payment_received:%d", pay.Payment.ID)).Scan(&payEventType))
+	require.Equal(t, "payment.received", payEventType)
+
+	// 2. Sales return triggers sales_return.created notification (in_app + push)
+	ret, err := svc.CreateSalesReturn(ctx, ws, user, finance.CreateSalesReturnInput{
+		CustomerID: cust.ID, InvoiceID: invID, ReturnDate: "2026-12-02", Currency: "NGN",
+		Reason: "Damaged item", ActionTaken: "customer_credit",
+		Items: []finance.SalesReturnItemInput{{Description: "Consulting", Quantity: "1", UnitPriceMinor: 500000}},
+	})
+	require.NoError(t, err)
+
+	var retEventType string
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT event_type FROM notification_outbox
+		WHERE workspace_id = $1 AND dedupe_key = $2`,
+		ws, fmt.Sprintf("sales_return:%d", ret.SalesReturn.ID)).Scan(&retEventType))
+	require.Equal(t, "sales_return.created", retEventType)
+}

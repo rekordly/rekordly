@@ -654,10 +654,28 @@ func (s *Service) processVerifiedPaystackBillingWebhook(ctx context.Context, raw
 		if processErr == nil {
 			processErr = s.reconcileWebhookCheckout(ctx, intent.ID)
 		}
+		if processErr == nil {
+			s.notifyBillingEvent(ctx, intent.BillingSubjectID, "billing.subscription_updated",
+				"Subscription payment received",
+				"Your Rekordly plan payment succeeded and your subscription is active.",
+				"info", fmt.Sprintf("billing_paid:%s", evt.Data.Reference))
+		}
 	case "invoice.payment_failed":
 		processErr = s.transitionSubscriptionState(ctx, intent.BillingSubjectID, "past_due", "webhook_payment_failed", occurredAt, "")
+		if processErr == nil {
+			s.notifyBillingEvent(ctx, intent.BillingSubjectID, "billing.payment_failed",
+				"Subscription payment failed",
+				"We could not process your Rekordly renewal payment. Please update your payment method to avoid interruption.",
+				"critical", fmt.Sprintf("billing_failed:%d:%s", intent.BillingSubjectID, occurredAt.Format("2006-01-02")))
+		}
 	case "subscription.disable":
 		processErr = s.transitionSubscriptionState(ctx, intent.BillingSubjectID, "grace", "webhook_subscription_disabled", occurredAt, "")
+		if processErr == nil {
+			s.notifyBillingEvent(ctx, intent.BillingSubjectID, "billing.subscription_disabled",
+				"Subscription renewal paused",
+				"Your Rekordly subscription auto-renewal was disabled. Your records remain safe and readable.",
+				"warning", fmt.Sprintf("billing_disabled:%d:%s", intent.BillingSubjectID, occurredAt.Format("2006-01-02")))
+		}
 	case "charge.dispute.create":
 		processErr = s.transitionSubscriptionState(ctx, intent.BillingSubjectID, "chargeback_review", "webhook_chargeback", occurredAt, "")
 	}

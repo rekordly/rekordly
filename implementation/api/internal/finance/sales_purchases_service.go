@@ -370,6 +370,7 @@ func (s *Service) CreateSale(ctx context.Context, workspaceID, userID int64, in 
 	}
 	_, _ = s.RecordWorkspaceChange(ctx, workspaceID, "sale", saleRecord.ID, "created", nil)
 	_, _ = s.RecordWorkspaceChange(ctx, workspaceID, "stock", saleRecord.ID, "stock_changed", nil)
+	s.notifyLowStockAfterSale(ctx, workspaceID)
 
 	return SaleDetail{
 		Sale:     saleRecord,
@@ -896,6 +897,8 @@ func (s *Service) CreatePayment(ctx context.Context, workspaceID, userID int64, 
 	if err := tx.Commit(ctx); err != nil {
 		return PaymentDetail{}, fmt.Errorf("commit payment: %w", err)
 	}
+	_, _ = s.RecordWorkspaceChange(ctx, workspaceID, "payment", detail.Payment.ID, "created", nil)
+	s.notifyPaymentReceived(ctx, workspaceID, userID, detail.Payment)
 
 	return detail, nil
 }

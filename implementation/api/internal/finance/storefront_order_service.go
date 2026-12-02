@@ -818,6 +818,9 @@ func (s *Service) ConfirmStorefrontOrder(ctx context.Context, ws, user, orderID 
 	}
 	_, _ = s.RecordWorkspaceChange(ctx, ws, "storefront_order", updated.ID, "confirmed", map[string]any{"order_reference": o.OrderReference})
 	_, _ = s.RecordWorkspaceChange(ctx, ws, "stock", updated.ID, "stock_changed", map[string]any{"source": "storefront"})
+	s.notifyStorefrontOrderEvent(ctx, ws, updated.ID, o.OrderReference, "storefront_order.confirmed",
+		fmt.Sprintf("Order %s confirmed", o.OrderReference),
+		fmt.Sprintf("Order %s was confirmed and stock reserved.", o.OrderReference))
 	invalidateStorefrontCache("")
 	s.notifyStorefrontWorkspace(ctx, ws, fmt.Sprintf("Order %s confirmed", o.OrderReference), "Order confirmed and stock reserved")
 	return s.buildMerchantOrderDetail(ctx, updated)
