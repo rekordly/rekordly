@@ -1,7 +1,9 @@
 "use client";
 
-import { CalendarBlank, CheckCircle, FileText, HandCoins, PaperPlaneTilt, PencilSimple, Plus, XCircle } from "@phosphor-icons/react";
+import { CalendarBlank, CheckCircle, FileText, HandCoins, PaperPlaneTilt, PencilSimple, Plus, ShareNetwork, XCircle } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { TradeDocumentShare } from "./finance-document-share";
 import { useRouter } from "next/navigation";
 import { usePermission } from "@/components/auth/can";
 import { AppButton } from "@/components/ui/app-button";
@@ -18,6 +20,7 @@ const back = { href: "/quotes", label: "Quotations" };
 
 function QuoteDetail({ workspaceId, id }: { workspaceId: number; id: number }) {
   const router = useRouter();
+  const [sharing, setSharing] = useState(false);
   const canWrite = usePermission(["invoices.create", "sales.create"]);
   const modules = useWorkspaceModules(workspaceId);
   const query = useQuery({
@@ -40,6 +43,7 @@ function QuoteDetail({ workspaceId, id }: { workspaceId: number; id: number }) {
         ? <AppButton label="Start job" startContent={<Plus />} isLoading={start.isPending} onPress={() => start.mutate()} />
         : canWrite && status === "draft" ? <AppButton label="Edit draft" startContent={<PencilSimple />} onPress={() => router.push(`/quotes/${id}/edit`)} /> : undefined}
       more={[
+        { key: "share", label: "Share quotation", icon: <ShareNetwork />, onClick: () => setSharing(true) },
         status === "draft" && canWrite && { key: "send", label: "Mark sent", icon: <PaperPlaneTilt />, onClick: () => setStage.mutate("sent") },
         status === "sent" && canWrite && { key: "accept", label: "Mark accepted", icon: <CheckCircle />, onClick: () => setStage.mutate("accepted") },
         Boolean(estimate.job_id) && { key: "job", label: "View job", icon: <FileText />, href: `/jobs/${estimate.job_id}` },
@@ -64,6 +68,7 @@ function QuoteDetail({ workspaceId, id }: { workspaceId: number; id: number }) {
           { key: "amount", label: "Total", align: "right", render: (row) => money(row.amount_minor, estimate) },
         ]} card={(row) => ({ title: row.description, sub: trimQty(row.quantity), amount: money(row.amount_minor, estimate) })} />
     </DocumentItemsCard>
+    {sharing ? <TradeDocumentShare workspaceId={workspaceId} target={{ kind: "estimate", document: estimate }} onClose={() => setSharing(false)} /> : null}
   </DocumentShell>;
 }
 

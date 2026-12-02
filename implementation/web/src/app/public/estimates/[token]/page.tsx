@@ -1,8 +1,10 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
-import { ChatCircleDots, CheckCircle, Envelope, FileText, Handshake, PaperPlaneTilt, Printer, WhatsappLogo, XCircle } from "@phosphor-icons/react";
+import { ChatCircleDots, CheckCircle, FileText, Handshake, PaperPlaneTilt, Printer, ShareNetwork, XCircle } from "@phosphor-icons/react";
 import { AppButton } from "@/components/ui/app-button";
+import { DocumentShareSheet } from "@/components/ui/document-share-sheet";
+import { tradeDocument } from "@/components/features/finance/finance-document-share";
 import { Alert } from "@/components/ui/alert";
 import { financeApi, formatMinorAmount } from "@/lib/money";
 import type { ExternalMessage, PublicEstimateView } from "@/types/finance";
@@ -13,6 +15,7 @@ export default function PublicEstimatePage({ params }: { params: Promise<{ token
 
   const [view, setView] = useState<PublicEstimateView | null>(null);
   const [messages, setMessages] = useState<ExternalMessage[]>([]);
+  const [sharing, setSharing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,27 +135,18 @@ export default function PublicEstimatePage({ params }: { params: Promise<{ token
             <span>Quotation from {workspace_name}</span>
           </div>
           <div className="flex flex-wrap gap-2">
-            <a
-              href={`https://wa.me/?text=${encodeURIComponent(
-                `Quotation ${estimate.estimate_number} from ${workspace_name}: ${typeof window !== "undefined" ? window.location.href : ""}`,
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#25D366]/10 px-3 text-xs font-semibold text-[#25D366] hover:bg-[#25D366]/20"
-            >
-              <WhatsappLogo size={16} weight="fill" /> WhatsApp
-            </a>
-            <a
-              href={`mailto:?subject=${encodeURIComponent(`Quotation ${estimate.estimate_number}`)}&body=${encodeURIComponent(
-                typeof window !== "undefined" ? window.location.href : "",
-              )}`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-semibold text-foreground"
-            >
-              <Envelope size={16} /> Email
-            </a>
+            <AppButton size="sm" variant="secondary" startContent={<ShareNetwork />} label="Share quotation" onPress={() => setSharing(true)} />
             <AppButton size="sm" variant="secondary" startContent={<Printer size={16} />} label="Print / PDF" onPress={() => window.print()} />
           </div>
         </div>
+
+        {sharing ? <DocumentShareSheet
+          title="Share quotation"
+          message={`Quotation ${estimate.estimate_number} from ${workspace_name}.`}
+          loadDocument={() => tradeDocument("Quotation", estimate.estimate_number, estimate, items, workspace_name)}
+          createLink={async () => `/public/estimates/${encodeURIComponent(token)}`}
+          onClose={() => setSharing(false)}
+        /> : null}
 
         <div className="rounded-3xl border border-border bg-surface p-8 shadow-sm space-y-6 print:border-0 print:shadow-none">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/50 pb-6">

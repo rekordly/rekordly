@@ -3,8 +3,10 @@
 // A counter receipt: shown on screen after a sale and printed on an 80mm
 // receipt printer. Only the receipt is printed; the rest of the page is hidden.
 
-import { CheckCircle, Plus, Printer, WhatsappLogo } from "@phosphor-icons/react";
+import { CheckCircle, Plus, Printer, ShareNetwork } from "@phosphor-icons/react";
 
+import { useState } from "react";
+import { DocumentShareSheet } from "@/components/ui/document-share-sheet";
 import { AppButton } from "@/components/ui/app-button";
 import { formatMinorAmount } from "@/lib/money";
 import { PAYMENT_METHOD_LABELS, type PosReceipt } from "@/lib/pos";
@@ -23,22 +25,39 @@ function qty(value: string) {
   return value.includes(".") ? value.replace(/\.?0+$/, "") : value;
 }
 
-export function receiptWhatsAppText(receipt: PosReceipt): string {
-  const money = (minor: string) => formatMinorAmount(minor, receipt.currency, receipt.currency_exponent);
-  const lines = [
-    receipt.business_name,
-    `Receipt ${receipt.receipt_number} · ${issuedAt(receipt.issued_at)}`,
-    "",
-    ...receipt.lines.map((line) => `${qty(line.quantity)} × ${line.description}: ${money(line.amount_minor)}`),
-    "",
-  ];
+export function PosReceiptShare({ receipt, onClose }: { receipt: PosReceipt; onClose: () => void }) {
+  const money = useMoney(receipt);
   const discount = BigInt(receipt.line_discount_minor) + BigInt(receipt.order_discount_minor);
-  if (discount > BigInt(0)) lines.push(`Discount: -${money(discount.toString())}`);
-  lines.push(`Total: ${money(receipt.total_minor)}`);
-  receipt.payments.forEach((p) => lines.push(`${PAYMENT_METHOD_LABELS[p.method]}: ${money(p.amount_minor)}`));
-  if (BigInt(receipt.change_due_minor) > BigInt(0)) lines.push(`Change: ${money(receipt.change_due_minor)}`);
-  lines.push("", "Thank you.");
-  return lines.join("\n");
+  const rows = [
+    { label: "Outlet", value: receipt.outlet_name },
+    { label: "Address", value: receipt.outlet_address || receipt.business_address },
+    { label: "Phone", value: receipt.outlet_phone || receipt.business_phone },
+    { label: "Issued", value: issuedAt(receipt.issued_at) },
+    { label: "Cashier", value: receipt.cashier_name },
+    { label: "Customer", value: receipt.customer_name },
+    ...receipt.lines.map((line) => ({
+      label: line.description,
+      value: `${qty(line.quantity)} × ${money(line.unit_price_minor)} · ${money(line.amount_minor)}`,
+    })),
+    { label: "Subtotal", value: money(receipt.subtotal_minor) },
+    ...(discount > BigInt(0) ? [{ label: "Discount", value: money(String(discount)) }] : []),
+    { label: "Total", value: money(receipt.total_minor) },
+    ...receipt.payments.map((payment) => ({ label: PAYMENT_METHOD_LABELS[payment.method], value: money(payment.amount_minor) })),
+    ...(BigInt(receipt.cash_tendered_minor) > BigInt(0) ? [{ label: "Cash given", value: money(receipt.cash_tendered_minor) }] : []),
+    ...(BigInt(receipt.change_due_minor) > BigInt(0) ? [{ label: "Change", value: money(receipt.change_due_minor) }] : []),
+  ];
+  return <DocumentShareSheet
+    title="Share receipt"
+    message="Thank you for your purchase. Your receipt is attached."
+    requireAttachment
+    loadDocument={() => ({
+      title: "Sales receipt",
+      issuer: receipt.business_name,
+      reference: receipt.receipt_number,
+      rows: rows.filter(({ value }) => value),
+    })}
+    onClose={onClose}
+  />;
 }
 
 /** The receipt itself, used on screen and for print. */
@@ -128,11 +147,11 @@ export function ReceiptPrintStyles() {
   );
 }
 
-/** The screen after a sale: the receipt, print, WhatsApp and a new sale. */
+/** The screen after a sale: the receipt, print, share and a new sale. */
 export function ReceiptScreen({ receipt, onNewSale }: { receipt: PosReceipt; onNewSale: () => void }) {
   const money = useMoney(receipt);
   const change = BigInt(receipt.change_due_minor);
-  const share = `https://wa.me/?text=${encodeURIComponent(receiptWhatsAppText(receipt))}`;
+  const [sharing, setSharing] = useState(false);
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-6 px-4 py-6 lg:flex-row lg:items-start lg:justify-center">
       <ReceiptPrintStyles />
@@ -154,13 +173,14 @@ export function ReceiptScreen({ receipt, onNewSale }: { receipt: PosReceipt; onN
           <AppButton size="lg" startContent={<Plus weight="bold" />} label="New sale" onPress={onNewSale} autoFocus />
           <div className="grid grid-cols-2 gap-2">
             <AppButton variant="secondary" startContent={<Printer />} label="Print" onPress={() => window.print()} />
-            <AppButton variant="secondary" startContent={<WhatsappLogo />} label="WhatsApp" onPress={() => window.open(share, "_blank", "noopener,noreferrer")} />
+            <AppButton variant="secondary" startContent={<ShareNetwork />} label="Share" onPress={() => setSharing(true)} />
           </div>
         </div>
       </div>
       <div className="pos-print-area w-full max-w-sm overflow-hidden rounded-2xl border border-border shadow-sm">
         <ReceiptPaper receipt={receipt} />
       </div>
+      {sharing ? <PosReceiptShare receipt={receipt} onClose={() => setSharing(false)} /> : null}
     </div>
   );
 }

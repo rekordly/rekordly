@@ -1,8 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { TradeDocumentShare } from "./finance-document-share";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, ArrowsClockwise, ChatCircleDots, CheckCircle, ClockCounterClockwise, Copy, CreditCard, Envelope, Eye, FilePlus, FileText, HandCoins, PaperPlaneTilt, PencilSimple, Plus, Prohibit, ShareNetwork, Trash, Wallet, WhatsappLogo, XCircle } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowRight, ArrowsClockwise, ChatCircleDots, CheckCircle, ClockCounterClockwise, CreditCard, Eye, FilePlus, FileText, HandCoins, PaperPlaneTilt, PencilSimple, Plus, Prohibit, ShareNetwork, Trash, Wallet, XCircle } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useWorkspaceModules } from "@/lib/workspace-modules";
@@ -129,62 +130,10 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
   const [pending, setPending] = useState<PendingAction | null>(null);
   const customers = useContacts(workspaceId, "customers");
 
-  // Share state (Invoice or Estimate)
-  const [shareTarget, setShareTarget] = useState<{
-    kind: "invoice" | "estimate";
-    number: string;
-    customerName: string;
-    totalMinor: number | string;
-    currency: string;
-    currencyExponent: number;
-  } | null>(null);
+  const [shareTarget, setShareTarget] = useState<{ kind: "invoice"; document: Invoice } | { kind: "estimate"; document: Estimate } | null>(null);
   const router = useRouter();
-  const [shareData, setShareData] = useState<{ share_url: string; token: string; expires_at: string } | null>(null);
-  const [copiedShareLink, setCopiedShareLink] = useState(false);
-
-  const handleOpenShare = async (inv: Invoice) => {
-    try {
-      const res = await financeApi.createInvoiceShare(workspaceId, inv.id);
-      setShareData(res);
-      setShareTarget({
-        kind: "invoice",
-        number: inv.invoice_number,
-        customerName: inv.customer_name,
-        totalMinor: inv.total_amount_minor,
-        currency: inv.currency,
-        currencyExponent: inv.currency_exponent ?? 2,
-      });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to create share link";
-      toast.danger(msg);
-    }
-  };
-
-  const handleOpenEstimateShare = async (est: Estimate) => {
-    try {
-      const res = await financeApi.createEstimateShare(workspaceId, est.id, 30, true);
-      setShareData(res);
-      setShareTarget({
-        kind: "estimate",
-        number: est.estimate_number,
-        customerName: est.customer_name,
-        totalMinor: est.total_amount_minor,
-        currency: est.currency,
-        currencyExponent: est.currency_exponent ?? 2,
-      });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to create quotation share link";
-      toast.danger(msg);
-    }
-  };
-
-  const handleCopyShareLink = () => {
-    if (!shareData) return;
-    const fullUrl = `${window.location.origin}${shareData.share_url}`;
-    navigator.clipboard.writeText(fullUrl);
-    setCopiedShareLink(true);
-    setTimeout(() => setCopiedShareLink(false), 2000);
-  };
+  const handleOpenShare = (document: Invoice) => setShareTarget({ kind: "invoice", document });
+  const handleOpenEstimateShare = (document: Estimate) => setShareTarget({ kind: "estimate", document });
 
   // Inline custom customer creation states
   const [newCustomerName, setNewCustomerName] = useState("");
@@ -972,80 +921,7 @@ function InvoicesContent({ workspaceId, currency, startOpen, quotations }: Works
           description="Check the wallet balance on the Wallets page first."
         />
       </FormDrawer>
-      {/* SHARE INVOICE OR ESTIMATE DRAWER */}
-      <FormDrawer
-        isOpen={shareTarget !== null}
-        onOpenChange={(open) => !open && setShareTarget(null)}
-        title={shareTarget?.kind === "estimate" ? "Share Quotation" : "Share Invoice"}
-        description={shareTarget ? `Share ${shareTarget.number} with ${shareTarget.customerName}` : undefined}
-      >
-        {shareData && shareTarget && (
-          <div className="space-y-6">
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-foreground uppercase tracking-wider block">
-                Public {shareTarget.kind === "estimate" ? "Quotation" : "Invoice"} Link
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  readOnly
-                  value={typeof window !== "undefined" ? `${window.location.origin}${shareData.share_url}` : shareData.share_url}
-                  className="flex-1 h-10 rounded-xl bg-surface-secondary border border-border px-3 text-xs font-mono text-foreground focus:outline-none"
-                />
-                <AppButton
-                  variant="primary"
-                  size="sm"
-                  startContent={<Copy size={15} />}
-                  label={copiedShareLink ? "Copied!" : "Copy"}
-                  onPress={handleCopyShareLink}
-                />
-              </div>
-              <p className="text-[11px] text-muted">
-                Anyone with this link can view{shareTarget.kind === "estimate" ? ", accept/decline," : ""} and print without signing in. Valid for 30 days.
-              </p>
-            </div>
-
-            <div className="space-y-3 pt-2 border-t border-border/40">
-              <span className="text-xs font-semibold text-foreground uppercase tracking-wider block">Direct Messaging</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <a
-                  href={`https://wa.me/?text=${encodeURIComponent(
-                    `Hello ${shareTarget.customerName}, here is your ${shareTarget.kind === "estimate" ? "quotation" : "invoice"} ${shareTarget.number} for ${formatMinorAmount(
-                      shareTarget.totalMinor,
-                      shareTarget.currency,
-                      shareTarget.currencyExponent,
-                    )}: ${typeof window !== "undefined" ? window.location.origin : ""}${shareData.share_url}`,
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 h-11 rounded-2xl bg-[#25D366]/10 text-[#25D366] hover:bg-[#25D366]/20 font-bold text-xs transition-colors border border-[#25D366]/20"
-                >
-                  <WhatsappLogo size={18} weight="fill" />
-                  Send via WhatsApp
-                </a>
-
-                <a
-                  href={`mailto:?subject=${encodeURIComponent(
-                    `${shareTarget.kind === "estimate" ? "Quotation" : "Invoice"} ${shareTarget.number}`,
-                  )}&body=${encodeURIComponent(
-                    `Hello ${shareTarget.customerName},\n\nPlease find your ${shareTarget.kind === "estimate" ? "quotation" : "invoice"} ${shareTarget.number} for ${formatMinorAmount(
-                      shareTarget.totalMinor,
-                      shareTarget.currency,
-                      shareTarget.currencyExponent,
-                    )}.\n\nView and print here:\n${typeof window !== "undefined" ? window.location.origin : ""}${
-                      shareData.share_url
-                    }\n\nThank you!`,
-                  )}`}
-                  className="flex items-center justify-center gap-2 h-11 rounded-2xl bg-surface-secondary text-foreground hover:bg-surface-secondary/80 font-semibold text-xs transition-colors border border-border"
-                >
-                  <Envelope size={18} weight="bold" />
-                  Send via Email
-                </a>
-              </div>
-            </div>
-          </div>
-        )}
-      </FormDrawer>
+      {shareTarget ? <TradeDocumentShare workspaceId={workspaceId} target={shareTarget} onClose={() => setShareTarget(null)} /> : null}
 
       {/* HISTORY & PORTAL INBOX DRAWER */}
       <FormDrawer

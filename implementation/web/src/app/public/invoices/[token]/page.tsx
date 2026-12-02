@@ -1,13 +1,15 @@
 "use client";
 
 import { AppSelect } from "@/components/ui/app-select";
-import { ChatCircleDots, Clock, Copy, Envelope, Handshake, PaperPlaneTilt, Printer, Receipt, WhatsappLogo } from "@phosphor-icons/react";
+import { ChatCircleDots, Clock, Handshake, PaperPlaneTilt, Printer, Receipt, ShareNetwork } from "@phosphor-icons/react";
 import { use, useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { InvoiceDocument } from "@/components/features/finance/invoice-document";
-import { financeApi, formatMinorAmount } from "@/lib/money";
+import { DocumentShareSheet } from "@/components/ui/document-share-sheet";
+import { tradeDocument } from "@/components/features/finance/finance-document-share";
+import { financeApi } from "@/lib/money";
 import type { ExternalMessage, PublicInvoiceView } from "@/types/finance";
 
 interface PageProps {
@@ -22,7 +24,7 @@ export default function PublicInvoicePage({ params }: PageProps) {
   const [messages, setMessages] = useState<ExternalMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   // Payment evidence submission state
   const [showEvidenceForm, setShowEvidenceForm] = useState(false);
@@ -114,12 +116,6 @@ export default function PublicInvoicePage({ params }: PageProps) {
     }
   };
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   const handlePrint = () => {
     window.print();
   };
@@ -148,70 +144,20 @@ export default function PublicInvoicePage({ params }: PageProps) {
   const { invoice, items, tax_lines, workspace_name } = data;
   const isPaid = invoice.status === "paid";
 
-  // WhatsApp share link
-  const currentUrl = typeof window !== "undefined" ? window.location.href : "";
-  const waText = encodeURIComponent(
-    `Hello ${invoice.customer_name}, here is your invoice ${invoice.invoice_number} from ${workspace_name} for ${formatMinorAmount(
-      invoice.total_amount_minor,
-      invoice.currency,
-      invoice.currency_exponent,
-    )}: ${currentUrl}`,
-  );
-  const waUrl = `https://wa.me/?text=${waText}`;
-
-  // Email fallback share link
-  const mailSubject = encodeURIComponent(`Invoice ${invoice.invoice_number} from ${workspace_name}`);
-  const mailBody = encodeURIComponent(
-    `Hello ${invoice.customer_name},\n\nPlease find your invoice ${invoice.invoice_number} for ${formatMinorAmount(
-      invoice.total_amount_minor,
-      invoice.currency,
-      invoice.currency_exponent,
-    )}.\n\nView and print your invoice online here:\n${currentUrl}\n\nThank you for your business!\n${workspace_name}`,
-  );
-  const mailUrl = `mailto:?subject=${mailSubject}&body=${mailBody}`;
-
   return (
     <div className="min-h-screen bg-surface-secondary/40 py-8 px-4 sm:px-6 print:bg-white print:p-0">
       <div className="max-w-3xl mx-auto space-y-6">
-        {/* Action Toolbar (Hidden in Print) */}
-        <div className="flex items-center justify-between bg-surface-primary rounded-2xl border border-border p-4 shadow-sm print:hidden">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-muted">Share via:</span>
-            <a
-              href={waUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#25D366]/10 text-[#25D366] hover:bg-[#25D366]/20 font-semibold text-xs transition-colors"
-            >
-              <WhatsappLogo size={16} weight="fill" />
-              WhatsApp
-            </a>
-            <a
-              href={mailUrl}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-secondary text-foreground hover:bg-surface-secondary/80 font-medium text-xs transition-colors"
-            >
-              <Envelope size={16} weight="bold" />
-              Email
-            </a>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <AppButton
-              variant="ghost"
-              size="sm"
-              startContent={<Copy size={15} />}
-              label={copied ? "Copied!" : "Copy Link"}
-              onPress={handleCopyLink}
-            />
-            <AppButton
-              variant="primary"
-              size="sm"
-              startContent={<Printer size={15} />}
-              label="Print Invoice"
-              onPress={handlePrint}
-            />
-          </div>
+        <div className="flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-border bg-surface p-4 print:hidden">
+          <AppButton variant="secondary" size="sm" startContent={<ShareNetwork />} label="Share invoice" onPress={() => setSharing(true)} />
+          <AppButton size="sm" startContent={<Printer />} label="Print invoice" onPress={handlePrint} />
         </div>
+        {sharing ? <DocumentShareSheet
+          title="Share invoice"
+          message={`Invoice ${invoice.invoice_number} from ${workspace_name}.`}
+          loadDocument={() => tradeDocument("Invoice", invoice.invoice_number, invoice, items, workspace_name)}
+          createLink={async () => `/public/invoices/${encodeURIComponent(token)}`}
+          onClose={() => setSharing(false)}
+        /> : null}
 
         {/* Printable invoice */}
         <div className="space-y-6">

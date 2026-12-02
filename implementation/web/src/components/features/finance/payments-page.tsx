@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, Copy, Envelope, Eye, HandCoins, ListChecks, Plus, Receipt, WhatsappLogo } from "@phosphor-icons/react";
+import { ArrowDownLeft, ArrowUpRight, Eye, HandCoins, ListChecks, Plus, Receipt } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useState } from "react";
 
@@ -15,6 +15,7 @@ import { formatDate } from "@/lib/format";
 import { financeApi, formatMinorAmount } from "@/lib/money";
 import type { Payment, PaymentDetail } from "@/types/finance";
 
+import { PaymentReceiptShare } from "./finance-document-share";
 import { PaymentDrawer } from "./payment-drawer";
 import { InvoiceAllocationDrawer } from "./invoice-allocation-drawer";
 import { money, StatusBadge, useAccountOptions, useRecords, WorkspaceGate, type WorkspaceInfo } from "./shared";
@@ -28,8 +29,6 @@ function PaymentsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
 
   const [detailPayment, setDetailPayment] = useState<PaymentDetail | null>(null);
   const [receiptPayment, setReceiptPayment] = useState<Payment | null>(null);
-  const [receiptShare, setReceiptShare] = useState<{ receipt_url: string; token: string } | null>(null);
-  const [copiedReceipt, setCopiedReceipt] = useState(false);
 
   const accountName = (id: number) => accounts.options.find((a) => a.key === String(id))?.label ?? `Account #${id}`;
   const directionLabel = (row: Payment) => (row.direction === "incoming" ? "Received" : "Paid out");
@@ -43,22 +42,7 @@ function PaymentsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
     }
   };
 
-  const handleIssueReceipt = async (row: Payment) => {
-    try {
-      const res = await financeApi.createPaymentReceipt(workspaceId, row.id);
-      setReceiptShare(res);
-      setReceiptPayment(row);
-    } catch (err: unknown) {
-      toast.danger(err instanceof Error ? err.message : "Failed to generate receipt");
-    }
-  };
-
-  const handleCopyReceipt = () => {
-    if (!receiptShare) return;
-    navigator.clipboard.writeText(`${window.location.origin}${receiptShare.receipt_url}`);
-    setCopiedReceipt(true);
-    setTimeout(() => setCopiedReceipt(false), 2000);
-  };
+  const handleIssueReceipt = (row: Payment) => setReceiptPayment(row);
 
   const rowActions = (row: Payment) => (
     <AppRowActions
@@ -202,76 +186,7 @@ function PaymentsContent({ workspaceId, currency, startOpen }: WorkspaceInfo & {
         )}
       </FormDrawer>
 
-      {/* SHARE RECEIPT DRAWER */}
-      <FormDrawer
-        isOpen={receiptPayment !== null}
-        onOpenChange={(open) => !open && setReceiptPayment(null)}
-        title="Official Payment Receipt"
-        description={receiptPayment ? `Share payment receipt with ${receiptPayment.counterparty_name}` : undefined}
-      >
-        {receiptShare && receiptPayment && (
-          <div className="space-y-6">
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-foreground uppercase tracking-wider block">Public Receipt Link</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  readOnly
-                  value={typeof window !== "undefined" ? `${window.location.origin}${receiptShare.receipt_url}` : receiptShare.receipt_url}
-                  className="flex-1 h-10 rounded-xl bg-surface-secondary border border-border px-3 text-xs font-mono text-foreground focus:outline-none"
-                />
-                <AppButton
-                  variant="primary"
-                  size="sm"
-                  startContent={<Copy size={15} />}
-                  label={copiedReceipt ? "Copied!" : "Copy"}
-                  onPress={handleCopyReceipt}
-                />
-              </div>
-              <a
-                href={receiptShare.receipt_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-block text-xs font-semibold text-primary hover:underline pt-1"
-              >
-                Open Printable Receipt Preview →
-              </a>
-            </div>
-
-            <div className="space-y-3 pt-2 border-t border-border/40">
-              <span className="text-xs font-semibold text-foreground uppercase tracking-wider block">Direct Messaging</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <a
-                  href={`https://wa.me/?text=${encodeURIComponent(
-                    `Hello ${receiptPayment.counterparty_name}, thank you for your payment of ${money(
-                      receiptPayment.total_amount_minor,
-                      receiptPayment,
-                    )}. Official receipt: ${typeof window !== "undefined" ? window.location.origin : ""}${receiptShare.receipt_url}`,
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 h-11 rounded-2xl bg-[#25D366]/10 text-[#25D366] hover:bg-[#25D366]/20 font-bold text-xs transition-colors border border-[#25D366]/20"
-                >
-                  <WhatsappLogo size={18} weight="fill" />
-                  Send via WhatsApp
-                </a>
-                <a
-                  href={`mailto:?subject=${encodeURIComponent(`Official Payment Receipt`)}&body=${encodeURIComponent(
-                    `Hello ${receiptPayment.counterparty_name},\n\nThank you for your payment of ${money(
-                      receiptPayment.total_amount_minor,
-                      receiptPayment,
-                    )}.\n\nView and print your official receipt here:\n${typeof window !== "undefined" ? window.location.origin : ""}${receiptShare.receipt_url}\n\nThank you!`,
-                  )}`}
-                  className="flex items-center justify-center gap-2 h-11 rounded-2xl bg-surface-secondary text-foreground hover:bg-surface-secondary/80 font-semibold text-xs transition-colors border border-border"
-                >
-                  <Envelope size={18} weight="bold" />
-                  Send via Email
-                </a>
-              </div>
-            </div>
-          </div>
-        )}
-      </FormDrawer>
+      {receiptPayment ? <PaymentReceiptShare workspaceId={workspaceId} paymentId={receiptPayment.id} onClose={() => setReceiptPayment(null)} /> : null}
     </Page>
   );
 }
