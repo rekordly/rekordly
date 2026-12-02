@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarBlank, Tag, Wallet, ArrowCounterClockwise, ArrowSquareOut, ArrowUUpLeft, Envelope, FileText, HandCoins, MinusCircle, PencilSimple, PlusCircle, Receipt, ShoppingCart, Truck } from "@phosphor-icons/react";
+import { CalendarBlank, Tag, Wallet, ArrowCounterClockwise, ArrowSquareOut, ArrowUUpLeft, Envelope, FileText, HandCoins, MinusCircle, PencilSimple, PlusCircle, Receipt, ShoppingCart, ShareNetwork, Truck } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,6 +9,7 @@ import { AppButton } from "@/components/ui/app-button";
 
 import { PermissionGuard, usePermission } from "@/components/auth/can";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { TradeDocumentShare } from "./finance-document-share";
 import { SendInvoiceModal } from "./send-invoice-modal";
 import { CardFrame, CardHeader, KpiCard } from "@/components/ui/cards";
 import { formatDate } from "@/lib/format";
@@ -136,6 +137,7 @@ function InvoiceRecord({ workspaceId, id, action }: { workspaceId: number; id: n
       router.push(`/invoices/${detail.invoice.id}`);
     } });
   const canSend = usePermission("documents.send");
+  const [sharing, setSharing] = useState(false);
   const [sending, setSending] = useState(action === "send");
   const canEdit = usePermission(["invoices.create", "sales.create"]);
   const canConfirm = usePermission("sales.create");
@@ -202,6 +204,7 @@ function InvoiceRecord({ workspaceId, id, action }: { workspaceId: number; id: n
     actions={<DocumentActions primary={primary} more={[
       draft && canEdit && { key: "edit", label: "Edit draft", icon: <PencilSimple size={16} />, onClick: () => router.push(`/invoices/${id}/edit`) },
       canConvert && canRecord && { key: "convert", label: "Convert to sale", icon: <ShoppingCart size={16} />, onClick: () => setConfirming(true) },
+      issued && { key: "share", label: "Share invoice", icon: <ShareNetwork size={16} />, onClick: () => setSharing(true) },
       canSendCurrent && !draft && { key: "send", label: "Send invoice", icon: <Envelope size={16} />, onClick: () => setSending(true) },
       Boolean(saleId) && { key: "sale", label: "View sale", icon: <ArrowSquareOut size={16} />, onClick: () => router.push(`/sales/${saleId}`) },
       issued && canConfirm && Boolean(saleId) && stockPending && { key: "fulfill", label: "Mark goods delivered", icon: <Truck size={16} />, onClick: () => setFulfilling(true) },
@@ -253,6 +256,7 @@ function InvoiceRecord({ workspaceId, id, action }: { workspaceId: number; id: n
     <ConfirmDialog isOpen={convertingProforma} onOpenChange={setConvertingProforma} title="Create invoice from proforma"
       description="The invoice will open as a draft so you can review and send it." confirmLabel="Create invoice" isDanger={false}
       isLoading={convertProforma.isPending} onConfirm={() => convertProforma.mutate()} />
+    {sharing && issued ? <TradeDocumentShare workspaceId={workspaceId} target={{ kind: "invoice", document: invoice }} onClose={() => setSharing(false)} /> : null}
     {sending && canSendCurrent && <SendInvoiceModal workspaceId={workspaceId} invoice={invoice} onClose={() => closeAction(() => setSending(false))} />}
     {returning && returnable.data && <SaleReturnSheet workspaceId={workspaceId} returnable={returnable.data} balanceDue={remaining}
       isOpen onClose={() => setReturning(false)} onDone={() => setReturning(false)} />}

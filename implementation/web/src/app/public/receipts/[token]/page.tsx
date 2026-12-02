@@ -1,8 +1,10 @@
 "use client";
 
-import { CheckCircle, Clock, Copy, Printer, SealCheck } from "@phosphor-icons/react";
+import { CheckCircle, Clock, Printer, SealCheck, ShareNetwork } from "@phosphor-icons/react";
 import { use, useEffect, useState } from "react";
 
+import { DocumentShareSheet } from "@/components/ui/document-share-sheet";
+import { paymentReceiptDocument } from "@/components/features/finance/finance-document-share";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { formatDate } from "@/lib/format";
@@ -20,7 +22,7 @@ export default function PublicReceiptPage({ params }: PageProps) {
   const [data, setData] = useState<PublicReceiptView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -42,12 +44,6 @@ export default function PublicReceiptPage({ params }: PageProps) {
       active = false;
     };
   }, [token]);
-
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
 
   const handlePrint = () => {
     window.print();
@@ -84,9 +80,9 @@ export default function PublicReceiptPage({ params }: PageProps) {
           <AppButton
             variant="ghost"
             size="sm"
-            startContent={<Copy size={15} />}
-            label={copied ? "Copied!" : "Copy Link"}
-            onPress={handleCopyLink}
+            startContent={<ShareNetwork size={15} />}
+            label="Share receipt"
+            onPress={() => setSharing(true)}
           />
           <AppButton
             variant="primary"
@@ -96,6 +92,10 @@ export default function PublicReceiptPage({ params }: PageProps) {
             onPress={handlePrint}
           />
         </div>
+
+        {sharing ? <DocumentShareSheet title="Share payment receipt" message="Please find the payment receipt."
+          requireAttachment loadDocument={() => paymentReceiptDocument(data)}
+          createLink={async () => `/public/receipts/${encodeURIComponent(token)}`} onClose={() => setSharing(false)} /> : null}
 
         {/* Printable Receipt Card */}
         <div className="bg-surface-primary rounded-3xl border border-border p-8 sm:p-12 shadow-sm space-y-8 relative overflow-hidden print:border-none print:shadow-none print:p-0">

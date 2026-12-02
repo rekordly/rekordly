@@ -1,7 +1,9 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
-import { FileText, Printer } from "@phosphor-icons/react";
+import { FileText, Printer, ShareNetwork } from "@phosphor-icons/react";
+import { customerStatementDocument } from "@/components/features/customers/customer-share-drawer";
+import { DocumentShareSheet } from "@/components/ui/document-share-sheet";
 import { AppButton } from "@/components/ui/app-button";
 import { Alert } from "@/components/ui/alert";
 import { financeApi, formatMinorAmount } from "@/lib/money";
@@ -12,6 +14,7 @@ export default function PublicStatementPage({ params }: { params: Promise<{ toke
   const token = resolved.token;
 
   const [view, setView] = useState<PublicStatementView | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,8 +72,13 @@ export default function PublicStatementPage({ params }: { params: Promise<{ toke
             <FileText size={16} className="text-primary" />
             <span>Statement of Account from {workspace_name}</span>
           </div>
-          <AppButton size="sm" variant="secondary" startContent={<Printer size={16} />} label="Print / Save PDF" onPress={() => window.print()} />
+          <div className="flex flex-wrap gap-2">
+            <AppButton size="sm" variant="secondary" startContent={<ShareNetwork />} label="Share statement" onPress={() => setSharing(true)} />
+            <AppButton size="sm" variant="secondary" startContent={<Printer />} label="Print" onPress={() => window.print()} />
+          </div>
         </div>
+        {sharing ? <DocumentShareSheet title="Share statement" loadDocument={() => customerStatementDocument(view)}
+          createLink={async () => `/public/statements/${encodeURIComponent(token)}`} onClose={() => setSharing(false)} /> : null}
 
         <div className="rounded-3xl border border-border bg-surface p-8 shadow-sm space-y-6 print:border-0 print:shadow-none">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/50 pb-6">

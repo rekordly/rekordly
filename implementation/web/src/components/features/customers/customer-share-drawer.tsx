@@ -1,55 +1,46 @@
 "use client";
 
-import { Copy, Envelope, WhatsappLogo } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef } from "react";
 
-import { Alert } from "@/components/ui/alert";
-import { AppButton } from "@/components/ui/app-button";
-import { FormDrawer } from "@/components/ui/form-drawer";
-import { financeApi } from "@/lib/money";
+import { DocumentShareSheet } from "@/components/ui/document-share-sheet";
+import type { ShareDocument } from "@/lib/document-export";
+import { formatDate } from "@/lib/format";
+import { financeApi, formatMinorAmount } from "@/lib/money";
+import type { PublicStatementView } from "@/types/finance";
 
-/** An expiring link to the customer's statement, to send by WhatsApp or email. */
+export function customerStatementDocument(view: PublicStatementView): ShareDocument {
+  const { workspace_name, customer, invoices, wallet_txs, from_date, to_date } = view;
+  const opening = view.opening_balance_minor ?? customer.opening_balance_minor ?? "0";
+  return {
+    title: "Statement of account",
+    issuer: workspace_name,
+    reference: customer.name,
+    rows: [
+      { label: "Period", value: `${from_date ? formatDate(from_date) : "Start"} to ${to_date ? formatDate(to_date) : "Present"}` },
+      { label: "Opening balance", value: formatMinorAmount(opening, "NGN", 2) },
+      ...invoices.map((invoice) => {
+        const money = (amount: string | number) => formatMinorAmount(amount, invoice.currency, invoice.currency_exponent);
+        return {
+          label: `${invoice.invoice_number} · ${formatDate(invoice.issue_date)}`,
+          value: `${money(invoice.total_amount_minor)} billed · ${money(invoice.paid_amount_minor)} paid`,
+        };
+      }),
+      ...wallet_txs.map((entry) => ({
+        label: `Wallet: ${entry.transaction_type.replaceAll("_", " ")} · ${formatDate(entry.created_at)}`,
+        value: formatMinorAmount(entry.amount_minor, "NGN", 2),
+      })),
+    ],
+  };
+}
+
 export function CustomerShareDrawer({ workspaceId, customer, onClose }: { workspaceId: number; customer: { id: number; name: string; email?: string | null }; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const share = useQuery({
-    queryKey: ["customer-statement-share", workspaceId, customer.id],
-    queryFn: () => financeApi.createCustomerStatementShare(workspaceId, customer.id, { expiry_days: 14 }),
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
-  });
-  const url = share.data ? `${window.location.origin}${share.data.share_url}` : "";
-  const message = `Hello ${customer.name}, here is your statement of account: ${url}`;
-
-  return (
-    <FormDrawer isOpen onOpenChange={(open) => !open && onClose()} title="Share statement" description={`Send ${customer.name} a link that works for 14 days.`}>
-      {share.isError ? (
-        <Alert status="error" description={share.error instanceof Error ? share.error.message : "Could not create the link"} />
-      ) : !url ? (
-        <div className="h-11 animate-pulse rounded-2xl bg-surface-secondary" aria-label="Creating link" />
-      ) : (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <input readOnly value={url} aria-label="Statement link" className="field-shell h-11 min-w-0 flex-1 rounded-2xl px-3.5 text-[13px] text-foreground" />
-            <AppButton startContent={<Copy size={15} />} label={copied ? "Copied" : "Copy"} onPress={() => {
-              void navigator.clipboard.writeText(url);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            }} />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer"
-              className="flex h-11 items-center justify-center gap-2 rounded-2xl border border-border bg-surface text-[13px] font-semibold text-foreground hover:bg-surface-secondary">
-              <WhatsappLogo size={18} weight="fill" className="text-success" /> WhatsApp
-            </a>
-            <a href={`mailto:${customer.email || ""}?subject=${encodeURIComponent("Statement of account")}&body=${encodeURIComponent(message)}`}
-              className="flex h-11 items-center justify-center gap-2 rounded-2xl border border-border bg-surface text-[13px] font-semibold text-foreground hover:bg-surface-secondary">
-              <Envelope size={18} /> Email
-            </a>
-          </div>
-        </div>
-      )}
-    </FormDrawer>
-  );
+  const share = useRef<Awaited<ReturnType<typeof financeApi.createCustomerStatementShare>>>(undefined);
+  const issue = async () => share.current ??= await financeApi.createCustomerStatementShare(workspaceId, customer.id, { expiry_days: 14 });
+  return <DocumentShareSheet
+    title="Share statement"
+    message={`Hello ${customer.name}, here is your statement of account.`}
+    loadDocument={async () => customerStatementDocument(await financeApi.getPublicStatement((await issue()).token))}
+    createLink={async () => (await issue()).share_url}
+    onClose={onClose}
+  />;
 }

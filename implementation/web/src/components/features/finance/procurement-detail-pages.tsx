@@ -20,17 +20,14 @@ import {
   Truck,
   Wallet,
   CheckCircle,
-  Copy,
-  EnvelopeSimple,
   HandCoins,
-  LinkSimple,
+  ShareNetwork,
   Package,
   PaperPlaneTilt,
   PencilSimple,
   Receipt,
   ShoppingCart,
   Warning,
-  WhatsappLogo,
 } from "@phosphor-icons/react";
 import { toast } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
@@ -39,6 +36,9 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { toMinor } from "@/components/pickers";
+import { DocumentShareSheet } from "@/components/ui/document-share-sheet";
+import { createIdempotencyKey } from "@/lib/utils";
+import { purchaseOrderDocument } from "./finance-document-share";
 import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
@@ -273,6 +273,7 @@ function PurchaseOrderDetailContent({ workspaceId, id }: WorkspaceInfo & { id: n
   const router = useRouter();
   const back = { href: "/purchase-orders", label: "Purchase orders" };
   const [shareToken, setShareToken] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [edits, setEdits] = useState<Record<number, { quantity: string; unitCost: string }>>({});
   const [editing, setEditing] = useState<{ id: number; quantity: string; unitCost: string } | null>(null);
   const [reason, setReason] = useState("");
@@ -298,9 +299,12 @@ function PurchaseOrderDetailContent({ workspaceId, id }: WorkspaceInfo & { id: n
       return financeApi.issuePurchaseOrder(workspaceId, id, { share: true }, key);
     },
     {
-      success: "Order sent. Share the link below.",
+      success: "Order sent.",
       onDone: ({ share }) => {
-        if (share?.token) setShareToken(share.token);
+        if (share?.token) {
+          setShareToken(share.token);
+          setSharing(true);
+        }
         void orderQuery.refetch();
       },
     },
@@ -346,12 +350,6 @@ function PurchaseOrderDetailContent({ workspaceId, id }: WorkspaceInfo & { id: n
   const supplierName = supplier?.name || order.supplier_name || "Supplier";
   const money = (minor: string | number | bigint) => formatMinorAmount(String(minor), order.currency, exp);
   const title = order.order_number || `PO #${order.id}`;
-  const shareUrl = shareToken ? `${typeof window !== "undefined" ? window.location.origin : ""}/purchase-orders/share/${shareToken}` : "";
-  const shareMessage = `Hello ${supplierName}, here is Purchase Order ${title} (${money(order.total_minor)}): ${shareUrl}`;
-  const phone = (supplier?.phone || "").replace(/[^\d]/g, "");
-  const whatsappHref = `https://wa.me/${phone}?text=${encodeURIComponent(shareMessage)}`;
-  const mailtoHref = `mailto:${encodeURIComponent(supplier?.email || "")}?subject=${encodeURIComponent(`Purchase Order ${title}`)}&body=${encodeURIComponent(shareMessage)}`;
-
   const preIssue = ["draft", "submitted", "approved"].includes(order.status);
   const sent = !preIssue && !isDead(order.status);
   const canReceive = ["issued", "acknowledged", "partially_received"].includes(order.status);
@@ -461,7 +459,7 @@ function PurchaseOrderDetailContent({ workspaceId, id }: WorkspaceInfo & { id: n
               ) : null
             }
             more={[
-              !dead && { key: "share", label: "Share link with supplier", icon: <LinkSimple size={16} />, onClick: () => issueAndShare.mutate(order) },
+              !dead && { key: "share", label: "Share purchase order", icon: <ShareNetwork size={16} />, onClick: () => setSharing(true) },
               order.status === "draft" && { key: "submit", label: "Send for approval", icon: <PaperPlaneTilt size={16} />, onClick: () => advance.mutate({ version: order.version, command: "submitted" }) },
               order.status === "submitted" && { key: "approve", label: "Approve without sending", icon: <CheckCircle size={16} />, onClick: () => advance.mutate({ version: order.version, command: "approved" }) },
               canBill && order.status !== "fully_received" && { key: "bill", label: "Create bill", icon: <Receipt size={16} />, onClick: () => router.push(`/bills/new?poId=${order.id}`) },
@@ -477,38 +475,7 @@ function PurchaseOrderDetailContent({ workspaceId, id }: WorkspaceInfo & { id: n
           <KpiCard icon={CalendarBlank} label="Delivery" value={order.expected_date ? formatDate(order.expected_date) : "Not set"} hint={fullyReceived ? "Delivered" : overdueDays > 0 ? `${overdueDays} ${overdueDays === 1 ? "day" : "days"} late` : order.expected_date ? dueText(order.expected_date) : "Ask the supplier"} />
         </>
       }
-      banner={
-        shareToken ? (
-          <div className="animate-fade-up flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4">
-            <div className="min-w-0">
-              <p className="text-[14px] font-semibold">Send {title} to {supplierName}</p>
-              <p className="truncate text-[12px] text-muted">{shareUrl}</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <AppButton
-                size="sm"
-                variant="secondary"
-                startContent={<Copy />}
-                label="Copy"
-                onPress={() => {
-                  void navigator.clipboard?.writeText(shareUrl);
-                  toast.success("Link copied");
-                }}
-              />
-              <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-3.5 text-[13px] font-medium text-primary-foreground hover:opacity-90">
-                <WhatsappLogo size={15} weight="fill" aria-hidden="true" />
-                WhatsApp
-              </a>
-              <a href={mailtoHref} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-[13px] font-medium hover:bg-surface-secondary">
-                <EnvelopeSimple size={15} aria-hidden="true" />
-                Email
-              </a>
-            </div>
-          </div>
-        ) : order.cancellation_reason ? (
-          <Alert status="warning" description={`Cancelled: ${order.cancellation_reason}`} />
-        ) : null
-      }
+      banner={order.cancellation_reason ? <Alert status="warning" description={`Cancelled: ${order.cancellation_reason}`} /> : null}
       aside={
         <>
           <StatusTimeline steps={steps} />
@@ -523,6 +490,20 @@ function PurchaseOrderDetailContent({ workspaceId, id }: WorkspaceInfo & { id: n
         </>
       }
     >
+      {sharing ? <DocumentShareSheet
+        title="Share purchase order"
+        message={`Please find purchase order ${title}.`}
+        loadDocument={async () => {
+          const profile = await financeApi.getWorkspaceSettings(workspaceId).catch(() => undefined);
+          return purchaseOrderDocument(order, profile?.name, supplierName);
+        }}
+        createLink={preIssue ? undefined : async () => {
+          const token = shareToken ?? (await financeApi.createPurchaseOrderShare(workspaceId, id, {}, createIdempotencyKey("po-share"))).share.token;
+          setShareToken(token);
+          return `/purchase-orders/share/${encodeURIComponent(token)}`;
+        }}
+        onClose={() => setSharing(false)}
+      /> : null}
       <DocumentTabs
         tabs={[
           {
