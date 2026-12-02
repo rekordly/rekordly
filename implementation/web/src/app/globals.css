@@ -571,3 +571,9 @@
 @media (prefers-reduced-motion: reduce) {
   .landing-marquee-up, .landing-marquee-down { animation: none; }
 }
+
+/* Landing: tab progress bar and the business-type marquee. */
+@keyframes landing-progress { from { width: 0%; } to { width: 100%; } }
+@keyframes landing-marquee-x { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.landing-marquee-x { animation: landing-marquee-x 40s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .landing-marquee-x { animation: none; } }

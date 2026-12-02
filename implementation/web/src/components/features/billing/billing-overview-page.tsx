@@ -14,7 +14,7 @@ import { billingApi, billingKeys } from "@/lib/billing";
 import { intervalInfo, planName } from "@/lib/billing-plans";
 import { capitalise, formatDate } from "@/lib/format";
 import { ApiClientError } from "@/lib/errors";
-import { formatMinorAmount } from "@/lib/money";
+import { formatPrice } from "@/lib/money";
 import { PERMISSIONS } from "@/lib/permissions-catalog";
 import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-store";
 import type { UsageMeter } from "@/types/billing";
@@ -130,13 +130,13 @@ function BillingOverviewContent({ workspaceId }: WorkspaceInfo) {
                   </p>
                 </div>
                 <p className="text-right">
-                  <span className="font-heading text-[26px] font-semibold tracking-[-0.02em] tabular">{isPaidPlan ? formatMinorAmount(plan.price_minor, plan.currency, 0) : "Free"}</span>
+                  <span className="font-heading text-[26px] font-semibold tracking-[-0.02em] tabular">{isPaidPlan ? formatPrice(plan.price_minor, plan.currency) : "Free"}</span>
                   {isPaidPlan && period ? <span className="ml-1 text-[13px] text-muted">/ {period.short}</span> : null}
                 </p>
               </div>
               {sub?.grandfathered_price_minor && plan && sub.grandfathered_price_minor !== plan.price_minor ? (
                 <p className="mt-3 rounded-xl bg-surface-secondary px-3 py-2.5 text-[13px] text-muted">
-                  Your renewal rate is locked at <span className="font-semibold text-foreground">{formatMinorAmount(sub.grandfathered_price_minor, plan.currency, 0)}{period ? ` / ${period.short}` : ""}</span> until you change plan.
+                  Your renewal rate is locked at <span className="font-semibold text-foreground">{formatPrice(sub.grandfathered_price_minor, plan.currency)}{period ? ` / ${period.short}` : ""}</span> until you change plan.
                 </p>
               ) : null}
               {canResume ? (

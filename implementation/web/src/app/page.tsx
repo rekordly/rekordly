@@ -1,149 +1,108 @@
 import type { Metadata } from "next";
-import { Onest } from "next/font/google";
 import Image from "next/image";
+/* eslint-disable @next/next/no-img-element -- remote placeholder images, swapped for local files later */
 import Link from "next/link";
-import { ArrowDown, ArrowRight, Check, Plus, X } from "@phosphor-icons/react/dist/ssr";
-
-import { CountUp, Reveal, WordReveal } from "@/components/features/landing/motion";
-import { LandingPricing } from "@/components/features/landing/landing-pricing";
 import {
-  DocumentFlowWidget,
-  SalesWidget,
-  SCENES,
-  Scene,
-  SpendWidget,
-  TargetWidget,
-  TimeSavedWidget,
-  WeekSalesWidget,
-} from "@/components/features/landing/scenes";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
+  Bank,
+  CaretRight,
+  ChartPie,
+  CloudCheck,
+  CurrencyNgn,
+  EnvelopeSimple,
+  Package,
+  Phone,
+  Plus,
+  Receipt,
+  ShoppingCart,
+  Sparkle,
+  Star,
+  UsersThree,
+  WhatsappLogo,
+} from "@phosphor-icons/react/dist/ssr";
+
+import { FeatureCarousel, FeatureShowcase } from "@/components/features/landing/interactive";
+import { LandingNav } from "@/components/features/landing/landing-nav";
+import { LandingPricing } from "@/components/features/landing/landing-pricing";
+import { HeroShots } from "@/components/features/landing/hero-shots";
+import { LANDING_IMAGES } from "@/lib/landing-images";
+import { Reveal } from "@/components/features/landing/motion";
 import type { PlanVersion } from "@/types/billing";
 
 export const metadata: Metadata = {
-  title: "Rekordly | Know where your money goes",
-  description: "Track sales, expenses, stock and personal spending in Rekordly. Built for Nigerian businesses, freelancers and individuals.",
+  title: "Rekordly | Run your business like a pro",
+  description: "Sales, stock, invoices, expenses and payroll in one place. Built for Nigerian businesses, freelancers and individuals.",
 };
 
-const onest = Onest({ subsets: ["latin"], weight: ["400", "500", "600"], display: "swap" });
-
-// Landing page, section for section after the reference layout:
-// hero → stats → what it does → showcase → built for teams → comparison →
-// testimonials → pricing → FAQ → closing CTA → footer.
-// Hero, closing CTA and the highlighted comparison card stay dark (they sit on
-// cinematic scenes); every other section follows the visitor's light/dark theme.
+// Landing page, section for section after the reference (Fano), in Rekordly's
+// colours (green accent, deep green dark bands) and font (Urbanist):
+// nav → hero shots → business marquee → feature: sales → feature: money →
+// dark "built for" + laptop → features carousel → testimonials → integrations →
+// dark pricing → FAQ → final CTA → dark footer.
 
 const wrap = "mx-auto w-full max-w-[1200px] px-5 sm:px-8";
-const section = "py-24 sm:py-32";
-const heading = "text-[36px] leading-[1.08] font-medium tracking-[-0.04em] text-balance sm:text-[48px]";
-const button = "inline-flex h-10 items-center justify-center gap-1.5 rounded-[10px] px-4 text-[14px] font-medium transition-all hover:-translate-y-px";
+// Reference type scale: 60px / 40px headings, medium weight, -1.3px tracking, slate.
+const h60 = "text-[42px] leading-[1.1] font-semibold tracking-[-1.3px] sm:text-[60px]";
+const h40 = "text-[32px] leading-[1.1] font-semibold tracking-[-1.3px] sm:text-[40px]";
+const fade = "bg-gradient-to-b from-foreground to-foreground/55 bg-clip-text text-transparent";
+const pillDark = "inline-flex h-10 items-center gap-1 rounded-full bg-primary px-4 text-[14px] font-medium text-white transition-all hover:-translate-y-px hover:bg-primary-hover";
+const pillLight = "inline-flex h-10 items-center gap-1 rounded-full border border-border bg-surface px-4 text-[14px] font-medium text-foreground transition-transform hover:-translate-y-px";
+const pillGreen = "inline-flex h-10 items-center gap-1 rounded-full bg-primary px-4 text-[14px] font-medium text-white transition-transform hover:-translate-y-px";
 
-/**
- * Customer quotes. Show these only when they are real: until then the section
- * renders in development (so you can see the layout) and is hidden in production.
- */
+/** Sample quotes; shown only outside production until real ones are added. */
 const TESTIMONIALS_READY = false;
 const testimonials = [
-  { quote: "I used to count the day's sales from a notebook. Now I see them before I close the shop.", name: "Customer name", role: "Shop owner, Lagos" },
-  { quote: "I send the invoice on WhatsApp and record the deposit the moment it lands.", name: "Customer name", role: "Interior designer, Abuja" },
-  { quote: "Knowing what is left in stock before I sell saved me from so many apologies.", name: "Customer name", role: "Provisions store, Ibadan" },
-  { quote: "My personal money and my business money finally live in different places.", name: "Customer name", role: "Freelance developer" },
-  { quote: "My staff ring up sales at the till and I check everything from my phone.", name: "Customer name", role: "Supermarket owner, Port Harcourt" },
-  { quote: "Typing 'paid 15k for diesel' and confirming is faster than writing it down.", name: "Customer name", role: "Logistics business, Kano" },
-  { quote: "I can see who still owes me without scrolling through old chats.", name: "Customer name", role: "Tailor, Enugu" },
-  { quote: "Paying staff with PAYE worked out for me is the best part of my month.", name: "Customer name", role: "Restaurant owner, Lekki" },
-  { quote: "My online store and my shop sales finally add up in one place.", name: "Customer name", role: "Fashion brand, Lagos" },
+  { quote: "From the counter to the end-of-day count, it just works. Clean, fast and built for how we sell.", name: "Customer name", role: "Supermarket owner, Lagos" },
+  { quote: "Rekordly is a game changer. We use it every day.", name: "Customer name", role: "Pharmacy, Abuja" },
+  { quote: "I finally know who owes me without scrolling through WhatsApp.", name: "Customer name", role: "Tailor, Enugu" },
+  { quote: "The till on my phone means I never miss a sale.", name: "Customer name", role: "Provisions store, Ibadan" },
+  { quote: "By far the best tool I have used for my business.", name: "Customer name", role: "Fashion brand, Lekki" },
+  { quote: "Sleek, simple and full of features. A perfect fit.", name: "Customer name", role: "Freelance designer" },
+  { quote: "Sending invoices and recording deposits takes seconds now.", name: "Customer name", role: "Interior designer, Port Harcourt" },
+  { quote: "My staff use the till and I check everything from home.", name: "Customer name", role: "Restaurant owner, Kano" },
+  { quote: "Payroll with PAYE worked out for me is my favourite part.", name: "Customer name", role: "Logistics business, Lagos" },
 ];
 
-const stats = [
-  { value: 100, suffix: "", text: "Free records every month on the Free plan, with no card needed.", emphasis: "Start today, pay only when you outgrow it." },
-  { value: 60, suffix: "s", text: "Tell us what you do and Rekordly switches on", emphasis: "only the features your business needs." },
-  { value: 4, suffix: "", text: "Type it to AI, ring it up at the till, fill a form, or import a file.", emphasis: "Record it whichever way is fastest." },
-];
+const businesses = ["Supermarkets", "Pharmacies", "Fashion brands", "Restaurants", "Salons", "Wholesalers", "Online sellers", "Artisans", "Freelancers", "Logistics"];
 
-const shifts = [
-  { scene: SCENES.feature1, widget: <SalesWidget />, title: "See every sale", text: "Cash, transfer and card sales add up on their own, so the day's takings are always one glance away." },
-  { scene: SCENES.feature2, widget: <TargetWidget />, title: "Stay ahead of your targets", text: "Set a monthly goal and watch progress move with every sale you record." },
-  { scene: SCENES.feature3, widget: <SpendWidget />, title: "Know where money goes", text: "Every expense lands in a category, so you know exactly what is eating into profit." },
+const integrations = [
+  { name: "Paystack", bg: "#0ba4db", text: "P" },
+  { name: "WhatsApp", bg: "#25d366", icon: WhatsappLogo },
+  { name: "Email", bg: "#ea4335", icon: EnvelopeSimple },
+  { name: "Squad", bg: "#2b1a7a", text: "S" },
+  { name: "Shipbubble", bg: "#fa8901", text: "Sb" },
+  { name: "Banks", bg: "#0a5219", icon: Bank },
+  { name: "Google sign-in", bg: "#4285f4", text: "G" },
+  { name: "Excel & CSV", bg: "#107c41", text: "X" },
+  { name: "Rekordly AI", bg: "#009e10", icon: Sparkle },
+  { name: "Naira", bg: "#121517", icon: CurrencyNgn },
+  { name: "Cloud backup", bg: "#6366f1", icon: CloudCheck },
+  { name: "Receipts", bg: "#dc7801", icon: Receipt },
 ];
-
-const showcase = [
-  { scene: SCENES.showcase1, widget: <WeekSalesWidget />, title: "Your sales, growing every day", text: "Rekordly tracks what you sell daily, weekly and monthly, and shows you exactly where you stand." },
-  { scene: SCENES.showcase2, widget: <DocumentFlowWidget />, title: "From one quote, every document you need", text: "Quote the job, turn it into an invoice, record each payment and send the receipt, without typing anything twice." },
-  { scene: SCENES.showcase3, widget: <TimeSavedWidget />, title: "Record in seconds what took minutes", text: "Tell Rekordly what happened in your own words. It fills in the record and waits for you to confirm." },
-];
-
-const capabilities = [
-  { title: "Point of sale", text: "A fast till for the counter, with receipts and an end-of-day cash count." },
-  { title: "Online store", text: "Your own store link with delivery areas, pickup and online payment." },
-  { title: "Products & stock", text: "Variants, outlets and stock counts, with alerts before you run out." },
-  { title: "Quotes & invoices", text: "Professional documents customers can pay, with part payments tracked." },
-  { title: "Staff & payroll", text: "Pay staff with PAYE, pension and deductions worked out for you." },
-  { title: "Personal money", text: "Salary, spending, budgets and loans in a space of their own." },
-];
-
-const comparison = {
-  other: ["Sales in one notebook, stock in another", "Part payments buried in WhatsApp chats", "Personal and business money mixed up", "No idea of profit until month end", "Invoices typed out again and again", "Hours lost adding things up"],
-  rekordly: ["Sales and stock update together", "Every payment and balance in one place", "A separate space for you and your business", "Profit and cash on your dashboard daily", "Invoices sent in a few taps", "Totals worked out the moment you record"],
-};
+// Where each tile sits around the centre (percent of the card), left and right arcs.
+const orbit = [[6, 18], [17, 8], [27, 20], [5, 44], [16, 34], [8, 70], [19, 62], [28, 82], [94, 18], [83, 8], [73, 20], [95, 44]];
 
 const faqs = [
-  { q: "Is Rekordly different from a spreadsheet?", a: "Yes. Sales, stock, invoices and payments are connected, so recording one updates the others. There are no formulas to keep fixing." },
-  { q: "Do I need to know accounting?", a: "No. You record sales and expenses in plain words; Rekordly keeps the books correct in the background." },
-  { q: "Can I keep personal and business money separate?", a: "Yes. Each has its own space with its own accounts and records, and one plan covers both." },
-  { q: "Does the AI record things on its own?", a: "No. Rekordly AI prepares a draft from what you tell it. Nothing is saved until you confirm." },
-  { q: "Can I cancel any time?", a: "Yes. No contracts and no cancellation fees. Your records stay yours, and you can export them whenever you like." },
-  { q: "Is my data private?", a: "Yes. Your records are encrypted, never sold and only visible to the people you invite." },
+  { q: "What is Rekordly?", a: "Rekordly is one app for your sales, stock, invoices, expenses, payroll and personal money. It keeps the books correct in the background so you don't need to know accounting." },
+  { q: "Can I try Rekordly for free?", a: "Yes. The Free plan has 100 records a month with no card needed. Upgrade only when you need more records, staff logins or features like POS and stock." },
+  { q: "Can I have personal and business spaces?", a: "Yes. Each space keeps its own accounts and records, and one plan covers your personal money and your businesses." },
+  { q: "Which payments do you support?", a: "Cash, transfer, card and POS at the till, plus online payment through Paystack on your store and invoices." },
+  { q: "Is my customers' card information stored?", a: "No. Card payments are handled by the payment provider. Rekordly only records that a payment was made." },
 ];
 
-function Brand({ className = "" }: { className?: string }) {
+function TryLink({ dark = false }: { dark?: boolean }) {
   return (
-    <Link href="/" aria-label="Rekordly home" className={`inline-flex shrink-0 items-center gap-2 text-[18px] font-medium tracking-[-0.02em] ${className}`}>
-      <Image src="/logo.png" alt="" width={24} height={24} className="rounded-md" />
-      Rekordly
+    <Link href="/login" className={`group inline-flex items-center gap-2 text-[14px] font-medium ${dark ? "text-white" : "text-foreground"}`}>
+      Try Rekordly free
+      <span className="grid size-5 place-items-center rounded-full bg-primary text-white transition-transform group-hover:translate-x-0.5"><CaretRight size={10} weight="bold" /></span>
     </Link>
   );
 }
 
-function Eyebrow({ children }: { children: React.ReactNode }) {
-  return <p className="text-[14px] font-medium text-primary">{children}</p>;
+function Tag({ children, dark = false }: { children: React.ReactNode; dark?: boolean }) {
+  return <span className={`inline-flex rounded-full border px-3 py-1 text-[12.5px] ${dark ? "border-white/15 text-white/75" : "border-border text-muted"}`}>{children}</span>;
 }
 
-/** Eyebrow + two-line heading, the rhythm of every section. */
-function Head({ label, lines, center = false, sub }: { label: string; lines: [string, string]; center?: boolean; sub?: string }) {
-  return (
-    <Reveal className={center ? "mx-auto max-w-3xl text-center" : "max-w-3xl"}>
-      <Eyebrow>{label}</Eyebrow>
-      <h2 className={`mt-4 ${heading}`}>
-        {lines[0]}
-        <span className="block text-muted">{lines[1]}</span>
-      </h2>
-      {sub ? <p className="mt-5 text-[17px] leading-relaxed text-muted">{sub}</p> : null}
-    </Reveal>
-  );
-}
-
-function QuoteCard({ quote, name, role }: (typeof testimonials)[number]) {
-  return (
-    <figure className="rounded-2xl border border-border bg-surface p-6">
-      <blockquote className="text-[15.5px] leading-relaxed">“{quote}”</blockquote>
-      <figcaption className="mt-6 flex items-center gap-3">
-        {/* Placeholder avatar: replace with the customer's photo (square, 160×160). */}
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#0f6a22] to-[#fa8901] text-[13px] font-medium text-white" aria-hidden="true">
-          {role.charAt(0)}
-        </span>
-        <span>
-          <span className="block text-[14px] font-medium">{name}</span>
-          <span className="block text-[13px] text-muted">{role}</span>
-        </span>
-      </figcaption>
-    </figure>
-  );
-}
-
-/**
- * Plans are fetched on the server so pricing shows even when the browser can't
- * reach the API directly (e.g. a dev server on another port, or CORS). Cached 5 minutes.
- */
+/** Plans come from the server so pricing shows even when the browser can't reach the API. */
 async function loadPlans(): Promise<PlanVersion[]> {
   const base = (process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
   try {
@@ -158,267 +117,278 @@ async function loadPlans(): Promise<PlanVersion[]> {
 
 export default async function HomePage() {
   const plans = await loadPlans();
-  const showTestimonials = TESTIMONIALS_READY || process.env.NODE_ENV !== "production";
-  const columns = [testimonials.slice(0, 3), testimonials.slice(3, 6), testimonials.slice(6, 9)];
+  const showTestimonials = TESTIMONIALS_READY;
+  const quoteColumns = [testimonials.slice(0, 3), testimonials.slice(3, 6), testimonials.slice(6, 9)];
 
   return (
-    <div className={`${onest.className} bg-background text-foreground antialiased`}>
-      <a href="#main-content" className="sr-only z-50 focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:bg-surface focus:p-3">Skip to content</a>
-
-      {/* --------------------------------- Hero --------------------------------- */}
-      <section id="hero" aria-labelledby="hero-heading" className="dark p-3 sm:p-4">
-        <Scene src={SCENES.hero} priority className="flex min-h-[calc(100svh-24px)] flex-col rounded-[24px] text-white sm:min-h-[calc(100svh-32px)] sm:rounded-[28px]">
-          <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-black/25 via-transparent to-black/40" />
-          <header className="relative flex h-20 items-center justify-between gap-4 px-5 sm:px-8">
-            <Brand className="text-white" />
-            <nav aria-label="Main navigation" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 text-[14px] text-white/85 md:flex">
-              <a href="#benefits" className="transition-colors hover:text-white">Benefits</a>
-              <a href="#features" className="transition-colors hover:text-white">Features</a>
-              <a href="#pricing" className="transition-colors hover:text-white">Pricing</a>
-              <a href="#faq" className="transition-colors hover:text-white">FAQ</a>
-              <Link href="/login" className="transition-colors hover:text-white">Sign in</Link>
-            </nav>
-            <div className="flex items-center gap-2">
-              <div className="[&_button]:text-white/80 [&_button:hover]:bg-white/10"><ThemeToggle /></div>
-              <Link href="/login" className={`${button} border border-white/40 text-white hover:bg-white/10`}>Try Rekordly</Link>
-            </div>
-          </header>
-
-          <div className="flex flex-1 flex-col items-center justify-center px-5 pb-24 text-center">
-            <h1 id="hero-heading" className="text-[44px] leading-[1.05] font-medium tracking-[-0.04em] sm:text-[60px]">
-              <WordReveal lines={["Every naira, recorded.", "Every single day."]} />
-            </h1>
-            <Reveal delay={650}>
-              <p className="mx-auto mt-5 max-w-md text-[16px] leading-relaxed text-white/80 sm:text-[17px]">
-                Sales, expenses, stock and invoices in one place, for Nigerian businesses and anyone running their own money.
-              </p>
-            </Reveal>
-            <Reveal delay={800}>
-              <Link href="/login" className={`${button} mt-8 bg-primary text-white shadow-[0_8px_30px_-6px_rgba(0,158,16,0.6)] hover:bg-primary-hover`}>Start for free</Link>
-            </Reveal>
-          </div>
-          <a href="#benefits" className="absolute bottom-6 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 text-[13px] text-white/70 transition-colors hover:text-white">
-            Scroll to discover <ArrowDown size={13} className="animate-bounce" />
-          </a>
-        </Scene>
-      </section>
+    <div className="bg-surface text-foreground antialiased">
+      <a href="#main-content" className="sr-only z-[60] focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:bg-surface focus:p-3">Skip to content</a>
+      <LandingNav />
 
       <main id="main-content" tabIndex={-1}>
-        {/* --------------------------------- Stats --------------------------------- */}
-        <section id="benefits" aria-labelledby="stats-heading" className={`${wrap} ${section} scroll-mt-4`}>
-          <Reveal>
-            <h2 id="stats-heading" className={`mx-auto max-w-3xl text-center ${heading}`}>
-              The way Nigerian businesses keep records is changing. <span className="text-muted">Most are still writing in notebooks.</span>
-            </h2>
+        {/* ---------------------------------- Hero ---------------------------------- */}
+        <section aria-labelledby="hero-heading" className="relative overflow-hidden bg-gradient-to-b from-surface-secondary to-surface pt-36 sm:pt-44">
+          <div className={`${wrap} text-center`}>
+            <Reveal>
+              <h1 id="hero-heading" className={`mx-auto max-w-3xl ${h60} ${fade}`}>Run your business<br />like a pro</h1>
+            </Reveal>
+            <Reveal delay={120}>
+              <p className="mx-auto mt-4 max-w-md text-[20px] leading-[1.2] tracking-[-0.1px] text-muted sm:text-[24px]">From first sale to final invoice, we&apos;ve got your back.</p>
+            </Reveal>
+          </div>
+          <Reveal delay={240} className={`${wrap} relative mt-14`}>
+            <HeroShots />
           </Reveal>
-          <div className="mx-auto mt-16 grid max-w-5xl items-start gap-5 md:grid-cols-3">
-            {stats.map((stat, index) => (
-              <Reveal key={stat.emphasis} delay={index * 120} className={index === 1 ? "md:mt-16" : ""}>
-                <article className="flex min-h-[340px] flex-col justify-between rounded-2xl border border-border bg-surface p-8 sm:min-h-[400px]">
-                  <p className="text-[48px] leading-none font-normal tracking-[-0.03em] sm:text-[56px]"><CountUp value={stat.value} suffix={stat.suffix} /></p>
-                  <p className="mt-10 text-[16px] leading-relaxed text-muted">
-                    {stat.text} <span className="text-foreground">{stat.emphasis}</span>
-                  </p>
-                </article>
-              </Reveal>
-            ))}
+          <div className="relative pt-10 pb-20 text-center">
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Link href="/login" className={pillDark}>Try Rekordly free <CaretRight size={13} weight="bold" /></Link>
+              <a href="#pricing" className={pillLight}>See pricing <CaretRight size={13} weight="bold" /></a>
+            </div>
           </div>
         </section>
 
-        {/* ----------------------------- What it does ----------------------------- */}
-        <section id="features" aria-labelledby="features-heading" className={`${wrap} pb-24 sm:pb-32 scroll-mt-4`}>
-          <h2 id="features-heading" className="sr-only">What Rekordly does</h2>
-          <Head center label="What Rekordly does" lines={["Three shifts that change", "how you run your money."]} />
-          <div className="mt-16 grid gap-6 md:grid-cols-3">
-            {shifts.map((item, index) => (
-              <Reveal key={item.title} delay={index * 120}>
-                <Scene src={item.scene} className="grid aspect-square place-items-center rounded-2xl">{item.widget}</Scene>
-                <h3 className="mt-6 text-[22px] font-medium tracking-[-0.02em]">{item.title}</h3>
-                <p className="mt-2 text-[15.5px] leading-relaxed text-muted">{item.text}</p>
-              </Reveal>
-            ))}
-          </div>
-        </section>
-
-        {/* -------------------------------- Showcase -------------------------------- */}
-        <section aria-labelledby="showcase-heading" className="border-y border-border bg-surface-secondary">
-          <div className={`${wrap} ${section}`}>
-            <h2 id="showcase-heading" className="sr-only">Built for every part of the day</h2>
-            <Head label="Built for every part of the day" lines={["One app that handles", "everything your business records."]} />
-            {/* Cards stick and stack on top of each other as you scroll. */}
-            <div className="mt-16 space-y-6 pb-8">
-              {showcase.map((item, index) => (
-                <article
-                  key={item.title}
-                  className="sticky grid items-center gap-6 rounded-[24px] border border-border bg-surface p-4 shadow-[0_-12px_40px_-24px_rgba(0,0,0,0.35)] sm:p-5 md:grid-cols-2 md:gap-10"
-                  style={{ top: `${88 + index * 28}px` }}
-                >
-                  <Scene src={item.scene} className={`grid aspect-[5/4] place-items-center rounded-[18px] md:aspect-square md:max-h-[440px] ${index % 2 === 1 ? "md:order-last" : ""}`}>{item.widget}</Scene>
-                  <div className="px-2 pb-4 md:px-6 md:pb-0">
-                    <p className="text-[14px] font-medium text-primary">0{index + 1}</p>
-                    <h3 className="mt-3 max-w-md text-[28px] leading-[1.12] font-medium tracking-[-0.03em] sm:text-[34px]">{item.title}</h3>
-                    <p className="mt-4 max-w-md text-[16px] leading-relaxed text-muted">{item.text}</p>
-                    <Link href="/login" className={`${button} mt-7 bg-primary text-white hover:bg-primary-hover`}>Get started</Link>
-                  </div>
-                </article>
+        {/* ----------------------------- Business marquee ----------------------------- */}
+        <section aria-label="Who uses Rekordly" className="py-20">
+          <p className="text-center text-[16px] text-muted">Built for Nigerian businesses of every kind</p>
+          <div className="relative mx-auto mt-8 max-w-[1100px] overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_25%,black_75%,transparent)]">
+            <div className="landing-marquee-x flex w-max gap-14">
+              {[...businesses, ...businesses].map((name, index) => (
+                <span key={`${name}-${index}`} className="inline-flex items-center gap-2 text-[22px] font-semibold tracking-[-0.03em] whitespace-nowrap text-foreground/45">
+                  <span className="size-2 rounded-full bg-primary/60" aria-hidden="true" />{name}
+                </span>
               ))}
             </div>
           </div>
         </section>
 
-        {/* ----------------------------- Built for teams ----------------------------- */}
-        <section aria-labelledby="teams-heading" className={`${wrap} ${section}`}>
-          <h2 id="teams-heading" className="sr-only">Everything in one place</h2>
-          <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
+        {/* ----------------------------- Feature: sales ----------------------------- */}
+        <section id="product" aria-labelledby="sales-heading" className={`${wrap} scroll-mt-24 pt-12 pb-24`}>
+          <Reveal className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-xl">
+              <h2 id="sales-heading" className={h40}>Keep every sale moving forward</h2>
+              <p className="mt-4 text-[18px] leading-[1.5] text-muted"><span className="font-semibold text-foreground">Sell, track and restock</span> from one place. With a till, live stock and real-time totals, you stay organised and customers stay confident.</p>
+              <div className="mt-6"><TryLink /></div>
+            </div>
+            <Tag>Sales & stock</Tag>
+          </Reveal>
+          <Reveal delay={120} className="mt-12">
+            <FeatureShowcase
+              tabs={[
+                { label: "Sales", icon: <ShoppingCart size={15} />, ui: <img src={LANDING_IMAGES.salesTab} alt="Recent sales in Rekordly" className="h-full w-full object-cover object-left-bottom" /> },
+                { label: "Stock", icon: <Package size={15} />, ui: <img src={LANDING_IMAGES.stockTab} alt="Stock levels in Rekordly" className="h-full w-full object-cover object-left-bottom" /> },
+              ]}
+              caption="Know what's in stock before you sell, and what you sold before you close."
+              captionBy="Sales, till and stock in one place"
+            />
+          </Reveal>
+        </section>
+
+        {/* ----------------------------- Feature: money ----------------------------- */}
+        <section aria-labelledby="money-heading" className={`${wrap} pb-28`}>
+          <Reveal className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-xl">
+              <h2 id="money-heading" className={h40}>Track income, get paid, stress less</h2>
+              <p className="mt-4 text-[18px] leading-[1.5] text-muted"><span className="font-semibold text-foreground">Send branded invoices</span>, record expenses and keep tabs on what you earn. Whether you sell by the item or by the job, the totals are worked out for you.</p>
+              <div className="mt-6"><TryLink /></div>
+            </div>
+            <Tag>Money management</Tag>
+          </Reveal>
+          <Reveal delay={120} className="mt-12">
+            <FeatureShowcase
+              tabs={[
+                { label: "Payment tracker", icon: <Receipt size={15} />, ui: <img src={LANDING_IMAGES.paymentsTab} alt="Payments tracker in Rekordly" className="h-full w-full object-cover object-left-bottom" /> },
+                { label: "Budget", icon: <ChartPie size={15} />, ui: <img src={LANDING_IMAGES.budgetTab} alt="Monthly budget in Rekordly" className="h-full w-full object-cover object-left-bottom" /> },
+              ]}
+              caption="Invoices, payments and expenses in one place, so you always know who owes you."
+              captionBy="Invoices, payments and budgets"
+            />
+          </Reveal>
+        </section>
+
+        {/* ------------------------- Dark band: built for ------------------------- */}
+        <section data-nav="dark" aria-labelledby="built-heading" className="dark overflow-hidden bg-[#063d18] pt-24 text-white">
+          <div className={`${wrap} text-center`}>
             <Reveal>
-              <Scene src={SCENES.team} className="flex aspect-[3/4] flex-col justify-end rounded-2xl p-7 text-white lg:sticky lg:top-8">
-                <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-black/60 via-transparent" />
-                <p className="text-[26px] leading-tight font-medium tracking-[-0.03em]">Your whole business.<br />One app.</p>
-                <Link href="/login" className={`${button} mt-6 w-fit bg-primary text-white hover:bg-primary-hover`}>Get started free</Link>
-              </Scene>
+              <h2 id="built-heading" className={`mx-auto max-w-xl ${h40} bg-gradient-to-b from-white to-white/60 bg-clip-text text-transparent`}>Built for business owners, powered by simplicity</h2>
+              <p className="mx-auto mt-4 max-w-md text-[18px] leading-[1.4] text-white/70">From the first sale to the last payment, your whole day in one app.</p>
+              <Link href="/login" className={`${pillGreen} mt-7 hover:bg-primary-hover`}>Try Rekordly free <CaretRight size={13} weight="bold" /></Link>
             </Reveal>
+            <Reveal delay={120} className="mx-auto mt-14 grid max-w-4xl grid-cols-2 gap-8 md:grid-cols-4">
+              {[[UsersThree, "Your team", "Staff logins with their own roles"], [CurrencyNgn, "Naira first", "Built for how Nigerians sell"], [CloudCheck, "Works offline", "Keeps selling when data drops"], [Sparkle, "Rekordly AI", "Say it and it's recorded"]].map(([Icon, title, text]) => {
+                const I = Icon as typeof Sparkle;
+                return (
+                  <div key={title as string} className="text-center">
+                    <I size={22} className="mx-auto text-white/80" />
+                    <p className="mt-3 text-[15px] font-medium">{title as string}</p>
+                    <p className="mt-1 text-[13px] text-white/55">{text as string}</p>
+                  </div>
+                );
+              })}
+            </Reveal>
+            <Reveal delay={200} className="mt-16"><img src={LANDING_IMAGES.tablet} alt="Rekordly dashboard on a tablet" className="mx-auto -mb-1 w-full max-w-[1080px]" /></Reveal>
+          </div>
+        </section>
+
+        {/* ---------------------------- Features carousel ---------------------------- */}
+        <section aria-labelledby="carousel-heading" className={`${wrap} py-28`}>
+          <Reveal className="flex flex-wrap items-end justify-between gap-6">
             <div>
-              <Head label="Built for every kind of business" lines={["One app,", "endless possibilities."]} />
-              <div className="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2">
-                {capabilities.map((item, index) => (
-                  <Reveal key={item.title} delay={(index % 2) * 100} className="border-t border-border pt-6">
-                    <h3 className="text-[19px] font-medium tracking-[-0.02em]">{item.title}</h3>
-                    <p className="mt-2 text-[15px] leading-relaxed text-muted">{item.text}</p>
-                  </Reveal>
-                ))}
-              </div>
+              <Tag>App features</Tag>
+              <h2 id="carousel-heading" className={`mt-4 max-w-md ${h40} ${fade}`}>Sell anywhere, stay in sync</h2>
             </div>
-          </div>
+            <TryLink />
+          </Reveal>
+          <Reveal delay={120} className="mt-12">
+            <FeatureCarousel
+              cards={[
+                { title: "Till on your phone", text: "Ring up sales on the go with the Rekordly till. Cash, transfer or card.", ui: <img src={LANDING_IMAGES.carouselTill} alt="Rekordly till on a phone" className="h-full w-full object-cover" /> },
+                { title: "Bookings & orders", text: "See today's orders and deliveries at a glance, and act on them in one tap.", ui: <img src={LANDING_IMAGES.carouselStore} alt="Orders in Rekordly" className="h-full w-full object-cover" /> },
+                { title: "Your brand", text: "Your logo and colours on invoices, receipts and your online store.", ui: <img src={LANDING_IMAGES.carouselBrand} alt="Branding settings in Rekordly" className="h-full w-full object-cover" /> },
+                { title: "Staff & tasks", text: "Give staff their own login and see who sold what, from anywhere.", ui: <img src={LANDING_IMAGES.carouselTasks} alt="Staff in Rekordly" className="h-full w-full object-cover" /> },
+              ]}
+            />
+          </Reveal>
         </section>
 
-        {/* ------------------------------- Comparison ------------------------------- */}
-        <section aria-labelledby="compare-heading" className="border-y border-border bg-surface-secondary">
-          <div className={`${wrap} ${section}`}>
-            <h2 id="compare-heading" className="sr-only">Why Rekordly</h2>
-            <Head center label="Why Rekordly" lines={["Notebooks fall short.", "Here's why businesses switch."]} />
-            <div className="mx-auto mt-16 grid max-w-5xl gap-5 md:grid-cols-2">
-              <Reveal className="rounded-2xl border border-border bg-surface p-8">
-                <p className="text-[19px] font-medium">Notebooks & spreadsheets</p>
-                <ul className="mt-7 space-y-4">
-                  {comparison.other.map((line) => (
-                    <li key={line} className="flex items-start gap-3 text-[15px] text-muted">
-                      <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-surface-tertiary"><X size={10} weight="bold" /></span>{line}
-                    </li>
-                  ))}
-                </ul>
-              </Reveal>
-              <Reveal delay={120} className="dark">
-                <Scene src={SCENES.compare} className="h-full rounded-2xl p-8 text-white">
-                  <div aria-hidden="true" className="absolute inset-0 -z-10 bg-black/35" />
-                  <p className="flex items-center gap-2 text-[19px] font-medium"><Image src="/logo.png" alt="" width={22} height={22} className="rounded-md" />Rekordly</p>
-                  <ul className="mt-7 space-y-4">
-                    {comparison.rekordly.map((line) => (
-                      <li key={line} className="flex items-start gap-3 text-[15px]">
-                        <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-white text-[#06150b]"><Check size={10} weight="bold" /></span>{line}
-                      </li>
-                    ))}
-                  </ul>
-                </Scene>
-              </Reveal>
-            </div>
-          </div>
-        </section>
-
-        {/* ------------------------------ Testimonials ------------------------------ */}
+        {/* ------------------------------- Testimonials ------------------------------- */}
         {showTestimonials ? (
-          <section aria-labelledby="results-heading" className={`${wrap} ${section}`}>
-            <h2 id="results-heading" className="sr-only">Real results</h2>
-            <Head center label="Real results" lines={["Businesses who", "never looked back."]} />
-            {!TESTIMONIALS_READY ? (
-              <p className="mx-auto mt-4 w-fit rounded-full bg-secondary-soft px-3 py-1 text-[12px] font-medium text-secondary-soft-foreground">Sample quotes: hidden in production until real ones are added</p>
-            ) : null}
-            <div className="landing-marquee relative mt-16 grid h-[640px] gap-5 overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_12%,black_88%,transparent)] md:grid-cols-3">
-              {columns.map((column, index) => (
-                <div key={index} className={`${index === 1 ? "landing-marquee-down" : "landing-marquee-up"} space-y-5 ${index > 0 ? "hidden md:block" : ""}`}>
-                  {[...column, ...column].map((item, itemIndex) => <QuoteCard key={`${item.role}-${itemIndex}`} {...item} />)}
+          <section aria-labelledby="quotes-heading" className={`${wrap} pb-28`}>
+            <Reveal className="text-center">
+              <div className="flex justify-center gap-0.5 text-[#fa8901]">{[0, 1, 2, 3, 4].map((star) => <Star key={star} size={18} weight="fill" />)}</div>
+              <h2 id="quotes-heading" className={`mx-auto mt-4 max-w-md ${h40} ${fade}`}>What people are saying about Rekordly</h2>
+              {!TESTIMONIALS_READY ? <p className="mx-auto mt-4 w-fit rounded-full bg-secondary-soft px-3 py-1 text-[12px] font-medium text-secondary-soft-foreground">Sample quotes: hidden in production until real ones are added</p> : null}
+            </Reveal>
+            <div className="relative mt-12 grid gap-4 md:grid-cols-3">
+              {quoteColumns.map((column, columnIndex) => (
+                <div key={columnIndex} className={`space-y-4 ${columnIndex === 1 ? "md:pt-0" : ""}`}>
+                  {column.map((item, index) => (
+                    <Reveal key={item.role} delay={(columnIndex + index) * 80}>
+                      <figure className="rounded-2xl border border-border bg-surface p-5">
+                        <div className="flex gap-0.5 text-[#fa8901]">{[0, 1, 2, 3, 4].map((star) => <Star key={star} size={13} weight="fill" />)}</div>
+                        <blockquote className="mt-3 text-[15px] leading-[1.5]">“{item.quote}”</blockquote>
+                        <figcaption className="mt-4 flex items-center gap-2.5">
+                          {/* Placeholder avatar: replace with the customer's photo (160×160). */}
+                          <span className="grid size-8 place-items-center rounded-full bg-primary-soft text-[11px] font-semibold text-primary">{item.role.charAt(0)}</span>
+                          <span><span className="block text-[13px] font-medium">{item.name}</span><span className="block text-[12px] text-muted">{item.role}</span></span>
+                        </figcaption>
+                      </figure>
+                    </Reveal>
+                  ))}
                 </div>
               ))}
+              <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-surface to-transparent" />
             </div>
           </section>
         ) : null}
 
-        {/* --------------------------------- Pricing --------------------------------- */}
-        <section id="pricing" aria-labelledby="pricing-heading" className={`${showTestimonials ? "border-t border-border" : ""} scroll-mt-4`}>
-          <div className={`${wrap} ${section}`}>
-            <h2 id="pricing-heading" className="sr-only">Pricing</h2>
-            <Head center label="Pricing" lines={["Start free,", "grow when ready."]} />
-            <LandingPricing initialPlans={plans} />
-            <p className="mt-10 text-center text-[14px] text-muted">One plan covers your personal money and your business.</p>
+        {/* ------------------------------- Integrations ------------------------------- */}
+        <section aria-labelledby="stack-heading" className={`${wrap} pb-28`}>
+          <Reveal className="relative overflow-hidden rounded-[28px] border border-border bg-surface">
+            <div className="relative h-[460px] sm:h-[520px]">
+              {integrations.map((item, index) => {
+                const [left, top] = orbit[index];
+                const ItemIcon = item.icon;
+                return (
+                  <span key={item.name} title={item.name} className="absolute grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-border bg-surface shadow-sm max-sm:size-11"
+                    style={{ left: `${left}%`, top: `${top}%` }}>
+                    <span className="grid size-9 place-items-center rounded-full text-[13px] font-bold text-white max-sm:size-7" style={{ background: item.bg }}>
+                      {ItemIcon ? <ItemIcon size={17} weight="fill" /> : item.text}
+                    </span>
+                  </span>
+                );
+              })}
+              <div className="absolute inset-0 grid place-items-center px-6 text-center">
+                <div>
+                  <h2 id="stack-heading" className={`${h60} ${fade}`}>Connects to<br />what you use</h2>
+                  <Link href="/login" className={`${pillDark} mt-7`}>Try Rekordly free <CaretRight size={13} weight="bold" /></Link>
+                </div>
+              </div>
+            </div>
+          </Reveal>
+        </section>
+
+        {/* --------------------------- Dark band: pricing --------------------------- */}
+        <section data-nav="dark" id="pricing" aria-labelledby="pricing-heading" className="dark scroll-mt-20 bg-[#063d18] py-24 text-foreground">
+          <div className={wrap}>
+            <Reveal className="flex flex-wrap items-end justify-between gap-6">
+              <div>
+                <Tag dark>Pricing</Tag>
+                <h2 id="pricing-heading" className={`mt-4 max-w-md ${h40} bg-gradient-to-b from-white to-white/60 bg-clip-text text-transparent`}>Start free, grow when you&apos;re ready</h2>
+              </div>
+              <Link href="/plans" className="group inline-flex items-center gap-2 text-[14px] font-medium text-white">
+                Compare all plans <span className="grid size-5 place-items-center rounded-full bg-[#fa8901] text-white"><CaretRight size={10} weight="bold" /></span>
+              </Link>
+            </Reveal>
+            <Reveal delay={120}><LandingPricing initialPlans={plans} /></Reveal>
           </div>
         </section>
 
         {/* ----------------------------------- FAQ ----------------------------------- */}
-        <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-4 border-t border-border">
-          <div className={`${wrap} ${section} grid gap-12 md:grid-cols-[0.9fr_1.1fr]`}>
-            <div>
-              <h2 id="faq-heading" className="sr-only">Frequently asked questions</h2>
-              <Head label="FAQ" lines={["You have questions.", "We have answers."]} />
-            </div>
-            <Reveal className="divide-y divide-border border-y border-border">
+        <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-20 bg-gradient-to-b from-surface to-surface-secondary py-28">
+          <div className="mx-auto w-full max-w-[680px] px-5">
+            <Reveal className="text-center">
+              <Tag>FAQ&apos;s</Tag>
+              <h2 id="faq-heading" className={`mx-auto mt-4 max-w-md ${h40} ${fade}`}>Common questions, simple answers</h2>
+              <div className="mt-5"><TryLink /></div>
+            </Reveal>
+            <Reveal delay={120} className="mt-12 divide-y divide-border border-y border-border">
               {faqs.map(({ q, a }) => (
-                <details key={q} className="group py-6">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-[17px] font-medium tracking-[-0.01em] focus-visible:outline-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+                <details key={q} className="group py-5">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-[16px] focus-visible:outline-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
                     {q}
-                    <Plus size={18} className="shrink-0 text-muted transition-transform duration-300 group-open:rotate-45 motion-reduce:transition-none" />
+                    <Plus size={18} className="shrink-0 transition-transform duration-300 group-open:rotate-45 motion-reduce:transition-none" />
                   </summary>
-                  <p className="mt-4 max-w-prose text-[15.5px] leading-relaxed text-muted">{a}</p>
+                  <p className="mt-3 max-w-prose text-[15px] leading-[1.6] text-muted">{a}</p>
                 </details>
               ))}
             </Reveal>
           </div>
         </section>
 
-        {/* ------------------------------- Closing CTA ------------------------------- */}
-        <section aria-labelledby="start-heading" className="dark p-3 sm:p-4">
-          <Scene src={SCENES.cta} className="flex min-h-[560px] flex-col items-center justify-center rounded-[24px] px-6 py-24 text-center text-white sm:rounded-[28px]">
-            <div aria-hidden="true" className="absolute inset-0 -z-10 bg-black/25" />
-            <h2 id="start-heading" className="text-[38px] leading-[1.06] font-medium tracking-[-0.04em] sm:text-[56px]">
-              <WordReveal lines={["The selling doesn't stop.", "Neither does Rekordly."]} />
-            </h2>
-            <Reveal delay={500}>
-              <p className="mx-auto mt-5 max-w-md text-[16.5px] leading-relaxed text-white/80">From your first sale to your whole team&apos;s day, Rekordly grows with you.</p>
-            </Reveal>
-            <Reveal delay={650}>
-              <Link href="/login" className={`${button} mt-8 bg-primary text-white shadow-[0_8px_30px_-6px_rgba(0,158,16,0.6)] hover:bg-primary-hover`}>Get started free <ArrowRight size={15} /></Link>
-            </Reveal>
-          </Scene>
+        {/* -------------------------------- Final CTA -------------------------------- */}
+        <section aria-labelledby="start-heading" className="py-28 text-center">
+          <Reveal>
+            <h2 id="start-heading" className={`mx-auto max-w-sm ${h60} ${fade}`}>Ready to<br />get started</h2>
+            <p className="mt-4 text-[22px] tracking-[-0.1px] text-muted">No card required.</p>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+              <Link href="/login" className={pillDark}>Try Rekordly free <CaretRight size={13} weight="bold" /></Link>
+              <a href="#pricing" className={pillLight}>See pricing <CaretRight size={13} weight="bold" /></a>
+            </div>
+          </Reveal>
         </section>
       </main>
 
       {/* --------------------------------- Footer --------------------------------- */}
-      <footer className={`${wrap} pt-16 pb-10`}>
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
+      <footer data-nav="dark" className="dark bg-[#063d18] text-foreground">
+        <div className={`${wrap} grid gap-12 pt-20 pb-14 md:grid-cols-[1.4fr_auto_auto] md:gap-24`}>
           <div>
-            <Brand />
-            <p className="mt-4 max-w-xs text-[15px] leading-relaxed text-muted">The money app that helps Nigerian businesses record, sell and grow.</p>
+            <span className="inline-flex items-center gap-2 text-[26px] font-semibold tracking-[-0.03em] text-white"><Image src="/logo.png" alt="" width={30} height={30} className="rounded-md" />Rekordly</span>
+            <p className="mt-6 text-[22px] tracking-[-0.02em] text-white">The money app for your business</p>
+            {/* Replace with your real support line and inbox. */}
+            <p className="mt-6 flex items-center gap-2 text-[14px] text-white/80"><Phone size={16} />+234 000 000 0000</p>
+            <p className="mt-3 flex items-center gap-2 text-[14px] text-white/80"><EnvelopeSimple size={16} />hello@rekordly.app</p>
           </div>
-          <nav aria-label="Navigation" className="space-y-3 text-[14.5px]">
-            <p className="font-medium">Navigation</p>
-            {[["#benefits", "Why it matters"], ["#features", "Features"], ["#pricing", "Pricing"], ["#faq", "FAQ"]].map(([href, label]) => (
-              <a key={href} href={href} className="block text-muted transition-colors hover:text-foreground">{label}</a>
-            ))}
+          <nav aria-label="Pages" className="space-y-3 text-[14px]">
+            <p className="text-white/50">Pages</p>
+            <Link href="/" className="block text-[#fa8901]">Home</Link>
+            <a href="#product" className="block text-white/85 hover:text-white">Product</a>
+            <a href="#pricing" className="block text-white/85 hover:text-white">Pricing</a>
+            <a href="#faq" className="block text-white/85 hover:text-white">FAQ</a>
           </nav>
-          <nav aria-label="Information" className="space-y-3 text-[14.5px]">
-            <p className="font-medium">Information</p>
-            <Link href="/support" className="block text-muted transition-colors hover:text-foreground">Contact</Link>
-            <Link href="/privacy" className="block text-muted transition-colors hover:text-foreground">Privacy policy</Link>
-            <Link href="/login" className="block text-muted transition-colors hover:text-foreground">Sign in</Link>
-          </nav>
-          <nav aria-label="Socials" className="space-y-3 text-[14.5px]">
-            <p className="font-medium">Socials</p>
-            {/* Replace with your real profile links. */}
-            <a href="#" className="block text-muted transition-colors hover:text-foreground">X (Twitter)</a>
-            <a href="#" className="block text-muted transition-colors hover:text-foreground">Instagram</a>
-            <a href="#" className="block text-muted transition-colors hover:text-foreground">LinkedIn</a>
+          <nav aria-label="Information" className="space-y-3 text-[14px]">
+            <p className="text-white/50">Information</p>
+            <Link href="/support" className="block text-white/85 hover:text-white">Contact</Link>
+            <Link href="/privacy" className="block text-white/85 hover:text-white">Privacy policy</Link>
+            <Link href="/login" className="block text-white/85 hover:text-white">Sign in</Link>
           </nav>
         </div>
-        <p className="mt-14 border-t border-border pt-6 text-[13px] text-muted">© {new Date().getFullYear()} Rekordly. Made in Nigeria.</p>
+        <div className={`${wrap} flex flex-wrap items-center justify-between gap-4 border-t border-white/10 py-7 text-[13.5px] text-white/70`}>
+          <p>© {new Date().getFullYear()} Rekordly. All rights reserved.</p>
+          {/* Replace with your real profile links. */}
+          <div className="flex gap-6"><a href="#" className="hover:text-white">LinkedIn</a><a href="#" className="hover:text-white">Instagram</a><a href="#" className="hover:text-white">X</a><a href="#" className="hover:text-white">TikTok</a></div>
+        </div>
       </footer>
     </div>
   );
 }
+

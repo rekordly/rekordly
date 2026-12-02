@@ -17,7 +17,7 @@ import { ChoiceCards } from "@/components/ui/form-kit";
 import { BUSINESS_TYPES } from "@/lib/workspace-modules";
 import { billingApi, billingKeys } from "@/lib/billing";
 import { isFree, planName, tierOf } from "@/lib/billing-plans";
-import { formatMinorAmount } from "@/lib/money";
+import { formatPrice } from "@/lib/money";
 import type { PlanVersion } from "@/types/billing";
 
 const roleOptions: { value: OnboardingRole; label: string; description: string }[] = [
@@ -203,7 +203,7 @@ function PlanChoice({ value, onChange }: { value: string; onChange: (tier: strin
                 {plan.description && highlight(plan) ? <span className="block truncate text-[12px] text-muted">{highlight(plan)}</span> : null}
               </span>
               <span className="shrink-0 text-right">
-                <span className="block text-[15px] font-semibold tabular">{isFree(plan) ? "Free" : formatMinorAmount(plan.price_minor, plan.currency, 0)}</span>
+                <span className="block text-[15px] font-semibold tabular">{isFree(plan) ? "Free" : formatPrice(plan.price_minor, plan.currency)}</span>
                 {!isFree(plan) ? <span className="text-[11.5px] text-muted">{beta ? "free in beta" : "/month"}</span> : null}
               </span>
             </button>

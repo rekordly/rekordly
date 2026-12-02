@@ -107,6 +107,18 @@ export function formatMinorAmount(amount: number | string, currency: string, exp
   return `${negative ? "-" : ""}${currency} ${groupDigitString(whole)}${fraction}`;
 }
 
+const CURRENCY_SYMBOLS: Record<string, string> = { NGN: "₦", USD: "$", GBP: "£", EUR: "€", GHS: "GH₵", KES: "KSh", ZAR: "R" };
+
+/**
+ * A whole price for display ("₦3,000"): minor units in, symbol out, no ".00".
+ * Kobo are kept only when they are not zero ("₦2,999.50").
+ */
+export function formatPrice(amount: number | string, currency: string, exponent: number = currencyExponent(currency)): string {
+  const formatted = formatMinorAmount(amount, currency, exponent).replace(/\.0+$/, "");
+  const symbol = CURRENCY_SYMBOLS[currency];
+  return symbol ? formatted.replace(`${currency} `, symbol) : formatted;
+}
+
 /** Render an unfinished major-unit field in a form preview. */
 export function formatDraftAmount(value: string, currency: string, exponent?: number): string {
   const digits = exponent ?? currencyExponent(currency);

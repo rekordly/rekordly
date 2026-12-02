@@ -17,7 +17,7 @@ import { AppSwitch } from "@/components/ui/app-switch";
 import { EmptyState, StatusPill } from "@/components/ui/page";
 import { billingApi, billingKeys } from "@/lib/billing";
 import { INTERVALS, intervalInfo, isFree, monthlyEquivalentMinor, planName, savingPercent, tierOf, type RecurringInterval } from "@/lib/billing-plans";
-import { formatMinorAmount } from "@/lib/money";
+import { formatPrice } from "@/lib/money";
 import { PERMISSIONS } from "@/lib/permissions-catalog";
 import { PLAN_FEATURE_GROUPS, planRowValue, type PlanValue } from "@/lib/plan-features";
 import { hasWorkspacePermission, useActiveWorkspace } from "@/stores/workspace-store";
@@ -42,11 +42,11 @@ function Price({ plan, monthly, compact = false }: { plan: PlanVersion; monthly?
   return (
     <div className={compact ? "" : "mt-2"}>
       <p className="flex flex-wrap items-baseline gap-x-1">
-        <span className={`font-heading font-bold tracking-[-0.02em] tabular ${compact ? "text-[19px]" : "text-[28px]"}`}>{formatMinorAmount(plan.price_minor, plan.currency, 0)}</span>
+        <span className={`font-heading font-bold tracking-[-0.02em] tabular ${compact ? "text-[19px]" : "text-[28px]"}`}>{formatPrice(plan.price_minor, plan.currency)}</span>
         {!isFree(plan) && period ? <span className="text-[12.5px] text-muted">/{period.short}</span> : null}
       </p>
       {!isFree(plan) && period && period.months > 1 ? (
-        <p className="mt-0.5 text-[12px] text-muted">{formatMinorAmount(monthlyEquivalentMinor(plan), plan.currency, 0)}/mo{saving > 0 ? <span className="font-semibold text-primary"> · −{saving}%</span> : null}</p>
+        <p className="mt-0.5 text-[12px] text-muted">{formatPrice(monthlyEquivalentMinor(plan), plan.currency)}/mo{saving > 0 ? <span className="font-semibold text-primary"> · −{saving}%</span> : null}</p>
       ) : null}
     </div>
   );
@@ -282,7 +282,7 @@ function PlansCompareContent({ workspaceId }: WorkspaceInfo) {
                 <span className="min-w-0">
                   <span className="block truncate text-[13.5px] font-medium">{planName(plan)}</span>
                   <span className="text-[12.5px] text-muted">
-                    {formatMinorAmount(plan.price_minor, plan.currency, 0)}{plan.billing_interval === "once" ? " once" : `/${intervalInfo(plan.billing_interval)?.short ?? "month"}`}
+                    {formatPrice(plan.price_minor, plan.currency)}{plan.billing_interval === "once" ? " once" : `/${intervalInfo(plan.billing_interval)?.short ?? "month"}`}
                   </span>
                 </span>
                 {canManagePlan && checkoutEnabled && subscription ? (

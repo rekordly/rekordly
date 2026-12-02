@@ -10,7 +10,7 @@ import { useState } from "react";
 
 import { billingApi, billingKeys } from "@/lib/billing";
 import { isFree, monthlyEquivalentMinor, planName, savingPercent, tierOf } from "@/lib/billing-plans";
-import { formatMinorAmount } from "@/lib/money";
+import { formatPrice } from "@/lib/money";
 import type { PlanVersion } from "@/types/billing";
 
 const catalogueFilter = { subject_type: "account", is_addon: false };
@@ -88,11 +88,11 @@ export function LandingPricing({ initialPlans = [] }: { initialPlans?: PlanVersi
                 {popular ? <span className="rounded-md bg-secondary px-2 py-0.5 text-[10.5px] font-semibold tracking-[0.06em] text-white">POPULAR</span> : null}
               </div>
               <p className={`relative mt-5 flex items-baseline gap-1 ${popular ? "text-white" : ""}`}>
-                <span className="text-[44px] leading-none font-medium tracking-[-0.04em] tabular-nums">{formatMinorAmount(plan.price_minor, plan.currency, 0)}</span>
+                <span className="text-[44px] leading-none font-medium tracking-[-0.04em] tabular-nums">{formatPrice(plan.price_minor, plan.currency)}</span>
                 {!free ? <span className={`text-[13px] ${popular ? "text-white/60" : "text-muted"}`}>/{interval === "yearly" ? "year" : "month"}</span> : null}
               </p>
               <p className={`relative mt-1 min-h-[18px] text-[12.5px] ${popular ? "text-white/55" : "text-muted"}`}>
-                {free ? "Free forever" : interval === "yearly" ? `${formatMinorAmount(monthlyEquivalentMinor(plan), plan.currency, 0)}/month, billed yearly` : "Billed monthly"}
+                {free ? "Free forever" : interval === "yearly" ? `${formatPrice(monthlyEquivalentMinor(plan), plan.currency)}/month, billed yearly` : "Billed monthly"}
               </p>
               {plan.description ? <p className={`relative mt-4 text-[14px] leading-relaxed ${popular ? "text-white/70" : "text-muted"}`}>{plan.description}</p> : null}
               <ul className="relative mt-5 space-y-2.5">
