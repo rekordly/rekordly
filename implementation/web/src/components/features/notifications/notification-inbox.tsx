@@ -11,7 +11,6 @@ import { Alert } from "@/components/ui/alert";
 import { HeaderActions } from "@/components/ui/actions-menu";
 import { AppButton } from "@/components/ui/app-button";
 import { DataView } from "@/components/ui/data-view";
-import { FormDrawer } from "@/components/ui/form-drawer";
 import { EmptyState, Page, PageHeader, StatusPill } from "@/components/ui/page";
 import { RecordCard } from "@/components/ui/record-card";
 import { docsSharingApi, docsSharingKeys } from "@/lib/docs-sharing";
@@ -36,7 +35,6 @@ export function NotificationInboxPage() {
   const canPrefs = hasWorkspacePermission(scope, PERMISSIONS.NOTIFICATIONS_MANAGE_PREFERENCES);
 
   const [category, setCategory] = useState("");
-  const [prefsOpen, setPrefsOpen] = useState(false);
 
   const listQ = useQuery({
     queryKey: docsSharingKeys.notifications(category),
@@ -48,12 +46,6 @@ export function NotificationInboxPage() {
     queryKey: docsSharingKeys.unreadCount(),
     queryFn: () => docsSharingApi.unreadCount(),
     enabled: canView,
-  });
-
-  const prefsQ = useQuery({
-    queryKey: docsSharingKeys.prefs(),
-    queryFn: () => docsSharingApi.listPreferences(),
-    enabled: prefsOpen && canPrefs,
   });
 
   const markRead = useMutation({
@@ -89,15 +81,6 @@ export function NotificationInboxPage() {
     },
   });
 
-  const togglePref = useMutation({
-    mutationFn: (p: { category: string; channel: string; enabled: boolean }) => docsSharingApi.updatePreference(p),
-    onSuccess: () => {
-      toast.success("Preference updated");
-      void queryClient.invalidateQueries({ queryKey: docsSharingKeys.prefs() });
-    },
-    onError: (err) => toast.danger(err instanceof Error ? err.message : "Cannot update preference"),
-  });
-
   if (!canView) {
     return (
       <Page>
@@ -116,7 +99,7 @@ export function NotificationInboxPage() {
         description={unread ? `${unread} unread` : undefined}
         actions={
           <HeaderActions
-            items={[canPrefs && { key: "prefs", label: "Preferences", icon: <GearSix />, onClick: () => setPrefsOpen(true) }]}
+            items={[canPrefs && { key: "prefs", label: "Preferences", icon: <GearSix />, href: "/settings/notifications" }]}
             primary={unread > 0 ? <AppButton startContent={<CheckCircle size={16} />} label="Mark all read" onPress={() => bulkRead.mutate()} /> : undefined}
           />
         }
@@ -181,35 +164,6 @@ export function NotificationInboxPage() {
         empty={<EmptyState icon={Bell} title="All caught up" description="No notifications in this category." />}
       />
 
-      <FormDrawer
-        isOpen={prefsOpen}
-        onOpenChange={setPrefsOpen}
-        title="Notification preferences"
-        submitLabel="Done"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setPrefsOpen(false);
-        }}
-      >
-        <Alert status="info" description="Security and legal/billing safety notices cannot be disabled." />
-        <div className="space-y-2 mt-3">
-          {["financial_document", "delivery", "operations", "insight"].map((cat) => {
-            const pref = (prefsQ.data ?? []).find((p) => p.category === cat && p.channel === "in_app");
-            const enabled = pref ? pref.enabled : true;
-            return (
-              <div key={cat} className="flex items-center justify-between rounded-lg border p-3 text-sm">
-                <span className="capitalize">{cat.replaceAll("_", " ")} (in-app)</span>
-                <AppButton
-                  size="sm"
-                  variant={enabled ? "secondary" : "ghost"}
-                  label={enabled ? "Enabled" : "Disabled"}
-                  onPress={() => togglePref.mutate({ category: cat, channel: "in_app", enabled: !enabled })}
-                />
-              </div>
-            );
-          })}
-        </div>
-      </FormDrawer>
     </Page>
   );
 }
