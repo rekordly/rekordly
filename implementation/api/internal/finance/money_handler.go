@@ -20,6 +20,7 @@ func NewHandler(service *Service, authMiddleware gin.HandlerFunc) *Handler {
 func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	h.RegisterPurchaseOrderShareRoutes(group)
 	h.RegisterPublicFinanceRoutes(group)
+	h.RegisterContactRoutes(group)
 	protected := group.Group("")
 	if h.authMiddleware != nil {
 		protected.Use(h.authMiddleware)
