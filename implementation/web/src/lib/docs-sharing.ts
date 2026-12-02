@@ -4,11 +4,14 @@ import type {
   DeliveryRecord,
   DocumentArtifact,
   GuestPortalDocument,
+  NotificationChannelStatus,
   NotificationPreference,
+  PushEndpoint,
   ShareGrant,
   ShareGrantCreated,
   UserNotification,
   WhatsAppHandoffResult,
+  WhatsAppLinkCode,
   WorkspaceFile,
 } from "../types/docs-sharing.ts";
 
@@ -16,6 +19,8 @@ export const docsSharingKeys = {
   notifications: (category = "") => ["bp14", "notifications", category] as const,
   unreadCount: () => ["bp14", "notifications-unread"] as const,
   prefs: () => ["bp14", "notification-prefs"] as const,
+  channels: () => ["bp14", "notification-channels"] as const,
+  pushEndpoints: () => ["bp14", "push-endpoints"] as const,
   files: (workspaceId: number) => ["bp14", workspaceId, "files"] as const,
   shares: (workspaceId: number, docType: string, docId: number) => ["bp14", workspaceId, "shares", docType, docId] as const,
   deliveries: (workspaceId: number, docType: string, docId: number) => ["bp14", workspaceId, "deliveries", docType, docId] as const,
@@ -42,6 +47,13 @@ export const docsSharingApi = {
   listPreferences: () => apiClient.get<NotificationPreference[]>("/api/v1/me/notification-preferences"),
   updatePreference: (payload: { workspace_id?: number; category: string; channel: string; enabled: boolean }) =>
     apiClient.put<typeof payload, NotificationPreference>("/api/v1/me/notification-preferences", payload),
+  /** Which delivery channels the server has set up (in-app is always on). */
+  listChannels: () => apiClient.get<NotificationChannelStatus[]>("/api/v1/notifications/channels"),
+  /** A short code to send to Rekordly on WhatsApp ("LINK <code>") to link this account. */
+  createWhatsAppLinkCode: () => apiClient.post<object, WhatsAppLinkCode>("/api/v1/me/whatsapp/link-code", {}),
+  listPushEndpoints: () => apiClient.get<PushEndpoint[]>("/api/v1/me/push-endpoints"),
+  registerPushEndpoint: (payload: Record<string, unknown>) => apiClient.post<typeof payload, PushEndpoint>("/api/v1/me/push-endpoints", payload),
+  deletePushEndpoint: (id: number) => apiClient.delete<unknown>(`/api/v1/me/push-endpoints/${id}`),
 
   // Artifacts & Sharing
   renderDocument: (workspaceId: number, docType: string, docId: number, idempKey: string) =>

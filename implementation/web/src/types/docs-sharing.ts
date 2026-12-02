@@ -21,8 +21,31 @@ export interface NotificationPreference {
   user_id: number;
   workspace_id: number | null;
   category: string;
-  channel: "in_app" | "email";
+  channel: NotificationChannel;
   enabled: boolean;
+}
+
+export type NotificationChannel = "in_app" | "push" | "email" | "whatsapp";
+
+/** Whether a delivery channel is set up on the server. */
+export interface NotificationChannelStatus {
+  channel: NotificationChannel;
+  provider: string;
+  enabled: boolean;
+}
+
+export interface WhatsAppLinkCode {
+  code: string;
+  wa_me_url: string;
+  expires_at: string;
+}
+
+export interface PushEndpoint {
+  id: number;
+  platform?: string;
+  endpoint?: string;
+  device_label?: string;
+  created_at?: string;
 }
 
 export interface DocumentArtifact {
