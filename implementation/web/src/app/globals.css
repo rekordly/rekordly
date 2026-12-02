@@ -554,3 +554,20 @@
 .rich-text hr { border: 0; border-top: 1px solid var(--separator); margin: 1em 0; }
 .rich-text a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
 .rich-text strong { font-weight: 700; }
+
+/* Landing: testimonial columns drift up/down forever (pauses on hover). */
+@keyframes landing-marquee-up {
+  from { transform: translateY(0); }
+  to { transform: translateY(-50%); }
+}
+@keyframes landing-marquee-down {
+  from { transform: translateY(-50%); }
+  to { transform: translateY(0); }
+}
+.landing-marquee-up { animation: landing-marquee-up 48s linear infinite; }
+.landing-marquee-down { animation: landing-marquee-down 52s linear infinite; }
+.landing-marquee:hover .landing-marquee-up,
+.landing-marquee:hover .landing-marquee-down { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .landing-marquee-up, .landing-marquee-down { animation: none; }
+}

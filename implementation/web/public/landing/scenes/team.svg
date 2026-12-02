@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1060" width="800" height="1060">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#223d70"/><stop offset="0.7" stop-color="#14223f"/><stop offset="1" stop-color="#0a1120"/></linearGradient>
+<radialGradient id="glow" cx="0.55" cy="0.52" r="0.35"><stop offset="0" stop-color="#c87ab0" stop-opacity="0.85"/><stop offset="0.5" stop-color="#c87ab0" stop-opacity="0.25"/><stop offset="1" stop-color="#c87ab0" stop-opacity="0"/></radialGradient>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.06 0"/></filter>
+</defs>
+<rect width="800" height="1060" fill="url(#sky)"/>
+<rect width="800" height="1060" fill="url(#glow)"/>
+<polygon points="0,1060 0,440 100,461 200,495 300,493 400,457 500,440 600,467 700,498 800,488 800,1060" fill="#1b2f57" opacity="0.9"/>
+<polygon points="0,1060 0,552 100,585 200,552 300,501 400,507 500,561 600,584 700,542 800,497 800,1060" fill="#132341" opacity="0.95"/>
+<polygon points="0,1060 0,643 100,601 200,587 300,622 400,654 500,637 600,595 700,590 800,629 800,1060" fill="#0b1528" opacity="1"/>
+<rect width="800" height="1060" filter="url(#grain)"/>
+</svg>

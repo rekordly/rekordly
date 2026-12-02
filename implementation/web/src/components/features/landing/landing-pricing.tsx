@@ -46,17 +46,17 @@ export function LandingPricing() {
   return (
     <>
       <div className="mt-8 flex justify-center">
-        <div role="group" aria-label="Billing period" className="inline-flex gap-1 rounded-full bg-surface-secondary p-1 ring-1 ring-border">
+        <div role="group" aria-label="Billing period" className="inline-flex gap-1 rounded-[12px] bg-surface-secondary p-1 ring-1 ring-border">
           {(["monthly", "yearly"] as const).map((period) => (
             <button
               key={period}
               type="button"
               aria-pressed={period === interval}
               onClick={() => setInterval(period)}
-              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-5 text-[13.5px] font-medium transition-all ${period === interval ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground"}`}
+              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[9px] px-5 text-[14px] font-medium transition-all ${period === interval ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground"}`}
             >
               {period === "monthly" ? "Monthly" : "Yearly"}
-              {period === "yearly" && yearlySaving > 0 ? <span className="text-[11.5px] font-semibold text-primary">−{yearlySaving}%</span> : null}
+              {period === "yearly" && yearlySaving > 0 ? <span className="rounded-md bg-primary px-1.5 py-0.5 text-[11px] font-medium text-white">{yearlySaving}% off</span> : null}
             </button>
           ))}
         </div>
@@ -78,15 +78,15 @@ export function LandingPricing() {
           return (
             <article
               key={plan.id}
-              className={`relative flex flex-col overflow-hidden rounded-3xl p-6 ${popular ? "dark bg-[#060b08] text-foreground ring-1 ring-primary/50 shadow-[0_30px_80px_-30px_rgba(34,197,94,0.55)]" : "border border-border bg-surface"}`}
+              className={`relative flex flex-col overflow-hidden rounded-2xl p-7 transition-transform hover:-translate-y-1 ${popular ? "dark bg-[#0e131d] text-foreground ring-1 ring-white/10" : "border border-border bg-surface"}`}
             >
-              {popular ? <div aria-hidden="true" className="absolute -top-24 left-1/2 h-48 w-64 -translate-x-1/2 rounded-full bg-primary/30 blur-3xl" /> : null}
+              {popular ? <div aria-hidden="true" className="absolute -top-24 left-1/2 h-48 w-64 -translate-x-1/2 rounded-full bg-[#2d4f86]/50 blur-3xl" /> : null}
               <div className="relative flex items-center justify-between gap-2">
-                <h3 className={`text-[17px] font-semibold ${popular ? "text-white" : ""}`}>{planName(plan)}</h3>
-                {popular ? <span className="rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-white">Popular</span> : null}
+                <h3 className={`text-[18px] font-medium ${popular ? "text-white" : ""}`}>{planName(plan)}</h3>
+                {popular ? <span className="rounded-md bg-white px-2 py-0.5 text-[10.5px] font-semibold tracking-[0.06em] text-[#0b1220]">POPULAR</span> : null}
               </div>
               <p className={`relative mt-5 flex items-baseline gap-1 ${popular ? "text-white" : ""}`}>
-                <span className="font-heading text-[36px] leading-none font-semibold tracking-[-0.03em] tabular-nums">{formatMinorAmount(plan.price_minor, plan.currency, 0)}</span>
+                <span className="text-[44px] leading-none font-medium tracking-[-0.04em] tabular-nums">{formatMinorAmount(plan.price_minor, plan.currency, 0)}</span>
                 {!free ? <span className={`text-[13px] ${popular ? "text-white/60" : "text-muted"}`}>/{interval === "yearly" ? "year" : "month"}</span> : null}
               </p>
               <p className={`relative mt-1 min-h-[18px] text-[12.5px] ${popular ? "text-white/55" : "text-muted"}`}>
@@ -96,7 +96,7 @@ export function LandingPricing() {
               <ul className="relative mt-5 space-y-2.5">
                 {points(plan).map((point) => (
                   <li key={point} className={`flex items-start gap-2.5 text-[13.5px] ${popular ? "text-white/85" : ""}`}>
-                    <span className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full ${popular ? "bg-primary text-white" : "bg-primary-soft text-primary"}`}><Check size={9} weight="bold" /></span>
+                    <Check size={15} className={`mt-0.5 shrink-0 ${popular ? "text-white" : "text-primary"}`} weight="bold" />
                     {point}
                   </li>
                 ))}
@@ -104,7 +104,7 @@ export function LandingPricing() {
               <div className="relative mt-auto pt-7">
                 <Link
                   href="/login"
-                  className={`flex h-11 items-center justify-center gap-1.5 rounded-full text-[14px] font-semibold transition-colors ${popular ? "bg-primary text-white hover:bg-primary-hover" : "bg-surface-secondary text-foreground ring-1 ring-border hover:bg-surface-tertiary"}`}
+                  className={`flex h-11 items-center justify-center gap-1.5 rounded-[10px] text-[14px] font-medium transition-colors ${popular ? "bg-white text-[#0b1220] hover:bg-white/90" : "bg-foreground text-background hover:opacity-90"}`}
                 >
                   {free ? "Start free" : "Get started"} <ArrowUpRight size={15} weight="bold" />
                 </Link>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5189"/><stop offset="0.7" stop-color="#14223f"/><stop offset="1" stop-color="#0a1120"/></linearGradient>
+<radialGradient id="glow" cx="0.55" cy="0.64" r="0.35"><stop offset="0" stop-color="#e0884a" stop-opacity="0.85"/><stop offset="0.5" stop-color="#e0884a" stop-opacity="0.25"/><stop offset="1" stop-color="#e0884a" stop-opacity="0"/></radialGradient>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.06 0"/></filter>
+</defs>
+<rect width="1000" height="1000" fill="url(#sky)"/>
+<rect width="1000" height="1000" fill="url(#glow)"/>
+<polygon points="0,1000 0,530 125,551 250,585 375,583 500,547 625,530 750,557 875,588 1000,578 1000,1000" fill="#1b2f57" opacity="0.9"/>
+<polygon points="0,1000 0,642 125,675 250,642 375,591 500,597 625,651 750,674 875,632 1000,587 1000,1000" fill="#132341" opacity="0.95"/>
+<polygon points="0,1000 0,733 125,691 250,677 375,712 500,744 625,727 750,685 875,680 1000,719 1000,1000" fill="#0b1528" opacity="1"/>
+<rect width="1000" height="1000" filter="url(#grain)"/>
+</svg>
