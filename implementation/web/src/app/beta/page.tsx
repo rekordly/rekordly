@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { BetaWaitlistForm } from "@/components/features/landing/beta-waitlist-form";
+import { BetaFloatingAssets, Highlight } from "@/components/features/landing/decor";
 import { fade } from "@/components/features/landing/landing-styles";
 
 export const metadata: Metadata = {
@@ -26,18 +27,21 @@ export default function BetaPage() {
       </header>
 
       <main id="main-content" className="flex flex-1 flex-col">
-        <section className="px-5 pt-16 pb-14 text-center sm:pt-24">
+        <section className="relative px-5 pt-16 pb-14 text-center sm:pt-24">
+          <BetaFloatingAssets />
+          <div className="relative z-10">
           <span className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-[12.5px] text-muted">
             <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
             Early access
           </span>
           <h1 className={`mx-auto mt-5 max-w-[760px] text-[44px] leading-[1.05] font-semibold tracking-[-2px] sm:text-[72px] sm:tracking-[-3.6px] ${fade}`}>
-            Made for the business that really matters.
+            Made for the business that <Highlight>really matters.</Highlight>
           </h1>
           <p className="mx-auto mt-5 max-w-[420px] text-[17px] leading-[1.5] text-muted">
-            Sales, stock, invoices and money in one simple app. No spreadsheets to set up, no notebooks to lose.
+            Sales, stock, invoices and money in <span className="font-semibold text-foreground">one simple app</span>. No spreadsheets to set up, no notebooks to lose.
           </p>
           <BetaWaitlistForm />
+          </div>
         </section>
 
         {/* Soft striped band, like the reference's gradient block. */}

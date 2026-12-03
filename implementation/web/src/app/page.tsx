@@ -20,6 +20,7 @@ import {
 import { FeatureCarousel, FeatureShowcase } from "@/components/features/landing/interactive";
 import { LandingNav } from "@/components/features/landing/landing-nav";
 import { LandingPricing } from "@/components/features/landing/landing-pricing";
+import { HeroFloatingAssets, Highlight } from "@/components/features/landing/decor";
 import { HeroShots } from "@/components/features/landing/hero-shots";
 import { LandingFaq } from "@/components/features/landing/landing-faq";
 import { LandingFooter } from "@/components/features/landing/landing-footer";
@@ -76,8 +77,8 @@ const orbit = [[6, 18], [17, 8], [27, 20], [5, 44], [16, 34], [8, 70], [19, 62],
 
 function TryLink({ dark = false }: { dark?: boolean }) {
   return (
-    <Link href="/login" className={`group inline-flex items-center gap-2 text-[14px] font-medium ${dark ? "text-white" : "text-foreground"}`}>
-      Try Rekordly free
+    <Link href="/beta" className={`group inline-flex items-center gap-2 text-[14px] font-medium ${dark ? "text-white" : "text-foreground"}`}>
+      Join the beta
       <span className="grid size-5 place-items-center rounded-full bg-primary text-white transition-transform group-hover:translate-x-0.5"><CaretRight size={10} weight="bold" /></span>
     </Link>
   );
@@ -100,20 +101,23 @@ export default async function HomePage() {
       <main id="main-content" tabIndex={-1}>
         {/* ---------------------------------- Hero ---------------------------------- */}
         <section aria-labelledby="hero-heading" className="relative overflow-hidden bg-gradient-to-b from-surface-secondary to-surface pt-36 sm:pt-44">
-          <div className={`${wrap} text-center`}>
-            <Reveal>
-              <h1 id="hero-heading" className={`mx-auto max-w-3xl ${h60} ${fade}`}>Run your business<br />like a pro</h1>
-            </Reveal>
-            <Reveal delay={120}>
-              <p className="mx-auto mt-4 max-w-md text-[20px] leading-[1.2] tracking-[-0.1px] text-muted sm:text-[24px]">From first sale to final invoice, we&apos;ve got your back.</p>
-            </Reveal>
+          <div className="relative">
+            <HeroFloatingAssets />
+            <div className={`${wrap} relative z-10 text-center`}>
+              <Reveal>
+                <h1 id="hero-heading" className={`mx-auto max-w-3xl ${h60} ${fade}`}>Run your <Highlight>business</Highlight><br />like a pro</h1>
+              </Reveal>
+              <Reveal delay={120}>
+                <p className="mx-auto mt-4 max-w-md text-[20px] leading-[1.2] tracking-[-0.1px] text-muted sm:text-[24px]">From first sale to final invoice, we&apos;ve got your back.</p>
+              </Reveal>
+            </div>
           </div>
           <Reveal delay={240} className={`${wrap} relative mt-14`}>
             <HeroShots />
           </Reveal>
           <div className="relative pt-10 pb-20 text-center">
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <Link href="/login" className={pillDark}>Try Rekordly free <CaretRight size={13} weight="bold" /></Link>
+              <Link href="/beta" className={pillDark}>Join the beta <CaretRight size={13} weight="bold" /></Link>
               <a href="#pricing" className={pillLight}>See pricing <CaretRight size={13} weight="bold" /></a>
             </div>
           </div>
@@ -137,7 +141,7 @@ export default async function HomePage() {
         <section id="product" aria-labelledby="sales-heading" className={`${wrap} scroll-mt-24 pt-12 pb-24`}>
           <Reveal className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-xl">
-              <h2 id="sales-heading" className={h40}>Keep every sale moving forward</h2>
+              <h2 id="sales-heading" className={h40}>Keep every <Highlight>sale moving forward</Highlight></h2>
               <p className={`mt-4 ${lead}`}><span className="font-semibold text-foreground">Sell, track and restock</span> from one place. With a till, live stock and real-time totals, you stay organised and customers stay confident.</p>
               <div className="mt-6"><TryLink /></div>
             </div>
@@ -159,7 +163,7 @@ export default async function HomePage() {
         <section aria-labelledby="money-heading" className={`${wrap} pb-28`}>
           <Reveal className="flex flex-wrap items-start justify-between gap-4">
             <div className="max-w-xl">
-              <h2 id="money-heading" className={h40}>Track income, get paid, stress less</h2>
+              <h2 id="money-heading" className={h40}>Track income, get paid, <Highlight>stress less</Highlight></h2>
               <p className={`mt-4 ${lead}`}><span className="font-semibold text-foreground">Send branded invoices</span>, record expenses and keep tabs on what you earn. Whether you sell by the item or by the job, the totals are worked out for you.</p>
               <div className="mt-6"><TryLink /></div>
             </div>
@@ -181,9 +185,9 @@ export default async function HomePage() {
         <section data-nav="dark" aria-labelledby="built-heading" className="dark overflow-hidden bg-[#063d18] pt-24 text-white">
           <div className={`${wrap} text-center`}>
             <Reveal>
-              <h2 id="built-heading" className={`mx-auto max-w-xl ${h40} ${fadeWhite}`}>Built for business owners, powered by simplicity</h2>
+              <h2 id="built-heading" className={`mx-auto max-w-xl ${h40} ${fadeWhite}`}>Built for business owners, powered by <Highlight dark>simplicity</Highlight></h2>
               <p className="mx-auto mt-4 max-w-md text-[18px] leading-[1.5] font-normal text-white/65">From the first sale to the last payment, your whole day in one app.</p>
-              <Link href="/login" className={`${pillDark} mt-7`}>Try Rekordly free <CaretRight size={13} weight="bold" /></Link>
+              <Link href="/beta" className={`${pillDark} mt-7`}>Join the beta <CaretRight size={13} weight="bold" /></Link>
             </Reveal>
             <Reveal delay={120} className="mx-auto mt-14 grid max-w-4xl grid-cols-2 gap-8 md:grid-cols-4">
               {[[UsersThree, "Your team", "Staff logins with their own roles"], [CurrencyNgn, "Naira first", "Built for how Nigerians sell"], [CloudCheck, "Works offline", "Keeps selling when data drops"], [Sparkle, "Rekordly AI", "Say it and it's recorded"]].map(([Icon, title, text]) => {
@@ -206,7 +210,7 @@ export default async function HomePage() {
           <Reveal className="flex flex-wrap items-end justify-between gap-6">
             <div>
               <Tag>App features</Tag>
-              <h2 id="carousel-heading" className={`mt-4 max-w-md ${h40} ${fade}`}>Sell anywhere, stay in sync</h2>
+              <h2 id="carousel-heading" className={`mt-4 max-w-md ${h40} ${fade}`}>Sell anywhere, <Highlight>stay in sync</Highlight></h2>
             </div>
             <TryLink />
           </Reveal>
@@ -271,8 +275,8 @@ export default async function HomePage() {
               })}
               <div className="absolute inset-0 grid place-items-center px-6 text-center">
                 <div>
-                  <h2 id="stack-heading" className={`${h60} ${fade}`}>Connects to<br />what you use</h2>
-                  <Link href="/login" className={`${pillDark} mt-7`}>Try Rekordly free <CaretRight size={13} weight="bold" /></Link>
+                  <h2 id="stack-heading" className={`${h60} ${fade}`}>Connects to<br /><Highlight>what you use</Highlight></h2>
+                  <Link href="/beta" className={`${pillDark} mt-7`}>Join the beta <CaretRight size={13} weight="bold" /></Link>
                 </div>
               </div>
             </div>
@@ -285,7 +289,7 @@ export default async function HomePage() {
             <Reveal className="flex flex-wrap items-end justify-between gap-6">
               <div>
                 <Tag dark>Pricing</Tag>
-                <h2 id="pricing-heading" className={`mt-4 max-w-md ${h40} ${fadeWhite}`}>Start free, grow when you&apos;re ready</h2>
+                <h2 id="pricing-heading" className={`mt-4 max-w-md ${h40} ${fadeWhite}`}>Start free, grow <Highlight dark>when you&apos;re ready</Highlight></h2>
               </div>
               <Link href="/pricing" className="group inline-flex items-center gap-2 text-[14px] font-medium text-white">
                 Compare all plans <span className="grid size-5 place-items-center rounded-full bg-[#fa8901] text-white"><CaretRight size={10} weight="bold" /></span>
@@ -300,10 +304,10 @@ export default async function HomePage() {
         {/* -------------------------------- Final CTA -------------------------------- */}
         <section aria-labelledby="start-heading" className="py-28 text-center">
           <Reveal>
-            <h2 id="start-heading" className={`mx-auto max-w-sm ${h60} ${fade}`}>Ready to<br />get started</h2>
+            <h2 id="start-heading" className={`mx-auto max-w-sm ${h60} ${fade}`}>Ready to<br /><Highlight>get started</Highlight></h2>
             <p className="mt-4 text-[22px] tracking-[-0.1px] text-muted">No card required.</p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Link href="/login" className={pillDark}>Try Rekordly free <CaretRight size={13} weight="bold" /></Link>
+              <Link href="/beta" className={pillDark}>Join the beta <CaretRight size={13} weight="bold" /></Link>
               <a href="#pricing" className={pillLight}>See pricing <CaretRight size={13} weight="bold" /></a>
             </div>
           </Reveal>

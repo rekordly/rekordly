@@ -3,6 +3,7 @@
 import { CaretRight, Plus } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 
+import { Highlight } from "./decor";
 import { fade, h40 } from "./landing-styles";
 import { Reveal } from "./motion";
 
@@ -20,10 +21,10 @@ export function LandingFaq({ items = LANDING_FAQS }: { items?: { q: string; a: s
       <div className="mx-auto w-full max-w-[680px] px-5">
         <Reveal className="text-center">
           <span className="inline-flex rounded-full border border-border px-3 py-1 text-[12.5px] text-muted">FAQ&apos;s</span>
-          <h2 id="faq-heading" className={`mx-auto mt-4 max-w-md ${h40} ${fade}`}>Common questions, simple answers</h2>
+          <h2 id="faq-heading" className={`mx-auto mt-4 max-w-md ${h40} ${fade}`}>Common questions, <Highlight>simple answers</Highlight></h2>
           <div className="mt-5">
-            <Link href="/login" className="group inline-flex items-center gap-2 text-[14px] font-medium text-foreground">
-              Try Rekordly free
+            <Link href="/beta" className="group inline-flex items-center gap-2 text-[14px] font-medium text-foreground">
+              Join the beta
               <span className="grid size-5 place-items-center rounded-full bg-primary text-white transition-transform group-hover:translate-x-0.5"><CaretRight size={10} weight="bold" /></span>
             </Link>
           </div>

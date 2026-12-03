@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CaretRight, EnvelopeSimple, InstagramLogo, WhatsappLogo } from "@phosphor-icons/react/dist/ssr";
 
 import { ContactForm } from "@/components/features/landing/contact-form";
+import { Highlight } from "@/components/features/landing/decor";
 import { LandingFooter } from "@/components/features/landing/landing-footer";
 import { LandingNav } from "@/components/features/landing/landing-nav";
 import { fade, h40, h60, wrap } from "@/components/features/landing/landing-styles";
@@ -29,7 +30,7 @@ export default async function ContactPage() {
         <div className={wrap}>
           <Reveal className="text-center">
             <span className="inline-flex rounded-full border border-border px-3 py-1 text-[12.5px] text-muted">Contact</span>
-            <h1 className={`mt-4 ${h60} ${fade}`}>Let&apos;s connect</h1>
+            <h1 className={`mt-4 ${h60} ${fade}`}>Let&apos;s <Highlight>connect</Highlight></h1>
             <p className="mx-auto mt-4 max-w-md text-[20px] leading-[1.3] text-muted sm:text-[22px]">Have a question about Rekordly? Send us a message and we&apos;re happy to help.</p>
           </Reveal>
 

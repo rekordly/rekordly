@@ -577,3 +577,15 @@
 @keyframes landing-marquee-x { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .landing-marquee-x { animation: landing-marquee-x 40s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .landing-marquee-x { animation: none; } }
+
+/* Landing decoration: floating stickers and the hand-drawn underline. */
+@keyframes landing-float {
+  0%, 100% { transform: translateY(0) rotate(var(--float-rotate, 0deg)); }
+  50% { transform: translateY(-12px) rotate(calc(var(--float-rotate, 0deg) * 0.6)); }
+}
+.landing-float { animation: landing-float 6s ease-in-out infinite; transform: rotate(var(--float-rotate, 0deg)); }
+.landing-draw { transition: stroke-dashoffset 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.25s; }
+@media (prefers-reduced-motion: reduce) {
+  .landing-float { animation: none; }
+  .landing-draw { transition: none; }
+}

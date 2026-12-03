@@ -3,6 +3,7 @@ import { CaretRight, Check, Minus } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { Fragment } from "react";
 
+import { Highlight } from "@/components/features/landing/decor";
 import { LandingFaq } from "@/components/features/landing/landing-faq";
 import { LandingFooter } from "@/components/features/landing/landing-footer";
 import { LandingNav } from "@/components/features/landing/landing-nav";
@@ -63,7 +64,7 @@ export default async function PricingPage() {
           <div className={wrap}>
             <Reveal className="text-center">
               <span className="inline-flex rounded-full border border-white/15 px-3 py-1 text-[12.5px] text-white/75">Pricing</span>
-              <h1 id="pricing-heading" className={`mx-auto mt-4 max-w-2xl ${h60} ${fadeWhite}`}>Choose the plan that&apos;s right for you</h1>
+              <h1 id="pricing-heading" className={`mx-auto mt-4 max-w-2xl ${h60} ${fadeWhite}`}>Choose the plan that&apos;s <Highlight dark>right for you</Highlight></h1>
               <p className="mx-auto mt-4 max-w-md text-[18px] leading-[1.5] text-white/65">Start free. One plan covers your personal money and every business you run.</p>
             </Reveal>
             <Reveal delay={120}><LandingPricing initialPlans={plans} /></Reveal>
@@ -74,7 +75,7 @@ export default async function PricingPage() {
         {columns.length > 0 ? (
           <section aria-labelledby="compare-heading" className={`${wrap} py-28`}>
             <Reveal className="text-center">
-              <h2 id="compare-heading" className={`mx-auto max-w-md ${h40} ${fade}`}>Compare every feature</h2>
+              <h2 id="compare-heading" className={`mx-auto max-w-md ${h40} ${fade}`}>Compare <Highlight>every feature</Highlight></h2>
               <p className="mx-auto mt-4 max-w-md text-[18px] leading-[1.55] text-muted">Monthly prices shown. Every plan includes sales, invoices, receipts, customers and expenses.</p>
             </Reveal>
             <Reveal delay={120} className="mt-12">
@@ -114,7 +115,7 @@ export default async function PricingPage() {
                       <td className="sticky left-0 bg-surface" />
                       {columns.map((plan) => (
                         <td key={plan.id} className={`px-2 pt-6 pb-5 text-center ${plan.is_popular ? "rounded-b-2xl bg-primary/[0.06]" : ""}`}>
-                          <Link href="/login" className={`${pillDark} justify-center`}>{isFree(plan) ? "Start free" : "Get started"} <CaretRight size={13} weight="bold" /></Link>
+                          <Link href="/beta" className={`${pillDark} justify-center`}>Join the beta <CaretRight size={13} weight="bold" /></Link>
                         </td>
                       ))}
                     </tr>

@@ -94,7 +94,7 @@ export function LandingPricing({ initialPlans = [] }: { initialPlans?: PlanVersi
         </div>
       ) : null}
       {plans.length === 0 && (catalogue.isError || catalogue.isSuccess) ? (
-        <p className="mt-10 text-center text-muted">Pricing is loading slowly. <Link href="/login" className="font-semibold text-primary underline">Start free</Link> and choose a plan inside.</p>
+        <p className="mt-10 text-center text-muted">Pricing is loading slowly. <Link href="/beta" className="font-semibold text-primary underline">Start free</Link> and choose a plan inside.</p>
       ) : null}
 
       <div ref={track} className="-mx-5 mt-10 flex snap-x snap-mandatory scroll-px-5 gap-4 overflow-x-auto px-5 pb-2 text-left [scrollbar-width:none] sm:-mx-8 sm:scroll-px-8 sm:px-8 [&::-webkit-scrollbar]:hidden">
@@ -129,10 +129,10 @@ export function LandingPricing({ initialPlans = [] }: { initialPlans?: PlanVersi
               </ul>
               <div className="relative mt-auto pt-7">
                 <Link
-                  href="/login"
+                  href="/beta"
                   className={`flex h-11 items-center justify-center gap-1.5 rounded-[10px] text-[14px] font-medium transition-colors ${popular ? "bg-primary text-white hover:bg-primary-hover" : "bg-foreground text-background hover:opacity-90"}`}
                 >
-                  {free ? "Start free" : "Get started"} <ArrowUpRight size={15} weight="bold" />
+                  Join the beta <ArrowUpRight size={15} weight="bold" />
                 </Link>
               </div>
             </article>

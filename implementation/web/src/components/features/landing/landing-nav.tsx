@@ -97,8 +97,8 @@ export function LandingNav() {
             <div className="flex items-center gap-1.5">
               <div className={`hidden md:block ${onDark ? "[&_button]:text-white/80 [&_button:hover]:bg-white/10" : ""}`}><ThemeToggle /></div>
               <Link href="/login" className={`hidden h-10 items-center px-3 text-[14px] transition-colors md:inline-flex ${text}`}>Sign in</Link>
-              <Link href="/login" className={`inline-flex h-10 items-center gap-1 rounded-full px-4 text-[14px] font-medium transition-all hover:-translate-y-px ${cta}`}>
-                <span className="md:hidden">Try free</span><span className="hidden md:inline">Try Rekordly free</span> <CaretRight size={13} weight="bold" />
+              <Link href="/beta" className={`inline-flex h-10 items-center gap-1 rounded-full px-4 text-[14px] font-medium transition-all hover:-translate-y-px ${cta}`}>
+                <span className="md:hidden">Join beta</span><span className="hidden md:inline">Join the beta</span> <CaretRight size={13} weight="bold" />
               </Link>
               <button
                 type="button"
@@ -150,8 +150,8 @@ export function LandingNav() {
             >
               Sign in
             </Link>
-            <Link href="/login" onClick={() => setOpen(false)} className="inline-flex h-11 flex-1 items-center justify-center gap-1 rounded-full bg-primary text-[15px] font-medium text-white transition-colors hover:bg-primary-hover">
-              Try Rekordly free <CaretRight size={13} weight="bold" />
+            <Link href="/beta" onClick={() => setOpen(false)} className="inline-flex h-11 flex-1 items-center justify-center gap-1 rounded-full bg-primary text-[15px] font-medium text-white transition-colors hover:bg-primary-hover">
+              Join the beta <CaretRight size={13} weight="bold" />
             </Link>
             <div className={onDark ? "[&_button]:text-white/80 [&_button:hover]:bg-white/10" : ""}><ThemeToggle /></div>
           </div>
