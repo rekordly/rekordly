@@ -5,10 +5,13 @@ import { apiClient } from "./api.ts";
 import { buildQueryString } from "./utils.ts";
 
 export interface AdminMe {
+  admin_id?: number;
   user_id: number;
   email: string;
   display_name: string;
+  role?: string;
   is_platform_admin: boolean;
+  csrf_token?: string;
 }
 
 export interface PlatformOverview {
@@ -172,36 +175,66 @@ export const adminKeys = {
 };
 
 const base = "/api/v1/admin/ops";
+const authBase = "/api/v1/admin/auth";
+
+let adminCsrfToken: string | null = null;
+
+function readAdminCsrfCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)rekordly_admin_csrf=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function adminMutateOpts() {
+  const token = adminCsrfToken || readAdminCsrfCookie();
+  return token ? { headers: { "X-CSRF-Token": token } } : undefined;
+}
 
 export const adminApi = {
-  me: () => apiClient.get<AdminMe>(`${base}/me`),
+  login: async (input: { email: string; password: string }) => {
+    const res = await apiClient.post<typeof input, AdminMe>(`${authBase}/login`, input);
+    if (res?.csrf_token) adminCsrfToken = res.csrf_token;
+    return res;
+  },
+  logout: async () => {
+    try {
+      await apiClient.post<object, unknown>(`${authBase}/logout`, {}, adminMutateOpts());
+    } finally {
+      adminCsrfToken = null;
+    }
+  },
+  me: async () => {
+    const res = await apiClient.get<AdminMe>(`${base}/me`);
+    if (res?.csrf_token) adminCsrfToken = res.csrf_token;
+    return res;
+  },
   overview: () => apiClient.get<PlatformOverview>(`${base}/platform-overview`),
 
   listUsers: (params: { q?: string; status?: UserStatusFilter; limit?: number; offset?: number }) =>
     apiClient.get<{ total: number; users: AdminUser[] }>(`${base}/users${buildQueryString({ q: params.q || undefined, status: params.status && params.status !== "all" ? params.status : undefined, limit: params.limit ?? 50, offset: params.offset ?? 0 })}`),
-  disableUser: (userId: number, reason: string) => apiClient.post<{ reason: string }, unknown>(`${base}/users/${userId}/disable`, { reason }),
-  enableUser: (userId: number, reason: string) => apiClient.post<{ reason: string }, unknown>(`${base}/users/${userId}/enable`, { reason }),
+  disableUser: (userId: number, reason: string) => apiClient.post<{ reason: string }, unknown>(`${base}/users/${userId}/disable`, { reason }, adminMutateOpts()),
+  enableUser: (userId: number, reason: string) => apiClient.post<{ reason: string }, unknown>(`${base}/users/${userId}/enable`, { reason }, adminMutateOpts()),
 
   listSubscriptions: (params: { status?: string; limit?: number; offset?: number }) =>
     apiClient.get<{ total: number; subscriptions: AdminSubscription[] }>(`${base}/billing/subscriptions${buildQueryString({ status: params.status || undefined, limit: params.limit ?? 50, offset: params.offset ?? 0 })}`),
   resolveSubscription: (subjectId: number, input: ResolveSubscriptionInput) =>
-    apiClient.post<ResolveSubscriptionInput, unknown>(`${base}/billing/subscriptions/${subjectId}/resolve`, input),
-  syncPaystackPlans: () => apiClient.post<object, unknown>(`${base}/billing/sync-paystack-plans`, {}),
+    apiClient.post<ResolveSubscriptionInput, unknown>(`${base}/billing/subscriptions/${subjectId}/resolve`, input, adminMutateOpts()),
+  syncPaystackPlans: () => apiClient.post<object, unknown>(`${base}/billing/sync-paystack-plans`, {}, adminMutateOpts()),
 
   resources: () => apiClient.get<AdminResources>(`${base}/resources`),
 
   listBeta: (params: { status?: string; q?: string }) =>
     apiClient.get<{ entries: BetaEntry[] }>(`${base}/beta-waitlist${buildQueryString({ status: params.status || undefined, q: params.q || undefined })}`),
-  updateBeta: (id: number, input: { status: BetaStatus; notes: string }) => apiClient.patch<typeof input, BetaEntry>(`${base}/beta-waitlist/${id}`, input),
+  updateBeta: (id: number, input: { status: BetaStatus; notes: string }) => apiClient.patch<typeof input, BetaEntry>(`${base}/beta-waitlist/${id}`, input, adminMutateOpts()),
 
   getContactDetails: () => apiClient.get<ContactDetails>(`${base}/contacts/details`),
-  saveContactDetails: (input: ContactDetails) => apiClient.put<ContactDetails, ContactDetails>(`${base}/contacts/details`, input),
+  saveContactDetails: (input: ContactDetails) => apiClient.put<ContactDetails, ContactDetails>(`${base}/contacts/details`, input, adminMutateOpts()),
   listInquiries: (params: { status?: string; q?: string }) =>
     apiClient.get<{ inquiries: ContactInquiry[] } | ContactInquiry[]>(`${base}/contacts/inquiries${buildQueryString({ status: params.status || undefined, q: params.q || undefined })}`),
-  updateInquiry: (id: number, input: { status: InquiryStatus; admin_notes: string }) => apiClient.patch<typeof input, ContactInquiry>(`${base}/contacts/inquiries/${id}`, input),
+  updateInquiry: (id: number, input: { status: InquiryStatus; admin_notes: string }) => apiClient.patch<typeof input, ContactInquiry>(`${base}/contacts/inquiries/${id}`, input, adminMutateOpts()),
 
   failedQueues: () => apiClient.get<FailedQueues>(`${base}/queues/failed`),
-  retry: (queue: QueueName, id: number) => apiClient.post<{ queue: QueueName; id: number }, unknown>(`${base}/queues/retry`, { queue, id }),
+  retry: (queue: QueueName, id: number) => apiClient.post<{ queue: QueueName; id: number }, unknown>(`${base}/queues/retry`, { queue, id }, adminMutateOpts()),
   auditLogs: (limit = 50) => apiClient.get<AdminAuditEntry[] | { entries: AdminAuditEntry[]; logs?: AdminAuditEntry[] }>(`${base}/audit-logs${buildQueryString({ limit })}`),
 };
 

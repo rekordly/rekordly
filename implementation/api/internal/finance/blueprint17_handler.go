@@ -9,8 +9,28 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (h *Handler) RegisterBlueprint17Routes(protected *gin.RouterGroup) {
-	ops := protected.Group("/admin/ops")
+func (h *Handler) RegisterBlueprint17Routes(group *gin.RouterGroup) {
+	// Isolated Platform Admin Auth (platform_admins table — completely separate from customer users)
+	adminAuth := group.Group("/admin/auth")
+	{
+		adminAuth.POST("/login", h.platformAdminLogin)
+		adminAuth.POST("/logout", h.platformAdminLogout)
+	}
+
+	ops := group.Group("/admin/ops")
+	ops.Use(func(c *gin.Context) {
+		// If an isolated platform_admins session token is present, handle auth purely in requireAdminOps.
+		if rawToken, _ := extractAdminSessionToken(c); rawToken != "" {
+			c.Next()
+			return
+		}
+		// Fallback for legacy CLI token or customer-session tests.
+		if h.authMiddleware != nil {
+			h.authMiddleware(c)
+			return
+		}
+		c.Next()
+	})
 	{
 		ops.GET("/overview", h.getAdminOpsOverview)
 		ops.GET("/jobs", h.listAdminOutboxJobs)
@@ -51,14 +71,34 @@ func (h *Handler) RegisterBlueprint17Routes(protected *gin.RouterGroup) {
 }
 
 func (h *Handler) requireAdminOps(c *gin.Context) (WorkspaceContext, bool) {
+	// 1. Primary path: isolated platform_admins session (rekordly_admin_session cookie or X-Admin-Session header).
+	if rawToken, fromCookie := extractAdminSessionToken(c); rawToken != "" {
+		if h.service == nil || h.service.pool == nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": gin.H{"code": "UNAUTHORIZED", "message": "admin authentication unavailable"}})
+			return WorkspaceContext{}, false
+		}
+		admin, err := h.service.ResolvePlatformAdminSession(c.Request.Context(), rawToken)
+		if err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": gin.H{"code": "UNAUTHORIZED", "message": "admin session expired or invalid"}})
+			return WorkspaceContext{}, false
+		}
+		if fromCookie && isMutatingMethod(c.Request.Method) {
+			if !verifyAdminCSRF(admin.CSRFToken, strings.TrimSpace(c.GetHeader("X-CSRF-Token"))) {
+				c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"code": "INVALID_CSRF", "message": "invalid or missing admin CSRF token"}})
+				return WorkspaceContext{}, false
+			}
+		}
+		c.Set(adminContextKey, admin)
+		c.Request = c.Request.WithContext(withPlatformAdminID(c.Request.Context(), admin.ID))
+		return WorkspaceContext{UserID: 0}, true
+	}
+
+	// 2. Fallback path: X-Admin-Ops-Token header or legacy WorkspaceContext (used by automated tests / ops scripts).
 	wsCtx, err := GetWorkspaceContext(c)
 	if err != nil || wsCtx.UserID == 0 {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": gin.H{"code": "UNAUTHORIZED", "message": "authentication required"}})
 		return WorkspaceContext{}, false
 	}
-	// Platform-level admin operations MUST NOT be granted to arbitrary workspace owners.
-	// Require either a valid X-Admin-Ops-Token matching ADMIN_OPS_TOKEN (constant-time),
-	// users.is_platform_admin = true in Postgres, or an explicit "admin.recovery" permission.
 	if h.service != nil && h.service.adminOpsToken != "" {
 		provided := strings.TrimSpace(c.GetHeader("X-Admin-Ops-Token"))
 		if subtle.ConstantTimeCompare([]byte(provided), []byte(h.service.adminOpsToken)) == 1 {

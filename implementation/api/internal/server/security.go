@@ -122,7 +122,8 @@ func rateLimitMiddleware() gin.HandlerFunc {
 		}
 		isPublic := strings.HasPrefix(path, "/api/v1/public/") ||
 			strings.HasPrefix(path, "/api/v1/s/") ||
-			strings.HasPrefix(path, "/api/v1/auth/")
+			strings.HasPrefix(path, "/api/v1/auth/") ||
+			strings.HasPrefix(path, "/api/v1/admin/auth/")
 		var allowed bool
 		if isPublic {
 			allowed = publicLimiter.allow("pub:" + ip)

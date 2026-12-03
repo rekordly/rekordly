@@ -122,3 +122,109 @@ func TestPlatformAdminPortal_AuthDisableBetaContactsAndBillingResolve(t *testing
 	require.Contains(t, wAudit.Body.String(), "user.disabled")
 	require.Contains(t, wAudit.Body.String(), "contacts.inquiry_updated")
 }
+
+func TestIsolatedPlatformAdminsAuthAndOps(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	suffix := time.Now().UnixNano()
+
+	svc := finance.NewService(pool)
+	authSvc, err := auth.NewService(pool, "test-secret-01234567890123456789012345678901", 24*time.Hour)
+	require.NoError(t, err)
+	router := newFullAccountRouter(pool, svc, authSvc)
+
+	// Seed an isolated platform_admins row (no row in customer users table!)
+	email := fmt.Sprintf("isolated-admin-%d@rekordly.com", suffix)
+	password := "SuperStrongAdminPass!2026"
+	hash, err := auth.NewPasswordHasher(auth.LaunchArgon2idParams()).Hash(password)
+	require.NoError(t, err)
+
+	var seededAdminID int64
+	err = pool.QueryRow(ctx, `
+		INSERT INTO platform_admins (email, full_name, role, password_hash, is_active)
+		VALUES ($1, 'Isolated Admin', 'super_admin', $2, true)
+		RETURNING id`, email, hash).Scan(&seededAdminID)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM platform_admin_audit_logs WHERE actor_admin_id = $1`, seededAdminID)
+		_, _ = pool.Exec(ctx, `DELETE FROM platform_admins WHERE id = $1`, seededAdminID)
+	})
+
+	// 1. Bad password fails with 401
+	wBad := httptest.NewRecorder()
+	reqBad := httptest.NewRequest(http.MethodPost, "/api/v1/admin/auth/login", strings.NewReader(fmt.Sprintf(`{"email":"%s","password":"wrong-password"}`, email)))
+	reqBad.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wBad, reqBad)
+	require.Equal(t, http.StatusUnauthorized, wBad.Code)
+
+	// 2. Valid login succeeds and sets rekordly_admin_session + rekordly_admin_csrf cookies
+	wLogin := httptest.NewRecorder()
+	reqLogin := httptest.NewRequest(http.MethodPost, "/api/v1/admin/auth/login", strings.NewReader(fmt.Sprintf(`{"email":"%s","password":"%s"}`, email, password)))
+	reqLogin.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(wLogin, reqLogin)
+	require.Equal(t, http.StatusOK, wLogin.Code, wLogin.Body.String())
+
+	var loginResp struct {
+		Data struct {
+			AdminID   int64  `json:"admin_id"`
+			Email     string `json:"email"`
+			Role      string `json:"role"`
+			CSRFToken string `json:"csrf_token"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(wLogin.Body.Bytes(), &loginResp))
+	require.Equal(t, seededAdminID, loginResp.Data.AdminID)
+	require.Equal(t, "super_admin", loginResp.Data.Role)
+	require.NotEmpty(t, loginResp.Data.CSRFToken)
+
+	var adminSessionCookie *http.Cookie
+	for _, ck := range wLogin.Result().Cookies() {
+		if ck.Name == "rekordly_admin_session" {
+			adminSessionCookie = ck
+		}
+	}
+	require.NotNil(t, adminSessionCookie, "expected rekordly_admin_session cookie")
+
+	// 3. GET /api/v1/admin/ops/me works with ONLY the admin cookie (no customer session!)
+	wMe := httptest.NewRecorder()
+	reqMe := httptest.NewRequest(http.MethodGet, "/api/v1/admin/ops/me", nil)
+	reqMe.AddCookie(adminSessionCookie)
+	router.ServeHTTP(wMe, reqMe)
+	require.Equal(t, http.StatusOK, wMe.Code, wMe.Body.String())
+	require.Contains(t, wMe.Body.String(), email)
+
+	// 4. Mutating request without CSRF is blocked (403)
+	wNoCSRF := httptest.NewRecorder()
+	reqNoCSRF := httptest.NewRequest(http.MethodPut, "/api/v1/admin/ops/contacts/details", strings.NewReader(`{"support_email":"help@rekordly.com"}`))
+	reqNoCSRF.Header.Set("Content-Type", "application/json")
+	reqNoCSRF.AddCookie(adminSessionCookie)
+	router.ServeHTTP(wNoCSRF, reqNoCSRF)
+	require.Equal(t, http.StatusForbidden, wNoCSRF.Code)
+
+	// 5. Mutating request WITH valid CSRF succeeds and records actor_admin_id in audit logs
+	wPut := httptest.NewRecorder()
+	reqPut := httptest.NewRequest(http.MethodPut, "/api/v1/admin/ops/contacts/details", strings.NewReader(`{"support_email":"help@rekordly.com","sales_email":"sales@rekordly.com"}`))
+	reqPut.Header.Set("Content-Type", "application/json")
+	reqPut.Header.Set("X-CSRF-Token", loginResp.Data.CSRFToken)
+	reqPut.AddCookie(adminSessionCookie)
+	router.ServeHTTP(wPut, reqPut)
+	require.Equal(t, http.StatusOK, wPut.Code, wPut.Body.String())
+
+	var auditCount int
+	err = pool.QueryRow(ctx, `SELECT COUNT(*) FROM platform_admin_audit_logs WHERE actor_admin_id = $1 AND action = 'contacts.details_updated'`, seededAdminID).Scan(&auditCount)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, auditCount, 1)
+
+	// 6. Logout revokes session so subsequent /admin/ops/me returns 401
+	wLogout := httptest.NewRecorder()
+	reqLogout := httptest.NewRequest(http.MethodPost, "/api/v1/admin/auth/logout", nil)
+	reqLogout.AddCookie(adminSessionCookie)
+	router.ServeHTTP(wLogout, reqLogout)
+	require.Equal(t, http.StatusOK, wLogout.Code)
+
+	wAfter := httptest.NewRecorder()
+	reqAfter := httptest.NewRequest(http.MethodGet, "/api/v1/admin/ops/me", nil)
+	reqAfter.AddCookie(adminSessionCookie)
+	router.ServeHTTP(wAfter, reqAfter)
+	require.Equal(t, http.StatusUnauthorized, wAfter.Code)
+}

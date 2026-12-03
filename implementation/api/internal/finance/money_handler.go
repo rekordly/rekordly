@@ -119,8 +119,8 @@ func (h *Handler) RegisterRoutes(group *gin.RouterGroup) {
 	// Blueprint 16: Settings, Security, Privacy, Deletion & Support
 	h.RegisterBlueprint16Routes(protected)
 
-	// Blueprint 17: Admin Operations, Observability & Deployment
-	h.RegisterBlueprint17Routes(protected)
+	// Blueprint 17: Admin Operations, Observability & Deployment (uses isolated platform_admins auth)
+	h.RegisterBlueprint17Routes(group)
 
 	// Blueprint 18: Complete State & Event Catalogue
 	h.RegisterBlueprint18Routes(group, protected)

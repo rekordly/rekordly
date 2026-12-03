@@ -39,7 +39,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppButton } from "@/components/ui/app-button";
 import { getInitials } from "@/components/ui/user-avatar";
 import { adminApi, adminKeys, errorStatus, type AdminMe } from "@/lib/admin-ops";
-import { sessionApi } from "@/lib/auth";
 import { useUIStore } from "@/stores/ui-store";
 
 interface AdminNavItem {
@@ -89,9 +88,9 @@ function isActive(pathname: string, href: string) {
   return href === "/admin" ? path === "/admin" : path === href || path.startsWith(`${href}/`);
 }
 
-/** Sign out, then reload into the admin sign-in so no cached admin data stays on screen. */
+/** Sign out of the isolated admin session, then reload into /admin/login. */
 async function adminSignOut() {
-  await sessionApi.logout().catch(() => undefined);
+  await adminApi.logout().catch(() => undefined);
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload clears cached admin data
   window.location.href = "/admin/login";
 }

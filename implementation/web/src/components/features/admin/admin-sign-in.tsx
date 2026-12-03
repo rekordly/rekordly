@@ -1,13 +1,11 @@
 "use client";
 
-// Admin sign-in (admin.rekordly.com/login → /admin/login). Password only: no
-// Google, magic link or sign-up. After signing in it confirms the account is a
-// platform admin before opening the portal; other accounts are told plainly
-// and signed straight back out.
+// Admin sign-in (admin.rekordly.com/login → /admin/login). Authenticates
+// strictly against the isolated platform_admins table (/api/v1/admin/auth/login),
+// completely separate from customer user accounts.
 
 import { ArrowRight, EnvelopeSimple, LockKey, ShieldCheck } from "@phosphor-icons/react";
 import { useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
@@ -15,7 +13,6 @@ import { Alert } from "@/components/ui/alert";
 import { AppButton } from "@/components/ui/app-button";
 import { AppInput } from "@/components/ui/app-input";
 import { adminApi, adminKeys, errorStatus } from "@/lib/admin-ops";
-import { authApi, sessionApi } from "@/lib/auth";
 
 /** Only same-site admin paths are allowed as a return address. */
 function safeReturnTo(value: string | null) {
@@ -40,23 +37,19 @@ export function AdminSignIn() {
     setBusy(true);
     setError(null);
     try {
-      await authApi.signInWithPassword({ email: email.trim().toLowerCase(), password });
-    } catch (err: unknown) {
-      setPassword("");
-      setError(errorStatus(err) === 429 ? "Too many attempts. Wait a minute and try again." : "Email or password is incorrect.");
-      setBusy(false);
-      return;
-    }
-    try {
-      const me = await adminApi.me();
-      if (!me.is_platform_admin) throw Object.assign(new Error("forbidden"), { status: 403 });
+      const me = await adminApi.login({ email: email.trim().toLowerCase(), password });
       queryClient.setQueryData(adminKeys.me(), me);
       router.replace(safeReturnTo(params.get("return_to")));
     } catch (err: unknown) {
-      // Signed in, but not an admin: don't leave a session behind on the admin host.
-      await sessionApi.logout().catch(() => undefined);
       setPassword("");
-      setError(errorStatus(err) === 403 ? "This account doesn't have platform admin access." : "Signed in, but the admin portal couldn't confirm your access. Try again.");
+      const status = errorStatus(err);
+      if (status === 429) {
+        setError("Too many attempts. Wait a minute and try again.");
+      } else if (status === 403) {
+        setError("This admin account has been disabled.");
+      } else {
+        setError("Admin email or password is incorrect.");
+      }
       setBusy(false);
     }
   };
@@ -83,9 +76,9 @@ export function AdminSignIn() {
             <AppButton type="submit" fullWidth isLoading={busy} endContent={busy ? undefined : <ArrowRight weight="bold" />} label={busy ? "Checking…" : "Sign in"} />
           </form>
 
-          <div className="mt-5 flex items-center justify-between text-[13px]">
-            <Link href="/forgot-password" className="font-medium text-link hover:underline">Forgot password?</Link>
-            <span className="inline-flex items-center gap-1 text-muted"><ShieldCheck size={14} />Restricted area</span>
+          <div className="mt-5 flex items-center justify-between text-[12.5px] text-muted">
+            <span>Provisioned via CLI only</span>
+            <span className="inline-flex items-center gap-1"><ShieldCheck size={14} />Restricted area</span>
           </div>
         </div>
       </div>

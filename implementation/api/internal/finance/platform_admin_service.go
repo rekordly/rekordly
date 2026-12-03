@@ -29,20 +29,36 @@ func (s *Service) writePlatformAdminAudit(ctx context.Context, actorUserID int64
 		meta = map[string]any{}
 	}
 	raw, _ := json.Marshal(meta)
-	var actorPtr *int64
+	var actorUserPtr, actorAdminPtr *int64
 	if actorUserID > 0 {
-		actorPtr = &actorUserID
+		actorUserPtr = &actorUserID
+	}
+	if adminID := platformAdminIDFromCtx(ctx); adminID > 0 {
+		actorAdminPtr = &adminID
 	}
 	_, _ = s.pool.Exec(ctx, `
-		INSERT INTO platform_admin_audit_logs (actor_user_id, action, target_type, target_id, reason, metadata)
-		VALUES ($1, $2, $3, $4, $5, $6)`,
-		actorPtr, action, targetType, targetID, strings.TrimSpace(reason), raw)
+		INSERT INTO platform_admin_audit_logs (actor_user_id, actor_admin_id, action, target_type, target_id, reason, metadata)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		actorUserPtr, actorAdminPtr, action, targetType, targetID, strings.TrimSpace(reason), raw)
 }
 
 // GET /api/v1/admin/ops/me
 func (h *Handler) getPlatformAdminMe(c *gin.Context) {
 	wsCtx, ok := h.requireAdminOps(c)
 	if !ok {
+		return
+	}
+	if admin, isAdminSession := getPlatformAdminFromContext(c); isAdminSession {
+		c.JSON(http.StatusOK, gin.H{"data": gin.H{
+			"admin_id":          admin.ID,
+			"user_id":           admin.ID,
+			"email":             admin.Email,
+			"display_name":      admin.FullName,
+			"full_name":         admin.FullName,
+			"role":              admin.Role,
+			"is_platform_admin": true,
+			"csrf_token":        admin.CSRFToken,
+		}})
 		return
 	}
 	var displayName, email string
@@ -632,15 +648,22 @@ func (h *Handler) updateAdminContactDetails(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_REQUEST", "message": err.Error()}})
 		return
 	}
+	var updatedByUserPtr, updatedByAdminPtr *int64
+	if wsCtx.UserID > 0 {
+		updatedByUserPtr = &wsCtx.UserID
+	}
+	if adminID := platformAdminIDFromCtx(c.Request.Context()); adminID > 0 {
+		updatedByAdminPtr = &adminID
+	}
 	_, err := h.service.pool.Exec(c.Request.Context(), `
 		UPDATE platform_contact_settings
 		SET support_email = $1, sales_email = $2, support_phone = $3, whatsapp_number = $4,
 		    office_address = $5, business_hours = $6, twitter_url = $7, instagram_url = $8,
-		    linkedin_url = $9, updated_by_user_id = $10, updated_at = now()
+		    linkedin_url = $9, updated_by_user_id = $10, updated_by_admin_id = $11, updated_at = now()
 		WHERE id = 1`,
 		strings.TrimSpace(in.SupportEmail), strings.TrimSpace(in.SalesEmail), strings.TrimSpace(in.SupportPhone),
 		strings.TrimSpace(in.WhatsAppNumber), strings.TrimSpace(in.OfficeAddress), strings.TrimSpace(in.BusinessHours),
-		strings.TrimSpace(in.TwitterURL), strings.TrimSpace(in.InstagramURL), strings.TrimSpace(in.LinkedInURL), wsCtx.UserID)
+		strings.TrimSpace(in.TwitterURL), strings.TrimSpace(in.InstagramURL), strings.TrimSpace(in.LinkedInURL), updatedByUserPtr, updatedByAdminPtr)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "UPDATE_FAILED", "message": err.Error()}})
 		return
@@ -843,7 +866,7 @@ func (h *Handler) listPlatformAdminAuditLogs(c *gin.Context) {
 		limit = 50
 	}
 	rows, err := h.service.pool.Query(c.Request.Context(), `
-		SELECT id, COALESCE(actor_user_id, 0), action, target_type, target_id, reason, metadata, created_at
+		SELECT id, COALESCE(actor_user_id, 0), COALESCE(actor_admin_id, 0), action, target_type, target_id, reason, metadata, created_at
 		FROM platform_admin_audit_logs
 		ORDER BY id DESC LIMIT $1`, limit)
 	if err != nil {
@@ -853,13 +876,13 @@ func (h *Handler) listPlatformAdminAuditLogs(c *gin.Context) {
 	defer rows.Close()
 	logs := make([]gin.H, 0)
 	for rows.Next() {
-		var id, actorID int64
+		var id, actorUserID, actorAdminID int64
 		var action, targetType, targetID, reason string
 		var meta json.RawMessage
 		var createdAt time.Time
-		if rows.Scan(&id, &actorID, &action, &targetType, &targetID, &reason, &meta, &createdAt) == nil {
+		if rows.Scan(&id, &actorUserID, &actorAdminID, &action, &targetType, &targetID, &reason, &meta, &createdAt) == nil {
 			logs = append(logs, gin.H{
-				"id": id, "actor_user_id": actorID, "action": action, "target_type": targetType,
+				"id": id, "actor_user_id": actorUserID, "actor_admin_id": actorAdminID, "action": action, "target_type": targetType,
 				"target_id": targetID, "reason": reason, "metadata": meta, "created_at": createdAt,
 			})
 		}
