@@ -1,11 +1,11 @@
-const SW_VERSION = "rekordly-sw-v1-2026-11-12";
+const SW_VERSION = "rekordly-sw-v2-2026-12-03";
 const STATIC_CACHE = `${SW_VERSION}-static`;
 const NAV_CACHE = `${SW_VERSION}-nav`;
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) => cache.addAll([OFFLINE_URL, "/rekordly-logo.svg", "/favicon.ico"]))
+    caches.open(STATIC_CACHE).then((cache) => cache.addAll([OFFLINE_URL, "/logo.png", "/favicon.ico"]))
   );
 });
 
