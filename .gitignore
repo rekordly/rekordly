@@ -2,6 +2,9 @@ node_modules/
 .next/
 dist/
 web/.env
+**/.env
 **/.env.local
+**/.env.prod
+!**/.env*.example
 implementation/web/.next/
 implementation/web/node_modules/
