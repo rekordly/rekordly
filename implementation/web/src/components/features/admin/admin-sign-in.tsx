@@ -78,7 +78,7 @@ export function AdminSignIn() {
           {error ? <Alert className="mt-5" status="error" description={error} onDismiss={() => setError(null)} /> : null}
 
           <form onSubmit={submit} noValidate className="mt-5 flex flex-col gap-4">
-            <AppInput label="Email" type="email" autoComplete="username" inputMode="email" placeholder="you@rekordly.app" startContent={<EnvelopeSimple />} value={email} onChange={(event) => setEmail(event.target.value)} isDisabled={busy} isRequired />
+            <AppInput label="Email" type="email" autoComplete="username" inputMode="email" placeholder="you@rekordly.com" startContent={<EnvelopeSimple />} value={email} onChange={(event) => setEmail(event.target.value)} isDisabled={busy} isRequired />
             <AppInput label="Password" type="password" autoComplete="current-password" placeholder="Your password" startContent={<LockKey />} value={password} onChange={(event) => setPassword(event.target.value)} isDisabled={busy} isRequired />
             <AppButton type="submit" fullWidth isLoading={busy} endContent={busy ? undefined : <ArrowRight weight="bold" />} label={busy ? "Checking…" : "Sign in"} />
           </form>

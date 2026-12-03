@@ -21,18 +21,18 @@ const PUBLIC_ROUTES = new Set([
   "/auth/google/callback",
 ]);
 
-const APP_HOSTS = new Set(["localhost", "127.0.0.1", "rekordly.app", "www.rekordly.app", "app.rekordly.app"]);
+const APP_HOSTS = new Set(["localhost", "127.0.0.1", "rekordly.com", "www.rekordly.com", "app.rekordly.com", "admin.rekordly.com"]);
 
 async function resolveStorefrontSlugFromHost(hostHeader: string | null): Promise<string | null> {
   if (!hostHeader) return null;
   const host = hostHeader.split(":")[0].trim().toLowerCase();
   if (!host || APP_HOSTS.has(host)) return null;
 
-  // Subdomain shortcut: <slug>.rekordly.app | <slug>.rekordly.local | <slug>.localhost
-  for (const suffix of [".rekordly.app", ".rekordly.local", ".localhost"]) {
+  // Subdomain shortcut: <slug>.rekordly.com | <slug>.rekordly.local | <slug>.localhost
+  for (const suffix of [".rekordly.com", ".rekordly.local", ".localhost"]) {
     if (host.endsWith(suffix)) {
       const sub = host.slice(0, -suffix.length);
-      if (sub && !sub.includes(".") && sub !== "www" && sub !== "app") {
+      if (sub && !sub.includes(".") && sub !== "www" && sub !== "app" && sub !== "admin") {
         return sub;
       }
       return null;

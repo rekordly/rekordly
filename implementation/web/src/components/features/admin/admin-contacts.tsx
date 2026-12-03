@@ -26,8 +26,8 @@ import { errorText, formatDateTime, LoadError, StatusBadge } from "./admin-ui";
 const EMPTY_DETAILS: ContactDetails = { support_email: "", sales_email: "", support_phone: "", whatsapp_number: "", office_address: "", business_hours: "", twitter_url: "", instagram_url: "", linkedin_url: "" };
 
 const FIELDS: { key: keyof ContactDetails; label: string; type?: string; placeholder?: string; wide?: boolean; multiline?: boolean }[] = [
-  { key: "support_email", label: "Support email", type: "email", placeholder: "hello@rekordly.app" },
-  { key: "sales_email", label: "Sales email", type: "email", placeholder: "sales@rekordly.app" },
+  { key: "support_email", label: "Support email", type: "email", placeholder: "hello@rekordly.com" },
+  { key: "sales_email", label: "Sales email", type: "email", placeholder: "sales@rekordly.com" },
   { key: "support_phone", label: "Support phone", type: "tel", placeholder: "+234 800 000 0000" },
   { key: "whatsapp_number", label: "WhatsApp number", type: "tel", placeholder: "+234 800 000 0000" },
   { key: "office_address", label: "Office address", wide: true, multiline: true },

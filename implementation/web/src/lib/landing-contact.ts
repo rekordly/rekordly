@@ -15,7 +15,7 @@ export interface PublicContactDetails {
 }
 
 export const FALLBACK_CONTACT: PublicContactDetails = {
-  support_email: "hello@rekordly.app",
+  support_email: "hello@rekordly.com",
   sales_email: "",
   support_phone: "+234 000 000 0000",
   whatsapp_number: "",

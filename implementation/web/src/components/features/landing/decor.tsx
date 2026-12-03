@@ -10,6 +10,9 @@
 import { CheckCircle, CurrencyNgn, Package, Receipt, Sparkle, TrendUp } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
+/** Floating stickers are switched off for now; set to true to show them again. */
+export const SHOW_FLOATING_ASSETS = false;
+
 export function Highlight({ children, dark = false }: { children: ReactNode; dark?: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [drawn, setDrawn] = useState(false);
@@ -67,6 +70,7 @@ const sticker = "flex items-center gap-2.5 rounded-2xl border border-white/70 bg
 
 /** The four stickers around the landing hero headline. */
 export function HeroFloatingAssets() {
+  if (!SHOW_FLOATING_ASSETS) return null;
   return (
     <>
       <FloatingCard className="-top-[8%] left-[4%] hidden md:block lg:left-[9%]" rotate={-8}>
@@ -108,6 +112,7 @@ export function HeroFloatingAssets() {
 
 /** Stickers around the beta page headline. */
 export function BetaFloatingAssets() {
+  if (!SHOW_FLOATING_ASSETS) return null;
   return (
     <>
       <FloatingCard className="top-[8%] left-[8%] hidden md:block lg:left-[14%]" rotate={-9}>

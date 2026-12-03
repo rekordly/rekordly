@@ -10,7 +10,7 @@
 
 export type AdminRouting = { kind: "rewrite"; path: string } | { kind: "block" } | { kind: "none" };
 
-const PUBLIC_PRODUCTION_HOSTS = new Set(["rekordly.com", "www.rekordly.com", "app.rekordly.com", "rekordly.app", "www.rekordly.app", "app.rekordly.app"]);
+const PUBLIC_PRODUCTION_HOSTS = new Set(["rekordly.com", "www.rekordly.com", "app.rekordly.com"]);
 
 const PASS_THROUGH_PREFIXES = ["/api", "/_next", "/admin", "/auth", "/forgot-password", "/reset-password", "/create-password", "/favicon"];
 

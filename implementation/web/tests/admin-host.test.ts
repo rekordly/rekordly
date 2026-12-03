@@ -25,7 +25,7 @@ test("admin host leaves API, auth callbacks, assets and /admin alone", () => {
 });
 
 test("public production hosts hide /admin", () => {
-  for (const host of ["rekordly.com", "www.rekordly.com", "app.rekordly.com", "app.rekordly.app"]) {
+  for (const host of ["rekordly.com", "www.rekordly.com", "app.rekordly.com"]) {
     assert.deepEqual(adminRouting(host, "/admin"), { kind: "block" }, host);
     assert.deepEqual(adminRouting(host, "/admin/users"), { kind: "block" }, host);
     assert.deepEqual(adminRouting(host, "/dashboard"), { kind: "none" }, host);
