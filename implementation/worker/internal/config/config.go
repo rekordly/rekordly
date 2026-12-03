@@ -15,6 +15,8 @@ type Config struct {
 	SMTPPort     int
 	SMTPFrom     string
 	SMTPTLSMode  string
+	ResendAPIKey string
+	EmailFrom    string
 	AppBaseURL   string
 	PollInterval time.Duration
 }
@@ -36,20 +38,30 @@ func Load() (Config, error) {
 		SMTPPort:     v.GetInt("SMTP_PORT"),
 		SMTPFrom:     v.GetString("SMTP_FROM"),
 		SMTPTLSMode:  v.GetString("SMTP_TLS_MODE"),
+		ResendAPIKey: v.GetString("RESEND_API_KEY"),
+		EmailFrom:    v.GetString("EMAIL_FROM"),
 		AppBaseURL:   v.GetString("APP_BASE_URL"),
 		PollInterval: v.GetDuration("WORKER_POLL_INTERVAL"),
+	}
+	if cfg.EmailFrom == "" {
+		cfg.EmailFrom = cfg.SMTPFrom
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("DATABASE_URL is required")
 	}
-	if cfg.DigestSecret == "" || cfg.SMTPHost == "" || cfg.SMTPFrom == "" {
-		return Config{}, fmt.Errorf("JWT_SIGNING_SECRET, SMTP_HOST and SMTP_FROM are required")
+	if cfg.DigestSecret == "" || (cfg.ResendAPIKey == "" && (cfg.SMTPHost == "" || cfg.SMTPFrom == "")) {
+		return Config{}, fmt.Errorf("JWT_SIGNING_SECRET and either RESEND_API_KEY or SMTP_HOST/SMTP_FROM are required")
 	}
-	if cfg.SMTPPort < 1 || cfg.SMTPPort > 65535 || cfg.PollInterval < time.Second {
-		return Config{}, fmt.Errorf("SMTP_PORT or WORKER_POLL_INTERVAL is invalid")
+	if cfg.ResendAPIKey == "" {
+		if cfg.SMTPPort < 1 || cfg.SMTPPort > 65535 {
+			return Config{}, fmt.Errorf("SMTP_PORT is invalid")
+		}
+		if cfg.Environment == "production" && cfg.SMTPTLSMode != "mandatory" {
+			return Config{}, fmt.Errorf("production SMTP_TLS_MODE must be mandatory")
+		}
 	}
-	if cfg.Environment == "production" && cfg.SMTPTLSMode != "mandatory" {
-		return Config{}, fmt.Errorf("production SMTP_TLS_MODE must be mandatory")
+	if cfg.PollInterval < time.Second {
+		return Config{}, fmt.Errorf("WORKER_POLL_INTERVAL is invalid")
 	}
 	return cfg, nil
 }

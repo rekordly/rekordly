@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -9,7 +10,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
@@ -85,16 +88,22 @@ func main() {
 		logger.Error("database ping failed", "error", err)
 		os.Exit(1)
 	}
-	tlsPolicy := mail.TLSOpportunistic
-	if cfg.SMTPTLSMode == "none" {
-		tlsPolicy = mail.NoTLS
-	} else if cfg.SMTPTLSMode == "mandatory" {
-		tlsPolicy = mail.TLSMandatory
-	}
-	mailer, err := mail.NewClient(cfg.SMTPHost, mail.WithPort(cfg.SMTPPort), mail.WithTLSPolicy(tlsPolicy), mail.WithTimeout(10*time.Second))
-	if err != nil {
-		logger.Error("smtp configuration is invalid", "error", err)
-		os.Exit(1)
+	var mailer *mail.Client
+	if strings.TrimSpace(cfg.ResendAPIKey) != "" {
+		logger.Info("email transport configured", "provider", "resend", "from", cfg.EmailFrom)
+	} else {
+		tlsPolicy := mail.TLSOpportunistic
+		if cfg.SMTPTLSMode == "none" {
+			tlsPolicy = mail.NoTLS
+		} else if cfg.SMTPTLSMode == "mandatory" {
+			tlsPolicy = mail.TLSMandatory
+		}
+		mailer, err = mail.NewClient(cfg.SMTPHost, mail.WithPort(cfg.SMTPPort), mail.WithTLSPolicy(tlsPolicy), mail.WithTimeout(10*time.Second))
+		if err != nil {
+			logger.Error("smtp configuration is invalid", "error", err)
+			os.Exit(1)
+		}
+		logger.Info("email transport configured", "provider", "smtp", "host", cfg.SMTPHost)
 	}
 	runner := &worker{pool: pool, cfg: cfg, mailer: mailer, logger: logger}
 	runner.registry = registerDefaultJobHandlers(runner)
@@ -328,6 +337,9 @@ func (worker *worker) send(ctx context.Context, recipient, subject, body string)
 }
 
 func (worker *worker) sendRich(ctx context.Context, recipient, subject, textBody, htmlBody string) error {
+	if strings.TrimSpace(worker.cfg.ResendAPIKey) != "" {
+		return worker.sendViaResend(ctx, recipient, subject, textBody, htmlBody)
+	}
 	message := mail.NewMsg()
 	if err := message.FromFormat("Rekordly", extractAddress(worker.cfg.SMTPFrom)); err != nil {
 		return err
@@ -347,6 +359,48 @@ func (worker *worker) sendRich(ctx context.Context, recipient, subject, textBody
 		message.SetBodyString(mail.TypeTextPlain, textBody)
 	}
 	return worker.mailer.DialAndSendWithContext(ctx, message)
+}
+
+func (worker *worker) sendViaResend(ctx context.Context, recipient, subject, textBody, htmlBody string) error {
+	fromAddr := strings.TrimSpace(worker.cfg.EmailFrom)
+	if fromAddr == "" {
+		fromAddr = "Rekordly <notifications@rekordly.com>"
+	} else if !strings.Contains(fromAddr, "<") {
+		fromAddr = fmt.Sprintf("Rekordly <%s>", fromAddr)
+	}
+	payload := map[string]any{
+		"from":    fromAddr,
+		"to":      []string{recipient},
+		"subject": subject,
+	}
+	if strings.TrimSpace(textBody) != "" {
+		payload["text"] = textBody
+	}
+	if strings.TrimSpace(htmlBody) != "" {
+		payload["html"] = htmlBody
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.resend.com/emails", bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(worker.cfg.ResendAPIKey))
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 12 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("resend request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		worker.logger.Error("resend email delivery failed", "status", resp.StatusCode, "body", string(body), "to", recipient)
+		return fmt.Errorf("resend status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return nil
 }
 
 func (worker *worker) fail(_ context.Context, claimed job, processErr error) {
