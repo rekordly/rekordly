@@ -29,7 +29,7 @@ services:
   rekordly-migrate:
     build: ./api
     container_name: rekordly-migrate
-    command: ["/rekordly-migrate"]
+    entrypoint: ["/rekordly-migrate"]
     env_file: ./api/.env.prod
     depends_on:
       rekordly-postgres:
