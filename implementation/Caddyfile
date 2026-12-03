@@ -1,0 +1,17 @@
+{
+	email {$ACME_EMAIL}
+}
+
+# Rekordly Go API (with unbuffered SSE streaming for /api/v1/sync/stream)
+api.{$REKORDLY_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy rekordly-api:8080 {
+		flush_interval -1
+	}
+}
+
+# Main Website, App, and Platform Admin Portal
+{$REKORDLY_DOMAIN}, www.{$REKORDLY_DOMAIN}, app.{$REKORDLY_DOMAIN}, admin.{$REKORDLY_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy rekordly-web:3000
+}
