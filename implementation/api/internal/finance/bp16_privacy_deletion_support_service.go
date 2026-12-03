@@ -88,7 +88,7 @@ func (s *Service) GetPrivacyDashboard(ctx context.Context, userID int64) (Privac
 		Consents:       consents,
 		Policies:       policies,
 		RetentionRules: rules,
-		PrivacyContact: "privacy@rekordly.app",
+		PrivacyContact: "privacy@rekordly.com",
 		SupportHours:   "Mon-Fri 09:00-17:00 Africa/Lagos (WAT)",
 	}, nil
 }
