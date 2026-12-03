@@ -176,8 +176,21 @@ export const adminKeys = {
 
 const base = "/api/v1/admin/ops";
 const authBase = "/api/v1/admin/auth";
+export const ADMIN_SESSION_MARKER_COOKIE = "rekordly_admin_authenticated";
 
 let adminCsrfToken: string | null = null;
+
+export function setAdminSessionMarker() {
+  if (typeof document === "undefined") return;
+  const secure = typeof window !== "undefined" && window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${ADMIN_SESSION_MARKER_COOKIE}=1; Path=/; SameSite=Lax; Max-Age=43200${secure}`;
+}
+
+export function clearAdminSessionMarker() {
+  if (typeof document === "undefined") return;
+  const secure = typeof window !== "undefined" && window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${ADMIN_SESSION_MARKER_COOKIE}=; Path=/; SameSite=Lax; Max-Age=0${secure}`;
+}
 
 function readAdminCsrfCookie(): string | null {
   if (typeof document === "undefined") return null;
@@ -194,6 +207,7 @@ export const adminApi = {
   login: async (input: { email: string; password: string }) => {
     const res = await apiClient.post<typeof input, AdminMe>(`${authBase}/login`, input);
     if (res?.csrf_token) adminCsrfToken = res.csrf_token;
+    setAdminSessionMarker();
     return res;
   },
   logout: async () => {
@@ -201,11 +215,13 @@ export const adminApi = {
       await apiClient.post<object, unknown>(`${authBase}/logout`, {}, adminMutateOpts());
     } finally {
       adminCsrfToken = null;
+      clearAdminSessionMarker();
     }
   },
   me: async () => {
     const res = await apiClient.get<AdminMe>(`${base}/me`);
     if (res?.csrf_token) adminCsrfToken = res.csrf_token;
+    setAdminSessionMarker();
     return res;
   },
   overview: () => apiClient.get<PlatformOverview>(`${base}/platform-overview`),

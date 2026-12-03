@@ -62,7 +62,9 @@ export async function proxy(request: NextRequest) {
   if (admin.kind === "block") {
     return NextResponse.rewrite(new URL("/_admin-not-found", request.url), { status: 404 });
   }
-  const hasAdminSession = request.cookies.has(SESSION_MARKER_COOKIE) || request.cookies.has("rekordly_session");
+  const hasAdminSession =
+    request.cookies.has("rekordly_admin_authenticated") ||
+    request.cookies.has("rekordly_admin_session");
   if (admin.kind === "rewrite") {
     if (!hasAdminSession && !isAdminPublicPath(admin.path)) {
       // "/login" on the admin host is the admin sign-in page.

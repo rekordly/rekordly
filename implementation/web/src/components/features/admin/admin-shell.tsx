@@ -38,7 +38,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { AppButton } from "@/components/ui/app-button";
 import { getInitials } from "@/components/ui/user-avatar";
-import { adminApi, adminKeys, errorStatus, type AdminMe } from "@/lib/admin-ops";
+import { adminApi, adminKeys, clearAdminSessionMarker, errorStatus, type AdminMe } from "@/lib/admin-ops";
 import { useUIStore } from "@/stores/ui-store";
 
 interface AdminNavItem {
@@ -333,7 +333,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const status = me.isError ? errorStatus(me.error) : null;
 
   useEffect(() => {
-    if (status === 401) router.replace(`/admin/login?return_to=${encodeURIComponent(adminPath(pathname))}`);
+    if (status === 401) {
+      clearAdminSessionMarker();
+      router.replace(`/admin/login?return_to=${encodeURIComponent(adminPath(pathname))}`);
+    }
   }, [status, router, pathname]);
 
   useEffect(() => {
